@@ -43,7 +43,13 @@ static lbArqState lbArq_80014ABC(lbArqNode* arg0)
 
 static void lbArq_80014AC4(ARQRequest* request)
 {
+#ifdef TARGET_PC
+    // The request's owner is 32 bits; the request is inside its node
+    lbArqNode* node =
+        (lbArqNode*) ((u8*) request - offsetof(lbArqNode, arq));
+#else
     lbArqNode* node = (lbArqNode*) (uintptr_t) request->owner;
+#endif
     lbArqNode** prev;
     lbArqNode** tail;
     BOOL intr;

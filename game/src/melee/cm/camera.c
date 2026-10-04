@@ -918,7 +918,14 @@ void Camera_ApplyQuake(CameraBounds* bounds, CameraTransformState* state)
     f32 input_x;
     f32 input_y;
     f32 depth_ratio;
+#ifdef TARGET_PC
+    // These globals are consecutive only in the GameCube's data layout
+    struct CameraStaticData pc_data = { cm_803BCB18, cm_803BCB3C, cm_803BCB50,
+                                        cm_803BCB64 };
+    struct CameraStaticData* data = &pc_data;
+#else
     struct CameraStaticData* data = (struct CameraStaticData*) &cm_803BCB18;
+#endif
 
     input_x = game_camera.quake_offset.x * game_camera.quake_scale;
     input_y = game_camera.quake_offset.y * game_camera.quake_scale;
