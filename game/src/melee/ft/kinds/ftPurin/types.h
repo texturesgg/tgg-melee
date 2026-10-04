@@ -97,8 +97,8 @@ typedef struct _ftPurinAttributes {
     float xDC;
     float xE0;
     float xE4;
-    UNK_T xE8;
-    UNK_T xEC;
+    /// Unknown: hold floats in the data, and no code reads them.
+    u8 _E8[0xF0 - 0xE8];
     float xF0;
     float xF4;
     u8 _F8[0x100 - 0xF8];
