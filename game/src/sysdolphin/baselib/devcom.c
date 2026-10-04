@@ -266,6 +266,14 @@ static void HSD_DevComDVDARAMEndCallback(ARQRequest* request)
     HSD_DevCom_804D77FC[i] = NULL;
 }
 
+#ifdef TARGET_PC
+// DVD completions arrive on a worker thread. The console ran them as
+// interrupt handlers, so they never overlapped the main thread's
+// interrupt-disabled sections; the wrappers below restore that.
+#define HSD_DevComDVDMemCallback HSD_DevComDVDMemCallback_impl
+#define HSD_DevComDVDCallback HSD_DevComDVDCallback_impl
+#endif
+
 static void HSD_DevComDVDMemCallback(s32 result, DVDFileInfo* unused)
 {
     HSD_DevCom* dc;
@@ -349,6 +357,25 @@ static void HSD_DevComDVDCallback(s32 result, DVDFileInfo* unused)
         }
     }
 }
+
+#ifdef TARGET_PC
+#undef HSD_DevComDVDMemCallback
+#undef HSD_DevComDVDCallback
+
+static void HSD_DevComDVDMemCallback(s32 result, DVDFileInfo* file)
+{
+    bool enabled = OSDisableInterrupts();
+    HSD_DevComDVDMemCallback_impl(result, file);
+    OSRestoreInterrupts(enabled);
+}
+
+static void HSD_DevComDVDCallback(s32 result, DVDFileInfo* file)
+{
+    bool enabled = OSDisableInterrupts();
+    HSD_DevComDVDCallback_impl(result, file);
+    OSRestoreInterrupts(enabled);
+}
+#endif
 
 void HSD_DevComDVDWakeUp(void)
 {
