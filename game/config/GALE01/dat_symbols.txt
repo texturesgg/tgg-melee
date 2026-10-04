@@ -14,48 +14,48 @@
 *_tlut = *; // type:u16[]
 
 // SISLib font tables: glyph images, widths and encoded strings
-SIS_*Data* = Sd*.dat; // type:SisTable
+SIS_*Data* = Sd*.*; // type:SisTable
 
 // Stage parameters: each stage's code casts them to its own type
-yakumono_param = GrBb.dat; // type:grBb_YakumonoParam
-yakumono_param = GrCn.dat; // type:grCorneria_YakumonoParam
-yakumono_param = GrCs.dat; // type:grCastle_YakumonoParam
-yakumono_param = GrFs.dat; // type:grFourside_YakumonoParam
-yakumono_param = GrFz.dat; // type:grFlatzone_YakumonoParam
-yakumono_param = GrGb.dat; // type:grGb_StageAttr
-yakumono_param = GrGd.dat; // type:grGarden_YakumonoParam
-yakumono_param = GrGr.dat; // type:grGreens_YakumonoParam
-yakumono_param = GrHe.dat; // type:grHeal_UnkData
-yakumono_param = GrI1.dat; // type:grInishie1_YakumonoParam
-yakumono_param = GrI2.dat; // type:grInishie2_YakumonoParam
-yakumono_param = GrIm.dat; // type:grIceMt_YakumonoParam
-yakumono_param = GrIz.dat; // type:grIzumi_YakumonoParam
-yakumono_param = GrKg.dat; // type:grKongo_YakumonoParam
-yakumono_param = GrKr.dat; // type:grKraid_YakumonoParam
-yakumono_param = GrMc.dat; // type:grMc_YakumonoParam
-yakumono_param = GrNBa.dat; // type:grBattle_YakumonoParam
-yakumono_param = GrNBr.dat; // type:grBigBlueRoute_YakumonoParam
-yakumono_param = GrNFg.dat; // type:grFigureGet_Params
-yakumono_param = GrNKr.dat; // type:grKinokoRoute_YakumonoParam
-yakumono_param = GrNLa.dat; // type:grLast_YakumonoParam
-yakumono_param = GrNPo.dat; // type:grPushon_YakumonoParam
-yakumono_param = GrNSr.dat; // type:grShrineRoute_YakumonoParam
-yakumono_param = GrNZr.dat; // type:grZebesRoute_YakumonoParam
-yakumono_param = GrOk.dat; // type:grOldKongo_YakumonoParam
-yakumono_param = GrOp.dat; // type:grOldpupupu_YakumonoParam
-yakumono_param = GrOt.dat; // type:grOnett_StageParam
-yakumono_param = GrOy.dat; // type:grOldYoshi_YakumonoParam
-yakumono_param = GrPs.dat; // type:grPStadium_YakumonoParam
-yakumono_param = GrRc.dat; // type:grRCruise_YakumonoParam
-yakumono_param = GrSt.dat; // type:grStory_YakumonoParam
-yakumono_param = GrTFc.dat; // type:grTFalco_YakumonoParam
-yakumono_param = GrTFx.dat; // type:grTFox_YakumonoParam
-yakumono_param = GrTGn.dat; // type:grTGn_YakumonoParam
-yakumono_param = GrTMt.dat; // type:grTMewtwo_UnkStruct
-yakumono_param = GrTPr.dat; // type:grTPrSpecialParams
-yakumono_param = GrVe.dat; // type:grVenom_YakumonoParam
-yakumono_param = GrYt.dat; // type:YorsterParams
-yakumono_param = GrZe.dat; // type:grZe_YakumonoParam
+yakumono_param = GrBb.*; // type:grBb_YakumonoParam
+yakumono_param = GrCn.*; // type:grCorneria_YakumonoParam
+yakumono_param = GrCs.*; // type:grCastle_YakumonoParam
+yakumono_param = GrFs.*; // type:grFourside_YakumonoParam
+yakumono_param = GrFz.*; // type:grFlatzone_YakumonoParam
+yakumono_param = GrGb.*; // type:grGb_StageAttr
+yakumono_param = GrGd.*; // type:grGarden_YakumonoParam
+yakumono_param = GrGr.*; // type:grGreens_YakumonoParam
+yakumono_param = GrHe.*; // type:grHeal_UnkData
+yakumono_param = GrI1.*; // type:grInishie1_YakumonoParam
+yakumono_param = GrI2.*; // type:grInishie2_YakumonoParam
+yakumono_param = GrIm.*; // type:grIceMt_YakumonoParam
+yakumono_param = GrIz.*; // type:grIzumi_YakumonoParam
+yakumono_param = GrKg.*; // type:grKongo_YakumonoParam
+yakumono_param = GrKr.*; // type:grKraid_YakumonoParam
+yakumono_param = GrMc.*; // type:grMc_YakumonoParam
+yakumono_param = GrNBa.*; // type:grBattle_YakumonoParam
+yakumono_param = GrNBr.*; // type:grBigBlueRoute_YakumonoParam
+yakumono_param = GrNFg.*; // type:grFigureGet_Params
+yakumono_param = GrNKr.*; // type:grKinokoRoute_YakumonoParam
+yakumono_param = GrNLa.*; // type:grLast_YakumonoParam
+yakumono_param = GrNPo.*; // type:grPushon_YakumonoParam
+yakumono_param = GrNSr.*; // type:grShrineRoute_YakumonoParam
+yakumono_param = GrNZr.*; // type:grZebesRoute_YakumonoParam
+yakumono_param = GrOk.*; // type:grOldKongo_YakumonoParam
+yakumono_param = GrOp.*; // type:grOldpupupu_YakumonoParam
+yakumono_param = GrOt.*; // type:grOnett_StageParam
+yakumono_param = GrOy.*; // type:grOldYoshi_YakumonoParam
+yakumono_param = GrPs.*; // type:grPStadium_YakumonoParam
+yakumono_param = GrRc.*; // type:grRCruise_YakumonoParam
+yakumono_param = GrSt.*; // type:grStory_YakumonoParam
+yakumono_param = GrTFc.*; // type:grTFalco_YakumonoParam
+yakumono_param = GrTFx.*; // type:grTFox_YakumonoParam
+yakumono_param = GrTGn.*; // type:grTGn_YakumonoParam
+yakumono_param = GrTMt.*; // type:grTMewtwo_UnkStruct
+yakumono_param = GrTPr.*; // type:grTPrSpecialParams
+yakumono_param = GrVe.*; // type:grVenom_YakumonoParam
+yakumono_param = GrYt.*; // type:YorsterParams
+yakumono_param = GrZe.*; // type:grZe_YakumonoParam
 
 // Demo motions: packed archives the game relocates itself, like Pl??AJ
 ftDemo*MotionFile* = *; // type:u8[]
@@ -80,77 +80,77 @@ ScToyLightMaster6_scene_lights = *; // type:LightList*[4] count:4
 // Scenes whose loaders aren't typed or decompiled
 *_scene_data = *; // type:SceneDesc
 *_scene_lights = *; // type:LightList*[]
-visual*Scene = Vi*.dat; // type:SceneDesc
-cut3Bg*Scene = GmRgEBG*.dat; // type:SceneDesc
+visual*Scene = Vi*.*; // type:SceneDesc
+cut3Bg*Scene = GmRgEBG*.*; // type:SceneDesc
 
 // Memory card banners and icons
-MemCardBanner_* = LbMcGame.dat; // type:u8[]
-MemCardIcon_* = LbMcGame.dat; // type:u8[]
-MemSnapBanner_* = LbMcSnap.dat; // type:u8[]
-MemSnapIcon_* = LbMcSnap.dat; // type:u8[]
+MemCardBanner_* = LbMcGame.*; // type:u8[]
+MemCardIcon_* = LbMcGame.*; // type:u8[]
+MemSnapBanner_* = LbMcSnap.*; // type:u8[]
+MemSnapIcon_* = LbMcSnap.*; // type:u8[]
 
 // Kirby's copy abilities (see ft_80459B88_t)
-ftDataKirbyCopyCaptain = PlKbCpCa.dat; // type:ftKbCopyHat
-ftDataKirbyCopyGanon = PlKbCpGn.dat; // type:ftKbCopyHat
-ftDataKirbyCopyMario = PlKbCpMr.dat; // type:ftKbCopyHat_Item
-ftDataKirbyCopySamus = PlKbCpSs.dat; // type:ftKbCopyHat_Item
-ftDataKirbyCopyLuigi = PlKbCpLg.dat; // type:ftKbCopyHat_Item
-ftDataKirbyCopyDrmario = PlKbCpDr.dat; // type:ftKbCopyHat_Item
-ftDataKirbyCopyFox = PlKbCpFx.dat; // type:ftKbCopyHat_Items
-ftDataKirbyCopyNess = PlKbCpNs.dat; // type:ftKbCopyHat_Items
-ftDataKirbyCopyPeach = PlKbCpPe.dat; // type:ftKbCopyHat_Items
-ftDataKirbyCopyLink = PlKbCpLk.dat; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopySeak = PlKbCpSk.dat; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyPikachu = PlKbCpPk.dat; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyClink = PlKbCpCl.dat; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyPichu = PlKbCpPc.dat; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyKoopa = PlKbCpKp.dat; // type:ftKbCopyHat_ItemDynamics
-ftDataKirbyCopyPopo = PlKbCpPp.dat; // type:ftKbCopyHat_Popo
-ftDataKirbyCopyZelda = PlKbCpZd.dat; // type:ftKbCopyHat_Dynamics
-ftDataKirbyCopyMars = PlKbCpMs.dat; // type:ftKbCopyHat_Sword
-ftDataKirbyCopyEmblem = PlKbCpFe.dat; // type:ftKbCopyHat_Sword
-ftDataKirbyCopyYoshi = PlKbCpYs.dat; // type:ftKbCopyHat_Yoshi
-ftDataKirbyCopyDonkey = PlKbCpDk.dat; // type:ftKbCopyParts
-ftDataKirbyCopyPurin = PlKbCpPr.dat; // type:ftKbCopyParts_Dynamics
-ftDataKirbyCopyMewtwo = PlKbCpMt.dat; // type:ftKbCopyParts_ItemDynamics
-ftDataKirbyCopyFalco = PlKbCpFc.dat; // type:ftKbCopyParts_Items
-ftDataKirbyCopyGamewatch = PlKbCpGw.dat; // type:ftKbCopyParts_GameWatch
+ftDataKirbyCopyCaptain = PlKbCpCa.*; // type:ftKbCopyHat
+ftDataKirbyCopyGanon = PlKbCpGn.*; // type:ftKbCopyHat
+ftDataKirbyCopyMario = PlKbCpMr.*; // type:ftKbCopyHat_Item
+ftDataKirbyCopySamus = PlKbCpSs.*; // type:ftKbCopyHat_Item
+ftDataKirbyCopyLuigi = PlKbCpLg.*; // type:ftKbCopyHat_Item
+ftDataKirbyCopyDrmario = PlKbCpDr.*; // type:ftKbCopyHat_Item
+ftDataKirbyCopyFox = PlKbCpFx.*; // type:ftKbCopyHat_Items
+ftDataKirbyCopyNess = PlKbCpNs.*; // type:ftKbCopyHat_Items
+ftDataKirbyCopyPeach = PlKbCpPe.*; // type:ftKbCopyHat_Items
+ftDataKirbyCopyLink = PlKbCpLk.*; // type:ftKbCopyHat_ItemsDynamics
+ftDataKirbyCopySeak = PlKbCpSk.*; // type:ftKbCopyHat_ItemsDynamics
+ftDataKirbyCopyPikachu = PlKbCpPk.*; // type:ftKbCopyHat_ItemsDynamics
+ftDataKirbyCopyClink = PlKbCpCl.*; // type:ftKbCopyHat_ItemsDynamics
+ftDataKirbyCopyPichu = PlKbCpPc.*; // type:ftKbCopyHat_ItemsDynamics
+ftDataKirbyCopyKoopa = PlKbCpKp.*; // type:ftKbCopyHat_ItemDynamics
+ftDataKirbyCopyPopo = PlKbCpPp.*; // type:ftKbCopyHat_Popo
+ftDataKirbyCopyZelda = PlKbCpZd.*; // type:ftKbCopyHat_Dynamics
+ftDataKirbyCopyMars = PlKbCpMs.*; // type:ftKbCopyHat_Sword
+ftDataKirbyCopyEmblem = PlKbCpFe.*; // type:ftKbCopyHat_Sword
+ftDataKirbyCopyYoshi = PlKbCpYs.*; // type:ftKbCopyHat_Yoshi
+ftDataKirbyCopyDonkey = PlKbCpDk.*; // type:ftKbCopyParts
+ftDataKirbyCopyPurin = PlKbCpPr.*; // type:ftKbCopyParts_Dynamics
+ftDataKirbyCopyMewtwo = PlKbCpMt.*; // type:ftKbCopyParts_ItemDynamics
+ftDataKirbyCopyFalco = PlKbCpFc.*; // type:ftKbCopyParts_Items
+ftDataKirbyCopyGamewatch = PlKbCpGw.*; // type:ftKbCopyParts_GameWatch
 
 // Each fighter archive's ftData root: the fighter kind the archive belongs
 // to, which the data doesn't hold (see ftData_803C1F40 in ftdata.c).
-ftDataMario = PlMr.dat; // bind:ftData::kind=Ft_Kind_Mario
-ftDataFox = PlFx.dat; // bind:ftData::kind=Ft_Kind_Fox
-ftDataCaptain = PlCa.dat; // bind:ftData::kind=Ft_Kind_Captain
-ftDataDonkey = PlDk.dat; // bind:ftData::kind=Ft_Kind_Donkey
-ftDataKirby = PlKb.dat; // bind:ftData::kind=Ft_Kind_Kirby
-ftDataKoopa = PlKp.dat; // bind:ftData::kind=Ft_Kind_Koopa
-ftDataLink = PlLk.dat; // bind:ftData::kind=Ft_Kind_Link
-ftDataSeak = PlSk.dat; // bind:ftData::kind=Ft_Kind_Seak
-ftDataNess = PlNs.dat; // bind:ftData::kind=Ft_Kind_Ness
-ftDataPeach = PlPe.dat; // bind:ftData::kind=Ft_Kind_Peach
-ftDataPopo = PlPp.dat; // bind:ftData::kind=Ft_Kind_Popo
-ftDataNana = PlNn.dat; // bind:ftData::kind=Ft_Kind_Nana
-ftDataPikachu = PlPk.dat; // bind:ftData::kind=Ft_Kind_Pikachu
-ftDataSamus = PlSs.dat; // bind:ftData::kind=Ft_Kind_Samus
-ftDataYoshi = PlYs.dat; // bind:ftData::kind=Ft_Kind_Yoshi
-ftDataPurin = PlPr.dat; // bind:ftData::kind=Ft_Kind_Purin
-ftDataMewtwo = PlMt.dat; // bind:ftData::kind=Ft_Kind_Mewtwo
-ftDataLuigi = PlLg.dat; // bind:ftData::kind=Ft_Kind_Luigi
-ftDataMars = PlMs.dat; // bind:ftData::kind=Ft_Kind_Mars
-ftDataZelda = PlZd.dat; // bind:ftData::kind=Ft_Kind_Zelda
-ftDataClink = PlCl.dat; // bind:ftData::kind=Ft_Kind_CLink
-ftDataDrmario = PlDr.dat; // bind:ftData::kind=Ft_Kind_DrMario
-ftDataFalco = PlFc.dat; // bind:ftData::kind=Ft_Kind_Falco
-ftDataPichu = PlPc.dat; // bind:ftData::kind=Ft_Kind_Pichu
-ftDataGamewatch = PlGw.dat; // bind:ftData::kind=Ft_Kind_GameWatch
-ftDataGanon = PlGn.dat; // bind:ftData::kind=Ft_Kind_Ganon
-ftDataEmblem = PlFe.dat; // bind:ftData::kind=Ft_Kind_Emblem
-ftDataMasterhand = PlMh.dat; // bind:ftData::kind=Ft_Kind_MasterH
-ftDataCrazyhand = PlCh.dat; // bind:ftData::kind=Ft_Kind_CrezyH
-ftDataBoy = PlBo.dat; // bind:ftData::kind=Ft_Kind_Boy
-ftDataGirl = PlGl.dat; // bind:ftData::kind=Ft_Kind_Girl
-ftDataGkoopa = PlGk.dat; // bind:ftData::kind=Ft_Kind_GKoops
-ftDataSandbag = PlSb.dat; // bind:ftData::kind=Ft_Kind_Sandbag
+ftDataMario = PlMr.*; // bind:ftData::kind=Ft_Kind_Mario
+ftDataFox = PlFx.*; // bind:ftData::kind=Ft_Kind_Fox
+ftDataCaptain = PlCa.*; // bind:ftData::kind=Ft_Kind_Captain
+ftDataDonkey = PlDk.*; // bind:ftData::kind=Ft_Kind_Donkey
+ftDataKirby = PlKb.*; // bind:ftData::kind=Ft_Kind_Kirby
+ftDataKoopa = PlKp.*; // bind:ftData::kind=Ft_Kind_Koopa
+ftDataLink = PlLk.*; // bind:ftData::kind=Ft_Kind_Link
+ftDataSeak = PlSk.*; // bind:ftData::kind=Ft_Kind_Seak
+ftDataNess = PlNs.*; // bind:ftData::kind=Ft_Kind_Ness
+ftDataPeach = PlPe.*; // bind:ftData::kind=Ft_Kind_Peach
+ftDataPopo = PlPp.*; // bind:ftData::kind=Ft_Kind_Popo
+ftDataNana = PlNn.*; // bind:ftData::kind=Ft_Kind_Nana
+ftDataPikachu = PlPk.*; // bind:ftData::kind=Ft_Kind_Pikachu
+ftDataSamus = PlSs.*; // bind:ftData::kind=Ft_Kind_Samus
+ftDataYoshi = PlYs.*; // bind:ftData::kind=Ft_Kind_Yoshi
+ftDataPurin = PlPr.*; // bind:ftData::kind=Ft_Kind_Purin
+ftDataMewtwo = PlMt.*; // bind:ftData::kind=Ft_Kind_Mewtwo
+ftDataLuigi = PlLg.*; // bind:ftData::kind=Ft_Kind_Luigi
+ftDataMars = PlMs.*; // bind:ftData::kind=Ft_Kind_Mars
+ftDataZelda = PlZd.*; // bind:ftData::kind=Ft_Kind_Zelda
+ftDataClink = PlCl.*; // bind:ftData::kind=Ft_Kind_CLink
+ftDataDrmario = PlDr.*; // bind:ftData::kind=Ft_Kind_DrMario
+ftDataFalco = PlFc.*; // bind:ftData::kind=Ft_Kind_Falco
+ftDataPichu = PlPc.*; // bind:ftData::kind=Ft_Kind_Pichu
+ftDataGamewatch = PlGw.*; // bind:ftData::kind=Ft_Kind_GameWatch
+ftDataGanon = PlGn.*; // bind:ftData::kind=Ft_Kind_Ganon
+ftDataEmblem = PlFe.*; // bind:ftData::kind=Ft_Kind_Emblem
+ftDataMasterhand = PlMh.*; // bind:ftData::kind=Ft_Kind_MasterH
+ftDataCrazyhand = PlCh.*; // bind:ftData::kind=Ft_Kind_CrezyH
+ftDataBoy = PlBo.*; // bind:ftData::kind=Ft_Kind_Boy
+ftDataGirl = PlGl.*; // bind:ftData::kind=Ft_Kind_Girl
+ftDataGkoopa = PlGk.*; // bind:ftData::kind=Ft_Kind_GKoops
+ftDataSandbag = PlSb.*; // bind:ftData::kind=Ft_Kind_Sandbag
 
 // Pointer tables whose loaders declare only the first element's type: how
 // many elements there are. `count:*` lists end in a null pointer, then the
@@ -171,37 +171,37 @@ SIS_GrHomerunData = *; // count:4
 
 // Event Match level table: the loader's destination is `gm_804D6900_t** [2]`,
 // so it records no root type. One entry per Event Match (1..51).
-sqEventInitDataLevelTbl = GmEvent.dat; // type:gm_804D6900_t*[51]
+sqEventInitDataLevelTbl = GmEvent.*; // type:gm_804D6900_t*[51]
 
 // Rumble and background-flash tables: the loaders type the elements but no
 // code bound gives how many there are. lb_80014574 indexes lbRumbleData by
 // its rumble id (callers use up to 0x20), and lbBgFlash_80021C48 indexes
 // lbBgFlashColAnimData by its flash id (callers use up to 0xE).
-lbRumbleData = LbRb.dat; // count:*
-lbBgFlashColAnimData = LbBf.dat; // count:*
+lbRumbleData = LbRb.*; // count:*
+lbBgFlashColAnimData = LbBf.*; // count:*
 
 // The memory-card snapshot icon/banner pointers, as the pointer member of
 // LbMcSnapMemSnapIconData (lbSnap_GetMemSnapIconData and lbSnap_8001BF04
 // read [0].ptr and [1].ptr). The loader casts its destination to void**,
 // so it records no root type.
-MemSnapIconData = LbMcSnap.dat; // type:u8*[3]
+MemSnapIconData = LbMcSnap.*; // type:u8*[3]
 
 // Tournament bracket seed tables, one BracketSrcEntry per symbol extent
 // (gmtoulib.c steps through them; the count it consumes is per match count).
-tournament_box2_array = TmBox.dat; // count:218
-tournament_box3_array = TmBox.dat; // count:41
-tournament_box4_array = TmBox.dat; // count:243
+tournament_box2_array = TmBox.*; // count:218
+tournament_box3_array = TmBox.*; // count:41
+tournament_box4_array = TmBox.*; // count:243
 
 // Trophy metadata tables. Toy_803102D0 and loadTrophyMetadata load them into
 // ToyModelFile*, TrophyData*, ToyNameData*, s16* and TyDspEntry* pointers,
 // so the loaders type only the first element; each table runs to the next
 // symbol.
-tyModelFileTbl = TyDataf.dat; // count:*
-tyModelFileUsTbl = TyDataf.dat; // count:*
-tyInitModelTbl = TyDatai.dat; // count:*
-tyInitModelDTbl = TyDatai.dat; // count:*
-tyNoGetUsTbl = TyDatai.dat; // count:*
-tyExpDifferentTbl = TyDatai.dat; // count:*
-tyModelSortTbl = TyDatai.dat; // count:*
-tyDisplayModelTbl = TyDatai.dat; // count:*
-tyDisplayModelUsTbl = TyDatai.dat; // count:*
+tyModelFileTbl = TyDataf.*; // count:*
+tyModelFileUsTbl = TyDataf.*; // count:*
+tyInitModelTbl = TyDatai.*; // count:*
+tyInitModelDTbl = TyDatai.*; // count:*
+tyNoGetUsTbl = TyDatai.*; // count:*
+tyExpDifferentTbl = TyDatai.*; // count:*
+tyModelSortTbl = TyDatai.*; // count:*
+tyDisplayModelTbl = TyDatai.*; // count:*
+tyDisplayModelUsTbl = TyDatai.*; // count:*
