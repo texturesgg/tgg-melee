@@ -6,9 +6,10 @@
 //! What the walk typed is converted field by field. Bytes it did not type
 //! (texels, vertex arrays, display lists, `DAT_BLOB` formats and anything
 //! unreached) are copied as they are: the GX layer reads them in the
-//! console's byte order. `DAT_SCRIPT` commands keep their 32-bit words, so
-//! a pointer in a command becomes the offset of its target from the word
-//! itself.
+//! console's byte order. `DAT_SCRIPT` commands keep their 32-bit words in
+//! the console's byte order too, which the game reads with big-endian
+//! storage order to keep their bitfields; a pointer in a command becomes
+//! the offset of its target from the word itself, also big-endian.
 
 use crate::{
     dwarf::{
@@ -405,7 +406,7 @@ impl<'a> Converter<'a> {
         for (at, target) in std::mem::take(&mut self.script_slots) {
             let dst = self.locate(&spans, target);
             let relative = (dst as i64 - at as i64) as i32;
-            self.out[at as usize..][..4].copy_from_slice(&relative.to_le_bytes());
+            self.out[at as usize..][..4].copy_from_slice(&relative.to_be_bytes());
         }
         pointers.sort_unstable();
         self.stats.pointers = pointers.len();
@@ -841,7 +842,7 @@ impl<'a> Converter<'a> {
                 self.script_slots.push((dst, self.word(at)));
                 self.stats.script_pointers += 1;
             } else {
-                self.scalar(at, dst, 4);
+                self.copy(at, dst, 4);
             }
         }
     }
