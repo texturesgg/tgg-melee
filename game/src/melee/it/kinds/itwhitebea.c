@@ -282,12 +282,12 @@ void it_802E3784(Item_GObj* gobj, Item_GObj* ref_gobj)
     it_8026B894(gobj, ref_gobj);
 }
 
-/// This function only called by itFreeze_Logic17_PickedUp from itfreeze, so
-/// using those item vars
+/// This function only called by itFreeze_Logic17_PickedUp from itfreeze, on
+/// the item stored in itFreeze_ItemVars::unk_1C.
 void it_802E37A4(Item_GObj* gobj)
 {
     if (gobj != NULL) {
-        GET_ITEM(gobj)->xDD4_itemVar.freeze.x20 = NULL;
+        GET_ITEM(gobj)->xDD4_itemVar.whitebea.x20 = NULL;
     }
 }
 

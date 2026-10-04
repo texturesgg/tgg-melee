@@ -53,7 +53,7 @@ void ftMh_MS_363_801530A4(HSD_GObj* gobj)
     {
         int rand;
         rand = HSD_Randi(da->xE8 - da->xE4);
-        fp->mv.mh.unk0.x50 = da->xE4 + rand;
+        fp->mv.mh.unk0.x44_u.mh.x50 = da->xE4 + rand;
     }
 
     fp->cmd_vars[0] = 0;
@@ -69,17 +69,17 @@ void ftMh_FingerGun1_Anim(HSD_GObj* gobj)
         fp->cmd_vars[2] = 1;
 
         {
-            float f = fp->mv.mh.unk0.x50 - 1;
-            fp->mv.mh.unk0.x50 = f;
+            float f = fp->mv.mh.unk0.x44_u.mh.x50 - 1;
+            fp->mv.mh.unk0.x44_u.mh.x50 = f;
             if (f < 0) {
                 ftData* data = fp->ft_data;
                 ftMasterHand_SpecialAttrs* da = (void*) data->ext_attr;
                 ftMh_MS_364_801533CC(gobj);
 
                 if (ftLib_GetPercent(gobj) > da->xEC) {
-                    fp->mv.mh.unk0.x54 = da->xF0;
+                    fp->mv.mh.unk0.x44_u.mh.x54 = da->xF0;
                 } else {
-                    fp->mv.mh.unk0.x54 = 1;
+                    fp->mv.mh.unk0.x44_u.mh.x54 = 1;
                 }
 
                 fp->cmd_vars[2] = 0;
@@ -195,7 +195,7 @@ void ftMh_FingerGun2_Anim(HSD_GObj* gobj)
 {
     if (!ftAnim_IsFramesRemaining(gobj)) {
         Fighter* fp = GET_FIGHTER(gobj);
-        if (--fp->mv.mh.unk0.x54 == 0) {
+        if (--fp->mv.mh.unk0.x44_u.mh.x54 == 0) {
             ftAnim_SetAnimRate(gobj, 1);
             ftMh_MS_365_80153730(gobj);
         } else {

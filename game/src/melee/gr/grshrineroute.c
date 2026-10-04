@@ -300,12 +300,12 @@ void fn_80208A38(HSD_GObj* gobj)
         jobj = Ground_801C2CF4(i + 0xBD);
         if (jobj != NULL) {
             if (*flag != 0) {
-                gp->u.map.symbol[i] = grShrineRoute_802088C0(3);
+                gp->u.shrineroute.symbol[i] = grShrineRoute_802088C0(3);
             } else {
-                gp->u.map.symbol[i] = grShrineRoute_802088C0(1);
+                gp->u.shrineroute.symbol[i] = grShrineRoute_802088C0(1);
             }
             lb_8000B1CC(jobj, NULL, &pos);
-            effect = gp->u.map.symbol[i];
+            effect = gp->u.shrineroute.symbol[i];
             if (effect != NULL) {
                 if ((ejobj = GET_JOBJ(effect)) != NULL) {
                     HSD_JObjSetTranslate(ejobj, &pos);
@@ -344,7 +344,7 @@ void grShrineRoute_80208D14(Ground_GObj* gobj)
     stage_info.x6DC = 0;
 
     for (i = 0; i < 6; i++) {
-        gp->u.map.symbol[i] = NULL;
+        gp->u.shrineroute.symbol[i] = NULL;
     }
 
     ftCo_800C07F8(gobj, 3, grShrineRoute_8020AE08);
@@ -435,10 +435,13 @@ void grShrineRoute_80208F70(Ground_GObj* gobj)
             ix = result - 0xBD;
             if (!(gp->u.shrineroute.xC6 & (1 << ix))) {
                 gp->u.shrineroute.xC8 = (u16) result;
-                HSD_ASSERT(0x213, gp->u.map.symbol[ix]);
+                HSD_ASSERTMSG(0x213, gp->u.shrineroute.symbol[ix],
+                                  "gp->u.map.symbol[ix]");
                 {
-                    s32 mid = ((Ground*) gp->u.map.symbol[(u32) ix]->user_data)
-                                  ->map_id;
+                    s32 mid =
+                        ((Ground*) gp->u.shrineroute.symbol[(u32) ix]
+                             ->user_data)
+                            ->map_id;
                     if (player != NULL) {
                         Player_80031790((s32) ftLib_GetPlayerIndex(player));
                     }
@@ -1502,8 +1505,8 @@ void grShrineRoute_8020AF38(HSD_GObj* gobj, s32 arg1)
 
     pgobj = Ground_GetP1Fighter();
 
-    if (gp->u.map.symbol[ix] != NULL) {
-        HSD_GObj** symbol = gp->u.map.symbol;
+    if (gp->u.shrineroute.symbol[ix] != NULL) {
+        HSD_GObj** symbol = gp->u.shrineroute.symbol;
         f32 scale;
         s32 map_id;
         PAD_STACK(4);
@@ -1517,7 +1520,7 @@ void grShrineRoute_8020AF38(HSD_GObj* gobj, s32 arg1)
         }
         jobj = Ground_801C2CF4(arg1);
         efSync_Spawn(0x428, gobj, jobj, &scale);
-        Ground_801C4A08(gp->u.map.symbol[ix]);
+        Ground_801C4A08(gp->u.shrineroute.symbol[ix]);
         *symbolp = NULL;
         if (pgobj != NULL) {
             ftLib_StartRumble(pgobj, 0xB, 0x1E);
@@ -1534,14 +1537,14 @@ void grShrineRoute_8020B020(HSD_GObj* gobj, int r4, int r5)
     comp = r4 - 189;
     for (i = 0; i < 6; i++) {
         if (r4 == -1 || i != comp) {
-            if (gp->u.map.symbol[i]) {
-                if (GET_JOBJ(gp->u.map.symbol[i])) {
+            if (gp->u.shrineroute.symbol[i]) {
+                if (GET_JOBJ(gp->u.shrineroute.symbol[i])) {
                     if (r5) {
-                        HSD_JObjSetFlagsAll(gp->u.map.symbol[i]->hsd_obj,
-                                            JOBJ_HIDDEN);
+                        HSD_JObjSetFlagsAll(
+                            gp->u.shrineroute.symbol[i]->hsd_obj, JOBJ_HIDDEN);
                     } else {
-                        HSD_JObjClearFlagsAll(gp->u.map.symbol[i]->hsd_obj,
-                                              JOBJ_HIDDEN);
+                        HSD_JObjClearFlagsAll(
+                            gp->u.shrineroute.symbol[i]->hsd_obj, JOBJ_HIDDEN);
                     }
                 }
             }

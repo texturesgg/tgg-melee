@@ -316,7 +316,8 @@ void ftKb_SpecialHi_800F3B28(Fighter_GObj* gobj)
         var_f5 = 0.0f;
         temp_f3 = fp->gr_vel;
         temp_f2 =
-            temp_f1 * (fp->mv.co.common.x58.x * fp->co_attrs.ground_friction);
+            temp_f1 *
+            (fp->mv.kb.speciallw.x54[0].y * fp->co_attrs.ground_friction);
         var_f1_2 = ABS(fp->gr_vel);
         if (ABS(temp_f2) > var_f1_2) {
             var_f4 = -fp->gr_vel;
@@ -331,7 +332,8 @@ void ftKb_SpecialHi_800F3B28(Fighter_GObj* gobj)
         var_f4 = 0.0f;
         var_f5 =
             (1.0f + (1.0f - temp_f1)) *
-            (fp->mv.co.common.x4C.z * dat_attr->speciallw_slide_acceleration);
+            (fp->mv.kb.speciallw.x54[0].x *
+             dat_attr->speciallw_slide_acceleration);
     }
     fp->xE4_ground_accel_1 = fp->mv.kb.speciallw.x88[8] * (var_f5 + var_f4);
     fp->gr_vel *= fp->mv.kb.speciallw.x88[8];
@@ -351,11 +353,13 @@ void ftKb_SpecialHi_800F3B28(Fighter_GObj* gobj)
         fp->xE4_ground_accel_1 =
             dat_attr->speciallw_slide_max_speed - fp->gr_vel;
     }
-    fp->x74_self_accel.x = fp->mv.co.common.x58.x * fp->xE4_ground_accel_1;
-    fp->x74_self_accel.y = -fp->mv.co.common.x4C.z * fp->xE4_ground_accel_1;
+    fp->x74_self_accel.x =
+        fp->mv.kb.speciallw.x54[0].y * fp->xE4_ground_accel_1;
+    fp->x74_self_accel.y =
+        -fp->mv.kb.speciallw.x54[0].x * fp->xE4_ground_accel_1;
     fp->x74_self_accel.z = 0.0f;
-    fp->self_vel.x = fp->mv.co.common.x58.x * fp->gr_vel;
-    fp->self_vel.y = -fp->mv.co.common.x4C.z * fp->gr_vel;
+    fp->self_vel.x = fp->mv.kb.speciallw.x54[0].y * fp->gr_vel;
+    fp->self_vel.y = -fp->mv.kb.speciallw.x54[0].x * fp->gr_vel;
     fp->self_vel.z = 0.0f;
 }
 
@@ -703,7 +707,7 @@ static inline void ftKb_SpecialLw_SetStoneVecs(Fighter_GObj* gobj, Fighter* fp,
         angle = -angle;
     }
     if (angle >= da->speciallw_min_slant_angle_slide) {
-        fp->gr_vel = fp->mv.co.common.x18 * da->speciallw_slide_max_speed;
+        fp->gr_vel = fp->mv.kb.speciallw.x18.x * da->speciallw_slide_max_speed;
     }
 }
 

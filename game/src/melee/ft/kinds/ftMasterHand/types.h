@@ -115,23 +115,49 @@ union ftMasterHand_MotionVars {
         float x1C;
         int x20;
         float x24;
-        int x28;
-        int x2C;
-        int x30;
-        int x34;
-        int x38;
-        int x3C;
-        int x40;
-        int x44;
-        int x48;
-        int x4C;
-        float x50;
-        int x54;
-        Vec3 x58;
-        Vec3 x64;
-        int x70;
-        int x74;
-        int x78;
+        /// Kept across states. MasterHand holds sound IDs, then item
+        /// GObjs; CrazyHand holds item GObjs, then sound IDs.
+        union ftMasterHand_Unk0Vars_x28 {
+            struct ftMasterHand_Unk0Vars_x28_mh {
+                int x28;
+                int x2C;
+                int x30;
+                Item_GObj* x34;
+                Item_GObj* x38;
+                Item_GObj* x3C;
+                Item_GObj* x40;
+            } mh;
+            struct ftMasterHand_Unk0Vars_x28_ch {
+                Item_GObj* x28;
+                Item_GObj* x2C;
+                Item_GObj* x30;
+                Item_GObj* x34;
+                int x38;
+                int x3C;
+                int x40;
+            } ch;
+        } x28_u;
+        union ftMasterHand_Unk0Vars_x44 {
+            struct ftMasterHand_Unk0Vars_x44_mh {
+                int x44;
+                int x48;
+                int x4C;
+                float x50;
+                int x54;
+                Vec3 x58;
+                Vec3 x64;
+                int x70;
+                int x74;
+                int x78;
+            } mh;
+            struct ftMasterHand_Unk0Vars_x44_ch {
+                Vec3 x44;
+                Vec3 x50;
+                int x5C;
+                int x60;
+                int x64;
+            } ch;
+        } x44_u;
     } unk0;
 
     struct ftMasterHand_Unk4Vars {
@@ -144,46 +170,6 @@ union ftMasterHand_MotionVars {
         float x0;
         float x4;
     } unk13;
-
-    struct ftMasterHand_FingerBeamVars {
-        /*  +0 fp+2340 */ char pad_0[0x34];
-        /* +34 fp+2374 */ Item_GObj* x34;
-        /* +38 fp+2378 */ Item_GObj* x38;
-        /* +3C fp+237C */ Item_GObj* x3C;
-        /* +40 fp+2380 */ Item_GObj* x40;
-    } fingerbeam;
-
-    struct ftMasterHand_GrabVars {
-        char pad_0[0x28];
-        Item_GObj* x28;
-        Item_GObj* x2C;
-        Item_GObj* x30;
-        Item_GObj* x34;
-    } grab;
-
-    struct ftMasterHand_Damage_0 {
-        /*  +0 fp+2340 */ char pad_0[0x28];
-        /* +28 fp+2368 */ int x28;
-        /* +2C fp+236C */ int x2C;
-        /* +30 fp+2370 */ int x30;
-        /* +34 fp+2374 */ Item_GObj* x34;
-        /* +38 fp+2378 */ Item_GObj* x38;
-        /* +3C fp+237C */ Item_GObj* x3C;
-        /* +40 fp+2380 */ Item_GObj* x40;
-    } dmg0;
-
-    struct ftCrazyHand_DamageVars {
-        /*  +0 fp+2340 */ char pad_0[0x60];
-        /* +60 fp+23A0 */ int x60;
-        /* +64 fp+23A4 */ int x64;
-    } ch_dmg;
-
-    struct ftCrazyHand_BackCrushVars {
-        /* +0 fp+2340 */ char pad_0[0x44];
-        /* +44 fp+2384 */ Vec3 x44;
-        /* +50 fp+2390 */ Vec3 x50;
-        /* +5C fp+239C */ int x5C;
-    } ch_backcrush;
 };
 
 #endif

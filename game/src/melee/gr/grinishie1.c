@@ -784,12 +784,12 @@ void grInishie1_801FBAA0(HSD_GObj* gobj, s32 ix)
         lb_8000B1CC(mapgp->u.inishie1.block[ix].jobj2, NULL, &position);
         HSD_JObjSetTranslate(hatena_jobj, &position);
 
-        hatena_gp->u.inishie13.xC4 = mapgp->u.inishie1.block[ix].jobj2;
+        hatena_gp->u.inishie12.xC4 = mapgp->u.inishie1.block[ix].jobj2;
 
         if (mapgp->u.inishie1.block[ix].x2 == 0 ||
             mapgp->u.inishie1.block[ix].x2 == 1)
         {
-            hatena_gp->u.inishie13.xCC = 1;
+            hatena_gp->u.inishie12.xCC = 1;
         }
 
         DOBJ_LOOP(mapgp->u.inishie1.block[ix].jobj2);
