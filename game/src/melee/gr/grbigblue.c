@@ -2752,6 +2752,8 @@ void grBigBlue_801EB4AC(Ground_GObj* gobj)
     mpLib_80058560();
 }
 
+/// Read as a byte or as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 typedef struct grBb_ByteBits {
     u8 b0 : 1;
     u8 b1 : 1;
@@ -2762,6 +2764,7 @@ typedef struct grBb_ByteBits {
     u8 b6 : 1;
     u8 b7 : 1;
 } grBb_ByteBits;
+CONSOLE_ORDER_END
 
 u32 lbl_803E3010[] = {
     0x0006DDD2,
