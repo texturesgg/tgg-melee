@@ -1,3 +1,4 @@
 [submodule "extern/aurora"]
 	path = extern/aurora
-	url = https://github.com/r-burns/aurora
+	url = https://github.com/texturesgg/aurora
+	branch = tgg
