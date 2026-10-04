@@ -614,7 +614,7 @@ void ftMh_Init_OnLoad(HSD_GObj* gobj)
     ftData* ftdata = fp->ft_data;
     ftData_attr = ftdata->ext_attr;
     {
-        UNK_T* items = ftdata->x48_items;
+        UNK_T* items = (void**) ftdata->x48_items;
         PUSH_ATTRS(fp, ftMasterHand_SpecialAttrs);
         ftBossLib_ReportGObjSlotType(gobj);
         it_8026B3F8(items[0], It_Kind_MasterHand_Laser);

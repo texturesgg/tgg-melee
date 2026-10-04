@@ -470,7 +470,7 @@ void ftFc_Init_OnLoad(HSD_GObj* gobj)
     Fighter* fp = gobj->user_data;
     ftData* ftdata = fp->ft_data;
     s32* sa2;
-    void** items = ftdata->x48_items;
+    void** items = (void**) ftdata->x48_items;
 
     u8 _[8];
 

@@ -272,7 +272,7 @@ void ftSs_Init_OnDeath(HSD_GObj* gobj)
 void ftSs_Init_OnLoad(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    void** item_list = fp->ft_data->x48_items;
+    void** item_list = (void**) fp->ft_data->x48_items;
 
     fp->can_walljump = true;
 
@@ -356,7 +356,7 @@ void ftSs_Init_CreateThrowGrappleBeam(HSD_GObj* gobj, s32 motion_state,
     Vec3 scale;
 
     Fighter* fp = getFighter(gobj);
-    void** item_list = fp->ft_data->x48_items;
+    void** item_list = (void**) fp->ft_data->x48_items;
     struct UNK_SAMUS_S1* beam = item_list[4];
     ftCommon_SetAccessory(fp, beam->x0_joint);
 

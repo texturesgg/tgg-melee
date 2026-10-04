@@ -83,7 +83,7 @@ void ftSk_SpecialS_80110490(Fighter* fp)
 void ftSk_SpecialS_80110610(HSD_GObj* gobj, s32 arg1, float arg2)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    UNK_T* items = fp->ft_data->x48_items;
+    UNK_T* items = (void**) fp->ft_data->x48_items;
 
     u8 _[4];
 

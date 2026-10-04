@@ -462,7 +462,7 @@ void ftNs_Init_OnDeath(HSD_GObj* gobj)
 void ftNs_Init_OnLoad(HSD_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
-    void** item_list = fp->ft_data->x48_items;
+    void** item_list = (void**) fp->ft_data->x48_items;
 
     PUSH_ATTRS(fp, ftNessAttributes);
 

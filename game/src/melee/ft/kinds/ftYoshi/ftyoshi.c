@@ -456,7 +456,7 @@ void ftYs_Init_OnLoad(HSD_GObj* gobj)
     temp = temp_r27 = (struct S_UNK_YOSHI1*) fp->x5AC.xC[0];
     ft = fp->ft_data;
     temp_r28 = (struct S_UNK_YOSHI1*) fp->x5AC.xC[1];
-    item_list = ft->x48_items;
+    item_list = (void**) ft->x48_items;
     other_attr = ft->ext_attr;
 
     if (!temp) {

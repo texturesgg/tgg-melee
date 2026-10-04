@@ -325,7 +325,7 @@ void ftGk_Init_OnLoad(HSD_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
     ftData* ftdata = fp->ft_data;
-    void** items = ftdata->x48_items;
+    void** items = (void**) ftdata->x48_items;
 
     ftKp_Init_OnLoadForGKoopa(fp);
     it_8026B3F8(items[0], It_Kind_Koopa_Flame);

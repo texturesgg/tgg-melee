@@ -88,6 +88,42 @@ ftDataKirbyCopyMewtwo = PlKbCpMt.dat; // type:ftKbCopyParts_ItemDynamics
 ftDataKirbyCopyFalco = PlKbCpFc.dat; // type:ftKbCopyParts_Items
 ftDataKirbyCopyGamewatch = PlKbCpGw.dat; // type:ftKbCopyParts_GameWatch
 
+// Each fighter archive's ftData root: the fighter kind the archive belongs
+// to, which the data doesn't hold (see ftData_803C1F40 in ftdata.c).
+ftDataMario = PlMr.dat; // bind:ftData::kind=Ft_Kind_Mario
+ftDataFox = PlFx.dat; // bind:ftData::kind=Ft_Kind_Fox
+ftDataCaptain = PlCa.dat; // bind:ftData::kind=Ft_Kind_Captain
+ftDataDonkey = PlDk.dat; // bind:ftData::kind=Ft_Kind_Donkey
+ftDataKirby = PlKb.dat; // bind:ftData::kind=Ft_Kind_Kirby
+ftDataKoopa = PlKp.dat; // bind:ftData::kind=Ft_Kind_Koopa
+ftDataLink = PlLk.dat; // bind:ftData::kind=Ft_Kind_Link
+ftDataSeak = PlSk.dat; // bind:ftData::kind=Ft_Kind_Seak
+ftDataNess = PlNs.dat; // bind:ftData::kind=Ft_Kind_Ness
+ftDataPeach = PlPe.dat; // bind:ftData::kind=Ft_Kind_Peach
+ftDataPopo = PlPp.dat; // bind:ftData::kind=Ft_Kind_Popo
+ftDataNana = PlNn.dat; // bind:ftData::kind=Ft_Kind_Nana
+ftDataPikachu = PlPk.dat; // bind:ftData::kind=Ft_Kind_Pikachu
+ftDataSamus = PlSs.dat; // bind:ftData::kind=Ft_Kind_Samus
+ftDataYoshi = PlYs.dat; // bind:ftData::kind=Ft_Kind_Yoshi
+ftDataPurin = PlPr.dat; // bind:ftData::kind=Ft_Kind_Purin
+ftDataMewtwo = PlMt.dat; // bind:ftData::kind=Ft_Kind_Mewtwo
+ftDataLuigi = PlLg.dat; // bind:ftData::kind=Ft_Kind_Luigi
+ftDataMars = PlMs.dat; // bind:ftData::kind=Ft_Kind_Mars
+ftDataZelda = PlZd.dat; // bind:ftData::kind=Ft_Kind_Zelda
+ftDataClink = PlCl.dat; // bind:ftData::kind=Ft_Kind_CLink
+ftDataDrmario = PlDr.dat; // bind:ftData::kind=Ft_Kind_DrMario
+ftDataFalco = PlFc.dat; // bind:ftData::kind=Ft_Kind_Falco
+ftDataPichu = PlPc.dat; // bind:ftData::kind=Ft_Kind_Pichu
+ftDataGamewatch = PlGw.dat; // bind:ftData::kind=Ft_Kind_GameWatch
+ftDataGanon = PlGn.dat; // bind:ftData::kind=Ft_Kind_Ganon
+ftDataEmblem = PlFe.dat; // bind:ftData::kind=Ft_Kind_Emblem
+ftDataMasterhand = PlMh.dat; // bind:ftData::kind=Ft_Kind_MasterH
+ftDataCrazyhand = PlCh.dat; // bind:ftData::kind=Ft_Kind_CrezyH
+ftDataBoy = PlBo.dat; // bind:ftData::kind=Ft_Kind_Boy
+ftDataGirl = PlGl.dat; // bind:ftData::kind=Ft_Kind_Girl
+ftDataGkoopa = PlGk.dat; // bind:ftData::kind=Ft_Kind_GKoops
+ftDataSandbag = PlSb.dat; // bind:ftData::kind=Ft_Kind_Sandbag
+
 // Pointer tables whose loaders declare only the first element's type: how
 // many elements there are. `count:*` lists end in a null pointer, then the
 // next object.

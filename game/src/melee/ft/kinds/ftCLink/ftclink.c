@@ -321,7 +321,7 @@ void ftCl_Init_OnLoad(HSD_GObj* gobj)
     Fighter* fp = gobj->user_data;
     ftData* ftdata = fp->ft_data;
     ftLk_DatAttrs* ea = ftdata->ext_attr;
-    void** items = ftdata->x48_items;
+    void** items = (void**) ftdata->x48_items;
 
     fp->can_walljump = true;
     ea->attackairlw_hit_anim_frame_end =
