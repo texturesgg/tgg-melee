@@ -1674,6 +1674,7 @@ struct grShrineroute_GroundVars {
         /* +0 */ Vec3 offset;
         /* +C */ HSD_JObj* jobj;
     } platforms[3];
+    /* +44 gp+108 */ HSD_GObj* symbol[6];
 };
 
 struct grShrineroute_GroundVars2 {
