@@ -330,6 +330,11 @@ pub struct Converter<'a> {
     /// offset they point to in the original data.
     slots: Vec<(u64, u32)>,
     script_slots: Vec<(u64, u32)>,
+    /// Typed objects another object starts inside, by start: each ends
+    /// where the other begins.
+    cut: HashMap<u32, u32>,
+    /// While converting a cut object: where it ends.
+    limit: Option<u32>,
     stats: Stats,
 }
 
@@ -354,6 +359,8 @@ impl<'a> Converter<'a> {
             ends: BTreeMap::new(),
             slots: Vec::new(),
             script_slots: Vec::new(),
+            cut: HashMap::new(),
+            limit: None,
             stats: Stats::default(),
         }
     }
@@ -385,11 +392,13 @@ impl<'a> Converter<'a> {
                         continue;
                     };
                     let src_size = (span.end - span.src) as u64 / count.max(1);
+                    self.limit = self.cut.get(&span.src).copied();
                     for i in 0..count {
                         let src = span.src + (i * src_size) as u32;
                         let dst = span.dst + i * layout.size;
                         self.value(src, die, dst);
                     }
+                    self.limit = None;
                     let size = self.native_size(span);
                     self.ends.entry(span.end).or_insert(span.dst + size);
                     self.stats.typed_bytes += size;
@@ -500,12 +509,28 @@ impl<'a> Converter<'a> {
             .partition(|s| matches!(s.kind, Kind::Blob));
         let mut spans: Vec<Span> = Vec::new();
         for span in typed {
-            if let Some(last) = spans.last() {
-                if span.end <= last.end {
-                    continue;
-                }
-                if span.src < last.end {
-                    self.stats.overlaps += 1;
+            if let Some(last) = spans.last()
+                && span.src < last.end
+            {
+                // An object starting inside a single typed one, other than
+                // one of its own members, ends it there: the earlier type
+                // overruns its data
+                let cuts = match (last.kind, span.kind) {
+                    (Kind::Typed(outer, 1), Kind::Typed(inner, _)) => {
+                        span.src > last.src
+                            && !self.embeds(last.src, outer, span.src, inner)
+                    }
+                    _ => false,
+                };
+                if cuts {
+                    self.cut.insert(last.src, span.src);
+                    if let Some(last) = spans.last_mut() {
+                        last.end = span.src;
+                    }
+                } else {
+                    if span.end > last.end {
+                        self.stats.overlaps += 1;
+                    }
                     continue;
                 }
             }
@@ -589,6 +614,10 @@ impl<'a> Converter<'a> {
 
     fn native_size(&mut self, span: &Span) -> u64 {
         match span.kind {
+            Kind::Typed(die, 1) if self.cut.contains_key(&span.src) => {
+                let limit = self.cut[&span.src];
+                self.cut_size(span.src, die, limit)
+            }
             Kind::Typed(die, 1) => match self.extent_tail(span.src, die) {
                 Some((_, native)) => native,
                 None => self.native.layout(die).map_or(0, |l| l.size),
@@ -772,6 +801,9 @@ impl<'a> Converter<'a> {
                         }
                         continue;
                     }
+                    if self.past_limit(src, gc.members[i], ty) {
+                        continue;
+                    }
                     match (gc.members[i], native.members[i]) {
                         (Place::Bytes(from), Place::Bytes(to)) => {
                             self.value(src + from as u32, ty, dst + to)
@@ -786,6 +818,126 @@ impl<'a> Converter<'a> {
             }
             _ => {}
         }
+    }
+
+    /// Whether the object of type `die` at `src` has a member (at any depth)
+    /// of type `inner` starting at `at`.
+    fn embeds(&mut self, src: u32, die: DieId, at: u32, inner: DieId) -> bool {
+        let same = |c: &Self, a: DieId, b: DieId| {
+            let (Some(a), Some(b)) = (c.native.resolve(a), c.native.resolve(b))
+            else {
+                return false;
+            };
+            c.canonical.of(a).is_some() && c.canonical.of(a) == c.canonical.of(b)
+        };
+        if at == src && same(self, die, inner) {
+            return true;
+        }
+        let Some(resolved) = self.native.resolve(die) else {
+            return false;
+        };
+        let graph = self.graph;
+        match &graph.types[&resolved].kind {
+            TypeKind::Array {
+                element: Some(element),
+                ..
+            } => {
+                let size = self.gamecube.layout(*element).map_or(0, |l| l.size);
+                let whole = self.gamecube.layout(resolved).map_or(0, |l| l.size);
+                if size == 0 || at < src || u64::from(at - src) >= whole {
+                    return false;
+                }
+                let start = src + ((u64::from(at - src) / size) * size) as u32;
+                self.embeds(start, *element, at, inner)
+            }
+            TypeKind::Record { members, .. } => {
+                let Some(gc) = self.gamecube.layout(resolved) else {
+                    return false;
+                };
+                members.iter().enumerate().any(|(i, member)| {
+                    let (Some(ty), Place::Bytes(from)) = (member.ty, gc.members[i])
+                    else {
+                        return false;
+                    };
+                    let start = src + from as u32;
+                    let size = self.gamecube.layout(ty).map_or(0, |l| l.size);
+                    at >= start
+                        && u64::from(at - start) < size.max(1)
+                        && self.embeds(start, ty, at, inner)
+                })
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a member at `place` of a record at `src` reaches past the
+    /// object being converted, which another object cut short.
+    fn past_limit(&mut self, src: u32, place: Place, ty: DieId) -> bool {
+        let Some(limit) = self.limit else {
+            return false;
+        };
+        let end = match place {
+            Place::Bytes(from) => {
+                from + self.gamecube.layout(ty).map_or(0, |l| l.size)
+            }
+            Place::Bits(from, width) => (from + width).div_ceil(8),
+        };
+        u64::from(src) + end > u64::from(limit)
+    }
+
+    /// The native size of the object at `src` of type `die` when it's cut
+    /// short at `limit`: up to its first member that reaches past it.
+    fn cut_size(&mut self, src: u32, die: DieId, limit: u32) -> u64 {
+        let full = self.native.layout(die).map_or(0, |l| l.size);
+        let Some(mut die) = self.native.resolve(die) else {
+            return full;
+        };
+        // A union is as long as its chosen member
+        if let TypeKind::Record {
+            union: true,
+            members,
+            ..
+        } = &self.graph.types[&die].kind
+        {
+            let chosen = self
+                .canonical
+                .of(die)
+                .and_then(|id| self.walk.choices.get(&(src, id)).copied());
+            let Some(ty) = chosen.and_then(|i| members.get(i)).and_then(|m| m.ty)
+            else {
+                return full;
+            };
+            let Some(ty) = self.native.resolve(ty) else {
+                return full;
+            };
+            die = ty;
+        }
+        let graph = self.graph;
+        let TypeKind::Record { members, .. } = &graph.types[&die].kind else {
+            return full;
+        };
+        let (Some(gc), Some(native)) =
+            (self.gamecube.layout(die), self.native.layout(die))
+        else {
+            return full;
+        };
+        for (i, member) in members.iter().enumerate() {
+            let Some(ty) = member.ty else { continue };
+            if self.past_limit_at(src, gc.members[i], ty, limit) {
+                return match native.members[i] {
+                    Place::Bytes(to) => to,
+                    Place::Bits(to, _) => to / 8,
+                };
+            }
+        }
+        full
+    }
+
+    fn past_limit_at(&mut self, src: u32, place: Place, ty: DieId, limit: u32) -> bool {
+        let outer = self.limit.replace(limit);
+        let past = self.past_limit(src, place, ty);
+        self.limit = outer;
+        past
     }
 
     /// The GameCube size of the member the walk chose for a union at `src`.
