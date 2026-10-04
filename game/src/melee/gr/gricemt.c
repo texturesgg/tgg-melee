@@ -34,9 +34,9 @@
 /* 1F8C64 */ static void fn_801F8C64(Item_GObj* gobj, Ground* u1, Vec3* u2,
                                      HSD_GObj* u3, f32 u4);
 /* 1F91EC */ static void
-grIceMt_801F91EC(HSD_GObj* param_1, s16* param_2, int param_3, int param_4,
-                 int param_5, int param_6, int param_7,
-                 mpLib_JointCollisionCallback param_8);
+grIceMt_801F91EC(HSD_GObj* param_1, struct grIceMt_JointTrigger* param_2,
+                 int param_3, int param_4, int param_5, int param_6,
+                 int param_7, mpLib_JointCollisionCallback param_8);
 /* 1F9338 */ static void fn_801F9338(void* user_data, int joint_id,
                                      CollData* coll, int coll_x50,
                                      mpLib_GroundEnum ground_kind,
@@ -178,7 +178,8 @@ struct grIceMt_YakumonoParam {
 /* 1F9038 */ static int fn_801F9038(Ground_GObj*);
 /* 1F9150 */ static int fn_801F9150(Ground_GObj* gobj, int* out);
 /* 1F91A8 */ static int fn_801F91A8(Ground_GObj*);
-/* 1F929C */ static void grIceMt_801F929C(HSD_GObj* arg0, void* arg1);
+/* 1F929C */ static void
+grIceMt_801F929C(HSD_GObj* arg0, struct grIceMt_JointTrigger* p);
 /* 1F9668 */ static void grIceMt_801F9668(float);
 /* 1F98A8 */ static void grIceMt_801F98A8(HSD_GObj* param1);
 /* 1F993C */ static float grIceMt_801F993C(int under_id, int upper_id);
@@ -957,26 +958,27 @@ void stageGObj2_OnInit(Ground_GObj* arg0)
     grAnime_801C77FC(arg0, 0, 7);
     jobj = Ground_801C3FA4(arg0, 4);
     jobj2 = Ground_801C3FA4(arg0, 5);
-    gp->u.icemt1.x4 = Ground_801C3FA4(arg0, 6);
-    gp->u.icemt1.x8 = Ground_801C3FA4(arg0, 7);
-    gp->u.icemt1.xC = Ground_801C3FA4(arg0, 8);
-    gp->u.icemt1.x10 = Ground_801C3FA4(arg0, 9);
-    gp->u.icemt1.x14 = Ground_801C3FA4(arg0, 21);
-    gp->u.icemt1.x18 = Ground_801C3FA4(arg0, 14);
-    gp->u.icemt1.x1C = Ground_801C3FA4(arg0, 15);
-    gp->u.icemt1.x20 = Ground_801C3FA4(arg0, 16);
-    gp->u.icemt1.x24 = Ground_801C3FA4(arg0, 17);
-    gp->u.icemt1.x28 = Ground_801C3FA4(arg0, 18);
-    gp->u.icemt1.x2C = Ground_801C3FA4(arg0, 19);
-    gp->u.icemt1.x30 = Ground_801C3FA4(arg0, 20);
-    gp->u.icemt1.x0_b0 = false;
+    gp->u.icemt2.x4 = Ground_801C3FA4(arg0, 6);
+    gp->u.icemt2.x8 = Ground_801C3FA4(arg0, 7);
+    gp->u.icemt2.xC = Ground_801C3FA4(arg0, 8);
+    gp->u.icemt2.x10 = Ground_801C3FA4(arg0, 9);
+    gp->u.icemt2.x14 = Ground_801C3FA4(arg0, 21);
+    gp->u.icemt2.x18 = Ground_801C3FA4(arg0, 14);
+    gp->u.icemt2.x1C = Ground_801C3FA4(arg0, 15);
+    gp->u.icemt2.x20 = Ground_801C3FA4(arg0, 16);
+    gp->u.icemt2.x24 = Ground_801C3FA4(arg0, 17);
+    gp->u.icemt2.x28 = Ground_801C3FA4(arg0, 18);
+    gp->u.icemt2.x2C = Ground_801C3FA4(arg0, 19);
+    gp->u.icemt2.x30 = Ground_801C3FA4(arg0, 20);
+    gp->u.icemt2.x0_b0 = false;
     sp14 = grIm_804DB58C;
-    grIceMt_801F8CDC(arg0, (s16*) &sp14, 2, &gp->u.icemt1.x34[0]);
-    grIceMt_801F91EC(arg0, (s16*) ((u8*) gp + 0x100),
+    grIceMt_801F8CDC(arg0, (s16*) &sp14, 2, &gp->u.icemt2.x34[0]);
+    grIceMt_801F91EC(arg0, &gp->u.icemt2.x3C,
                      grIceMt_801FA500(arg0, jobj), -1, 0x25, 0x109, 0x27E,
                      fn_801F9338);
-    grIceMt_801F91EC(arg0, &gp->u.icemt.x108[3], grIceMt_801FA500(arg0, jobj2),
-                     -1, 38, 265, 638, fn_801F9448);
+    grIceMt_801F91EC(arg0, &gp->u.icemt2.x4A,
+                     grIceMt_801FA500(arg0, jobj2), -1, 38, 265, 638,
+                     fn_801F9448);
 }
 
 bool stageGObj2_Callback1(Ground_GObj* param1)
@@ -987,8 +989,8 @@ bool stageGObj2_Callback1(Ground_GObj* param1)
 void stageGObj2_GObjProc(Ground_GObj* param1)
 {
     Ground* gp = GET_GROUND(param1);
-    grIceMt_801F929C(param1, &gp->u.icemt1.x34[2]);
-    grIceMt_801F929C(param1, &gp->u.icemt.x108[3]);
+    grIceMt_801F929C(param1, &gp->u.icemt2.x3C);
+    grIceMt_801F929C(param1, &gp->u.icemt2.x4A);
     grIceMt_801F98A8(param1);
     Ground_UpdateMapColl(param1);
 }
@@ -1000,8 +1002,8 @@ void stageGObj2_Callback3(Ground_GObj* gobj)
     u32 unused[2];
 
     for (i = 0; i < 2; i++) {
-        if (gp->u.icemt1.x34[i] != NULL) {
-            grMaterial_801C8CDC(gp->u.icemt1.x34[i]);
+        if (gp->u.icemt2.x34[i] != NULL) {
+            grMaterial_801C8CDC(gp->u.icemt2.x34[i]);
         }
     }
 }
@@ -1082,25 +1084,26 @@ void stageGObj4_OnInit(Ground_GObj* arg0)
     grAnime_801C77FC(arg0, 0, 7);
     jobj2 = Ground_801C3FA4(arg0, 7);
     jobj3 = Ground_801C3FA4(arg0, 5);
-    gp->u.icemt1.x4 = Ground_801C3FA4(arg0, 8);
-    gp->u.icemt1.x8 = Ground_801C3FA4(arg0, 9);
-    gp->u.icemt1.xC = Ground_801C3FA4(arg0, 10);
-    gp->u.icemt1.x10 = Ground_801C3FA4(arg0, 11);
-    gp->u.icemt1.x14 = Ground_801C3FA4(arg0, 23);
-    gp->u.icemt1.x18 = Ground_801C3FA4(arg0, 16);
-    gp->u.icemt1.x1C = Ground_801C3FA4(arg0, 17);
-    gp->u.icemt1.x20 = Ground_801C3FA4(arg0, 18);
-    gp->u.icemt1.x24 = Ground_801C3FA4(arg0, 19);
-    gp->u.icemt1.x28 = Ground_801C3FA4(arg0, 20);
-    gp->u.icemt1.x2C = Ground_801C3FA4(arg0, 21);
-    gp->u.icemt1.x30 = Ground_801C3FA4(arg0, 22);
-    gp->u.icemt1.x0_b0 = 0;
+    gp->u.icemt4.x4 = Ground_801C3FA4(arg0, 8);
+    gp->u.icemt4.x8 = Ground_801C3FA4(arg0, 9);
+    gp->u.icemt4.xC = Ground_801C3FA4(arg0, 10);
+    gp->u.icemt4.x10 = Ground_801C3FA4(arg0, 11);
+    gp->u.icemt4.x14 = Ground_801C3FA4(arg0, 23);
+    gp->u.icemt4.x18 = Ground_801C3FA4(arg0, 16);
+    gp->u.icemt4.x1C = Ground_801C3FA4(arg0, 17);
+    gp->u.icemt4.x20 = Ground_801C3FA4(arg0, 18);
+    gp->u.icemt4.x24 = Ground_801C3FA4(arg0, 19);
+    gp->u.icemt4.x28 = Ground_801C3FA4(arg0, 20);
+    gp->u.icemt4.x2C = Ground_801C3FA4(arg0, 21);
+    gp->u.icemt4.x30 = Ground_801C3FA4(arg0, 22);
+    gp->u.icemt4.x0_b0 = 0;
     sp14.x0 = grIm_804DB598;
     sp14.x4 = grIm_804DB59C;
-    grIceMt_801F8CDC(arg0, (s16*) &sp14, 4, &gp->u.icemt1.x34[0]);
+    grIceMt_801F8CDC(arg0, (s16*) &sp14, 4, &gp->u.icemt4.x34[0]);
     r = grIceMt_801FA500(arg0, jobj3);
-    grIceMt_801F91EC(arg0, gp->u.icemt.x108, grIceMt_801FA500(arg0, jobj2), r,
-                     117, 265, 638, fn_801F9558);
+    grIceMt_801F91EC(arg0, &gp->u.icemt4.x44,
+                     grIceMt_801FA500(arg0, jobj2), r, 117, 265, 638,
+                     fn_801F9558);
 }
 
 bool stageGObj4_Callback1(Ground_GObj* param1)
@@ -1111,7 +1114,7 @@ bool stageGObj4_Callback1(Ground_GObj* param1)
 void stageGObj4_GObjProc(Ground_GObj* gobj)
 {
     Ground* gp = gobj->user_data;
-    grIceMt_801F929C(gobj, &gp->u.icemt1.x34[4]);
+    grIceMt_801F929C(gobj, &gp->u.icemt4.x44);
     grIceMt_801F98A8(gobj);
     Ground_UpdateMapColl(gobj);
 }
@@ -1124,8 +1127,8 @@ void stageGObj4_Callback3(Ground_GObj* gobj)
     gp = gobj->user_data;
 
     for (i = 0; i < 4; i++) {
-        if (gp->u.icemt1.x34[i] != NULL) {
-            grMaterial_801C8CDC(gp->u.icemt1.x34[i]);
+        if (gp->u.icemt4.x34[i] != NULL) {
+            grMaterial_801C8CDC(gp->u.icemt4.x34[i]);
         }
     }
 }
@@ -1462,18 +1465,18 @@ int fn_801F91A8(Ground_GObj* gobj)
     return result;
 }
 
-void grIceMt_801F91EC(HSD_GObj* param_1, s16* param_2, int param_3,
-                      int param_4, int param_5, int param_6, int param_7,
-                      mpLib_JointCollisionCallback param_8)
+void grIceMt_801F91EC(HSD_GObj* param_1, struct grIceMt_JointTrigger* param_2,
+                      int param_3, int param_4, int param_5, int param_6,
+                      int param_7, mpLib_JointCollisionCallback param_8)
 {
     Ground* gp = GET_GROUND(param_1);
-    param_2[0] = 0;
-    param_2[1] = 0;
-    param_2[2] = param_3;
-    param_2[3] = param_4;
-    param_2[4] = param_5;
-    param_2[5] = param_6;
-    param_2[6] = param_7;
+    param_2->active = 0;
+    param_2->timer = 0;
+    param_2->anim = param_3;
+    param_2->anim2 = param_4;
+    param_2->joint = param_5;
+    param_2->remove_frame = param_6;
+    param_2->add_frame = param_7;
     grAnime_801C7A04(param_1, param_3, 7, 0);
     if (param_4 != -1) {
         grAnime_801C7A04(param_1, param_4, 7, 0);
@@ -1481,19 +1484,17 @@ void grIceMt_801F91EC(HSD_GObj* param_1, s16* param_2, int param_3,
     mpJointSetCb1(param_5, gp, param_8);
 }
 
-void grIceMt_801F929C(HSD_GObj* arg0, void* arg1)
+void grIceMt_801F929C(HSD_GObj* arg0, struct grIceMt_JointTrigger* p)
 {
-    s16* p = arg1;
-
-    if (p[0] != 0) {
-        p[1] += 1;
-        if (p[1] == p[5]) {
-            mpLib_80057BC0(p[4]);
-        } else if (p[1] == p[6]) {
-            mpJointListAdd(p[4]);
+    if (p->active != 0) {
+        p->timer += 1;
+        if (p->timer == p->remove_frame) {
+            mpLib_80057BC0(p->joint);
+        } else if (p->timer == p->add_frame) {
+            mpJointListAdd(p->joint);
         }
-        if (grAnime_801C83D0(arg0, p[2], 7)) {
-            p[0] = 0;
+        if (grAnime_801C83D0(arg0, p->anim, 7)) {
+            p->active = 0;
         }
     }
 }
@@ -1505,18 +1506,18 @@ void fn_801F9338(void* user_data, int joint_id, CollData* coll, int coll_x50,
     {
         HSD_GObj* gobj;
         Ground* gp = user_data;
-        s16* s = gp->u.icemt.x100;
-        if ((s32) coll->x34_flags.b1234 == 1 && s[0] == 0) {
+        struct grIceMt_JointTrigger* s = &gp->u.icemt2.x3C;
+        if ((s32) coll->x34_flags.b1234 == 1 && s->active == 0) {
             gobj = Ground_GetMapGObj(2);
-            s[0] = 1;
-            s[1] = 0;
-            grAnime_801C7A04(gobj, s[2], 7, 1.0f);
-            grAnime_801C7B24(gobj, s[2], 7, 0.0f);
-            grAnime_801C78FC(gobj, s[2], 7);
-            if (s[3] != -1) {
-                grAnime_801C7A04(gobj, s[3], 7, 1.0f);
-                grAnime_801C7B24(gobj, s[3], 7, 0.0f);
-                grAnime_801C78FC(gobj, s[3], 7);
+            s->active = 1;
+            s->timer = 0;
+            grAnime_801C7A04(gobj, s->anim, 7, 1.0f);
+            grAnime_801C7B24(gobj, s->anim, 7, 0.0f);
+            grAnime_801C78FC(gobj, s->anim, 7);
+            if (s->anim2 != -1) {
+                grAnime_801C7A04(gobj, s->anim2, 7, 1.0f);
+                grAnime_801C7B24(gobj, s->anim2, 7, 0.0f);
+                grAnime_801C78FC(gobj, s->anim2, 7);
             }
         }
     }
@@ -1531,18 +1532,18 @@ void fn_801F9448(void* user_data, int joint_id, CollData* coll, int coll_x50,
     {
         HSD_GObj* gobj;
         Ground* gp = user_data;
-        s16* s = &gp->u.icemt.x108[3];
-        if ((s32) coll->x34_flags.b1234 == 1 && s[0] == 0) {
+        struct grIceMt_JointTrigger* s = &gp->u.icemt2.x4A;
+        if ((s32) coll->x34_flags.b1234 == 1 && s->active == 0) {
             gobj = Ground_GetMapGObj(2);
-            s[0] = 1;
-            s[1] = 0;
-            grAnime_801C7A04(gobj, s[2], 7, 1.0f);
-            grAnime_801C7B24(gobj, s[2], 7, 0.0f);
-            grAnime_801C78FC(gobj, s[2], 7);
-            if (s[3] != -1) {
-                grAnime_801C7A04(gobj, s[3], 7, 1.0f);
-                grAnime_801C7B24(gobj, s[3], 7, 0.0f);
-                grAnime_801C78FC(gobj, s[3], 7);
+            s->active = 1;
+            s->timer = 0;
+            grAnime_801C7A04(gobj, s->anim, 7, 1.0f);
+            grAnime_801C7B24(gobj, s->anim, 7, 0.0f);
+            grAnime_801C78FC(gobj, s->anim, 7);
+            if (s->anim2 != -1) {
+                grAnime_801C7A04(gobj, s->anim2, 7, 1.0f);
+                grAnime_801C7B24(gobj, s->anim2, 7, 0.0f);
+                grAnime_801C78FC(gobj, s->anim2, 7);
             }
         }
     }
@@ -1557,18 +1558,18 @@ void fn_801F9558(void* user_data, int joint_id, CollData* coll, int coll_x50,
     {
         HSD_GObj* gobj;
         Ground* gp = user_data;
-        s16* s = gp->u.icemt.x108;
-        if ((s32) coll->x34_flags.b1234 == 1 && s[0] == 0) {
+        struct grIceMt_JointTrigger* s = &gp->u.icemt4.x44;
+        if ((s32) coll->x34_flags.b1234 == 1 && s->active == 0) {
             gobj = Ground_GetMapGObj(4);
-            s[0] = 1;
-            s[1] = 0;
-            grAnime_801C7A04(gobj, s[2], 7, 1.0f);
-            grAnime_801C7B24(gobj, s[2], 7, 0.0f);
-            grAnime_801C78FC(gobj, s[2], 7);
-            if (s[3] != -1) {
-                grAnime_801C7A04(gobj, s[3], 7, 1.0f);
-                grAnime_801C7B24(gobj, s[3], 7, 0.0f);
-                grAnime_801C78FC(gobj, s[3], 7);
+            s->active = 1;
+            s->timer = 0;
+            grAnime_801C7A04(gobj, s->anim, 7, 1.0f);
+            grAnime_801C7B24(gobj, s->anim, 7, 0.0f);
+            grAnime_801C78FC(gobj, s->anim, 7);
+            if (s->anim2 != -1) {
+                grAnime_801C7A04(gobj, s->anim2, 7, 1.0f);
+                grAnime_801C7B24(gobj, s->anim2, 7, 0.0f);
+                grAnime_801C78FC(gobj, s->anim2, 7);
             }
         }
     }
