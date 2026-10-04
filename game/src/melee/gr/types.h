@@ -2033,6 +2033,18 @@ struct Ground_801C34AC_entry {
     /* +8 */ ssize_t pair_count;
 };
 
+/// A light of the stage's `map_plit` list, with three flag bits driving the
+/// light's `HSD_LightDesc::flags` in Ground_801C20E0: `a` sets bit 3,
+/// `b` bit 2 and `c` bit 0x400 when the entry's `desc` matches.
+typedef struct LightOverrideEntry {
+    /* 0x0 */ HSD_LightDesc* desc;
+    /* 0x4 */ u8 a : 1;
+    /* 0x4 */ u8 b : 1;
+    /* 0x4 */ u8 c : 1;
+    /* 0x4 */ u8 _ : 5;
+    /* 0x5 */ u8 _pad[3];
+} LightOverrideEntry;
+
 struct UnkStageDat {
     struct Ground_801C34AC_entry* unk0 DAT_COUNT(count);
     ssize_t count;
@@ -2044,7 +2056,10 @@ struct UnkStageDat {
     HSD_Spline** unk10 DAT_COUNT(unk14);
     s32 unk14;
 
-    void* unk18 DAT_COUNT(unk1C);
+    /// The archives size this array in 32-bit words, so `unk1C / 2` is its
+    /// number of #LightOverrideEntry. `find_light_override` instead loops
+    /// `unk1C` times, reading twice the entries the data holds.
+    LightOverrideEntry* unk18 DAT_COUNT(unk1C / 2);
     s32 unk1C;
 
     struct GroundShadowEntry* unk20 DAT_COUNT(unk24);
