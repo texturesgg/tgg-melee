@@ -67,4 +67,5 @@ target_link_libraries(tgg-melee PRIVATE
     melee_game_headers
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::mtx aurora::os aurora::dvd aurora::card
+    ${AURORA_SDL3_TARGET}
     m)
