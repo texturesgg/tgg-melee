@@ -268,12 +268,23 @@ struct TyDspArchNames {
     const char* entries[43];
 };
 
+#ifdef TARGET_PC
+/* tydisplay.c reads its three name tables as one TyDspNameTables from the
+ * first. They're consecutive only in the GameCube's data layout, so on PC
+ * this points at the first two and holds the third. */
+struct TyDspNameTables {
+    const TyDspArchNames* jobj_names;
+    const TyDspArchNames* matanim_names;
+    TyDspArchNames arch_names;
+};
+#else
 struct TyDspNameTables {
     const char* jobj_names[43];
     const char* matanim_names[43];
     TyDspArchNames arch_names;
     s32 terminator;
 };
+#endif
 
 struct TyDspBgData {
     /* 0x00 */ HSD_GObj* gobj0;
@@ -290,7 +301,13 @@ struct TyDspBgData {
 
 struct TyDspArchiveHolder {
     /*  +0 */ UNK_T x0;
+#ifdef TARGET_PC
+    // Toy_80308250 fills this as a ToyListEntry; size the gap to that
+    // layout, or archive lands past this object on PC
+    u8 pad_4[offsetof(struct ToyListEntry, archive) - sizeof(UNK_T)];
+#else
     /*  +4 */ u8 pad_4[0x10];
+#endif
     /* +14 */ HSD_Archive* archive;
 };
 

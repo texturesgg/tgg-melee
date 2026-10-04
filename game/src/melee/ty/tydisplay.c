@@ -65,8 +65,13 @@ static size_t const _tyDisplay_804D6F10_len = 300;
 /* 31C1D0 */ static void _tyDisplay_8031C1D0(void);
 /* 4A2D98 */ static char _tyDisplay_devtext_buf[9 * (3 * 2)];
 /* 4A2DD0 */ static TyDspArchiveHolder _tyDisplay_804A2DD0;
+#ifdef TARGET_PC
+// The code uses all 0xB0 / 4 entries; 8-byte pointers mustn't halve them
+/* 4A2DE8 */ static HSD_Archive* _tyDisplay_804A2DE8[0xB0 / 4];
+#else
 /* 4A2DE8 */ static HSD_Archive*
     _tyDisplay_804A2DE8[0xB0 / sizeof(HSD_Archive*)];
+#endif
 /* 4D6F10 */ static HSD_JObj** _tyDisplay_804D6F10;
 /* 4D6F14 */ static TyDspGrid* _tyDisplay_804D6F14;
 /* 4D6F18 */ static TyDspConfig* _tyDisplay_804D6F18;
@@ -2150,7 +2155,14 @@ void _tyDisplay_8031BA78(s32 arg0, s32 arg1, f32 farg0)
     },
 };
 
+#ifdef TARGET_PC
+/* One block (see TyDspNameTables) that holds _tyDisplay_803B8AE0 */
+static TyDspNameTables const _tyDisplay_NameTables = {
+    &_tyDisplay_803B8988,
+    &_tyDisplay_803B8A34,
+#else
 /* 3B8AE0 */ static TyDspArchNames const _tyDisplay_803B8AE0 = {
+#endif
     {
         "TyQuesD.dat",  "TyMycCmA.dat", "TyMycCmB.dat", "TyMycCmC.dat",
         "TyMycCmD.dat", "TyMycCmE.dat", "TyMycR1A.dat", "TyMycR1B.dat",
@@ -2165,6 +2177,9 @@ void _tyDisplay_8031BA78(s32 arg0, s32 arg1, f32 farg0)
         "TyItemE.dat",  "TyStandD.dat", "TyQuesD.dat",
     },
 };
+#ifdef TARGET_PC
+#define _tyDisplay_803B8AE0 (_tyDisplay_NameTables.arch_names)
+#endif
 
 char* tyDisplay_8031BB34(s8 idx)
 {
@@ -2407,7 +2422,11 @@ s32 tyDisplay_8031C454(s32 arg0)
     const TyDspNameTables* tables;
 
     PAD_STACK(0x4);
+#ifdef TARGET_PC
+    tables = &_tyDisplay_NameTables;
+#else
     tables = (TyDspNameTables const*) &_tyDisplay_803B8988;
+#endif
     result = 0;
     archArr = _tyDisplay_804A2DE8;
 
@@ -2467,8 +2486,12 @@ HSD_JObj* tyDisplay_8031C5E4(s32 arg0)
     HSD_JObj* root;
     HSD_JObj* child;
     u8 cat;
+#ifdef TARGET_PC
+    const TyDspNameTables* tables = &_tyDisplay_NameTables;
+#else
     const TyDspNameTables* tables =
         (TyDspNameTables const*) &_tyDisplay_803B8988;
+#endif
 
     HSD_Archive** archives = _tyDisplay_804A2DE8;
     u8 _3[4];
