@@ -527,31 +527,6 @@ struct grVenom_GroundVars {
     /* +0C gp+D0 */ u32 xD0;
     /* +10 gp+D4 */ s32 xD4;
     /* +14 gp+D8 */ s32 xD8;
-    /* +18 gp+DC */ union grVenom_GroundVars_x18 {
-        f32 xDC;
-        Ground_GObj* linked_gobj;
-    } x18;
-    /* +1C gp+E0 */ union grVenom_GroundVars_x1C {
-        f32 xE0;
-        s32 xE0_int;
-    } x1C;
-    /* +20 gp+E4 */ union grVenom_GroundVars_x20 {
-        f32 xE4;
-        s32 xE4_int;
-    } x20;
-    /* +24 gp+E8 */ union grVenom_GroundVars_x24 {
-        f32 xE8;
-        s32 xE8_int;
-    } x24;
-    /* +28 gp+EC */ union grVenom_GroundVars_x28 {
-        f32 xEC;
-        s32 xEC_int;
-    } x28;
-    /* +2C gp+F0 */ s32 xF0;
-    /* +30 gp+F4 */ s32 xF4;
-    /* +34 gp+F8 */ s32 xF8;
-    /* +38 gp+FC */ s32 xFC;
-    /* +3C gp+100 */ s32 x100;
 };
 
 struct grVenom_GroundVars2 {
@@ -579,6 +554,7 @@ struct grVenom_GroundVars2 {
             u8 b7 : 1;
         } x0;
     } xE0_state;
+    /* +20 gp+E4 */ f32 xE4;
 };
 
 struct grArwing_GroundVars {
