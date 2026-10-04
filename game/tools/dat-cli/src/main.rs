@@ -18,6 +18,9 @@ enum Commands {
 
     /// Manage DAT samples for objdiff
     Samples(cmd::samples::Args),
+
+    /// Write archives in the layout a 64-bit little-endian build reads
+    Convert(cmd::convert::Args),
 }
 
 fn main() -> Result<()> {
@@ -26,6 +29,7 @@ fn main() -> Result<()> {
         Commands::Types(args) => cmd::types::run(args),
         Commands::Symbols(args) => cmd::symbols::run(args),
         Commands::Samples(args) => cmd::samples::run(args),
+        Commands::Convert(args) => cmd::convert::run(args),
     };
     // Output piped into e.g. `head` ends early; that's not an error
     match result {

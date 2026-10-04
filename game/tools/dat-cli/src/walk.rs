@@ -115,6 +115,11 @@ pub struct Walk {
     /// Pointer fields holding -1, which the data uses like null.
     pub sentinels: usize,
     pub issues: BTreeSet<Issue>,
+    /// Everything laid out as typed data, as reached: offset, type and
+    /// element count. Raw bytes are left out, as in `extents`.
+    pub laid: Vec<(u32, DieId, u64)>,
+    /// `DAT_SCRIPT` scripts: each command's offset and length in words.
+    pub commands: BTreeMap<u32, u32>,
 }
 
 /// Names a `DAT_BIND` gives values to, for everything reached through the
@@ -964,6 +969,7 @@ impl<'a> Walker<'a> {
                     });
                     break;
                 }
+                self.walk.commands.insert(at, length.max(1) as u32);
                 for word in (at..end).step_by(4) {
                     if self.relocs.contains(&word) {
                         self.walk.pointers.insert(word);
@@ -1022,6 +1028,7 @@ impl<'a> Walker<'a> {
         else {
             return;
         };
+        self.walk.laid.push((offset, die, count));
         let end = offset + (size * count) as u32;
         let furthest = self.walk.extents.entry(offset).or_insert(end);
         *furthest = end.max(*furthest);
