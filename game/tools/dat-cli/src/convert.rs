@@ -717,6 +717,24 @@ impl<'a> Converter<'a> {
 
     /// Convert one value of type `die` at `src` to `dst`.
     fn value(&mut self, src: u32, die: DieId, dst: u64) {
+        // An object cut short converts only what lies before the cut: whole
+        // scalars, and the elements and members of aggregates that fit
+        if let Some(limit) = self.limit {
+            if src >= limit {
+                return;
+            }
+            let aggregate = self.native.resolve(die).is_some_and(|d| {
+                matches!(
+                    self.graph.types[&d].kind,
+                    TypeKind::Record { .. } | TypeKind::Array { .. }
+                )
+            });
+            let size = self.gamecube.layout(die).map_or(0, |l| l.size);
+            if (!aggregate || self.is_blob(die)) && u64::from(src) + size > u64::from(limit)
+            {
+                return;
+            }
+        }
         self.map.entry(src).or_insert(dst);
         if self.is_blob(die) {
             if let Some(gc) = self.gamecube.layout(die) {
@@ -801,7 +819,9 @@ impl<'a> Converter<'a> {
                         }
                         continue;
                     }
-                    if self.past_limit(src, gc.members[i], ty) {
+                    if matches!(gc.members[i], Place::Bits(..))
+                        && self.past_limit(src, gc.members[i], ty)
+                    {
                         continue;
                     }
                     match (gc.members[i], native.members[i]) {
@@ -885,59 +905,85 @@ impl<'a> Converter<'a> {
         u64::from(src) + end > u64::from(limit)
     }
 
-    /// The native size of the object at `src` of type `die` when it's cut
-    /// short at `limit`: up to its first member that reaches past it.
+    /// The native size of the part of the object at `src` of type `die` that
+    /// lies before `limit`: what `value` converts when the object is cut
+    /// short there.
     fn cut_size(&mut self, src: u32, die: DieId, limit: u32) -> u64 {
-        let full = self.native.layout(die).map_or(0, |l| l.size);
-        let Some(mut die) = self.native.resolve(die) else {
-            return full;
-        };
-        // A union is as long as its chosen member
-        if let TypeKind::Record {
-            union: true,
-            members,
-            ..
-        } = &self.graph.types[&die].kind
-        {
-            let chosen = self
-                .canonical
-                .of(die)
-                .and_then(|id| self.walk.choices.get(&(src, id)).copied());
-            let Some(ty) = chosen.and_then(|i| members.get(i)).and_then(|m| m.ty)
-            else {
-                return full;
-            };
-            let Some(ty) = self.native.resolve(ty) else {
-                return full;
-            };
-            die = ty;
+        let gc_size = self.gamecube.layout(die).map_or(0, |l| l.size);
+        if u64::from(src) + gc_size <= u64::from(limit) {
+            return self.native.layout(die).map_or(0, |l| l.size);
         }
+        if src >= limit || self.is_blob(die) {
+            return 0;
+        }
+        let Some(die) = self.native.resolve(die) else {
+            return 0;
+        };
         let graph = self.graph;
-        let TypeKind::Record { members, .. } = &graph.types[&die].kind else {
-            return full;
-        };
-        let (Some(gc), Some(native)) =
-            (self.gamecube.layout(die), self.native.layout(die))
-        else {
-            return full;
-        };
-        for (i, member) in members.iter().enumerate() {
-            let Some(ty) = member.ty else { continue };
-            if self.past_limit_at(src, gc.members[i], ty, limit) {
-                return match native.members[i] {
-                    Place::Bytes(to) => to,
-                    Place::Bits(to, _) => to / 8,
-                };
+        match &graph.types[&die].kind {
+            TypeKind::Array {
+                element: Some(element),
+                ..
+            } => {
+                let gc = self.gamecube.layout(*element).map_or(0, |l| l.size);
+                let native = self.native.layout(*element).map_or(0, |l| l.size);
+                if gc == 0 {
+                    return 0;
+                }
+                let whole = u64::from(limit - src) / gc;
+                let next = src + (whole * gc) as u32;
+                whole * native + self.cut_size(next, *element, limit)
             }
+            // A union is as long as its chosen member
+            TypeKind::Record {
+                union: true,
+                members,
+                ..
+            } => {
+                let chosen = self
+                    .canonical
+                    .of(die)
+                    .and_then(|id| self.walk.choices.get(&(src, id)).copied());
+                match chosen.and_then(|i| members.get(i)).and_then(|m| m.ty) {
+                    Some(ty) => self.cut_size(src, ty, limit),
+                    None => 0,
+                }
+            }
+            TypeKind::Record { members, .. } => {
+                let (Some(gc), Some(native)) =
+                    (self.gamecube.layout(die), self.native.layout(die))
+                else {
+                    return 0;
+                };
+                let mut size = 0;
+                for (i, member) in members.iter().enumerate() {
+                    let Some(ty) = member.ty else { continue };
+                    match (gc.members[i], native.members[i]) {
+                        (Place::Bytes(from), Place::Bytes(to)) => {
+                            let start = src + from as u32;
+                            if start >= limit {
+                                break;
+                            }
+                            let part = self.cut_size(start, ty, limit);
+                            size = size.max(to + part);
+                            let whole = self.gamecube.layout(ty).map_or(0, |l| l.size);
+                            if u64::from(start) + whole > u64::from(limit) {
+                                break;
+                            }
+                        }
+                        (Place::Bits(from, width), Place::Bits(to, _)) => {
+                            if u64::from(src) + (from + width).div_ceil(8) > u64::from(limit) {
+                                break;
+                            }
+                            size = size.max((to + width).div_ceil(8));
+                        }
+                        _ => {}
+                    }
+                }
+                size
+            }
+            _ => 0,
         }
-        full
-    }
-
-    fn past_limit_at(&mut self, src: u32, place: Place, ty: DieId, limit: u32) -> bool {
-        let outer = self.limit.replace(limit);
-        let past = self.past_limit(src, place, ty);
-        self.limit = outer;
-        past
     }
 
     /// The GameCube size of the member the walk chose for a union at `src`.
