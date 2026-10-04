@@ -13,6 +13,10 @@
 #include <sysdolphin/baselib/debug.h>
 #include <sysdolphin/baselib/memory.h>
 
+#ifdef TARGET_PC
+#include <sdk/sdk.h>
+#endif
+
 #define SECTOR_SIZE 0x2000
 
 typedef enum {
@@ -979,7 +983,7 @@ int lb_8001BB48(int chan, char* filename, void* file_entries, void* save_data,
 }
 
 int lb_8001BC18(int chan, char* filename, void** file_entries, void* save_data,
-                char* comment, void* banner, void* icons, bool* status_out)
+                char* comment, void* banner, void* icons, UNK_T status_out)
 {
     size_t size;
     s32 result;
