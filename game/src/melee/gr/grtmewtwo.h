@@ -3,6 +3,20 @@
 
 #include <melee/gr/forward.h>
 
+/// The stage's two sets of touch lines. inlineA0 returns the floor,
+/// ceiling, right wall or left wall one from x0..xC and inlineA1 from
+/// x10..x1C, per collision joint.
+typedef struct grTMewtwo_UnkStruct {
+    lbColl_80008D30_arg1* x0;
+    lbColl_80008D30_arg1* x4;
+    lbColl_80008D30_arg1* xC;
+    lbColl_80008D30_arg1* x8;
+    lbColl_80008D30_arg1* x10;
+    lbColl_80008D30_arg1* x14;
+    lbColl_80008D30_arg1* x1C;
+    lbColl_80008D30_arg1* x18;
+} grTMewtwo_UnkStruct;
+
 /* 3E8FCC */ extern StageData grTMewtwo_StageData;
 
 #endif
