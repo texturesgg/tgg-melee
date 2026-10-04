@@ -181,15 +181,29 @@ struct plAllocInfo;
     float x98;       ///<
 }* Fighter_804D6524; ///< fighter scale modifiers - used in 0x800d105c
 /* 4D6528 */ extern struct Fighter_ShakeTable_t {
-    Vec2* x0;
+    Vec2* x0 DAT_COUNT(x4); ///< x4 shake positions
     int x4;
 }* Fighter_SmashChargeShakeTable; ///< smash-charge shake table
 
 /// Grab-mash shake table
 /* 4D652C */ extern struct Fighter_ShakeTable_t* Fighter_GrabMashShake;
 
-/* 4D6530 */ extern Vec2** Fighter_804D6530;
-/* 4D6534 */ extern UNK_T Fighter_804D6534;
+/// Tracks one of the #Fighter::dmg.x18F8 damage-shift animations.
+struct Fighter_804D6530_t {
+    Vec2* x0 DAT_COUNT(x4); ///< the keyed offsets
+    int x4;                 ///< number of keyed offsets
+};
+
+/// The trophy-platform model and its animation, shown while a fighter
+/// respawns.
+struct Fighter_804D6534_t {
+    HSD_Joint* x0;
+    HSD_AnimJoint* x4;
+};
+
+/* 4D6530 */ extern struct Fighter_804D6530_t*
+    Fighter_804D6530; ///< one per #Fighter::dmg.x18F8
+/* 4D6534 */ extern struct Fighter_804D6534_t* Fighter_804D6534;
 /* 4D6538 */ extern struct Fighter_804D653C_t* Fighter_804D6538;
 /* 4D653C */ extern struct Fighter_804D653C_t* Fighter_804D653C;
 
