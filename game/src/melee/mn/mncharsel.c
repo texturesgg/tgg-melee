@@ -519,10 +519,10 @@ void mnCharSel_8025C020(int arg0)
     s32 i = mnCharSel_803F0DFC.doors[0].sel_icon;
     u8 hud_index = icons[i].ft_hudindex;
     if (arg0 != 0) {
-        if (mnCharSel_804D6CDC != 0U) {
+        if (mnCharSel_804D6CDC != NULL) {
             HSD_SisLib_803A70A0(mnCharSel_804D6CDC, 0, NULL);
         }
-        if (mnCharSel_804D6CE0 != 0U) {
+        if (mnCharSel_804D6CE0 != NULL) {
             HSD_SisLib_803A70A0(mnCharSel_804D6CE0, 0, NULL);
         }
     }
