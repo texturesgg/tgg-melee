@@ -172,6 +172,12 @@ union ftCommon_MotionVars {
         /* fp+2340 */ int x0;
         /* fp+2344 */ int x4;
         /* fp+2348 */ int x8;
+#ifdef TARGET_PC
+        /// The victim is a full pointer here, so it sits past the 0x1C bytes
+        /// the damage view writes while the callback that reads it is
+        /// pending.
+        int pad_C[5];
+#endif
         /* fp+234C */ HSD_GObj* victim;
     } fighterthrow;
     struct ftCommon_MotionVars_itemthrow {
