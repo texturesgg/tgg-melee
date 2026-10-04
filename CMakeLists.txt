@@ -18,7 +18,20 @@ include(game/cmake/MeleeConfig.cmake)
 # (doldecomp/melee#3300 fixes the types); GCC 14+ makes that an error
 target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
 
-add_executable(tgg-melee host/main.c)
+# Port-only SDK entry points the game calls (host/sdk/*), and the decomp's
+# own THP header: aurora has no equivalent, and it is the only description
+# of the decode structures lbmthp.c and lb_01F8.c use
+set(PORT_INCLUDES
+    "${CMAKE_CURRENT_SOURCE_DIR}/host"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/libs/dolphin/include")
+target_include_directories(melee PRIVATE ${PORT_INCLUDES})
+
+add_executable(tgg-melee
+    host/main.c
+    host/sdk/gx.cpp
+    host/sdk/pad.c
+    host/sdk/thp.c)
+target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 target_link_libraries(tgg-melee PRIVATE
     -Wl,--whole-archive melee -Wl,--no-whole-archive
     melee_game_headers
