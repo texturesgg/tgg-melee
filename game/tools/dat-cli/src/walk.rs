@@ -947,12 +947,21 @@ impl<'a> Walker<'a> {
     }
 
     fn script_tag(&self, member: &Member) -> Option<Script> {
-        member.annotations.iter().find_map(|a| {
-            match DatTag::parse(self.graph.str(a.value?))? {
-                DatTag::Script(script) => Some(script),
-                _ => None,
+        let tags: Vec<_> = member
+            .annotations
+            .iter()
+            .filter_map(|a| DatTag::parse(self.graph.str(a.value?)))
+            .collect();
+        let mut script = tags.iter().find_map(|tag| match tag {
+            DatTag::Script(script) => Some(script.clone()),
+            _ => None,
+        })?;
+        for tag in &tags {
+            if let DatTag::ScriptEnd(ends) = tag {
+                script.ends.extend(ends);
             }
-        })
+        }
+        Some(script)
     }
 
     /// The length in words of a script command, from `DAT_SCRIPT`'s own
@@ -966,7 +975,7 @@ impl<'a> Walker<'a> {
         let table = self
             .graph
             .globals
-            .get(&self.graph.strings.get(&script.table)?)?;
+            .get(&self.graph.strings.get(script.table.as_deref()?)?)?;
         let size = table
             .ty
             .and_then(|ty| self.canonical.byte_size(self.graph, ty))?;
@@ -1043,7 +1052,12 @@ impl<'a> Walker<'a> {
                         ));
                     }
                 }
-                if opcode == 0 {
+                let ends = if script.ends.is_empty() {
+                    opcode == 0
+                } else {
+                    script.ends.contains(&u64::from(opcode))
+                };
+                if ends {
                     break;
                 }
                 at = end;

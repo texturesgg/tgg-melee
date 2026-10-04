@@ -59,7 +59,7 @@ impl TypesFile {
             .flatten()
             .flat_map(|m| &m.annotations)
             .filter_map(|a| match DatTag::parse(graph.str(a.value?))? {
-                DatTag::Script(script) => Some(script.table),
+                DatTag::Script(script) => script.table,
                 _ => None,
             });
         for table in tables {

@@ -65,6 +65,14 @@
 /// to more script, such as a goto's target.
 #define DAT_SCRIPT(table, ...) DAT_TAG("script(" #table ", " #__VA_ARGS__ ")")
 
+/// A #DAT_SCRIPT whose interpreter has no table of command lengths: every
+/// opcode's length in words is listed, from opcode 0.
+#define DAT_SCRIPT_LENGTHS(...) DAT_TAG("script_lengths(" #__VA_ARGS__ ")")
+
+/// Beside #DAT_SCRIPT or #DAT_SCRIPT_LENGTHS: the opcodes that end a script,
+/// for an interpreter that stops at something other than opcode 0.
+#define DAT_SCRIPT_END(...) DAT_TAG("script_end(" #__VA_ARGS__ ")")
+
 /// On a typedef of @c u8: the bytes are data of one format the archive
 /// doesn't break down further, such as an animation's keyframe stream. Raw
 /// @c u8 data is unknown; the size comes from the members that point to it,
