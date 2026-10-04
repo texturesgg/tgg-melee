@@ -220,8 +220,9 @@ typedef struct ftCo_ItemThrowAttrs {
     float x8;
 } ftCo_ItemThrowAttrs;
 
+/// Per-fighter parts of #Fighter_804D6540: which bones each part uses.
 typedef struct Fighter_804D6540_t {
-    Fighter_804D6540_x0_t* x0;
+    Fighter_804D6540_x0_t* x0 DAT_COUNT(x4);
     int x4;
 } Fighter_804D6540_t;
 extern Fighter_804D6540_t** Fighter_804D6540;
@@ -235,15 +236,18 @@ extern Fighter_804D6540_t** Fighter_804D6540;
 /// shares, copied into the globals of the same types.
 struct ftLoadCommonData {
     /* +00 */ ftCommonData* common;
-    /* +04 */ ftCo_ItemThrowAttrs* item_throw;
-    /* +08 */ float (*x8)[5];
-    /* +0C */ float* xC;
-    /* +10 */ FighterPartsTable** parts_table;
-    /* +14 */ struct Fighter_804D6540_t** x14;
-    /* +18 */ struct Fighter_804D653C_t* x18;
-    /* +1C */ struct Fighter_804D653C_t* x1C;
-    /* +20 */ UNK_T x20;
-    /* +24 */ Vec2** x24;
+    /* +04 */ ftCo_ItemThrowAttrs* item_throw
+        DAT_COUNT(ftCo_MS_HeavyThrowLw4 - ftCo_MS_LightThrowF + 1);
+    /* +08 */ float (*x8)[5] DAT_COUNT(6); ///< swing-type damages
+    /* +0C */ float* xC DAT_COUNT(9);      ///< move-staling multipliers
+    /* +10 */ FighterPartsTable** parts_table DAT_COUNT(Ft_Kind_Max + 1);
+    /* +14 */ struct Fighter_804D6540_t** x14 DAT_COUNT(Ft_Kind_Max + 1);
+    /* +18 */ struct Fighter_804D653C_t* x18
+        DAT_COUNT(FtColAnim_SpycloakStart);
+    /* +1C */ struct Fighter_804D653C_t* x1C
+        DAT_COUNT(0x81 - FtColAnim_SpycloakStart);
+    /* +20 */ struct Fighter_804D6534_t* x20;
+    /* +24 */ struct Fighter_804D6530_t* x24 DAT_COUNT(3);
     /* +28 */ struct Fighter_ShakeTable_t* grab_mash_shake;
     /* +2C */ struct Fighter_ShakeTable_t* smash_charge_shake;
     /* +30 */ struct Fighter_804D6524_t* x30;
