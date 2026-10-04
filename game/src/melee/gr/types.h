@@ -1339,15 +1339,15 @@ struct grBigBlue_GroundData {
 };
 ASSERT_SIZE(struct grBigBlue_GroundData, 0x54);
 
-/// Platform manager state (gobj ID 32).
-struct grBigBlue_ManagerVars {
-    /* gp+C4 */ u32 flags;
-    /* gp+C8 */ void* event_data[3];
-    /* gp+D4 */ HSD_JObj* platform_jobjs[3];
-    /* gp+E0 */ void* event_extra;
-    /* gp+E4 */ struct grBigBlue_GroundData data[3];
+/// Falcon Flyer state (gobj ID 35).
+struct grBigBlue_FlyerVars {
+    /* gp+C4 */ s8 state;
+    /* gp+C8 */ s32 timer;
+    /* gp+CC */ f32 rot_z;
+    /* gp+D0 */ f32 target_y;
+    /* gp+D4 */ u8 pad_D4[4];
+    /* gp+D8 */ f32 vel_x;
 };
-ASSERT_SIZE(struct grBigBlue_ManagerVars, 0x11C);
 
 struct grBigBlue_PlatformVars {
     /* gp+C4 */ u32 xC4;
@@ -1457,22 +1457,20 @@ struct grBigBlue_GroundVars {
                     /* +3 gp+C7:4 */ u32 nibble_lo : 4;
                 } x0_2;
             } x0_u;
-            /*  +4 gp+C8 */ void* xC8;
-            /*  +8 gp+CC */ void* xCC;
-            /*  +C gp+D0 */ f32 xD0;
+            /*  +4 gp+C8 */ intptr_t event_data[3];
             /* +10 gp+D4 */ HSD_JObj* xD4[3];
-            /* pad */ char pad_3[4];
+            /* +1C gp+E0 */ void* event_extra;
             /* +20 gp+E4 */ struct grBigBlue_GroundData data[3];
         } x0_s;
-        struct grBigBlue_ManagerVars manager;
         struct grBigBlue_PlatformVars platform;
+        struct grBigBlue_FlyerVars flyer;
         struct grBigBlue_RoadVars road;
         struct grBigBlue_CarVars car;
     } x0_u;
 };
 
 struct grBigBlueRoute_GroundVars {
-    /* +0 gp+C4 */ HSD_GObj* xC4;
+    /* +0 gp+C4 */ u32 xC4;
     /* +4 gp+C8 */ void* car_info;
     /* +8 gp+CC */ HSD_Spline* xCC;
     /* +C gp+D0 */ HSD_Spline* xD0;
