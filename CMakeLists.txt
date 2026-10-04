@@ -32,6 +32,7 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/gm/gmmain.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/lb/lb_0195.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/lb/lb_01F8.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/lb/lbmthp.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/debug.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/fog.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/video.c")
