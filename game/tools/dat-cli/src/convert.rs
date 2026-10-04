@@ -563,15 +563,19 @@ impl<'a> Converter<'a> {
         }
         let mut dst = 0u64;
         for span in &mut all {
-            let align = match span.kind {
+            span.dst = match span.kind {
                 Kind::Typed(die, _) => {
-                    self.native.layout(die).map_or(1, |l| l.align)
+                    let align = self.native.layout(die).map_or(1, |l| l.align);
+                    dst.next_multiple_of(align.max(1))
                 }
-                Kind::Script => 4,
-                // Keeps texels and display lists as aligned as they were
-                Kind::Raw | Kind::Blob => 1 << span.src.trailing_zeros().min(5),
+                Kind::Script => dst.next_multiple_of(4),
+                // At the same offset within 32 bytes as on the disc: texels
+                // and display lists stay as aligned as they were, and bytes
+                // that continue the span before stay next to it
+                Kind::Raw | Kind::Blob => {
+                    dst + (u64::from(span.src) % 32 + 32 - dst % 32) % 32
+                }
             };
-            span.dst = dst.next_multiple_of(align.max(1));
             dst = span.dst + self.native_size(span);
         }
         all
