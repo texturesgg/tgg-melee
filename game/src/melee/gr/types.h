@@ -1486,13 +1486,6 @@ struct grCastle_GroundVars3 {
     /* +1C gp+E0 */ DynamicsDesc dynamics[12];
 };
 
-struct grCastle_GroundVars5 {
-    /* +00 gp+C4 */ s16 xC4;
-    /* +02 gp+C6 */ s16 xC6;
-    /* +04 gp+C8 */ u8 pad_C8[4];
-    /* +08 gp+CC */ HSD_GObj* xCC;
-};
-
 struct grCastle_GroundVars6 {
     /* +00 gp+C4 */ s16 xC4;
     /* +02 gp+C6 */ s16 xC6;
@@ -1503,10 +1496,14 @@ struct grCastle_GroundVars6 {
 
 struct grCastle_GroundVars7 {
     /* +00 gp+C4 */ s16 xC4;
-    /* +02 gp+C6 */ u8 pad_xC6[0xA];
+    /* +02 gp+C6 */ u8 pad_xC6[2];
+    /* +04 gp+C8 */ s16 xC8;
+    /* +06 gp+CA */ s16 xCA;
+    /* +08 gp+CC */ s16 xCC;
+    /* +0A gp+CE */ u8 pad_xCE[2];
     /* +0C gp+D0 */ HSD_GObj* xD0;
     /* +10 gp+D4 */ u32 xD4;
-    /* +14 gp+D8 */ s32 xD8;
+    /* +14 gp+D8 */ u32 xD8;
 };
 
 struct grCastle_Platform {
@@ -1548,13 +1545,19 @@ struct grCastle_GroundVars11 {
         u8 b6 : 1;
         u8 b7 : 1;
     } xC4;
-    /* +01 gp+C5 */ u8 pad_01[3];
+    /* +01 gp+C5 */ u8 pad_01[1];
+    /* +02 gp+C6 */ s16 xC6;
     /* +04 gp+C8 */ s16 xC8;
     /* +06 gp+CA */ s16 xCA;
     /* +08 gp+CC */ u32 xCC;
     /* +0C gp+D0 */ u32 xD0;
     /* +10 gp+D4 */ u32 xD4;
     /* +14 gp+D8 */ u32 xD8;
+};
+
+struct grCastle_GroundVars12 {
+    /* +00 gp+C4 */ u32 xC4;
+    /* +04 gp+C8 */ u32 xC8;
 };
 
 struct grPura_GroundVars {
@@ -1800,12 +1803,12 @@ struct Ground {
         struct grBigBlueRoute_GroundVars2 bigblueroute2;
         struct grCastle_GroundVars castle;
         struct grCastle_GroundVars3 castle3;
-        struct grCastle_GroundVars5 castle5;
         struct grCastle_GroundVars6 castle6;
         struct grCastle_GroundVars7 castle7;
         struct grCastle_GroundVars8 castle8;
         struct grCastle_GroundVars10 castle10;
         struct grCastle_GroundVars11 castle11;
+        struct grCastle_GroundVars12 castle12;
         struct grCorneria_GroundVars corneria;
         struct grCorneria_GroundVars2 corneria2;
         struct grGreatBay_GroundVars greatbay;
