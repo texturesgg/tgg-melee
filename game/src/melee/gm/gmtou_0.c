@@ -500,7 +500,12 @@ void fn_801913BC(HSD_GObj* gobj)
 
         cur = tm->cur_option;
         if ((s32) idx == cur) {
+#ifdef TARGET_PC
+            // Console indexes bytes past x0 into the rest of the struct
+            counter_ptr = (u8*) &lbl_804799B8 + idx;
+#else
             counter_ptr = &lbl_804799B8.x0 + idx;
+#endif
             if (*(counter_ptr += 0x10) >= 0x14U) {
                 *counter_ptr = 0xA;
             }

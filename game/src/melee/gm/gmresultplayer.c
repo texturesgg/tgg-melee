@@ -605,7 +605,12 @@ bool fn_80177B7C(int slot)
         bool result = false;
         PAD_STACK(16);
 
+#ifdef TARGET_PC
+        // Console clears the sign bit through a u32 view of the float
+        abs_stick_y = stick_y < 0.0f ? -stick_y : stick_y;
+#else
         *(u32*) &abs_stick_y &= ~0x80000000;
+#endif
         if (abs_stick_y < scroll_deadzone) {
             stick_y = 0;
         }

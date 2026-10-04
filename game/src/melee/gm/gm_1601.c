@@ -3252,6 +3252,11 @@ float fn_80166A8C(register Vec3* src, register Vec3* dst)
     register float x = src->x;
     asm { psq_st x, Vec3.x(dst), 1, qr3 }
     return x;
+#elif defined(TARGET_PC)
+    // Console stores one float as a saturated u16 (GQR3 is the u16 cast type)
+    f32 x = src->x;
+    *(u16*) &dst->x = x <= 0.0f ? 0 : x >= 65535.0f ? 65535 : (u16) x;
+    return x;
 #endif
 }
 
@@ -3382,8 +3387,15 @@ void gm_80166CCC(MatchEnd* arg0, MatchEnd* arg1)
         }
     }
 
+#ifdef TARGET_PC
+    // Console reads one entry past team_standings (player 0 bytes), which is
+    // zero in practice
+    for (i = 0; i < GM_MAX_TEAMS; i++) {
+        if (arg1->team_standings[i].active != 0) {
+#else
     for (i = 0; i < 6; i++) {
         if (arg1->team_standings[i].active != 0) {
+#endif
             team_count += 1;
         }
     }
