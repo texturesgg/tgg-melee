@@ -32,10 +32,13 @@
 /* 0958FC */ static void ftCo_80095D5C(Fighter* fp, Vec3* arg1);
 /* 095A9C */ static void ftCo_80095EFC(Fighter_GObj* gobj);
 
+/// Read as a word or as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 typedef struct ftCo_ItemThrowCmd {
     /* +0:0  */ u32 pad : 20;
     /* +0:20 */ s32 angle : 12;
 } ftCo_ItemThrowCmd;
+CONSOLE_ORDER_END
 
 bool ftCo_80094E54(Fighter* fp)
 {
