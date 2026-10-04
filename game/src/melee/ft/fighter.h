@@ -8,6 +8,7 @@
 #include <placeholder.h>
 
 #include <dolphin/mtx.h>
+#include <melee/ft/ftcpuattack.h>
 #include <melee/ft/inlines.h> // IWYU pragma: export
 #include <melee/ft/types.h>
 #include <melee/sfx/crowdsfx.h>
@@ -22,19 +23,19 @@ extern struct Fighter_804D64FC_t {
     /// value ftCo_800B4880 is called with being 0x3D
     u8** cmdscripts DAT_COUNT(62);
     /// +04 ground attack tables (per character)
-    void** x4 DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* x4 DAT_COUNT(Ft_Kind_Sandbag);
     /// +08 air attack tables (per character)
-    void** x8 DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* x8 DAT_COUNT(Ft_Kind_Sandbag);
     /// +0C ranged/projectile attack tables
-    UNK_T* xC DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* xC DAT_COUNT(Ft_Kind_Sandbag);
     /// +10 smash attack tables (per character)
-    void** x10 DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* x10 DAT_COUNT(Ft_Kind_Sandbag);
     /// +14 special action tables (per character)
-    void** x14 DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* x14 DAT_COUNT(Ft_Kind_Sandbag);
     /// +18 weapon attack tables (per character)
-    void** x18 DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* x18 DAT_COUNT(Ft_Kind_Sandbag);
     /// +1C edge guard tables (per character)
-    void** x1C DAT_COUNT(Ft_Kind_Sandbag);
+    ftCo_AttackEntryList* x1C DAT_COUNT(Ft_Kind_Sandbag);
     /// +20 distance thresholds (per character)
     float* x20 DAT_COUNT(Ft_Kind_Sandbag);
     /// +24 weapon reach bonus table, indexed by item kind (harisen, lip

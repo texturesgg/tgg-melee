@@ -175,7 +175,7 @@ void ftMr_Init_OnLoad(HSD_GObj* gobj)
     /// @todo #GET_FIGHTER is too much stack. Problem with #PUSH_ATTRS?
     Fighter* fp = gobj->user_data;
     ftData* ftDataInfo = fp->ft_data;
-    void** items = ftDataInfo->x48_items;
+    void** items = (void**) ftDataInfo->x48_items;
 
     fp->can_walljump = true;
 

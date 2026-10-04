@@ -329,7 +329,7 @@ void ftSk_Init_OnDeath(HSD_GObj* gobj)
 void ftSk_Init_OnLoad(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    void** item_list = fp->ft_data->x48_items;
+    void** item_list = (void**) fp->ft_data->x48_items;
 
     fp->can_walljump = true;
 

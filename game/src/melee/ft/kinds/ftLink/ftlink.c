@@ -329,7 +329,7 @@ void ftLk_Init_OnLoad(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     ftLk_DatAttrs* da = fp->ft_data->ext_attr;
-    void** item_list = fp->ft_data->x48_items;
+    void** item_list = (void**) fp->ft_data->x48_items;
     da->attackairlw_hit_anim_frame_end =
         lbAnim_8001E8F8(ftData_80085E50(fp, 72));
     PUSH_ATTRS(fp, ftLk_DatAttrs);

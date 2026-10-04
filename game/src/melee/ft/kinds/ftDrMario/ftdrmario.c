@@ -188,7 +188,7 @@ void ftDr_Init_OnLoad(HSD_GObj* gobj)
     u8 _[8];
 
     fp = gobj->user_data;
-    items = fp->ft_data->x48_items;
+    items = (void**) fp->ft_data->x48_items;
     ftMr_Init_OnLoadForDrMario(fp);
     sa = fp->dat_attrs;
     it_8026B3F8(items[1], It_Kind_DrMario_Vitamin);

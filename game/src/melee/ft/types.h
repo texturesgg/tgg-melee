@@ -699,9 +699,27 @@ struct ftData_x8_x8 {
     /*  +C */ u16** xC;
 };
 
+/// One costume's and visibility category's parts-visibility lookups: the
+/// pointer #FtPartsDesc::vis_table holds points at one per model, up to
+/// #FtPartsDesc::model_num (`ftParts_8007487C` walks them for
+/// `i < vis->model_num`).
+typedef FtPartsVisLookup* FtPartsVisLookupList
+    DAT_COUNT(FtPartsDesc::model_num);
+
+/// One costume's parts-visibility lookups: the four pointer #FtPartsDesc
+/// reads out of its `vis_table`, one per visibility category.
+struct FtPartsVisLookupRow {
+    FtPartsVisLookupList x0;
+    FtPartsVisLookupList x1;
+    FtPartsVisLookupList x2;
+    FtPartsVisLookupList x3;
+};
+
 struct FtPartsDesc {
     /*  +0 */ u32 model_num;
-    /*  +4 */ void* (*vis_table)[4];
+    /// Per costume.
+    /*  +4 */ struct FtPartsVisLookupRow* vis_table
+        DAT_BIND(FtPartsDesc::model_num, model_num);
 };
 
 typedef struct ftData_x20 {
@@ -714,11 +732,43 @@ typedef struct ftData_x34 {
     /* +4 */ float scale;
 } ftData_x34;
 
-/// An entry of #ftData::x48_items: mostly an #Article, but some fighters
-/// keep joints or their own structs in certain slots.
-/// @todo Type the other slots per fighter (Link 6, Kirby 4, Yoshi 3,
-///       Samus 4).
-typedef void* ftData_Item DAT_TYPE(Article);
+struct ftKbCopyHat;
+
+/// One entry of #ftData::x48_items, chosen by the fighter (#ftData::kind,
+/// bound at the archive root) and the slot (#ftData::slot, its index):
+/// usually an #Article, but some fighters keep a joint or their own struct
+/// in a slot.
+typedef union ftData_Item {
+    /// Sheik 4 and 5: `item[2]` is a joint (`ftSk_SpecialS_80110490`).
+    HSD_Joint** joints DAT_IF(ftData::kind == Ft_Kind_Seak &&
+                              (ftData::slot == 4 || ftData::slot == 5));
+    /// Samus 4: the throw-grapple beam bundle
+    /// (`ftSs_Init_CreateThrowGrappleBeam`).
+    struct UNK_SAMUS_S1* samus_grapple
+        DAT_IF(ftData::kind == Ft_Kind_Samus && ftData::slot == 4);
+    /// Purin 1: a hat joint followed by an #FtPartsDesc
+    /// (`ftPr_...` passes `(FtPartsDesc*) &item[1]` to
+    /// #ftParts_8007487C).
+    struct ftKbCopyHat* purin_hat DAT_IF(ftData::kind == Ft_Kind_Purin &&
+                                         ftData::slot == 1);
+    /// Game & Watch 10: the visibility lookup `ftGw_...` copies into
+    /// `fp->x5AC.xC[4]`.
+    FtPartsVisLookup* gamewatch_vis
+        DAT_IF(ftData::kind == Ft_Kind_GameWatch && ftData::slot == 10);
+    /// Kirby 4 (#ftKb_SpecialN_800F5898), Link and CLink 6
+    /// (#ftParts_800753D4) and Yoshi 3 (#ftYs_SpecialN_8012CDD4): an
+    /// accessory joint.
+    HSD_Joint* joint DAT_IF((ftData::kind == Ft_Kind_Kirby &&
+                             ftData::slot == 4) ||
+                            (ftData::kind == Ft_Kind_Link &&
+                             ftData::slot == 6) ||
+                            (ftData::kind == Ft_Kind_CLink &&
+                             ftData::slot == 6) ||
+                            (ftData::kind == Ft_Kind_Yoshi &&
+                             ftData::slot == 3));
+    /// Every other slot.
+    Article* article DAT_IF(1);
+} ftData_Item;
 
 typedef struct ftData_x1C {
     u16 x0; ///< Fighter_Part
@@ -730,7 +780,7 @@ typedef struct ftData_x1C {
 
 typedef struct ftData_x30 {
     /* +0 */ int count;
-    /* +4 */ ftHurtboxInit* inits;
+    /* +4 */ ftHurtboxInit* inits DAT_COUNT(count);
 } ftData_x30;
 
 typedef struct _ThrowFlags {
@@ -867,7 +917,9 @@ typedef struct ftCo_DatAttrs {
 } ftCo_DatAttrs;
 
 typedef struct Fighter_WaitAnimData {
-    char* x0;
+    /// Public symbol of the motion's #FigaTree, passed to
+    /// #HSD_ArchiveGetPublicAs by #ftData_80085E50 / #ftData_80085CD8.
+    char* x0 DAT_TERMINATED(0);
     s32 x4;
     s32 x8;
     /// Generic commands (#Command_Execute), then #ftAction_803C0870.
@@ -905,9 +957,11 @@ struct ftData {
     /* +3C */ struct UnkFloat6_Camera* x3C;
     /* +40 */ struct itPickup* x40;
     /* +44 */ ftData_x44_t* x44;
-    /// The fighter's own items, by a per-fighter index.
+    /// The fighter's own items, by a per-fighter index (bound as
+    /// #ftData::slot for #ftData_Item's conditions).
     /// @todo Count differs per fighter.
-    /* +48 */ ftData_Item* x48_items DAT_EXTENT;
+    /* +48 */ ftData_Item* x48_items DAT_EXTENT
+        DAT_BIND(ftData::slot, _index);
     /* +4C */ FtSFX* x4C_sfx;
     /* +50 */ Vec2* x50;
     /* +54 */ int* x54;
@@ -1965,7 +2019,7 @@ typedef struct ftData_UnkModelStruct {
 } ftData_UnkModelStruct;
 
 struct ftData_80085FD4_ret {
-    /* +0 */ const char* x0;
+    /* +0 */ const char* x0 DAT_TERMINATED(0);
     /* +4 */ UNK_T x4;
     /* +8 */ size_t x8;
     /* +C */ UNK_T xC;
@@ -1981,7 +2035,7 @@ struct ftDynamics {
         /*  +4 */ BoneDynamicsTemplate* ftDynamicBones DAT_COUNT(dynamicsNum);
     } x0;
     /*  +8 */ int x4;
-    /*  +C */ AbsorbDesc* x8;
+    /*  +C */ AbsorbDesc* x8 DAT_COUNT(x4);
     /// Per animation, the set of each dynamic bone (0x100 for none).
     /* +10 */ s32** x10;
 };

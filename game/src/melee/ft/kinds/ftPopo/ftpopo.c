@@ -366,7 +366,7 @@ void ftPp_Init_OnLoad(HSD_GObj* gobj)
     u8 _[4];
 
     Fighter* fp = GET_FIGHTER(gobj);
-    void** item_list = fp->ft_data->x48_items;
+    void** item_list = (void**) fp->ft_data->x48_items;
     fp->x2222_b5 = 1;
 
     PUSH_ATTRS(fp, ftIceClimberAttributes);

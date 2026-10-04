@@ -522,7 +522,7 @@ void ftGw_Init_OnDeath(HSD_GObj* gobj)
 void ftGw_Init_OnLoad(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    void** items = fp->ft_data->x48_items;
+    void** items = (void**) fp->ft_data->x48_items;
 
     fp->x2222_b6 = false;
     fp->x2223_b1 = true;
