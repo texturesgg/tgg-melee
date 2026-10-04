@@ -407,9 +407,15 @@ impl<'a> Converter<'a> {
             if gc.size == 0 {
                 continue;
             }
+            // A union whose member the walk chose spans only that member:
+            // the largest one can reach into the next object
+            let size = match count {
+                1 => self.chosen_size(src, die).unwrap_or(gc.size),
+                _ => gc.size,
+            };
             candidates.push(Span {
                 src,
-                end: src + (gc.size * count) as u32,
+                end: src + (size * count) as u32,
                 kind: if self.is_blob(die) {
                     Kind::Blob
                 } else {
@@ -620,6 +626,22 @@ impl<'a> Converter<'a> {
             }
             _ => {}
         }
+    }
+
+    /// The GameCube size of the member the walk chose for a union at `src`.
+    fn chosen_size(&mut self, src: u32, die: DieId) -> Option<u64> {
+        let die = self.native.resolve(die)?;
+        let TypeKind::Record {
+            union: true,
+            members,
+            ..
+        } = &self.graph.types[&die].kind
+        else {
+            return None;
+        };
+        let index = *self.walk.choices.get(&(src, self.canonical.of(die)?))?;
+        let ty = members.get(index)?.ty?;
+        self.gamecube.layout(ty).map(|l| l.size)
     }
 
     fn union(&mut self, src: u32, die: DieId, members: &[Member], dst: u64) {

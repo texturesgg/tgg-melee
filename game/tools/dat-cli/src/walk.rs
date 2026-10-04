@@ -439,8 +439,19 @@ impl<'a> Walker<'a> {
                 members,
                 ..
             } => {
-                // Views of plain data need no condition: nothing to follow
+                // Views of plain data have nothing to follow, but the member
+                // still decides the layout (the widths of its scalars), so
+                // the choice is recorded when a condition makes one
                 if !self.has_pointers(die) {
+                    if let Choice::Member(member) =
+                        self.choose(members, offset, parent)
+                        && let (Some(id), Some(index)) = (
+                            self.canonical.of(die),
+                            members.iter().position(|m| std::ptr::eq(m, member)),
+                        )
+                    {
+                        self.walk.choices.insert((offset, id), index);
+                    }
                     return self.scalar(offset, die, path);
                 }
                 let member = match self.choose(members, offset, parent) {
