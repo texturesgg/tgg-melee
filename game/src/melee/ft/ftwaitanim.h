@@ -3,16 +3,22 @@
 
 #include <melee/ft/forward.h>
 
+#include <dat_macros.h>
+
+/// One weighted wait animation: #ftCo_8008A7A8 adds the weights `y` up to a
+/// random value until it reaches one, and plays the animation `x`. The list
+/// ends at `x == -1`.
 typedef struct WaitStruct {
     union WaitStruct_u {
+        /// Only a cast that makes `getAnimID` match; the data are integers.
         struct WaitStruct_u_p {
             int* x;
             int* y;
-        } p;
+        } p DAT_IF(0);
         struct WaitStruct_u_i {
             int x;
             int y;
-        } i;
+        } i DAT_IF(1);
     } u;
 } WaitStruct;
 

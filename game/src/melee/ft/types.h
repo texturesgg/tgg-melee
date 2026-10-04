@@ -998,10 +998,15 @@ struct ftData {
     }* x8;
     /*  +C */ Fighter_WaitAnimData* xC
         DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
-    /* +10 */ u8 (*x10)[2];
+    /// Blend data of each #xC element: #ftCo_8008A6D8 indexes it with the
+    /// same `anim_id` as `Fighter::x24`, which #ftData_80085CD8 bounds by
+    /// `Fighter::x58C`.
+    /* +10 */ u8 (*x10)[2] DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
     /* +14 */ Fighter_WaitAnimData* x14
         DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
-    /* +18 */ u8 (*x18)[2];
+    /// Blend data of each #x14 element (#ftDemo_CreateFighter sets
+    /// `Fighter::x28` to it beside `x24 = x14`).
+    /* +18 */ u8 (*x18)[2] DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
     /* +1C */ ftData_x1C** x1C DAT_EXTENT; ///< Up to one per #Fighter::x8B0
     /* +20 */ ftData_x20* x20;
     /// The tables #ftCo_8008A7A8 walks, each ended by an element whose x is
@@ -2094,6 +2099,11 @@ struct ftData_80085FD4_ret {
     /* +14 */ uintptr_t x14;
 };
 
+/// One animation's dynamic bone set: a value (0x100 for none) per dynamic
+/// bone: #ftCo_8009E4A8 and #ftCo_8009E7B4 loop `Fighter::dynamics_num`
+/// times, which #ftCo_8009CF84 sets to `ftDynamics::x0.dynamicsNum`.
+typedef s32* ftDynamics_BoneSet DAT_COUNT(ftDynamics::dynamicsNum);
+
 struct ftDynamics {
     /// @todo Very similar to #ItemDynamics.
     struct ftDynamics_x0 {
@@ -2102,8 +2112,10 @@ struct ftDynamics {
     } x0;
     /*  +8 */ int x4;
     /*  +C */ AbsorbDesc* x8 DAT_COUNT(x4);
-    /// Per animation, the set of each dynamic bone (0x100 for none).
-    /* +10 */ s32** x10;
+    /// Per animation, indexed by the second byte of #ftData::x10's pair.
+    /// @todo Count: the code only indexes it with that byte.
+    /* +10 */ ftDynamics_BoneSet* x10 DAT_EXTENT
+        DAT_BIND(ftDynamics::dynamicsNum, x0.dynamicsNum);
 };
 
 struct KirbyHatStruct {
