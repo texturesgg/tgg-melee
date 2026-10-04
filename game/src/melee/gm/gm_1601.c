@@ -4094,6 +4094,12 @@ f32 gm_80168B34(CharacterKind ckind, int arg1, int arg2)
     } else if (ckind > CKind_Seak) {
         base = ckind - 1;
     }
+#ifdef TARGET_PC
+    // The console's code leaves the character kind in base for the rest
+    else {
+        base = ckind;
+    }
+#endif
     return base + arg2 * 30;
 }
 
