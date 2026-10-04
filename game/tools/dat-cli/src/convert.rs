@@ -452,6 +452,12 @@ impl<'a> Converter<'a> {
             if gc.size == 0 {
                 continue;
             }
+            // A union with pointers whose member the walk couldn't choose
+            // isn't known data: laid out as its largest member it could
+            // cover whatever follows it
+            if count == 1 && self.unchosen_union(src, die) {
+                continue;
+            }
             // A union whose member the walk chose spans only that member: the
             // largest one can reach into the next object. A record ending in
             // a DAT_EXTENT array spans the elements the data holds, not the
@@ -796,6 +802,24 @@ impl<'a> Converter<'a> {
         let index = *self.walk.choices.get(&(src, self.canonical.of(die)?))?;
         let ty = members.get(index)?.ty?;
         self.gamecube.layout(ty).map(|l| l.size)
+    }
+
+    /// Whether `die` at `src` is a union with pointers that the walk found
+    /// no member for.
+    fn unchosen_union(&self, src: u32, die: DieId) -> bool {
+        let Some(die) = self.native.resolve(die) else {
+            return false;
+        };
+        let union = matches!(
+            self.graph.types[&die].kind,
+            TypeKind::Record { union: true, .. }
+        );
+        union
+            && self.has_pointers(die)
+            && self
+                .canonical
+                .of(die)
+                .is_some_and(|id| !self.walk.choices.contains_key(&(src, id)))
     }
 
     fn union(&mut self, src: u32, die: DieId, members: &[Member], dst: u64) {
