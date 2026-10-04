@@ -127,7 +127,13 @@ static void init_spr_unk(void)
 void __eabi(void) {}
 #endif
 
+/* The port's host owns main(); the game's entry point is renamed and the
+ * host calls it when the two are wired together. */
+#ifdef TARGET_PC
+int melee_main(void)
+#else
 int main(void)
+#endif
 {
     char* unused_format_string = "Data %lx\n";
     u32 _[2];
@@ -136,7 +142,12 @@ int main(void)
     VIInit();
     DVDInit();
     PADInit();
+#ifdef TARGET_PC
+    /* aurora's CARDInit names the card's game and maker codes */
+    CARDInit("GALE", "01");
+#else
     CARDInit();
+#endif
     OSInitAlarm();
     db_GetGameLaunchButtonState();
     gmMain_8015FDA4();
