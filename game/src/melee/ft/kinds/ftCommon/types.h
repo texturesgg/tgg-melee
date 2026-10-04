@@ -164,12 +164,10 @@ union ftCommon_MotionVars {
         /* fp+2340 */ bool x0; // itemget action is heavy type?
     } itemget;
     struct ftCommon_MotionVars_fighterthrow {
-        /* fp+2340 */ UNK_T x0;
+        /* fp+2340 */ int x0;
         /* fp+2344 */ int x4;
         /* fp+2348 */ int x8;
         /* fp+234C */ HSD_GObj* victim;
-        /* fp+2350 */ float self_vel_y;
-        /* fp+2354 */ float self_vel_x;
     } fighterthrow;
     struct ftCommon_MotionVars_itemthrow {
         /* fp+2340 */ float facing_dir;
@@ -270,7 +268,7 @@ union ftCommon_MotionVars {
     } yoshiegg;
     struct ftCommon_MotionVars_capturekoopa {
         /* fp+2340 */ bool x0;
-        /* fp+2344 */ UNK_T x4;
+        /* fp+2344 */ int x4;
         /* fp+2348 */ float x8;
         /* fp+234C */ float xC;
         /* fp+2350 */ float x10;
@@ -416,7 +414,7 @@ union ftCommon_MotionVars {
     struct ftCommon_MotionVars_thrown {
         /* fp+2340 */ bool unk_bool;
         /* fp+2344 */ float anim_timer;
-        /* fp+2348 */ UNK_T x8;
+        /* fp+2348 */ int x8;
         /* fp+234C */ u8 xC;
     } thrown;
     struct ftCommon_MotionVars_parasol_open {
