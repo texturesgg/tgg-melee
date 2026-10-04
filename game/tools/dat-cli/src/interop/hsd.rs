@@ -135,6 +135,29 @@ impl<'a> Archive<'a> {
         Ok(archives)
     }
 
+    /// The archives packed the same way at the start of `bytes`, up to the
+    /// first thing that isn't one (padding, or other data).
+    pub fn parse_run(bytes: &'a [u8]) -> Vec<(usize, Self)> {
+        let mut archives = Vec::new();
+        let mut offset = 0;
+        while offset < bytes.len() {
+            let rest = &bytes[offset..];
+            let Ok(size) = header.parse_next(&mut &rest[..]) else {
+                break;
+            };
+            let size = size.file_size as usize;
+            if size == 0 || size > rest.len() {
+                break;
+            }
+            let Ok(archive) = Self::parse(&rest[..size]) else {
+                break;
+            };
+            archives.push((offset, archive));
+            offset += size.next_multiple_of(32);
+        }
+        archives
+    }
+
     // TODO: Lookup based on next symbol table start
     pub fn symbol_at(&self, offset: u32) -> Option<&'a [u8]> {
         let start = offset as usize;

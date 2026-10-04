@@ -98,7 +98,7 @@ Names the code builds at runtime go in `config/GALE01/dat_symbols.txt`,
 used for publics no loader types:
 
 ```text
-*_figatree = Pl??AJ.dat; // type:FigaTree
+*_figatree = *; // type:FigaTree
 ```
 
 Names and archives take `*` and `?`. The first line with a matching archive
@@ -107,7 +107,9 @@ a line can still give its count: `count:N`, or `count:*` for as many as
 fit, e.g. `map_plit = *; // count:*` for a null-terminated list of
 `LightList*`. `bind:NAME=VALUE` gives a name a value for everything walked
 from the root, for what the data refers to but doesn't hold, e.g.
-`ftDataMario = PlMr.dat; // bind:ftData::kind=Ft_Kind_Mario`. Types can be
+`ftDataMario = PlMr.dat; // bind:ftData::kind=Ft_Kind_Mario`. `packed` marks a
+root whose data is more archives laid end to end, like `Pl??AJ.dat`, each
+walked and converted on its own. Types can be
 `T`, `T*`, `T[N]`, or `T[]` for
 as many as fit before the next public symbol or pointer target. Raw data
 (textures, palettes) is typed as `u8[]` or `u16[]`, like the extracted
