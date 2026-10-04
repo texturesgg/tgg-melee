@@ -3,6 +3,8 @@
 
 #include <Runtime/platform.h>
 
+#include <dat_macros.h>
+
 #include <melee/ft/forward.h>
 #include <sysdolphin/baselib/forward.h>
 
@@ -22,14 +24,18 @@ struct CostumeTObjList {
     /*  fp+5D4 */ HSD_TObj* costume_tobjs[5];
 };
 
+/// One group of DObj indices that #ftParts_80074B6C sets at once.
 struct TempS {
+    /// How many indices x4 has.
     int x0;
-    u8* x4;
+    u8* x4 DAT_COUNT(x0);
 };
 
+/// How #ftParts_80074B6C shows each model's parts: one per model.
 struct FtPartsVisLookup {
+    /// How many #TempS groups x4 has.
     int x0;
-    TempS* x4;
+    TempS* x4 DAT_COUNT(x0);
 };
 
 struct FtPartsVis {
