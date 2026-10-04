@@ -33,7 +33,7 @@ union ftCommon_MotionVars {
     struct ftCommon_MotionVars_common {
         /* fp+2340 */ int x0;
         /* fp+2344 */ Vec3 x4;
-        /* fp+2350 */ UNK_T x10;
+        /* fp+2350 */ int x10;
         /* fp+2354 */ float x14;
         /* fp+2358 */ float x18;
         /* fp+235C */ float x1C;
@@ -135,8 +135,8 @@ union ftCommon_MotionVars {
         /* fp+2340 */ float x0;
         /* fp+2344 */ int x4;
         /* fp+2348 */ int x8;
-        /* fp+234C */ UNK_T xC;
-        /* fp+2350 */ UNK_T x10;
+        /* fp+234C */ int xC;
+        /* fp+2350 */ int x10;
         /* fp+2354 */ float x14;
         /* fp+2358 */ u8 x18;
         /* fp+2359 */ u8 x19;
@@ -162,19 +162,17 @@ union ftCommon_MotionVars {
         /* fp+235C */ int x1C;
         /* fp+2360 */ int x20;
         /* fp+2364 */ int x24;
-        /* fp+2368 */ UNK_T x28;
+        /* fp+2368 */ int x28;
         /* fp+236C */ float x2C;
     } guard;
     struct ftCommon_MotionVars_itemget {
         /* fp+2340 */ bool x0; // itemget action is heavy type?
     } itemget;
     struct ftCommon_MotionVars_fighterthrow {
-        /* fp+2340 */ UNK_T x0;
+        /* fp+2340 */ int x0;
         /* fp+2344 */ int x4;
         /* fp+2348 */ int x8;
         /* fp+234C */ HSD_GObj* victim;
-        /* fp+2350 */ float self_vel_y;
-        /* fp+2354 */ float self_vel_x;
     } fighterthrow;
     struct ftCommon_MotionVars_itemthrow {
         /* fp+2340 */ float facing_dir;
@@ -183,8 +181,8 @@ union ftCommon_MotionVars {
         /* fp+234C */ int xC;
         /* fp+2350 */ float x10;
         /* fp+2354 */ int x14;
-        /* fp+2358 */ UNK_T x18;
-        /* fp+235C */ UNK_T x1C;
+        /* fp+2358 */ int x18;
+        /* fp+235C */ int x1C;
         /* fp+2360 */ int x20;
     } itemthrow;
     struct ftCommon_MotionVars_itemthrow4 {
@@ -275,7 +273,7 @@ union ftCommon_MotionVars {
     } yoshiegg;
     struct ftCommon_MotionVars_capturekoopa {
         /* fp+2340 */ bool x0;
-        /* fp+2344 */ UNK_T x4;
+        /* fp+2344 */ int x4;
         /* fp+2348 */ float x8;
         /* fp+234C */ float xC;
         /* fp+2350 */ float x10;
@@ -285,10 +283,10 @@ union ftCommon_MotionVars {
         /* fp+2348 */ Vec2 x8;
         /* fp+2350 */ Vec2 x10;
         /* fp+2358 */ bool x18;
-        /* fp+235C */ UNK_T x1C;
-        /* fp+2360 */ UNK_T x20;
-        /* fp+2364 */ UNK_T x24;
-        /* fp+2368 */ UNK_T x28;
+        /* fp+235C */ int x1C;
+        /* fp+2360 */ int x20;
+        /* fp+2364 */ int x24;
+        /* fp+2368 */ int x28;
         /* fp+236C */ Vec3 scale;
     } capturekirby;
     struct ftCommon_MotionVars_thrownkirby {
@@ -350,7 +348,7 @@ union ftCommon_MotionVars {
         /* fp+2348 */ float x8;
     } hammerkneebend;
     struct ftCommon_MotionVars_hammerlanding {
-        /* fp+2340 */ UNK_T x0;
+        /* fp+2340 */ int x0;
         /* fp+2344 */ float x4;
     } hammerlanding;
     struct ftCommon_MotionVars_captureleadead {
@@ -421,7 +419,7 @@ union ftCommon_MotionVars {
     struct ftCommon_MotionVars_thrown {
         /* fp+2340 */ bool unk_bool;
         /* fp+2344 */ float anim_timer;
-        /* fp+2348 */ UNK_T x8;
+        /* fp+2348 */ int x8;
         /* fp+234C */ u8 xC;
     } thrown;
     struct ftCommon_MotionVars_parasol_open {

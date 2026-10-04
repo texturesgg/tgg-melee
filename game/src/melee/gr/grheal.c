@@ -282,7 +282,7 @@ s32 fn_8021F424(void)
     ground = Ground_GetMapGObj(1);
     if (ground != NULL) {
         gp = ground->user_data;
-        if ((gp != NULL) && (gp->u.unk.xC4 != 0)) {
+        if ((gp != NULL) && (gp->u.flatzone2.xC4 != 0)) {
             return 1;
         }
     }
@@ -308,7 +308,7 @@ void onJointCollision(void* user_data, int joint_id, CollData* coll,
 {
     Ground* gp = user_data;
     if ((s32) coll->x34_flags.b1234 == 1 && (ground_kind - 1) <= 1U) {
-        gp->u.unk.xC4 = 1;
+        gp->u.flatzone2.xC4 = 1;
     }
 }
 

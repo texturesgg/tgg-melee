@@ -44,20 +44,20 @@ void ftMh_MS_370_80153D2C(HSD_GObj* gobj)
     fp->self_vel.x = 0;
 
     fp->mv.mh.unk0.x0 = da->x74;
-    fp->mv.mh.unk0.x70 = da->x7C;
+    fp->mv.mh.unk0.x44_u.mh.x70 = da->x7C;
 
     HSD_JObjGetScale(jobj, &scl);
-    fp->mv.mh.unk0.x64.x = scl.x;
-    fp->mv.mh.unk0.x64.y = scl.y;
-    fp->mv.mh.unk0.x64.z = scl.z;
+    fp->mv.mh.unk0.x44_u.mh.x64.x = scl.x;
+    fp->mv.mh.unk0.x44_u.mh.x64.y = scl.y;
+    fp->mv.mh.unk0.x44_u.mh.x64.z = scl.z;
 
-    fp->mv.mh.unk0.x58.x = scl.x - da->x78;
-    fp->mv.mh.unk0.x58.y = scl.y - da->x78;
-    fp->mv.mh.unk0.x58.z = scl.z - da->x78;
+    fp->mv.mh.unk0.x44_u.mh.x58.x = scl.x - da->x78;
+    fp->mv.mh.unk0.x44_u.mh.x58.y = scl.y - da->x78;
+    fp->mv.mh.unk0.x44_u.mh.x58.z = scl.z - da->x78;
 
-    fp->mv.mh.unk0.x58.x /= da->x7C;
-    fp->mv.mh.unk0.x58.y /= da->x7C;
-    fp->mv.mh.unk0.x58.z /= da->x7C;
+    fp->mv.mh.unk0.x44_u.mh.x58.x /= da->x7C;
+    fp->mv.mh.unk0.x44_u.mh.x58.y /= da->x7C;
+    fp->mv.mh.unk0.x44_u.mh.x58.z /= da->x7C;
 
     scl.x = da->x78;
     scl.y = da->x78;
@@ -75,16 +75,16 @@ void ftMh_BackCrush_Anim(HSD_GObj* gobj)
         Vec3 scl;
         /// @todo #GET_JOBJ
         HSD_JObj* jobj = get_jobj(gobj);
-        if (--fp->mv.mh.unk0.x70 < 0) {
+        if (--fp->mv.mh.unk0.x44_u.mh.x70 < 0) {
             fp->cmd_vars[0] = 0;
-            scl.x = fp->mv.mh.unk0.x64.x;
-            scl.y = fp->mv.mh.unk0.x64.y;
-            scl.z = fp->mv.mh.unk0.x64.z;
+            scl.x = fp->mv.mh.unk0.x44_u.mh.x64.x;
+            scl.y = fp->mv.mh.unk0.x44_u.mh.x64.y;
+            scl.z = fp->mv.mh.unk0.x44_u.mh.x64.z;
         } else {
             HSD_JObjGetScale(jobj, &scl);
-            scl.x += fp->mv.mh.unk0.x58.x;
-            scl.y += fp->mv.mh.unk0.x58.y;
-            scl.z += fp->mv.mh.unk0.x58.z;
+            scl.x += fp->mv.mh.unk0.x44_u.mh.x58.x;
+            scl.y += fp->mv.mh.unk0.x44_u.mh.x58.y;
+            scl.z += fp->mv.mh.unk0.x44_u.mh.x58.z;
         }
         HSD_JObjSetScale(jobj, &scl);
     }

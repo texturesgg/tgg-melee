@@ -76,7 +76,6 @@ static struct lbl_80479A98_t {
                 HSD_JObj* jobj_slots[11];
             } x28;
         } x0;
-        HSD_JObj* jobj_slots[20];
     } x4_u;
     HSD_JObj* x54;
     HSD_JObj* x58;
@@ -543,7 +542,7 @@ void fn_8019F9C4(u32 arg0)
     node = child == NULL ? NULL : child->child;
 
     for (i = 10; i < 20; i++) {
-        lbl_80479A98.x4_u.jobj_slots[i] = node;
+        lbl_80479A98.x4_u.x0.x28.jobj_slots[i - 9] = node;
         if (node->next != NULL) {
             node = node->next;
         }

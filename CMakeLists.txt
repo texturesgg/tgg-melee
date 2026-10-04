@@ -17,6 +17,8 @@ include(game/cmake/MeleeConfig.cmake)
 # Stage OnDemoInit callbacks are declared with bool and stored as int
 # (doldecomp/melee#3300 fixes the types); GCC 14+ makes that an error
 target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
+# The game's bool is an int (host/compat/stdbool.h)
+target_include_directories(melee BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/host/compat)
 # The decompilation relies on GameCube compiler behavior that GCC treats as
 # undefined: float/int pointer punning, signed wraparound, and locals read
 # before assignment. These keep GCC from exploiting it.
