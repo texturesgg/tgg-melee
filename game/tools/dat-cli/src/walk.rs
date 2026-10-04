@@ -305,7 +305,8 @@ impl<'a> Walker<'a> {
         for i in 0..count {
             let at = offset + (i * size) as u32;
             self.env = self.roots_env.clone();
-            self.layout(at, element, &format!("{name}[{i}]"), None);
+            // Unresolved, so that typedef tags on the element still apply
+            self.layout(at, raw, &format!("{name}[{i}]"), None);
             while let Some((offset, die, path, env)) = self.queue.pop() {
                 self.env = env;
                 self.object(offset, die, path);
