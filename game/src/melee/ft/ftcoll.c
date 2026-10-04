@@ -881,7 +881,7 @@ bool ftColl_80077C60(Item* item, HitCapsule* hit, Fighter* fp,
             case It_Kind_Star:
                 hit->state = HitCapsule_Disabled;
                 item->xC34_damageDealt = 1;
-                ftColl_8007B7FC(fp, (int) it_80272818(item));
+                ftColl_8007B7FC(fp, (int) (intptr_t) it_80272818(item));
                 ft_PlaySFX(fp, 0xF9, 0x7F, 0x40);
                 ftCommon_8007EBAC(fp, 0x11, 0);
                 break;
@@ -1244,13 +1244,13 @@ void ftColl_800787B4(Item_GObj* arg0, Fighter_GObj* arg1, int arg2)
 
     if (ftLib_IsFighter(owner)) {
         ftColl_8007861C(owner, arg1, 2, ip->kind, ip->xD90.x2070_int,
-                        &ip->xD94, ip->xDA8_short, (UNK_T) arg2, 0);
+                        &ip->xD94, ip->xDA8_short, (UNK_T) (uintptr_t) arg2, 0);
     } else if (pl_8003D60C(ip->kind)) {
         ftColl_8007861C(NULL, arg1, 2, ip->kind, ip->xD90.x2070_int, &ip->xD94,
-                        ip->xDA8_short, (UNK_T) arg2, 1);
+                        ip->xDA8_short, (UNK_T) (uintptr_t) arg2, 1);
     } else {
         ftColl_8007861C(NULL, arg1, 2, ip->kind, ip->xD90.x2070_int, &ip->xD94,
-                        ip->xDA8_short, (UNK_T) arg2, 0);
+                        ip->xDA8_short, (UNK_T) (uintptr_t) arg2, 0);
     }
 }
 

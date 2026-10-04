@@ -1113,7 +1113,7 @@ void Fighter_ChangeMotionState(Fighter_GObj* gobj, FtMotionId msid,
     }
 
     if (((flags & Ft_MF_KeepAccessory) == 0) &&
-        ((u32) fp->x20A0_accessory != 0U))
+        (fp->x20A0_accessory != NULL))
     {
         HSD_JObjRemoveAll(fp->x20A0_accessory);
         fp->x20A0_accessory = 0U;
@@ -1256,7 +1256,7 @@ void Fighter_ChangeMotionState(Fighter_GObj* gobj, FtMotionId msid,
             fp->x594.x594_s32 = unk_struct_x18->x10_animCurrFlags;
             ftCo_8009E7B4(fp, unk_byte_ptr);
             if ((flags & Ft_MF_SkipAnim) == 0) {
-                if (arg3 != 0U) {
+                if (arg3 != NULL) {
                     ftData_80085CD8(fp, GET_FIGHTER(arg3), fp->anim_id);
                     ftColl_8007B8CC(fp, arg3);
                 } else {
@@ -1266,7 +1266,7 @@ void Fighter_ChangeMotionState(Fighter_GObj* gobj, FtMotionId msid,
                 fp->x3E4_fighterCmdScript.loop_count = 0;
 
                 if (anim_start) {
-                    if (fp->x590 != 0U) {
+                    if (fp->x590 != NULL) {
                         ftAnim_8006EBE8(gobj, anim_start - anim_speed,
                                         anim_speed,
                                         (anim_blend == -1.0f) ? 0.0f
@@ -1288,7 +1288,7 @@ void Fighter_ChangeMotionState(Fighter_GObj* gobj, FtMotionId msid,
                     }
                     fp->x3E4_fighterCmdScript.timer = -anim_start;
                 } else {
-                    if (fp->x590 != 0U) {
+                    if (fp->x590 != NULL) {
                         ftAnim_8006EBE8(gobj, anim_start, anim_speed,
                                         (anim_blend == -1.0f) ? 0.0f
                                         : anim_blend ? anim_blend
