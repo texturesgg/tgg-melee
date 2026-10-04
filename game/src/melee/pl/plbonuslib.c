@@ -562,6 +562,14 @@ void pl_8003E4A4(int slot, bool arg1, ItemKind arg2[], int count)
     }
 }
 
+#ifdef TARGET_PC
+// Console indexes x598 by item kind (161+), past its 8 entries into the rest of
+// the table
+#define POKEMON_COUNT(stats, kind) (((u32*) (stats).x598)[kind])
+#else
+#define POKEMON_COUNT(stats, kind) ((stats).x598[kind])
+#endif
+
 void pl_8003E70C(Item_GObj* igobj)
 {
     pl_StaleMoveTableExt_t* temp_r31;
@@ -576,15 +584,17 @@ void pl_8003E70C(Item_GObj* igobj)
     temp_r31 =
         Player_GetStaleMoveTableIndexPtr2(ftLib_GetPlayerIndex(temp_r30));
     temp_r3 = itGetKind(igobj);
-    temp_r31->x0_staleMoveTable.total_attack_count_struct.x598[temp_r3] += 1;
+    POKEMON_COUNT(temp_r31->x0_staleMoveTable.total_attack_count_struct, temp_r3) +=
+        1;
 }
 
 u32 pl_8003E7D4(int arg0, int kind)
 {
     HSD_ASSERT(649, It_PKind_Start <= kind && kind < It_PKind_Terminate);
 
-    return Player_GetStaleMoveTableIndexPtr2(arg0)
-        ->x0_staleMoveTable.total_attack_count_struct.x598[kind];
+    return POKEMON_COUNT(Player_GetStaleMoveTableIndexPtr2(arg0)
+                               ->x0_staleMoveTable.total_attack_count_struct,
+                           kind);
 }
 
 void pl_8003E854(int arg0, int arg1, Item_GObj* arg2)

@@ -1453,6 +1453,11 @@ static inline float sqrDistance(Vec3* a, Vec3* b)
 
 static inline float sqrtf_store(float x, volatile float* y)
 {
+#ifdef TARGET_PC
+    // Console spills through volatile slots at caller-chosen offsets, some
+    // outside the callers array
+    return x > 0.0f ? sqrtf(x) : x;
+#else
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
         guess = 0.5 * guess * (3.0 - guess * guess * x);
@@ -1462,6 +1467,7 @@ static inline float sqrtf_store(float x, volatile float* y)
         return *y;
     }
     return x;
+#endif
 }
 
 void lbColl_800077A0(Vec3* a, MtxPtr arg1, Vec3* b, Vec3* c, Vec3* d, Vec3* e,

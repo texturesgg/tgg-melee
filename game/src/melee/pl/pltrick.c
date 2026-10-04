@@ -83,7 +83,12 @@ void pl_80037C60(Fighter_GObj* fgp, s32 prev2070_int)
     if ((attack_id != 0) && (attack_id != prev_union.x0.x2073)) {
         if (attack_id >= StatsAttack_Count) {
             if (!fp->is_sub_fighter) {
+#ifdef TARGET_PC
+                // Console indexes past the 65 entries into the fields after
+                ((u32*) acp->x358.x0.by_attack_hi)[attack_id]++;
+#else
                 acp->x358.x0.by_attack_hi[attack_id]++;
+#endif
             }
         } else {
             ev.x2070_int = fp->x2070.x2070_int;

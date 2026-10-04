@@ -305,6 +305,14 @@ static inline int ifStock_802F89F8_digit(int coins, int position)
     return (coins / divisor) % 10;
 }
 
+#ifdef TARGET_PC
+// Console indexes x4 past its 8 entries into the x24..x38 members after it
+#define IFSTOCK_DIGIT(slot, i) \
+    (((HSD_JObj**) &ifStock_804A1378.player[slot])[1 + 13 - (i)])
+#else
+#define IFSTOCK_DIGIT(slot, i) (ifStock_804A1378.player[slot].x4[13 - (i)])
+#endif
+
 static inline HSD_JObj* getFirstIconJObj(int player)
 {
     HSD_JObj* jobj = ifStock_804A1378.player[player].x4[1];
@@ -340,14 +348,14 @@ void ifStock_802F89F8(HSD_GObj* gobj)
         if (i < count) {
             divisor = ifStock_802F89F8_divisor(i);
             HSD_JObjClearFlagsAll(
-                ifStock_804A1378.player[user_data->player].x4[13 - i],
+                IFSTOCK_DIGIT(user_data->player, i),
                 JOBJ_HIDDEN);
             digit = ifStock_802F89F8_digit(coins, count - i);
             HSD_JObjReqAnimAll(
-                ifStock_804A1378.player[user_data->player].x4[13 - i], digit);
+                IFSTOCK_DIGIT(user_data->player, i), digit);
         } else {
             HSD_JObjSetFlagsAll(
-                ifStock_804A1378.player[user_data->player].x4[13 - i],
+                IFSTOCK_DIGIT(user_data->player, i),
                 JOBJ_HIDDEN);
             if (count == 0 && i == 0) {
                 HSD_JObjReqAnimAll(

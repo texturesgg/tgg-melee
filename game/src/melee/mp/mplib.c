@@ -5036,6 +5036,11 @@ int mpLib_80056B34(int id, int* out)
 
 static inline float sqrtf_store(float x, volatile float* y)
 {
+#ifdef TARGET_PC
+    // Console spills through volatile slots at caller-chosen offsets, some
+    // outside the callers array
+    return x > 0.0f ? sqrtf(x) : x;
+#else
     if (x > 0.0F) {
         double guess = __frsqrte((double) x);
         guess = 0.5 * guess * (3.0 - guess * guess * x);
@@ -5045,6 +5050,7 @@ static inline float sqrtf_store(float x, volatile float* y)
         return *y;
     }
     return x;
+#endif
 }
 
 int mpJointFromLine(int line_id)
