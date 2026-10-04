@@ -811,10 +811,12 @@ impl<'a> Converter<'a> {
 }
 
 impl Converted {
-    /// The file: a 32-byte little-endian header ("TGGN", version, file
-    /// size, data size and the three table counts), the data, then the
-    /// pointer offsets, the publics and externs (offset and name offset
-    /// each) and their names.
+    /// The archive in the native byte order, laid out as the game's own
+    /// `HSD_ArchiveHeader` describes: file size, data size and the three
+    /// table counts, "TGGN" where the version is, then the data, the
+    /// offsets of its 8-byte pointers, the publics and externs (offset and
+    /// name offset each) and their names. Every extern slot is listed on
+    /// its own, rather than chained through the data.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut names = Vec::new();
         let mut name = |n: &[u8]| {
@@ -835,13 +837,13 @@ impl Converted {
             + names.len();
         let mut out = Vec::with_capacity(size);
         for word in [
-            u32::from_le_bytes(*b"TGGN"),
-            1,
             size as u32,
             data as u32,
             self.pointers.len() as u32,
             publics.len() as u32,
             externs.len() as u32,
+            u32::from_le_bytes(*b"TGGN"),
+            0,
             0,
         ] {
             out.extend_from_slice(&word.to_le_bytes());
