@@ -539,18 +539,23 @@ struct MatchTeamData {
 }; // padded to 0x0C
 ASSERT_SIZE(struct MatchTeamData, 0xC);
 
+/// Written as a byte and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union MatchPlayerData_x3 {
+    struct MatchPlayerData_x3_x0 {
+        u8 x3_b0 : 6;
+        u8 x3_b6 : 1;
+        u8 x3_b7 : 1;
+    } x0;
+    u8 x3;
+};
+CONSOLE_ORDER_END
+
 struct MatchPlayerData {
     u8 pkind;  ///< ::Gm_PKind
     s8 ckind;  ///< ::CharacterKind
     s8 ftkind; ///< ::FighterKind
-    union MatchPlayerData_x3 {
-        struct MatchPlayerData_x3_x0 {
-            u8 x3_b0 : 6;
-            u8 x3_b6 : 1;
-            u8 x3_b7 : 1;
-        } x0;
-        u8 x3;
-    } x3_u;
+    union MatchPlayerData_x3 x3_u;
     u8 x4;
     u8 is_big_loser;
     u8 is_small_loser;
