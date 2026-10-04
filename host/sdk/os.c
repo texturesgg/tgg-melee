@@ -1,0 +1,212 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * OS services aurora doesn't provide: interrupt masking, alarms, reset and
+ * mode flags. Adapted from melee-pc's src/pc/os.c (GPL-3.0-or-later).
+ *
+ * Melee is single-threaded, but aurora delivers GX draw-done and DVD
+ * completions on worker threads. The game brackets shared state with
+ * OSDisableInterrupts/OSRestoreInterrupts, so those take a recursive mutex.
+ * Alarms run on the game thread when it re-enables interrupts and once per
+ * frame (host_run_alarms), where interrupt handlers would have run.
+ */
+#define _GNU_SOURCE
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "host.h"
+#include <aurora/aurora.h>
+#include <dolphin/os.h>
+#include <dolphin/os/OSAlarm.h>
+
+static pthread_mutex_t intr_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
+static __thread int intr_depth;
+static __thread int is_game_thread;
+
+void host_os_init(void)
+{
+    is_game_thread = 1;
+}
+
+static void deliver_alarms(void)
+{
+    static __thread int delivering;
+    if (is_game_thread && !delivering) {
+        delivering = 1;
+        host_run_alarms();
+        delivering = 0;
+    }
+}
+
+BOOL OSDisableInterrupts(void)
+{
+    pthread_mutex_lock(&intr_mutex);
+    return intr_depth++ == 0;
+}
+
+BOOL OSEnableInterrupts(void)
+{
+    BOOL was_enabled = intr_depth == 0;
+    while (intr_depth > 0) {
+        intr_depth--;
+        pthread_mutex_unlock(&intr_mutex);
+    }
+    deliver_alarms();
+    return was_enabled;
+}
+
+BOOL OSRestoreInterrupts(BOOL level)
+{
+    BOOL was_enabled = intr_depth == 0;
+    if (level) {
+        OSEnableInterrupts();
+    } else if (intr_depth > 0) {
+        intr_depth--;
+        pthread_mutex_unlock(&intr_mutex);
+    }
+    return was_enabled;
+}
+
+/* Alarms */
+
+static OSAlarm* alarms;
+
+void OSCreateAlarm(OSAlarm* alarm)
+{
+    alarm->handler = NULL;
+    alarm->prev = alarm->next = NULL;
+    alarm->period = 0;
+}
+
+void OSCancelAlarm(OSAlarm* alarm)
+{
+    BOOL intr = OSDisableInterrupts();
+    if (alarm->handler != NULL) {
+        if (alarm->prev != NULL) {
+            alarm->prev->next = alarm->next;
+        } else if (alarms == alarm) {
+            alarms = alarm->next;
+        }
+        if (alarm->next != NULL) {
+            alarm->next->prev = alarm->prev;
+        }
+        alarm->handler = NULL;
+        alarm->prev = alarm->next = NULL;
+    }
+    OSRestoreInterrupts(intr);
+}
+
+static void insert_alarm(OSAlarm* alarm, OSTime fire, OSAlarmHandler handler)
+{
+    BOOL intr = OSDisableInterrupts();
+    if (alarm->handler != NULL) {
+        OSCancelAlarm(alarm);
+    }
+    alarm->handler = handler;
+    alarm->fire = fire;
+    alarm->prev = NULL;
+    alarm->next = alarms;
+    if (alarms != NULL) {
+        alarms->prev = alarm;
+    }
+    alarms = alarm;
+    OSRestoreInterrupts(intr);
+}
+
+void OSSetAlarm(OSAlarm* alarm, OSTime tick, OSAlarmHandler handler)
+{
+    alarm->period = 0;
+    insert_alarm(alarm, OSGetTime() + tick, handler);
+}
+
+void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period,
+                        OSAlarmHandler handler)
+{
+    alarm->period = period;
+    alarm->start = start;
+    insert_alarm(alarm, OSGetTime() + start, handler);
+}
+
+void host_run_alarms(void)
+{
+    OSTime now = OSGetTime();
+    BOOL intr = OSDisableInterrupts();
+    for (OSAlarm* a = alarms; a != NULL;) {
+        OSAlarm* next = a->next;
+        if (a->fire <= now) {
+            OSAlarmHandler handler = a->handler;
+            if (a->period > 0) {
+                /* Catch up on missed periods, up to a point, so periodic
+                 * timekeeping (the movie player's 60 Hz alarm) stays in step
+                 * with real time without spiralling after a stall */
+                for (int i = 0;
+                     i < 10 && a->fire <= now && a->handler == handler; i++)
+                {
+                    a->fire += a->period;
+                    handler(a, NULL);
+                }
+                if (a->fire <= now) {
+                    a->fire = now + a->period;
+                }
+            } else {
+                OSCancelAlarm(a);
+                handler(a, NULL);
+            }
+        }
+        a = next;
+    }
+    OSRestoreInterrupts(intr);
+}
+
+/* Reset and mode flags */
+
+static u32 progressive;
+static u32 sound_mode = 1; /* stereo */
+
+void OSResetSystem(int reset, u32 resetCode, BOOL forceMenu)
+{
+    (void) reset;
+    (void) resetCode;
+    (void) forceMenu;
+    exit(0);
+}
+
+u32 OSGetResetCode(void)
+{
+    return 0;
+}
+
+BOOL OSGetResetSwitchState(void)
+{
+    return 0;
+}
+
+u32 OSGetProgressiveMode(void)
+{
+    return progressive;
+}
+
+void OSSetProgressiveMode(u32 on)
+{
+    progressive = on;
+}
+
+u32 OSGetSoundMode(void)
+{
+    return sound_mode;
+}
+
+void OSSetSoundMode(u32 mode)
+{
+    sound_mode = mode;
+}
+
+u32 OSGetConsoleSimulatedMemSize(void)
+{
+    return MEM1_DEFAULT_SIZE;
+}
+
+s32 OSCheckActiveThreads(void)
+{
+    return 1;
+}

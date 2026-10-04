@@ -1,0 +1,17 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* What the host's parts call in each other. */
+#ifndef TGG_HOST_H
+#define TGG_HOST_H
+
+/* sdk/os.c */
+void host_os_init(void);
+/* Runs every due alarm; called at the frame boundary and whenever the game
+ * thread re-enables interrupts. */
+void host_run_alarms(void);
+
+/* sdk/vi.c */
+/* Starts the first frame; VIWaitForRetrace ends each frame and starts the
+ * next. */
+void host_vi_begin(void);
+
+#endif

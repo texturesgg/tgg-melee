@@ -18,7 +18,13 @@ include(game/cmake/MeleeConfig.cmake)
 # (doldecomp/melee#3300 fixes the types); GCC 14+ makes that an error
 target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
 
-add_executable(tgg-melee host/main.c)
+add_executable(tgg-melee
+    host/main.c
+    host/sdk/audio.c
+    host/sdk/misc.c
+    host/sdk/os.c
+    host/sdk/vi.c)
+target_include_directories(tgg-melee PRIVATE host)
 target_link_libraries(tgg-melee PRIVATE
     -Wl,--whole-archive melee -Wl,--no-whole-archive
     melee_game_headers
