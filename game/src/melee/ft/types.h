@@ -697,10 +697,14 @@ typedef struct ftData_x44_t {
     float ledge_snap_height;
 } ftData_x44_t;
 
+/// One costume's texture-animated tobj indices (#ftAnim_80070200), one per
+/// #ftData_x8_x8::x8.
+typedef u16* ftData_CostumeTObjs DAT_COUNT(ftData_x8_x8::x8);
+
 struct ftData_x8_x8 {
     /*  +8 */ u32 x8;
     /// Per costume.
-    /*  +C */ u16** xC
+    /*  +C */ ftData_CostumeTObjs* xC
         DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes);
 };
 
