@@ -626,8 +626,8 @@ void grInishie2_801FD824(HSD_GObj* gobj)
     gp->u.inishie23.xC8_flags.b0 = 0;
     gp->u.inishie23.xC8_flags.b2 = 0;
 
-    gp->u.inishie2.xCA = 0;
-    gp->u.inishie2.xD8 = spawn_pos;
+    gp->u.inishie23.xCA = 0;
+    gp->u.inishie23.xD8 = spawn_pos;
 
     HSD_JObjSetTranslate(Ground_801C3FA4(gobj, 0), &spawn_pos);
 }
@@ -751,7 +751,7 @@ static inline void grInishie2_801FDED8_inline(HSD_GObj* gobj)
     lb_8000B1CC(Ground_801C3FA4(gobj, 0), NULL, &pos);
 
     if ((checkBlastZone(&pos) != 0) && gp->u.inishie23.xC8_flags.b0) {
-        HSD_GObj* gobj_2 = gp->u.inishie22.xC4;
+        HSD_GObj* gobj_2 = gp->u.inishie23.xC4;
         Ground* gp_2 = GET_GROUND(gobj_2);
         gp_2->u.inishie2.xC4_flags.b4 = 1;
         gp_2->u.inishie2.xCC =

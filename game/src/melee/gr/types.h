@@ -817,6 +817,7 @@ typedef struct grInishie1_GroundVars {
     HSD_JObj* x10C;
 } grInishie1_GroundVars;
 
+/// Question mark block.
 struct grInishie1_GroundVars2 {
     /*  +0 gp+C4 */ HSD_JObj* xC4;
     /*  +4 gp+C8 */ s32 xC8;
@@ -826,13 +827,6 @@ struct grInishie1_GroundVars2 {
     /* +12 gp+D6 */ s16 xD6;
     /* +14 gp+D8 */ s16 xD8;
     /* +16 gp+DA */ s16 xDA;
-};
-
-/// likely for question mark blocks
-struct grInishie1_GroundVars3 {
-    HSD_JObj* xC4;
-    s32 xC8;
-    s32 xCC;
 };
 
 struct grInishie2_GroundVars {
@@ -896,8 +890,8 @@ struct grInishie2_GroundVars2 {
 };
 
 struct grInishie2_GroundVars3 {
-    s16 xC4;
-    s16 xC6;
+    /// The ground that spawned this platform.
+    HSD_GObj* xC4;
     struct grInishie2_GroundVars3_xC8_flags {
         u8 b0 : 1;
         u8 b1 : 1;
@@ -1904,7 +1898,6 @@ struct Ground {
         struct grIceMt_GObj10_GroundVars icemt10;
         struct grInishie1_GroundVars inishie1;
         struct grInishie1_GroundVars2 inishie12;
-        struct grInishie1_GroundVars3 inishie13;
         struct grInishie2_GroundVars inishie2;
         struct grInishie2_GroundVars2 inishie22;
         struct grInishie2_GroundVars3 inishie23;
