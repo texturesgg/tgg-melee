@@ -11,6 +11,7 @@
  */
 #define _GNU_SOURCE
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -259,4 +260,31 @@ s32 OSResumeThread(OSThread* thread)
 {
     (void) thread;
     return 0;
+}
+
+/* Reporting: aurora declares these weak and leaves them to the game */
+
+void OSVReport(const char* msg, va_list list)
+{
+    vfprintf(stdout, msg, list);
+    fflush(stdout);
+}
+
+void OSReport(const char* msg, ...)
+{
+    va_list args;
+    va_start(args, msg);
+    OSVReport(msg, args);
+    va_end(args);
+}
+
+void OSPanic(const char* file, int line, const char* msg, ...)
+{
+    va_list args;
+    va_start(args, msg);
+    fprintf(stderr, "PANIC %s:%d: ", file, line);
+    vfprintf(stderr, msg, args);
+    fputc('\n', stderr);
+    va_end(args);
+    abort();
 }
