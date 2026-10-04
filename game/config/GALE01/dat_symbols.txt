@@ -108,3 +108,7 @@ mnNameRefuseNameUs = *; // count:22
 SIS_GrCorneriaData = *; // count:53
 SIS_GrPStadiumData = *; // count:22
 SIS_GrHomerunData = *; // count:4
+
+// Event Match level table: the loader's destination is `gm_804D6900_t** [2]`,
+// so it records no root type. One entry per Event Match (1..51).
+sqEventInitDataLevelTbl = GmEvent.dat; // type:gm_804D6900_t*[51]
