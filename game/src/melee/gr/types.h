@@ -685,8 +685,6 @@ struct grIceMt_GroundVars {
     /* +2C gp+F0 */ u32 x2C;
     /* +30 gp+F4 */ s16 x30[2];
     /* +34 gp+F8 */ u32 x34[2];
-    /* +44 gp+10E */ s16 x100[4];
-    /* +44 gp+108 */ s16 x108[8];
 };
 
 /// @todo ::Map_GroundVars?
@@ -706,6 +704,58 @@ struct grIceMt_GObj1_GroundVars {
     /* +2C   gp+F0   */ HSD_JObj* x2C;
     /* +30   gp+F4   */ HSD_JObj* x30;
     /* +34   gp+F8   */ HSD_GObj* x34[20];
+};
+
+/// A joint collision that starts a map animation when stepped on.
+struct grIceMt_JointTrigger {
+    /*  +0 */ s16 active;
+    /*  +2 */ s16 timer;
+    /*  +4 */ s16 anim;
+    /*  +6 */ s16 anim2;
+    /*  +8 */ s16 joint;
+    /*  +A */ s16 remove_frame;
+    /*  +C */ s16 add_frame;
+};
+
+/// Same leading fields as ::grIceMt_GObj1_GroundVars.
+struct grIceMt_GObj2_GroundVars {
+    /*  +0:0 gp+C4:0 */ u8 x0_b0 : 1;
+    /*  +0:1 gp+C4:1 */ u8 x0_b1 : 1;
+    /*  +4   gp+C8   */ HSD_JObj* x4;
+    /*  +8   gp+CC   */ HSD_JObj* x8;
+    /*  +C   gp+D0   */ HSD_JObj* xC;
+    /* +10   gp+D4   */ HSD_JObj* x10;
+    /* +14   gp+D8   */ HSD_JObj* x14;
+    /* +18   gp+DC   */ HSD_JObj* x18;
+    /* +1C   gp+E0   */ HSD_JObj* x1C;
+    /* +20   gp+E4   */ HSD_JObj* x20;
+    /* +24   gp+E8   */ HSD_JObj* x24;
+    /* +28   gp+EC   */ HSD_JObj* x28;
+    /* +2C   gp+F0   */ HSD_JObj* x2C;
+    /* +30   gp+F4   */ HSD_JObj* x30;
+    /* +34   gp+F8   */ HSD_GObj* x34[2];
+    /* +3C   gp+100  */ struct grIceMt_JointTrigger x3C;
+    /* +4A   gp+10E  */ struct grIceMt_JointTrigger x4A;
+};
+
+/// Same leading fields as ::grIceMt_GObj1_GroundVars.
+struct grIceMt_GObj4_GroundVars {
+    /*  +0:0 gp+C4:0 */ u8 x0_b0 : 1;
+    /*  +0:1 gp+C4:1 */ u8 x0_b1 : 1;
+    /*  +4   gp+C8   */ HSD_JObj* x4;
+    /*  +8   gp+CC   */ HSD_JObj* x8;
+    /*  +C   gp+D0   */ HSD_JObj* xC;
+    /* +10   gp+D4   */ HSD_JObj* x10;
+    /* +14   gp+D8   */ HSD_JObj* x14;
+    /* +18   gp+DC   */ HSD_JObj* x18;
+    /* +1C   gp+E0   */ HSD_JObj* x1C;
+    /* +20   gp+E4   */ HSD_JObj* x20;
+    /* +24   gp+E8   */ HSD_JObj* x24;
+    /* +28   gp+EC   */ HSD_JObj* x28;
+    /* +2C   gp+F0   */ HSD_JObj* x2C;
+    /* +30   gp+F4   */ HSD_JObj* x30;
+    /* +34   gp+F8   */ HSD_GObj* x34[4];
+    /* +44   gp+108  */ struct grIceMt_JointTrigger x44;
 };
 
 struct grIceMt_BG_GroundVars {
@@ -1854,6 +1904,8 @@ struct Ground {
         struct grGarden_GroundVars2 garden2;
         struct grIceMt_GroundVars icemt;
         struct grIceMt_GObj1_GroundVars icemt1;
+        struct grIceMt_GObj2_GroundVars icemt2;
+        struct grIceMt_GObj4_GroundVars icemt4;
         struct grIceMt_BG_GroundVars icemt_bg;
         struct grIceMt_GObj9_GroundVars icemt9;
         struct grIceMt_GObj10_GroundVars icemt10;
