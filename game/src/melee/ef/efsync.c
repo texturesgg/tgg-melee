@@ -49,7 +49,7 @@ void* efSync_Spawn(s32 gfx_id, HSD_GObj* gobj, ...)
     f32 rand_rot_x;
     PAD_STACK(0x2C);
 
-    efLib_AnimCount = efLib_LoadKind = (u32) (ret_obj = NULL);
+    efLib_AnimCount = efLib_LoadKind = (uintptr_t) (ret_obj = NULL);
     va_start(vlist, gobj);
     if ((gfx_id == 0x479) && (efAsync_DatEntries[1].data == NULL)) {
         gfx_id = 0x506;
