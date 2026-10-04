@@ -5610,7 +5610,7 @@ void Toy_80310660(s32 arg0)
             {
                 if (loopPtr->x14 != NULL) {
                     lbArchive_80016EFC(loopPtr->x14);
-                    loopPtr->x14 = (void*) arg;
+                    loopPtr->x14 = (void*) (intptr_t) arg;
                 }
             }
         }
@@ -5628,10 +5628,10 @@ void Toy_80310660(s32 arg0)
         if (ty30->x58 != NULL) {
             lbArchive_80016EFC(ty30->x58);
             arg = 0;
-            ty30->x58 = (void*) arg;
+            ty30->x58 = (void*) (intptr_t) arg;
             if (ty30->x0C != NULL) {
                 HSD_GObjFree(ty30->x0C);
-                ty30->x0C = (void*) arg;
+                ty30->x0C = (void*) (intptr_t) arg;
             }
         }
 
