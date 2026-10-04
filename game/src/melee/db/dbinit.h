@@ -3,10 +3,13 @@
 
 #include <dat_macros.h>
 
+/// A NUL-terminated name.
+typedef char* db_Name DAT_TERMINATED(0);
+
 struct db_Setup_commonData {
-    char** bonus_names DAT_EXTENT;
-    char** motionstate_names DAT_EXTENT;
-    char** submotion_names DAT_EXTENT;
+    db_Name* bonus_names DAT_EXTENT;
+    db_Name* motionstate_names DAT_EXTENT;
+    db_Name* submotion_names DAT_EXTENT;
 };
 
 #endif
