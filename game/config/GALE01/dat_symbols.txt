@@ -43,6 +43,7 @@ yakumono_param = GrNSr.dat; // type:grShrineRoute_YakumonoParam
 yakumono_param = GrNZr.dat; // type:grZebesRoute_YakumonoParam
 yakumono_param = GrOk.dat; // type:grOldKongo_YakumonoParam
 yakumono_param = GrOp.dat; // type:grOldpupupu_YakumonoParam
+yakumono_param = GrOt.dat; // type:grOnett_StageParam
 yakumono_param = GrOy.dat; // type:grOldYoshi_YakumonoParam
 yakumono_param = GrPs.dat; // type:grPStadium_YakumonoParam
 yakumono_param = GrRc.dat; // type:grRCruise_YakumonoParam
