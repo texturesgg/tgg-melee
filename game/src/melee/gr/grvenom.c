@@ -1168,7 +1168,13 @@ void grVenom_802053B0(Ground_GObj* gobj)
     jobj = gobj->hsd_obj;
     ptr = base + gp->u.venom.xC8;
 
-    if ((u32) ptr[8] == (u32) gobj) {
+#ifdef TARGET_PC
+    if (grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8] ==
+        (HSD_GObj*) gobj)
+#else
+    if ((u32) ptr[8] == (u32) gobj)
+#endif
+    {
         if (gp->u.venom.xD4 == 1) {
             gp->u.venom.xD4 = 0;
             grAnime_801C8138(gobj, gp->map_id,
@@ -1196,7 +1202,11 @@ void grVenom_802053B0(Ground_GObj* gobj)
         }
 
         if (grAnime_801C83D0(gobj, 0, 7)) {
+#ifdef TARGET_PC
+            grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8] = NULL;
+#else
             base[gp->u.venom.xC8 + 8] = 0;
+#endif
             Ground_801C4A08(gobj);
         }
     } else {
@@ -1473,7 +1483,7 @@ void grVenom_80205F30(Ground_GObj* gobj)
                 break;
             }
 
-            if ((other = (HSD_GObj*) base[gp->u.venom.xC8 + 8]) != NULL) {
+            if ((other = grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8]) != NULL) {
                 other_gp = other->user_data;
                 Ground_GetMapGObj(5);
                 lb_8000B1CC(Ground_801C3FA4(other, 5), NULL, &sp64);
@@ -1555,7 +1565,7 @@ void grVenom_80205F30(Ground_GObj* gobj)
                 HSD_GObj* far_other;
                 Ground* far_other_gp;
 
-                if ((far_other = (HSD_GObj*) base[gp->u.venom.xC8 + 8]) !=
+                if ((far_other = grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8]) !=
                     NULL)
                 {
                     far_other_gp = far_other->user_data;

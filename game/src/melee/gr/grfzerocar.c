@@ -67,7 +67,7 @@ static inline void setup_car_child(HSD_JObj* parent, s16 ext_count, s32 offset,
     jobj = Ground_801C13D0(ext_count, 0);
     if (jobj != NULL) {
         DynamicModelDesc* entry =
-            (DynamicModelDesc*) ((u8*) offset +
+            (DynamicModelDesc*) ((uintptr_t) offset +
                                  (uintptr_t) archive->unk4->unk8);
         if (entry->anims != NULL) {
             if (entry->matanims != NULL) {

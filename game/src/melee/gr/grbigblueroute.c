@@ -44,7 +44,7 @@ struct grBigBlueRoute_YakumonoParam {
 
 struct grBigBlueRoute_8020DA9C_t {
     /* +0 */ char pad_0[0x8];
-    /* +8 */ int x8;
+    /* +8 */ HSD_JObj* x8;
 };
 
 /* car_info stores 31 RouteEntry records in its 0x554-byte allocation. */
@@ -53,7 +53,7 @@ union grBigBlueRoute_RouteStorage {
     u8 bytes[0x554];
 };
 
-/* 20DA9C */ static int
+/* 20DA9C */ static HSD_JObj*
 grBigBlueRoute_8020DA9C(struct grBigBlueRoute_8020DA9C_t*);
 
 #ifdef MUST_MATCH
@@ -1057,17 +1057,17 @@ void grBigBlueRoute_8020CD20(Ground_GObj* gobj)
         }
 
         i++;
-        jobj = (jobj != NULL) ? (HSD_JObj*) grBigBlueRoute_8020DA9C(
+        jobj = (jobj != NULL) ? grBigBlueRoute_8020DA9C(
                                     (struct grBigBlueRoute_8020DA9C_t*) jobj)
                               : NULL;
     } while (i < 31);
 }
 #undef RE_ENTRY
 
-int grBigBlueRoute_8020DA9C(struct grBigBlueRoute_8020DA9C_t* desc)
+HSD_JObj* grBigBlueRoute_8020DA9C(struct grBigBlueRoute_8020DA9C_t* desc)
 {
     if (desc == NULL) {
-        return 0;
+        return NULL;
     }
     return desc->x8;
 }
