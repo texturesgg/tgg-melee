@@ -159,7 +159,14 @@ HSD_TExp* ftMaterial_800BF534(Fighter* fp, HSD_MObj* mobj, HSD_TExp* texp,
     HSD_TevDesc sp_tevdesc;
     s32 reg;
     bool chk;
+#ifdef TARGET_PC
+    // The templates follow ftMObj only in the GameCube's data layout
+    struct ft_MObjInfo pc_info = { .tevdesc_tmpl = ftMaterial_803C69D0,
+                                   .texp_tmpl = ftMaterial_803C6A44 };
+    struct ft_MObjInfo* info = &pc_info;
+#else
     struct ft_MObjInfo* info = (struct ft_MObjInfo*) &ftMObj;
+#endif
     ColorOverlay* overlay = ftCo_800C0658(fp);
 
     if (overlay->x7C_flag2 && overlay->x7C_light_enable) {
@@ -213,7 +220,14 @@ void ftMaterial_800BF6BC(Fighter* fp, HSD_MObj* mobj, HSD_TExp* texp)
     s32 var_r3;
     ColorOverlay* overlay;
     s32 var_r5;
+#ifdef TARGET_PC
+    // The templates follow ftMObj only in the GameCube's data layout
+    struct ft_MObjInfo pc_info = { .tevdesc_tmpl = ftMaterial_803C69D0,
+                                   .texp_tmpl = ftMaterial_803C6A44 };
+    struct ft_MObjInfo* info = &pc_info;
+#else
     struct ft_MObjInfo* info = (struct ft_MObjInfo*) &ftMObj;
+#endif
 
     if (!fp->x2223_b3) {
         overlay = ftCo_800C0658(fp);
