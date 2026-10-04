@@ -139,7 +139,7 @@ typedef struct HSD_Joint {
     /* +14 */ Vec3 rotation;
     /* +20 */ Vec3 scale;
     /* +2C */ Vec3 position;
-    /* +38 */ MtxPtr mtx;
+    /* +38 */ Mtx* mtx; ///< A whole #Mtx: JObjLoad copies sizeof(Mtx) from it
     /* +3C */ HSD_RObjDesc* robjdesc;
 } HSD_Joint;
 
