@@ -32,7 +32,8 @@ typedef struct it_804D6D20_t {
     Article** xC DAT_COUNT(It_Kind_Old_Kuri - It_PKind_Start)
         DAT_BIND(Article::kind, It_PKind_Start + _index);
     it_804D6D40_t* x10;
-    Fighter_804D653C_t* x14;
+    /// Color animations, by #ColorOverlay::x28_colanim.
+    Fighter_804D653C_t* x14 DAT_EXTENT;
 } it_804D6D20_t;
 
 /* 3F1418 */ extern struct sdata_ItemGXLink
