@@ -1979,7 +1979,7 @@ struct ftDynamics {
         /*  +4 */ BoneDynamicsTemplate* ftDynamicBones DAT_COUNT(dynamicsNum);
     } x0;
     /*  +8 */ int x4;
-    /*  +C */ AbsorbDesc* x8;
+    /*  +C */ AbsorbDesc* x8 DAT_COUNT(x4);
     /// Per animation, the set of each dynamic bone (0x100 for none).
     /* +10 */ s32** x10;
 };
