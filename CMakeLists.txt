@@ -38,6 +38,7 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/debugconsole_main.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/fog.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/hsd_3915.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/pobj.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/sislib_font.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/video.c")
 
@@ -45,7 +46,8 @@ add_executable(tgg-melee
     host/main.c
     host/sdk/gx.cpp
     host/sdk/pad.c
-    host/sdk/thp.c)
+    host/sdk/thp.c
+    host/sdk/vtxarray.c)
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 target_link_libraries(tgg-melee PRIVATE
     -Wl,--whole-archive melee -Wl,--no-whole-archive
