@@ -508,9 +508,9 @@ void ftCo_800D4580(Fighter_GObj* gobj, int arg1)
     fp->mv.co.unk_deadup.x40 = datattrs->x524;
     fp->mv.co.unk_deadup.x44 = 0;
     fp->mv.co.unk_deadup.x50 = datattrs->x538;
-    fp->mv.co.common.x24 = 0.0f;
-    fp->mv.co.common.x20 = 0.0f;
-    fp->mv.co.common.x1C = 0.0f;
+    fp->mv.co.unk_deadup.x5C.z = 0.0f;
+    fp->mv.co.unk_deadup.x5C.y = 0.0f;
+    fp->mv.co.unk_deadup.x5C.x = 0.0f;
 
     Fighter_ChangeMotionState(gobj, arg1, Ft_MF_None, 0.0f, 1.0f, 0.0f, NULL);
     fp->x2220_b7 = true;

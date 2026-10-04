@@ -237,14 +237,14 @@ void grKongo_801D5490(Ground_GObj* arg0)
     temp_r31->x10_flags.b5 = 1;
     temp_r31->u.kongo.xE4 = -1;
     temp_r31->u.kongo.xE6 = -1;
-    temp_r31->u.kongo.xC4 = 0.0f;
-    temp_r31->u.kongo.xC8 = 0.0f;
-    temp_r31->u.kongo3.xCC = Ground_801C3FA4(arg0, 0x13);
-    temp_r31->u.kongo.u.taru.keep = Ground_801C3FA4(arg0, 0xD);
-    temp_r31->u.kongo.xD4 = 0.0f;
-    temp_r31->u.kongo.xD8 = 0.0f;
-    temp_r31->u.kongo.xDC = Ground_801C3FA4(arg0, 0x2B);
-    temp_r31->u.kongo.xE0 = Ground_801C3FA4(arg0, 0x28);
+    temp_r31->u.kongo.rot[0].angle = 0.0f;
+    temp_r31->u.kongo.rot[0].vel = 0.0f;
+    temp_r31->u.kongo.rot[0].jobj[0] = Ground_801C3FA4(arg0, 0x13);
+    temp_r31->u.kongo.rot[0].jobj[1] = Ground_801C3FA4(arg0, 0xD);
+    temp_r31->u.kongo.rot[1].angle = 0.0f;
+    temp_r31->u.kongo.rot[1].vel = 0.0f;
+    temp_r31->u.kongo.rot[1].jobj[0] = Ground_801C3FA4(arg0, 0x2B);
+    temp_r31->u.kongo.rot[1].jobj[1] = Ground_801C3FA4(arg0, 0x28);
     grKongo_801D69B0(arg0);
     Ground_801C10B8(arg0, fn_801D542C);
     Ground_UpdateMapColl(arg0);
@@ -281,22 +281,22 @@ void grKongo_801D55D8(Ground_GObj* arg0)
     grAnime_801C8138(arg0, temp_r31->map_id, 0);
     grMaterial_801C94D8(temp_r28);
     temp_r31->u.kongo3.xE4 = 1.0f;
-    temp_r31->u.kongo.xE8 = 1.0f;
-    temp_r31->u.kongo.xD4 = 0.0f;
-    temp_r31->u.kongo.xD8 = 0.0f;
+    temp_r31->u.kongo3.xE8 = 1.0f;
+    temp_r31->u.kongo3.xD4 = 0.0f;
+    temp_r31->u.kongo3.xD8 = 0.0f;
     temp_r31->u.kongo3.xC4 = 0;
     temp_r31->u.kongo3.xC6 = 0;
     temp_r31->u.kongo3.xC8 = 2;
-    temp_r31->u.kongo.u.taru.keep = NULL;
+    temp_r31->u.kongo3.keep = NULL;
     temp_r31->u.kongo3.xDC = 0.0f;
     temp_r31->u.kongo3.xE0 = 0.0f;
-    temp_r31->u.kongo.xE8 = yakumono_param->unk60;
-    temp_r31->u.kongo2.xCC =
+    temp_r31->u.kongo3.xE8 = yakumono_param->unk60;
+    temp_r31->u.kongo3.xCC =
         rand_range((s32) yakumono_param->unk30, (s32) yakumono_param->unk2C);
-    temp_r31->u.kongo2.xCE =
+    temp_r31->u.kongo3.xCE =
         rand_range(yakumono_param->unk68, yakumono_param->unk64);
     lb_8000B1CC(Ground_801C3FA4(arg0, 1), NULL, &sp14);
-    Ground_801C4D70(arg0, &sp14, temp_r31->u.kongo.xD8);
+    Ground_801C4D70(arg0, &sp14, temp_r31->u.kongo3.xD8);
 }
 
 bool grKongo_801D5774(Ground_GObj* arg)
@@ -357,8 +357,8 @@ void grKongo_801D577C(Ground_GObj* arg0)
                 gp->u.kongo3.xE0 += MTXDegToRad(yakumono_param->unk34);
             }
         }
-        gp->u.kongo2.xCC -= 1;
-        if (gp->u.kongo2.xCC < 0) {
+        gp->u.kongo3.xCC -= 1;
+        if (gp->u.kongo3.xCC < 0) {
             f32 spin_step;
             gp->u.kongo3.xC4 = 1;
             if (HSD_Randi(2) != 0) {
@@ -367,7 +367,7 @@ void grKongo_801D577C(Ground_GObj* arg0)
                 spin_step = -MTXDegToRad(yakumono_param->unk34);
             }
             gp->u.kongo3.xDC = spin_step;
-            gp->u.kongo2.xCC = rand_range((s32) yakumono_param->unk40,
+            gp->u.kongo3.xCC = rand_range((s32) yakumono_param->unk40,
                                           (s32) yakumono_param->unk3C);
         }
         break;
@@ -377,11 +377,11 @@ void grKongo_801D577C(Ground_GObj* arg0)
                               MTXDegToRad(yakumono_param->unk38),
                               &gp->u.kongo3.xE0);
         {
-            s16 val2 = gp->u.kongo2.xCC;
-            gp->u.kongo2.xCC = val2 - 1;
+            s16 val2 = gp->u.kongo3.xCC;
+            gp->u.kongo3.xCC = val2 - 1;
             if (val2 < 0) {
                 gp->u.kongo3.xC4 = 2;
-                gp->u.kongo2.xCC = rand_range((s32) yakumono_param->unk30,
+                gp->u.kongo3.xCC = rand_range((s32) yakumono_param->unk30,
                                               (s32) yakumono_param->unk2C);
                 gp->u.kongo3.xD4 = grKongo_801D8314();
             }
@@ -390,38 +390,38 @@ void grKongo_801D577C(Ground_GObj* arg0)
     }
     gp->u.kongo3.xD8 += gp->u.kongo3.xE0;
     Ground_WrapAngle(&gp->u.kongo3.xD8);
-    HSD_JObjSetRotationZ(jobj, gp->u.kongo.xD8);
+    HSD_JObjSetRotationZ(jobj, gp->u.kongo3.xD8);
     lb_8000B1CC(jobj, NULL, &vec);
     Ground_801C4D70(arg0, &vec, gp->u.kongo3.xD8);
     switch (gp->u.kongo3.xC8) {
     case 0: {
-        s16 val = gp->u.kongo2.xCE;
-        gp->u.kongo2.xCE -= 1;
+        s16 val = gp->u.kongo3.xCE;
+        gp->u.kongo3.xCE -= 1;
         if (val < 0) {
             gp->u.kongo3.xC8 = 1;
         }
     } break;
     case 1:
-        gp->u.kongo2.xE8 += yakumono_param->unk5C;
-        if (gp->u.kongo2.xE8 > yakumono_param->unk60) {
-            gp->u.kongo2.xE8 = yakumono_param->unk60;
-            gp->u.kongo2.xCE =
+        gp->u.kongo3.xE8 += yakumono_param->unk5C;
+        if (gp->u.kongo3.xE8 > yakumono_param->unk60) {
+            gp->u.kongo3.xE8 = yakumono_param->unk60;
+            gp->u.kongo3.xCE =
                 rand_range(yakumono_param->unk68, yakumono_param->unk64);
             gp->u.kongo3.xC8 = 2;
         }
         break;
     case 2: {
-        s16 val2 = gp->u.kongo2.xCE;
-        gp->u.kongo2.xCE = val2 - 1;
+        s16 val2 = gp->u.kongo3.xCE;
+        gp->u.kongo3.xCE = val2 - 1;
         if (val2 < 0) {
             gp->u.kongo3.xC8 = 3;
         }
     } break;
     case 3:
-        gp->u.kongo2.xE8 -= yakumono_param->unk5C;
-        if (gp->u.kongo2.xE8 < 0.0f) {
-            gp->u.kongo2.xE8 = 0.0f;
-            gp->u.kongo2.xCE = rand_range(*(s32*) &yakumono_param->unk58,
+        gp->u.kongo3.xE8 -= yakumono_param->unk5C;
+        if (gp->u.kongo3.xE8 < 0.0f) {
+            gp->u.kongo3.xE8 = 0.0f;
+            gp->u.kongo3.xCE = rand_range(*(s32*) &yakumono_param->unk58,
                                           *(s32*) &yakumono_param->unk54);
             gp->u.kongo3.xC8 = 0;
         }
@@ -439,7 +439,7 @@ void grKongo_801D577C(Ground_GObj* arg0)
                 f32 diff = yakumono_param->unk24 - yakumono_param->unk20;
                 gp->u.kongo3.xCA = (diff * rand_val) + yakumono_param->unk20;
             }
-            gp->u.kongo.u.taru.keep = item_gobj;
+            gp->u.kongo3.keep = item_gobj;
             gp->u.kongo3.xC6 = 1;
             Ground_801C5440(gp, 0, 0x129U);
             grMaterial_801C9604(arg0, yakumono_param->unk84, 0);
@@ -447,7 +447,7 @@ void grKongo_801D577C(Ground_GObj* arg0)
         return;
     }
     case 1:
-        if (gp->u.kongo.u.taru.keep == NULL) {
+        if (gp->u.kongo3.keep == NULL) {
             gp->u.kongo3.xC6 = 0;
         } else {
             if (gp->u.kongo3.xCA-- >= 0) {
@@ -473,7 +473,7 @@ void grKongo_801D577C(Ground_GObj* arg0)
         } else if (angle > M_TAU) {
             angle = (f32) ((f64) angle - M_TAU);
         }
-        kept_gobj = gp->u.kongo.u.taru.keep;
+        kept_gobj = gp->u.kongo3.keep;
         angle = angle * 57.29578f;
         if (kept_gobj->p_link == HSD_GOBJ_PLINK_FIGHTER) {
             ftCo_8009EC70((Fighter_GObj*) kept_gobj, &vec, &hit, angle);
@@ -552,18 +552,18 @@ void grKongo_801D6074(Ground_GObj* arg0)
     temp_r31 = arg0->user_data;
     temp_r30 = arg0->hsd_obj;
     grAnime_801C8138(arg0, temp_r31->map_id, 0);
-    temp_r31->u.kongo3.xC4 = 0;
-    temp_r31->u.kongo3.xC6 = 0;
-    temp_r31->u.kongo3.xC8 = 0;
-    temp_r31->u.kongo3.xCA = 0;
-    temp_r31->u.kongo2.xD0 = -99999.0f;
-    temp_r31->u.kongo2.xD4 = 3.4028235e38f;
+    temp_r31->u.kongo4.xC4 = 0;
+    temp_r31->u.kongo4.xC6 = 0;
+    temp_r31->u.kongo4.xC8 = 0;
+    temp_r31->u.kongo4.xCA = 0;
+    temp_r31->u.kongo4.xD0 = -99999.0f;
+    temp_r31->u.kongo4.xD4 = 3.4028235e38f;
     if ((enum GrKind) temp_r31->map_id == Gr_Kind_Test) {
-        temp_r31->u.kongo.xCC = (f32) ((45.0 * HSD_Randf()) + -15.0);
+        temp_r31->u.kongo4.xCC = (f32) ((45.0 * HSD_Randf()) + -15.0);
     } else {
-        temp_r31->u.kongo.xCC = (f32) (9.0 * HSD_Randf());
+        temp_r31->u.kongo4.xCC = (f32) (9.0 * HSD_Randf());
     }
-    HSD_JObjSetTranslateX(temp_r30, temp_r31->u.kongo.xCC);
+    HSD_JObjSetTranslateX(temp_r30, temp_r31->u.kongo4.xCC);
 }
 
 bool grKongo_801D6190(Ground_GObj* arg)
@@ -577,7 +577,7 @@ void grKongo_801D6198(Ground_GObj* arg0)
     PAD_STACK(8);
 
     temp_r3 = arg0->user_data;
-    switch (temp_r3->u.kongo3.xC4) {
+    switch (temp_r3->u.kongo4.xC4) {
     case 0:
         if (grAnime_801C83D0(arg0, 0, 1) != 0) {
             Ground_InitMapColl(GET_JOBJ(arg0), temp_r3->map_id);
@@ -589,19 +589,19 @@ void grKongo_801D6198(Ground_GObj* arg0)
                 mpJointListAdd(1);
                 mpJointSetCb1(1, temp_r3, fn_801D7E60);
             }
-            temp_r3->u.kongo3.xC4 = 1;
+            temp_r3->u.kongo4.xC4 = 1;
         }
         return;
     case 1:
-        temp_r3->u.kongo3.xCA += 1;
-        if (temp_r3->u.kongo3.xC8 == temp_r3->u.kongo3.xC6) {
-            temp_r3->u.kongo3.xC6 = 0;
-            temp_r3->u.kongo3.xC8 = 0;
+        temp_r3->u.kongo4.xCA += 1;
+        if (temp_r3->u.kongo4.xC8 == temp_r3->u.kongo4.xC6) {
+            temp_r3->u.kongo4.xC6 = 0;
+            temp_r3->u.kongo4.xC8 = 0;
         } else {
-            temp_r3->u.kongo3.xC8 = temp_r3->u.kongo3.xC6;
+            temp_r3->u.kongo4.xC8 = temp_r3->u.kongo4.xC6;
         }
-        if ((temp_r3->u.kongo3.xC6 > yakumono_param->unk88) ||
-            (temp_r3->u.kongo3.xCA > yakumono_param->unk8C) ||
+        if ((temp_r3->u.kongo4.xC6 > yakumono_param->unk88) ||
+            (temp_r3->u.kongo4.xCA > yakumono_param->unk8C) ||
             (grKongo_801D7F78(arg0) != 0))
         {
             grAnime_801C8138(arg0, temp_r3->map_id, 1);
@@ -612,7 +612,7 @@ void grKongo_801D6198(Ground_GObj* arg0)
                 mpLib_80057BC0(1);
                 mpJointClearCb1(1);
             }
-            temp_r3->u.kongo3.xC4 = 2;
+            temp_r3->u.kongo4.xC4 = 2;
             return;
         }
         break;
@@ -675,13 +675,13 @@ void grKongo_801D637C(Ground_GObj* arg0)
     grAnime_801C8138(arg0, temp_r31->map_id, 0);
     grAnime_801C78FC(arg0, 0, 7);
     if (temp_r31->map_id == Gr_Kind_Shrine) {
-        temp_r31->u.kongo.xCC = (f32) ((45.0 * HSD_Randf()) + -15.0);
+        temp_r31->u.kongo4.xCC = (f32) ((45.0 * HSD_Randf()) + -15.0);
     } else if (temp_r31->map_id == Gr_Kind_Zebes) {
-        temp_r31->u.kongo.xCC = (f32) ((20.0 * HSD_Randf()) + -10.0);
+        temp_r31->u.kongo4.xCC = (f32) ((20.0 * HSD_Randf()) + -10.0);
     } else {
-        temp_r31->u.kongo.xCC = (f32) (9.0 * HSD_Randf());
+        temp_r31->u.kongo4.xCC = (f32) (9.0 * HSD_Randf());
     }
-    HSD_JObjSetTranslateX(temp_r30, temp_r31->u.kongo.xCC);
+    HSD_JObjSetTranslateX(temp_r30, temp_r31->u.kongo4.xCC);
 }
 
 bool grKongo_801D64B4(Ground_GObj* arg)
@@ -721,10 +721,10 @@ void grKongo_801D651C(Ground_GObj* gobj)
     gp->u.kongo2.xC4 = Ground_801C247C(list[i].file, list[i].spline);
     gp->u.kongo2.xC8 = 0.0f;
     gp->u.kongo2.xD0 = 0.0f;
-    gp->u.kongo.xCC = 0.0f;
+    gp->u.kongo2.xCC = 0.0f;
     gp->u.kongo2.xD8 = -99999.0f;
     gp->u.kongo2.xDC = F32_MAX;
-    splArcLengthPoint(&sp2C, gp->u.kongo2.xC4, gp->u.kongo.xCC);
+    splArcLengthPoint(&sp2C, gp->u.kongo2.xC4, gp->u.kongo2.xCC);
     HSD_JObjSetTranslate(jobj, &sp2C);
 }
 
@@ -765,9 +765,9 @@ void grKongo_801D6668(Ground_GObj* arg0)
     step = 0.001F;
     jobj = arg0->hsd_obj;
 
-    if ((gp->u.kongo.xCC + step) <= 1.0) {
-        splArcLengthPoint(&sp28, gp->u.kongo2.xC4, gp->u.kongo.xCC);
-        splArcLengthPoint(&sp1C, gp->u.kongo2.xC4, gp->u.kongo.xCC + step);
+    if ((gp->u.kongo2.xCC + step) <= 1.0) {
+        splArcLengthPoint(&sp28, gp->u.kongo2.xC4, gp->u.kongo2.xCC);
+        splArcLengthPoint(&sp1C, gp->u.kongo2.xC4, gp->u.kongo2.xCC + step);
         dx = sp28.x - sp1C.x;
         dz = sp28.z;
         dz -= sp1C.z;
@@ -787,13 +787,13 @@ void grKongo_801D6668(Ground_GObj* arg0)
         }
         if (dist > 0.0) {
             step *= yakumono_param->unk14 / dist;
-            gp->u.kongo.xCC += step;
-            if (gp->u.kongo.xCC > 1.0) {
-                gp->u.kongo.xCC = 1.0F;
+            gp->u.kongo2.xCC += step;
+            if (gp->u.kongo2.xCC > 1.0) {
+                gp->u.kongo2.xCC = 1.0F;
             }
         }
     }
-    dx = gp->u.kongo.xCC;
+    dx = gp->u.kongo2.xCC;
     Ground_801C4B50(gp->u.kongo2.xC4, &sp5C, &sp50, dx);
     HSD_JObjGetTranslation(jobj, &sp44);
     HSD_JObjSetTranslate(jobj, &sp5C);
@@ -802,14 +802,14 @@ void grKongo_801D6668(Ground_GObj* arg0)
     sp34.z = sp50.z;
     sp34.w = 1.0f;
     HSD_JObjSetRotation(jobj, &sp34);
-    if (gp->u.kongo.xD8 < sp5C.y) {
-        gp->u.kongo.xD8 = sp5C.y;
+    if (gp->u.kongo2.xD8 < sp5C.y) {
+        gp->u.kongo2.xD8 = sp5C.y;
     }
     if (gp->u.kongo2.xDC > sp5C.z) {
         gp->u.kongo2.xDC = sp5C.z;
     }
-    if (((gp->u.kongo.xD8 - sp44.y) < 5.0f) &&
-        ((gp->u.kongo.xD8 - sp5C.y) > 5.0f))
+    if (((gp->u.kongo2.xD8 - sp44.y) < 5.0f) &&
+        ((gp->u.kongo2.xD8 - sp5C.y) > 5.0f))
     {
         Ground_801C5440(gp, 0, 0x5A550U);
         Ground_801C5630(gp, 0, 1.0f - (sp5C.z / gp->u.kongo2.xDC));
@@ -1018,7 +1018,7 @@ void grKongo_801D7134(HSD_GObj* gobj, s32 arg1)
     old_angle = HSD_JObjGetRotationZ(grKg_804D6984.unk0);
     HSD_JObjSetRotationZ(grKg_804D6984.unk0, angle);
     if (ABS(angle - old_angle) > MTXDegToRad(yakumono_param->unkB0)) {
-        gp->u.kongo.xC8 = -(angle - old_angle);
+        gp->u.kongo.rot[0].vel = -(angle - old_angle);
     }
 
     displacement =
@@ -1030,7 +1030,7 @@ void grKongo_801D7134(HSD_GObj* gobj, s32 arg1)
     old_angle = HSD_JObjGetRotationZ(grKg_804D6984.unk4);
     HSD_JObjSetRotationZ(grKg_804D6984.unk4, angle);
     if (ABS(angle - old_angle) > MTXDegToRad(yakumono_param->unkB0)) {
-        gp->u.kongo.xD8 = -(angle - old_angle);
+        gp->u.kongo.rot[1].vel = -(angle - old_angle);
     }
 
     table = grKg_803E188C;
@@ -1107,53 +1107,58 @@ void grKongo_801D77E0(HSD_GObj* gobj, s32 arg1)
     PAD_STACK(8);
 
     if (arg1 != 0) {
-        gp->u.kongo.xC4 = 0.0f;
-        gp->u.kongo.xC8 = 0.0f;
-        gp->u.kongo.xD4 = 0.0f;
-        gp->u.kongo.xD8 = 0.0f;
+        gp->u.kongo.rot[0].angle = 0.0f;
+        gp->u.kongo.rot[0].vel = 0.0f;
+        gp->u.kongo.rot[1].angle = 0.0f;
+        gp->u.kongo.rot[1].vel = 0.0f;
     } else {
         Ground* q = gp;
         for (i = 2; i != 0; i--) {
-            if (q->u.kongo.xC4 > 0.0f) {
-                if (q->u.kongo.xC8 > 0.0f) {
+            if (q->u.kongo.rot[0].angle > 0.0f) {
+                if (q->u.kongo.rot[0].vel > 0.0f) {
                     step = 0.017453292f * yakumono_param->unkB4;
                 } else {
                     step = (0.017453292f * yakumono_param->unkB4) / 2.0f;
                 }
-                q->u.kongo.xC8 -= step;
-            } else if (q->u.kongo.xC4 < 0.0f) {
-                if (q->u.kongo.xC8 < 0.0f) {
+                q->u.kongo.rot[0].vel -= step;
+            } else if (q->u.kongo.rot[0].angle < 0.0f) {
+                if (q->u.kongo.rot[0].vel < 0.0f) {
                     step = 0.017453292f * yakumono_param->unkB4;
                 } else {
                     step = (0.017453292f * yakumono_param->unkB4) / 2.0f;
                 }
-                q->u.kongo.xC8 += step;
+                q->u.kongo.rot[0].vel += step;
             }
-            q->u.kongo.xC4 += q->u.kongo.xC8;
+            q->u.kongo.rot[0].angle += q->u.kongo.rot[0].vel;
             limit = 0.017453292f * (yakumono_param->unkB8 -
                                     0.017453292f * yakumono_param->unkAC);
-            if (q->u.kongo.xC4 > limit) {
-                q->u.kongo.xC4 = limit;
-                q->u.kongo.xC8 = 0.0f;
-            } else if (q->u.kongo.xC4 < -limit) {
-                q->u.kongo.xC4 = -limit;
-                q->u.kongo.xC8 = 0.0f;
-            } else if (ABS(q->u.kongo.xC4) <
+            if (q->u.kongo.rot[0].angle > limit) {
+                q->u.kongo.rot[0].angle = limit;
+                q->u.kongo.rot[0].vel = 0.0f;
+            } else if (q->u.kongo.rot[0].angle < -limit) {
+                q->u.kongo.rot[0].angle = -limit;
+                q->u.kongo.rot[0].vel = 0.0f;
+            } else if (ABS(q->u.kongo.rot[0].angle) <
                        0.017453292f * yakumono_param->unkB4)
             {
-                if (ABS(q->u.kongo.xC8) < 0.017453292f * yakumono_param->unkB4)
+                if (ABS(q->u.kongo.rot[0].vel) <
+                    0.017453292f * yakumono_param->unkB4)
                 {
-                    q->u.kongo.xC4 = 0.0f;
-                    q->u.kongo.xC8 = 0.0f;
+                    q->u.kongo.rot[0].angle = 0.0f;
+                    q->u.kongo.rot[0].vel = 0.0f;
                 }
             }
-            q = (Ground*) ((u8*) q + 0x10);
+            q = (Ground*) ((u8*) q + sizeof(struct grKongo_Rot));
         }
     }
-    HSD_JObjSetRotationZ(gp->u.kongo3.xCC, gp->u.kongo.xC4);
-    HSD_JObjSetRotationZ(gp->u.kongo3.xD0, gp->u.kongo.xC4);
-    HSD_JObjSetRotationZ(gp->u.kongo.xDC, gp->u.kongo.xD4);
-    HSD_JObjSetRotationZ(gp->u.kongo.xE0, gp->u.kongo.xD4);
+    HSD_JObjSetRotationZ(gp->u.kongo.rot[0].jobj[0],
+                         gp->u.kongo.rot[0].angle);
+    HSD_JObjSetRotationZ(gp->u.kongo.rot[0].jobj[1],
+                         gp->u.kongo.rot[0].angle);
+    HSD_JObjSetRotationZ(gp->u.kongo.rot[1].jobj[0],
+                         gp->u.kongo.rot[1].angle);
+    HSD_JObjSetRotationZ(gp->u.kongo.rot[1].jobj[1],
+                         gp->u.kongo.rot[1].angle);
 }
 
 void grKongo_801D7BBC(Ground_GObj* gobj)
@@ -1274,7 +1279,7 @@ void fn_801D7E60(void* user_data, int joint_id, CollData* coll, int coll_x50,
 {
     Ground* gp = user_data;
     if (ground_kind == mpLib_GroundEnum_Unk2) {
-        gp->u.kongo3.xC6 = gp->u.kongo3.xC8 + 1;
+        gp->u.kongo4.xC6 = gp->u.kongo4.xC8 + 1;
     }
 }
 
@@ -1410,7 +1415,7 @@ static int fn_801D8134(HSD_GObj* arg0, HSD_GObj* arg1)
             rand_val = HSD_Randf();
             diff = yakumono_param->unk24 - yakumono_param->unk20;
             gp->u.kongo3.xCA = (s16) (diff * rand_val + yakumono_param->unk20);
-            gp->u.kongo3.xD0 = (HSD_JObj*) arg1;
+            gp->u.kongo3.keep = arg1;
             gp->u.kongo3.xC6 = 1;
             Ground_801C5440(gp, 0, 0x129U);
             grMaterial_801C9604(arg0, yakumono_param->unk84, 0);
@@ -1425,8 +1430,8 @@ static int fn_801D8134(HSD_GObj* arg0, HSD_GObj* arg1)
 void grKongo_801D8270(Ground_GObj* gobj)
 {
     Ground* gp = GET_GROUND(gobj);
-    if (gp->u.inishie2.xC6 == 1) {
-        gp->u.inishie2.xC6 = 2;
+    if (gp->u.kongo3.xC6 == 1) {
+        gp->u.kongo3.xC6 = 2;
     }
 }
 
@@ -1436,12 +1441,12 @@ void grKongo_801D828C(HSD_GObj* gobj)
     if (gp->u.kongo3.xC6 != 1) {
         return;
     }
-    HSD_ASSERTMSG(1719, gp->u.kongo.u.taru.keep, "gp->u.taru.keep");
-    if (((HSD_GObj*) gp->u.kongo.u.taru.keep)->p_link ==
+    HSD_ASSERTMSG(1719, gp->u.kongo3.keep, "gp->u.taru.keep");
+    if (gp->u.kongo3.keep->p_link ==
         HSD_GOBJ_PLINK_FIGHTER)
     {
         gp->u.kongo3.xC6 = 0;
-        gp->u.kongo.u.taru.keep = NULL;
+        gp->u.kongo3.keep = NULL;
         grMaterial_801C95C4(gobj);
     }
 }

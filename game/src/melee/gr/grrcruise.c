@@ -140,12 +140,12 @@ void grRCruise_801FF168(void)
     stage_info.unk8C.b5 = 0;
     jgobj = grRCruise_801FF2C8(3);
     gp = GET_GROUND(jgobj);
-    gp->u.rcruise.xC4.b0 = 1;
+    gp->u.scroll.x0 = 1;
     jobj = GET_JOBJ(jgobj);
     HSD_JObjSetFlagsAll(jobj, JOBJ_HIDDEN);
     grgobj = grRCruise_801FF2C8(3);
     gp2 = GET_GROUND(grgobj);
-    gp2->u.rcruise2.xEC = jgobj;
+    gp2->u.scroll.anim_gobj = jgobj;
     grRCruise_801FF2C8(0);
     grRCruise_801FF2C8(2);
     grRCruise_801FF2C8(5);
@@ -255,8 +255,9 @@ void grRCruise_801FF5B4(Ground_GObj* gobj)
     Ground_InitMapColl(jobj, gp->map_id);
     grAnime_801C8138(gobj, gp->map_id, 0);
     gp->u.rcruise.x10 = 1;
-    gp->u.map.chikuwa = HSD_MemAlloc(sizeof(*gp->u.map.chikuwa));
-    HSD_ASSERT(410, gp->u.map.chikuwa);
+    gp->u.rcruise.entries =
+        HSD_MemAlloc(17 * sizeof(*gp->u.rcruise.entries));
+    HSD_ASSERTMSG(410, gp->u.rcruise.entries, "gp->u.map.chikuwa");
     grRCruise_80201410(gobj);
     Ground_801C10B8(gobj, grRCruise_801FF444);
     grRCruise_80200540(gobj);
@@ -1053,18 +1054,26 @@ void grRCruise_80201410(Ground_GObj* gobj)
     Ground* gp = GET_GROUND(gobj);
     int i;
 
-    gp->u.map.vanish = HSD_MemAlloc(sizeof(lbl_803E5014));
-    HSD_ASSERT(1453, gp->u.map.vanish);
+#ifdef TARGET_PC
+    gp->u.rcruise.vanish =
+        HSD_MemAlloc(ARRAY_SIZE(lbl_803E5014) *
+                     sizeof(*gp->u.rcruise.vanish));
+#else
+    gp->u.rcruise.vanish = HSD_MemAlloc(sizeof(lbl_803E5014));
+#endif
+    HSD_ASSERTMSG(1453, gp->u.rcruise.vanish, "gp->u.map.vanish");
 
     for (i = 0; i < ARRAY_SIZE(lbl_803E5014); i++) {
-        gp->u.map.vanish[i].jobj = Ground_801C3FA4(gobj, lbl_803E5014[i].x0);
-        HSD_ASSERT(1459, gp->u.map.vanish[i].jobj);
+        gp->u.rcruise.vanish[i].jobj =
+            Ground_801C3FA4(gobj, lbl_803E5014[i].x0);
+        HSD_ASSERTMSG(1459, gp->u.rcruise.vanish[i].jobj,
+                      "gp->u.map.vanish[i].jobj");
         if (lbl_803E5014[i].x4 != 0) {
-            gp->u.map.vanish[i].x0 = 2;
+            gp->u.rcruise.vanish[i].x0 = 2;
             set_hidden_a(i);
             mpJointListAdd(lbl_803E5014[i].x2);
         } else {
-            gp->u.map.vanish[i].x0 = 0;
+            gp->u.rcruise.vanish[i].x0 = 0;
             grAnime_801C7FF8(gobj, lbl_803E5014[i].x0, 2, 1, 0.0f, 1.0f);
             mpLib_80057BC0(lbl_803E5014[i].x2);
         }
@@ -1077,17 +1086,17 @@ void grRCruise_80201588(Ground_GObj* gobj)
     Ground* gp = GET_GROUND(gobj);
     int i;
 
-    HSD_ASSERT(0x5D6, gp->u.map.vanish);
+    HSD_ASSERTMSG(0x5D6, gp->u.rcruise.vanish, "gp->u.map.vanish");
 
     for (i = 0; i < ARRAY_SIZE(lbl_803E5014); i++) {
         if (lbl_803E5014[i].x4 != 0) {
             continue;
         }
-        switch (gp->u.map.vanish[i].x0) {
+        switch (gp->u.rcruise.vanish[i].x0) {
         case 0:
-            lb_8000B1CC(gp->u.map.vanish[i].jobj, NULL, &pos);
+            lb_8000B1CC(gp->u.rcruise.vanish[i].jobj, NULL, &pos);
             if (Camera_8003118C(&pos, -20.0f) != 0) {
-                gp->u.map.vanish[i].x0 = 1;
+                gp->u.rcruise.vanish[i].x0 = 1;
                 grAnime_801C7FF8(gobj, lbl_803E5014[i].x0, 2, 2, 0.0f, 1.0f);
                 mpJointListAdd(lbl_803E5014[i].x2);
                 mpLib_80055E9C(lbl_803E5014[i].x2);
@@ -1096,14 +1105,14 @@ void grRCruise_80201588(Ground_GObj* gobj)
             break;
         case 1:
             if (grAnime_801C83D0(gobj, lbl_803E5014[i].x0, 2) != 0) {
-                gp->u.map.vanish[i].x0 = 2;
+                gp->u.rcruise.vanish[i].x0 = 2;
                 set_hidden_a(i);
             }
             break;
         case 2:
-            lb_8000B1CC(gp->u.map.vanish[i].jobj, NULL, &pos);
+            lb_8000B1CC(gp->u.rcruise.vanish[i].jobj, NULL, &pos);
             if (Camera_8003118C(&pos, -20.0f) == 0) {
-                gp->u.map.vanish[i].x0 = 3;
+                gp->u.rcruise.vanish[i].x0 = 3;
                 grAnime_801C7FF8(gobj, lbl_803E5014[i].x0, 2, 3, 0.0f, 1.0f);
                 set_hidden_b(i);
             }
@@ -1111,11 +1120,11 @@ void grRCruise_80201588(Ground_GObj* gobj)
         case 3:
             if (grAnime_801C83D0(gobj, lbl_803E5014[i].x0, 2) != 0) {
                 int j;
-                gp->u.map.vanish[i].x0 = 0;
+                gp->u.rcruise.vanish[i].x0 = 0;
                 grAnime_801C7FF8(gobj, lbl_803E5014[i].x0, 2, 1, 0.0f, 1.0f);
                 for (j = 0; j < ARRAY_SIZE(lbl_803E5014); j++) {
                     if (lbl_803E5014[j].x2 == lbl_803E5014[i].x2 &&
-                        gp->u.map.vanish[j].x0 != 0)
+                        gp->u.rcruise.vanish[j].x0 != 0)
                     {
                         break;
                     }
