@@ -216,6 +216,10 @@ pub struct Stats {
     pub typed_bytes: u64,
     pub raw_bytes: u64,
     pub script_bytes: u64,
+    /// Raw bytes that are neither a `DAT_BLOB` nor byte data the walk
+    /// reached: anything the game reads there as a wider scalar is read
+    /// in the wrong byte order.
+    pub untyped_bytes: u64,
     pub pointers: usize,
     pub script_pointers: usize,
     pub externs: usize,
@@ -238,6 +242,9 @@ pub struct Stats {
 enum Kind {
     Typed(DieId, u64),
     Script,
+    /// A `DAT_BLOB` format, copied as it is.
+    Blob,
+    /// Bytes no type covers, copied as they are.
     Raw,
 }
 
@@ -315,7 +322,7 @@ impl<'a> Converter<'a> {
         self.out = vec![0; size as usize];
         for span in &spans {
             match span.kind {
-                Kind::Raw => {
+                Kind::Raw | Kind::Blob => {
                     let len = (span.end - span.src) as usize;
                     let src = &self.archive.data[span.src as usize..][..len];
                     self.out[span.dst as usize..][..len].copy_from_slice(src);
@@ -323,6 +330,10 @@ impl<'a> Converter<'a> {
                     self.stats.raw_relocs += (span.src..span.end)
                         .filter(|at| self.relocs.contains(at))
                         .count();
+                    if let Kind::Raw = span.kind {
+                        self.stats.untyped_bytes +=
+                            len as u64 - self.bytes_within(span.src, span.end);
+                    }
                 }
                 Kind::Script => self.script(span),
                 Kind::Typed(die, count) => {
@@ -400,7 +411,7 @@ impl<'a> Converter<'a> {
                 src,
                 end: src + (gc.size * count) as u32,
                 kind: if self.is_blob(die) {
-                    Kind::Raw
+                    Kind::Blob
                 } else {
                     Kind::Typed(die, count)
                 },
@@ -462,7 +473,7 @@ impl<'a> Converter<'a> {
                 }
                 Kind::Script => 4,
                 // Keeps texels and display lists as aligned as they were
-                Kind::Raw => 1 << span.src.trailing_zeros().min(5),
+                Kind::Raw | Kind::Blob => 1 << span.src.trailing_zeros().min(5),
             };
             span.dst = dst.next_multiple_of(align.max(1));
             dst = span.dst + self.native_size(span);
@@ -475,7 +486,7 @@ impl<'a> Converter<'a> {
             Kind::Typed(die, count) => {
                 self.native.layout(die).map_or(0, |l| l.size * count)
             }
-            Kind::Script | Kind::Raw => (span.end - span.src).into(),
+            Kind::Script | Kind::Raw | Kind::Blob => (span.end - span.src).into(),
         }
     }
 
@@ -489,7 +500,9 @@ impl<'a> Converter<'a> {
             return src.into();
         };
         match span.kind {
-            Kind::Raw | Kind::Script => span.dst + u64::from(src - span.src),
+            Kind::Raw | Kind::Blob | Kind::Script => {
+                span.dst + u64::from(src - span.src)
+            }
             Kind::Typed(..) => {
                 self.stats.interior += 1;
                 let (&field, &dst) = self.map.range(..=src).next_back().unwrap();
@@ -630,6 +643,23 @@ impl<'a> Converter<'a> {
         for (i, byte) in from.iter().rev().enumerate() {
             to[i] = *byte;
         }
+    }
+
+    /// How many bytes of `start..end` the walk reached as byte data.
+    fn bytes_within(&self, start: u32, end: u32) -> u64 {
+        let mut covered = 0;
+        let mut at = start;
+        for (&from, &to) in &self.walk.bytes {
+            if from >= end {
+                break;
+            }
+            let (from, to) = (from.max(at), to.min(end));
+            if to > from {
+                covered += u64::from(to - from);
+                at = to;
+            }
+        }
+        covered
     }
 
     fn copy(&mut self, src: u32, dst: u64, size: u64) {
