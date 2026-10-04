@@ -11,6 +11,12 @@ struct DebugContext {
 
 static ReportCallback reportCallback;
 static PanicCallback panicCallback;
+
+#ifdef TARGET_PC
+/* The PC's stdout is not the decomp's MSL __file_handle, so there is no
+ * write_proc to hook; nothing needs installing. */
+void HSD_LogInit(void) {}
+#else
 static __io_proc logFunc;
 
 #ifdef MUST_MATCH
@@ -35,6 +41,7 @@ void HSD_LogInit(void)
     stdout->write_proc = report_func;
     stdout->state.error = 0;
 }
+#endif
 
 void __assert(const char* str, u32 arg1, const char* arg2)
 {
