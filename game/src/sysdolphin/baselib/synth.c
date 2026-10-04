@@ -375,6 +375,11 @@ void HSD_SynthSFXWaitForLoadCompletion(void (*callback)(void))
 {
     while (HSD_Synth_804D772C != 0) {
         callback();
+#ifdef TARGET_PC
+        // The loads complete from an alarm, which runs when interrupts are
+        // re-enabled; nothing in this loop does that on its own
+        OSRestoreInterrupts(OSDisableInterrupts());
+#endif
     }
 }
 

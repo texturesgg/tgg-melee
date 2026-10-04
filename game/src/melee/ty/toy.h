@@ -68,8 +68,18 @@
 /* 31263C */ void Toy_8031263C(void);
 /* 3127D4 */ void Toy_803127D4(void);
 /* 3FE5E8 */ extern char Toy_str_ScMenFigure_cam_int1_camera[];
+#ifdef TARGET_PC
+/* The data from 4A26B8 to 4A2AA8 and past is one block the code addresses
+ * by its GameCube offsets (toy + 0x194, toy + 0x3EC...), across what the
+ * decomp splits into separate variables. Separate variables aren't adjacent
+ * on the PC, so they're views into one block at their offsets. */
+extern u8 Toy_804A26B8_block[0x800];
+#define Toy_804A284C ((u16*) (Toy_804A26B8_block + 0x194))
+#define Toy_804A2AA8 (*(ToyAnimState*) (Toy_804A26B8_block + 0x3F0))
+#else
 /* 4A284C */ extern u16 Toy_804A284C[302];
 /* 4A2AA8 */ extern ToyAnimState Toy_804A2AA8;
+#endif
 /* 4D6EAC */ extern TyDspEntry* Toy_sbss_804D6EAC;
 /* 4D6EB0 */ extern TyDspEntry* Toy_sbss_804D6EB0;
 /* 4D6EC8 */ extern HSD_Archive* Toy_sbss_804D6EC8;
