@@ -19,6 +19,7 @@ include(game/cmake/MeleeConfig.cmake)
 target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
 
 add_executable(tgg-melee
+    host/archives.c
     host/main.c
     host/sdk/audio.c
     host/sdk/misc.c

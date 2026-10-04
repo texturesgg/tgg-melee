@@ -3,11 +3,17 @@
 #ifndef TGG_HOST_H
 #define TGG_HOST_H
 
+#include <stdbool.h>
+
 /* sdk/os.c */
 void host_os_init(void);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);
+
+/* archives.c */
+/* Maps the pack of converted archives HSD_ArchiveParse reads from. */
+bool host_archives_open(const char* path);
 
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
