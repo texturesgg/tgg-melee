@@ -18,12 +18,11 @@ include(game/cmake/MeleeConfig.cmake)
 # (doldecomp/melee#3300 fixes the types); GCC 14+ makes that an error
 target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
 
-# Port-only SDK entry points the game calls (host/sdk/*), and the decomp's
-# own THP header: aurora has no equivalent, and it is the only description
-# of the decode structures lbmthp.c and lb_01F8.c use
-set(PORT_INCLUDES
-    "${CMAKE_CURRENT_SOURCE_DIR}/host"
-    "${CMAKE_CURRENT_SOURCE_DIR}/game/libs/dolphin/include")
+# Port-only SDK entry points the game calls (host/sdk/*). host/dolphin/thp/
+# thp.h forwards to the decomp's own THP header, which aurora has no
+# equivalent of, without putting the decomp's whole SDK header directory on
+# the include path.
+set(PORT_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/host")
 target_include_directories(melee PRIVATE ${PORT_INCLUDES})
 
 # Files MeleeConfig.cmake's EXCLUSIONS drops; each one compiles here now
