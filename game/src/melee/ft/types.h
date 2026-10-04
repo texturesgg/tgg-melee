@@ -698,7 +698,6 @@ struct ftData_x8_x8 {
 
 struct FtPartsDesc {
     /*  +0 */ u32 model_num;
-    /// Per costume, one #FtPartsVisLookup per model.
     /*  +4 */ FtPartsVisLookup* (*vis_table)[4];
 };
 
@@ -865,7 +864,9 @@ typedef struct ftCo_DatAttrs {
 } ftCo_DatAttrs;
 
 typedef struct Fighter_WaitAnimData {
-    char* x0;
+    /// Public symbol of the motion's #FigaTree, passed to
+    /// #HSD_ArchiveGetPublicAs by #ftData_80085E50 / #ftData_80085CD8.
+    char* x0 DAT_TERMINATED(0);
     s32 x4;
     s32 x8;
     /// Generic commands (#Command_Execute), then #ftAction_803C0870.
@@ -1963,7 +1964,7 @@ typedef struct ftData_UnkModelStruct {
 } ftData_UnkModelStruct;
 
 struct ftData_80085FD4_ret {
-    /* +0 */ const char* x0;
+    /* +0 */ const char* x0 DAT_TERMINATED(0);
     /* +4 */ UNK_T x4;
     /* +8 */ size_t x8;
     /* +C */ UNK_T xC;
