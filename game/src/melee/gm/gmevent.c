@@ -115,7 +115,9 @@ struct gm_evbonus {
 
 /* 0x04 */ struct gm_804D6900_x4_t {
     int x0;
-    intptr_t x4;
+    /// An integer for most events, a #gm_801BAB40_src* for event 43
+    /// (gm_801BC00C).
+    intptr_t x4 DAT_TYPE(gm_801BAB40_src);
 };
 
 struct gm_804D6900_t {

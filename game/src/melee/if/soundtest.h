@@ -19,16 +19,19 @@ struct SoundTestMenuData {
 /* 2FF884 */ bool un_802FF884(char*);
 /* 3F9FA4 */ extern struct SoundTestMenuData un_803F9FA4;
 
+/// A NUL-terminated name, one per sound test entry.
+typedef char* SoundTestName DAT_TERMINATED(0);
+
 /// Symbol table loaded from SmSt.dat
 struct SoundTestLoadData {
     /* 0x00 */ int x0;
-    /* 0x04 */ char** x4 DAT_COUNT(x0);
-    /* 0x08 */ char** x8 DAT_EXTENT;
-    /* 0x0C */ char** xC DAT_COUNT(x10);
+    /* 0x04 */ SoundTestName* x4 DAT_COUNT(x0);
+    /* 0x08 */ SoundTestName* x8 DAT_EXTENT;
+    /* 0x0C */ SoundTestName* xC DAT_COUNT(x10);
     /* 0x10 */ int x10;
     /* 0x14 */ int* x14 DAT_COUNT(x10);
     /* 0x18 */ int* x18 DAT_EXTENT;
-    /* 0x1C */ char** x1C DAT_EXTENT;
+    /* 0x1C */ SoundTestName* x1C DAT_EXTENT;
 };
 
 #endif

@@ -3,6 +3,8 @@
 
 #include <Runtime/platform.h>
 
+#include <dat_macros.h>
+
 #include <melee/ft/forward.h>
 #include <melee/gr/forward.h>
 #include <sysdolphin/baselib/forward.h>
@@ -88,11 +90,18 @@ int lbAudioAx_80028B4C(void);
 void lbAudioAx_80028B6C(void);
 void lbAudioAx_80028B90(void);
 
+/// A sound id list, up to the 0x83D60 terminator lbAudioAx_80023968 and
+/// lbAudioAx_80023A44 scan for.
+typedef int* lbl_804D6454_list DAT_TERMINATED(0x83D60);
+
 struct lbl_804D6454_t {
-    int** x0;
-    int** x4;
-    int** x8;
-    int** xC;
+    /// One list per sound id, 0..29: getAudioLoadData indexes them by its
+    /// argument, which lbAudioAx_80023968 and lbAudioAx_80023A44 bound
+    /// with 30.
+    lbl_804D6454_list* x0 DAT_COUNT(30);
+    lbl_804D6454_list* x4 DAT_COUNT(30);
+    lbl_804D6454_list* x8 DAT_COUNT(30);
+    lbl_804D6454_list* xC DAT_COUNT(30);
 };
 
 #endif
