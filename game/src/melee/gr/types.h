@@ -1913,9 +1913,9 @@ struct Ground {
         struct grZebes_GroundVars zebes;
         struct grZebes_GroundVars2 zebes2;
         struct grZebes_GroundVars3 zebes3;
-        struct grZebes_GroundVars6 zebes6;
         struct grZebes_GroundVars4 zebes4;
         struct grZebes_GroundVars5 zebes5;
+        struct grZebes_GroundVars6 zebes6;
         struct grStadium_GroundVars stadium;
         struct grStadium_type9_GroundVars stadium9;
         struct grStadium_Display display; ///< Pokemon Stadium jumbotron
