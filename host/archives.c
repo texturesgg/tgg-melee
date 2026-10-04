@@ -121,7 +121,13 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
 {
     const PackEntry* entry = find(hash(src, size), (uint32_t) size);
     if (entry == NULL) {
-        OSReport("archives: no native copy of a %zu-byte archive\n", size);
+        OSReport("archives: no native copy of a %zu-byte archive (hash "
+                 "%016llx, header %08x %08x %08x %08x)\n",
+                 size, (unsigned long long) hash(src, size),
+                 __builtin_bswap32(((const u32*) src)[0]),
+                 __builtin_bswap32(((const u32*) src)[1]),
+                 __builtin_bswap32(((const u32*) src)[2]),
+                 __builtin_bswap32(((const u32*) src)[3]));
         return NULL;
     }
     /* A copy, since the game writes to its archives (relocation, externs) */
