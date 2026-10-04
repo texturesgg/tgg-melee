@@ -15,6 +15,11 @@ void host_run_alarms(void);
 /* Maps the pack of converted archives HSD_ArchiveParse reads from. */
 bool host_archives_open(const char* path);
 
+/* dol.c */
+/* Copies what the game keeps in its executable (the fonts) from the disc's
+ * main.dol. */
+bool host_dol_load(void);
+
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */

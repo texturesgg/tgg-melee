@@ -74,6 +74,11 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    if (!host_dol_load()) {
+        fprintf(stderr, "tgg-melee: can't read the game's fonts from the disc\n");
+        return 1;
+    }
+
     host_os_init();
     host_vi_begin();
     return melee_main();

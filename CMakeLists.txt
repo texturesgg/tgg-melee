@@ -43,6 +43,7 @@ target_sources(melee PRIVATE
 
 add_executable(tgg-melee
     host/archives.c
+    host/dol.c
     host/main.c
     host/sdk/audio.c
     host/sdk/gx.cpp
