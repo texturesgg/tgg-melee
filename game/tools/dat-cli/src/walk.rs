@@ -307,7 +307,9 @@ impl<'a> Walker<'a> {
             .paths
             .entry(offset)
             .or_insert_with(|| path.clone());
-        self.layout(offset, die, &path, None);
+        // Unresolved, so that typedef tags on the type (a DAT_TERMINATED
+        // element pointer, say) still apply
+        self.layout(offset, raw, &path, None);
     }
 
     /// Lay the type `die` over the data at `offset`. `parent` is the record
