@@ -133,12 +133,19 @@ struct ItemAttr {
     s32 x80; // 0x80
 };
 
-struct ItemDynamics {
-    /// @todo Combine with ftDynamics? Can see in it_8027163C that this struct
-    /// does not work perfectly
-    int count;
+/// A bone #it_8027163C follows for collision.
+typedef struct ItCollDynamicsDesc {
+    s32 bone_id;
+    Vec3 offset;
+    f32 size;
+} ItCollDynamicsDesc;
 
+struct ItemDynamics {
+    /// @todo Combine with ftDynamics?
+    int count;
     BoneDynamicsTemplate* dyn_descs DAT_COUNT(count);
+    int coll_count;
+    ItCollDynamicsDesc* coll_descs DAT_COUNT(coll_count);
 };
 
 /// @todo In some stage items (e.g. in @c GrCn.dat), #x4_matanim_joint and
