@@ -1561,6 +1561,15 @@ void fn_8019A158(void)
 
     if (mode == 1) {
         bracket = fn_8019A158_GetBracketEntry(bracket_idx);
+#ifdef TARGET_PC
+        for (i = 0; i < 4; i++) {
+            if (i == state.slot) {
+                bracket->slots[state.slot].x4C = 0;
+            } else {
+                bracket->slots[i].x4C = 3;
+            }
+        }
+#else
         cursor = (u8*) bracket;
         for (i = 0; i < 4; i++) {
             if (i == state.slot) {
@@ -1570,8 +1579,28 @@ void fn_8019A158(void)
             }
             cursor += 0x2C;
         }
+#endif
     } else if (td1->x2D == 1) {
         bracket = fn_8019A158_GetBracketEntry(bracket_idx);
+#ifdef TARGET_PC
+        for (i = 0; i < 4; i++) {
+            BracketEntrySlot* slot = &bracket->slots[i];
+            if (slot->x4E == 3) {
+                slot->x4C = 3;
+            } else {
+                MatchPlayerData* standing;
+                u8 v;
+
+                standing = &(*x48_ptr)->player_standings[i];
+                v = standing->is_small_loser;
+                standing->is_big_loser = v;
+                slot->x4C = v;
+                if (standing->is_small_loser == 0) {
+                    sel = i;
+                }
+            }
+        }
+#else
         cursor = (u8*) bracket;
         for (i = 0; i < 4; i++) {
             if (cursor[0x4E] == 3) {
@@ -1590,6 +1619,7 @@ void fn_8019A158(void)
             }
             cursor += 0x2C;
         }
+#endif
     } else {
         counter = 0;
         for (i = 0; i < 4; i++) {
@@ -1661,11 +1691,19 @@ void fn_8019A158(void)
             }
         }
 
+#ifdef TARGET_PC
+        {
+            u8 model_idx = lbl_80473AB8[bracket_idx].slots[sel].x50;
+            fn_8018F00C((char*) ((struct Lbl804799D8_t*) base_ptr)->x4E,
+                        td1->x37[model_idx].x9);
+        }
+#else
         cursor = (u8*) &lbl_80473AB8[bracket_idx] + sel * 0x2C;
         {
             u8 model_idx = cursor[0x50];
             fn_8018F00C(base_ptr->x4E, td1->x37[model_idx].x9);
         }
+#endif
     }
 }
 
@@ -2019,6 +2057,18 @@ void fn_8019AF50(s32* arg0, u32 arg1, u32 arg2)
                 lbl_804D6680[0] = 3;
             }
         } else if (lbl_804D6680[0] == 0) {
+#ifdef TARGET_PC
+            s32 j;
+
+            for (j = 0; j < 4; j++) {
+                if (lbl_80473AB8[bracketIdx].slots[j].x30 != 0 &&
+                    lbl_80473AB8[bracketIdx].slots[j].x4C == 0)
+                {
+                    lbl_804D6680[1] = lbl_80473AB8[bracketIdx].slots[j].x4D;
+                    break;
+                }
+            }
+#else
             u8* bp = (u8*) &lbl_80473AB8[bracketIdx];
             s32 j = 0;
             s32 n;
@@ -2032,6 +2082,7 @@ void fn_8019AF50(s32* arg0, u32 arg1, u32 arg2)
                 bp += 0x2C;
                 j++;
             }
+#endif
 
             lbAudioAx_80023F28(fn_80160400(fn_8018F6FC(lbl_804D6680[1])));
             lbl_804D6680[0] = 1;
@@ -2056,11 +2107,20 @@ void fn_8019AF50(s32* arg0, u32 arg1, u32 arg2)
             if (lbl_804799D8.x0 >= 0x64U) {
                 int i;
                 u32 count = (lbl_804799D8.x0 - 0x64) / 15;
+#ifdef TARGET_PC
+                u8* base = lbl_804799D8.x4E;
+#else
                 u8* base = (u8*) &lbl_804799D8;
+#endif
                 u8* dest = (u8*) &sp_buf;
                 for (i = 0; i < count; i++) {
+#ifdef TARGET_PC
+                    dest[0] = base[0];
+                    dest[1] = base[1];
+#else
                     dest[0] = base[0x4E];
                     dest[1] = base[0x4F];
+#endif
                     base += 2;
                     dest += 2;
                 }
@@ -2073,7 +2133,11 @@ void fn_8019AF50(s32* arg0, u32 arg1, u32 arg2)
                     lbl_804799D8.x0 = 0xFA;
                 }
             }
+#ifdef TARGET_PC
+            HSD_SisLib_803A70A0(tm->x524[3], 0, (char*) lbl_804799D8.x4E);
+#else
             HSD_SisLib_803A70A0(tm->x524[3], 0, (char*) &lbl_804799D8 + 0x4E);
+#endif
         }
     } else {
         if (lbl_804799D8.x0 < 0xFAU) {

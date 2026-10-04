@@ -627,7 +627,7 @@ void mnName_MainInput(HSD_GObj* arg0)
                 sfxForward();
                 mnName_80239878(1U, (HSD_GObj*) gobj2);
                 mnName_80238A04((HSD_GObj*) gobj2, 0x18U, 1U);
-                HSD_SisLib_803A5CC4(gobj2->text2);
+                HSD_SisLib_803A5CC4(MNNAME_TEXT2(gobj2));
                 count = mnName_CountValid();
                 mnNameNew_EnterFromMnName((s32) count);
                 return;
@@ -810,7 +810,7 @@ HSD_JObj* mnName_802388D4(HSD_GObj* gobj, u8 index)
     u8* p = (u8*) gobj;
 
     if (index < 0x18) {
-        HSD_JObj* jobj = HSD_JObjGetChild(*(HSD_JObj**) (p + 0x30));
+        HSD_JObj* jobj = HSD_JObjGetChild(MNNAME_SLOT(p, 10));
         s32 i;
 
         for (i = 0; i < index; i++) {
@@ -820,11 +820,11 @@ HSD_JObj* mnName_802388D4(HSD_GObj* gobj, u8 index)
     } else {
         switch (index) {
         case 0x18:
-            return *(HSD_JObj**) (p + 0x24);
+            return MNNAME_SLOT(p, 7);
         case 0x19:
-            return *(HSD_JObj**) (p + 0x18);
+            return MNNAME_SLOT(p, 4);
         case 0x1A:
-            return *(HSD_JObj**) (p + 0x1C);
+            return MNNAME_SLOT(p, 5);
         default:
             return (HSD_JObj*) gobj;
         }
@@ -911,7 +911,7 @@ void mnName_80238AE0(HSD_GObj* gobj, u8 index, u8 arg2)
             colorptr = &mnName_804D4BE4;
         }
         color = *colorptr;
-        HSD_SisLib_803A74F0(((MnName_GObj*) gobj)->text, (s32) index,
+        HSD_SisLib_803A74F0(MNNAME_TEXT(((MnName_GObj*) gobj)), (s32) index,
                             (0, (&color)));
         return;
     }
@@ -1000,7 +1000,7 @@ void mnName_80238C34(HSD_GObj* arg0, u8 arg1, u8 arg2)
                 mnName_FindAnimLoop(mnName_803B8510, mn_8022F298(jobj3)));
 
     {
-        HSD_JObj* jobj = (HSD_JObj*) data->gobj.prev_gx;
+        HSD_JObj* jobj = (HSD_JObj*) MNNAME_GOBJ_PREV_GX(data);
         f32 result;
 
         result = mn_8022ED6C(
@@ -1052,7 +1052,7 @@ void fn_80239574(HSD_GObj* arg0)
             break;
         }
         {
-            HSD_JObj* jobj = (HSD_JObj*) data->gobj.next_gx;
+            HSD_JObj* jobj = (HSD_JObj*) MNNAME_GOBJ_NEXT_GX(data);
             HSD_JObjReqAnim(jobj, anim->start_frame);
             HSD_JObjAnim(jobj);
         }
@@ -1080,7 +1080,7 @@ void fn_80239574(HSD_GObj* arg0)
             break;
         }
         {
-            HSD_JObj* jobj = (HSD_JObj*) data->gobj.next_gx;
+            HSD_JObj* jobj = (HSD_JObj*) MNNAME_GOBJ_NEXT_GX(data);
             new_var = jobj;
             if (mn_8022F298(new_var) >= anim->end_frame) {
                 state = data->gobj.p_link;
@@ -1113,12 +1113,12 @@ void fn_80239574(HSD_GObj* arg0)
         HSD_Text* text;
         s32 idx = mn_804A04F0.hovered_selection - 0x18;
         new_var2 = idx;
-        if (data->text2 != NULL) {
-            HSD_SisLib_803A5CC4(data->text2);
+        if (MNNAME_TEXT2(data) != NULL) {
+            HSD_SisLib_803A5CC4(MNNAME_TEXT2(data));
         }
         text = HSD_SisLib_803A5ACC(0, 0, -9.5f, 9.1f, 17.0f, 364.68332f,
                                    38.38772f);
-        data->text2 = text;
+        MNNAME_TEXT2(data) = text;
         text->font_size.x = 0.0521f;
         text->font_size.y = 0.0521f;
         HSD_SisLib_803A6368(text, mnName_804D4BE8[new_var2]);
@@ -1218,25 +1218,25 @@ void mnName_80239A24(HSD_GObj* gobj)
         HSD_JObjReqAnimAll(jobj,
                            (f32) ((u8) i == mn_804A04F0.hovered_selection));
         HSD_JObjAnimAll(jobj);
-        ref_jobj = (HSD_JObj*) data->gobj.user_data_remove_func;
+        ref_jobj = (HSD_JObj*) MNNAME_GOBJ_REMOVE_FUNC(data);
         col_width = (HSD_JObjGetTranslationX(ref_jobj), ref_jobj->translate.x);
-        col_width = HSD_JObjGetTranslationX((HSD_JObj*) data->gobj.x34_unk) -
+        col_width = HSD_JObjGetTranslationX((HSD_JObj*) MNNAME_GOBJ_X34(data)) -
                     col_width;
         row_height = HSD_JObjGetTranslationY(
-            (HSD_JObj*) data->gobj.user_data_remove_func);
+            (HSD_JObj*) MNNAME_GOBJ_REMOVE_FUNC(data));
         row_height =
-            HSD_JObjGetTranslationY((HSD_JObj*) data->x38) - row_height;
+            HSD_JObjGetTranslationY((HSD_JObj*) MNNAME_GOBJ_X38(data)) - row_height;
         mnName_80239F5C(jobj, col_width * (f32) ((u8) i / 6));
         mnName_80239EBC(jobj, row_height * (f32) ((u8) i % 6));
         {
             child = jobj;
-            HSD_JObjAddChild((HSD_JObj*) data->gobj.user_data_remove_func,
+            HSD_JObjAddChild((HSD_JObj*) MNNAME_GOBJ_REMOVE_FUNC(data),
                              child);
         }
     }
 
     text = HSD_SisLib_803A6754(0, 0);
-    data->text = text;
+    MNNAME_TEXT(data) = text;
     text_jobj0 = mnName_802388D4(gobj, 0U);
     lb_8000B1CC(text_jobj0, mnName_803ED618, &text_position);
     {
@@ -1334,7 +1334,7 @@ void mnName_80239F5C(HSD_JObj* jobj, f32 x)
 void mnName_80239FFC(HSD_GObj* gobj)
 {
     MnName_GObj* mn = (MnName_GObj*) gobj;
-    HSD_JObj* jobj = (HSD_JObj*) mn->gobj.user_data_remove_func;
+    HSD_JObj* jobj = (HSD_JObj*) MNNAME_GOBJ_REMOVE_FUNC(mn);
     HSD_JObj* child;
 
     if (jobj == NULL) {
@@ -1344,16 +1344,16 @@ void mnName_80239FFC(HSD_GObj* gobj)
     }
     HSD_JObjRemoveAll(child);
 
-    if (mn->text != NULL) {
-        HSD_SisLib_803A5CC4(mn->text);
-        mn->text = NULL;
+    if (MNNAME_TEXT(mn) != NULL) {
+        HSD_SisLib_803A5CC4(MNNAME_TEXT(mn));
+        MNNAME_TEXT(mn) = NULL;
     }
 }
 
 void mnName_8023A058(HSD_GObj* gobj)
 {
     MnName_GObj* mn = (MnName_GObj*) gobj;
-    HSD_JObj* jobj = (HSD_JObj*) mn->gobj.user_data_remove_func;
+    HSD_JObj* jobj = (HSD_JObj*) MNNAME_GOBJ_REMOVE_FUNC(mn);
     HSD_JObj* child;
 
     if (jobj == NULL) {
@@ -1363,9 +1363,9 @@ void mnName_8023A058(HSD_GObj* gobj)
     }
     HSD_JObjRemoveAll(child);
 
-    if (mn->text != NULL) {
-        HSD_SisLib_803A5CC4(mn->text);
-        mn->text = NULL;
+    if (MNNAME_TEXT(mn) != NULL) {
+        HSD_SisLib_803A5CC4(MNNAME_TEXT(mn));
+        MNNAME_TEXT(mn) = NULL;
     }
 
     mnName_80239A24(gobj);
@@ -1513,18 +1513,18 @@ static inline void mnName_SetupScrollbarAndText(s32 count, HSD_JObj* scrollbar,
     if (rows > 4.0f) {
         HSD_JObjClearFlagsAll(scrollbar, JOBJ_HIDDEN);
         pos = ((f32) user_data->gobj.gx_link) * (14.0f / (rows - 1.0f));
-        HSD_JObjSetTranslateX((HSD_JObj*) user_data->gobj.user_data, pos);
+        HSD_JObjSetTranslateX((HSD_JObj*) MNNAME_GOBJ_USER_DATA(user_data), pos);
     } else {
         HSD_JObjSetFlagsAll(scrollbar, JOBJ_HIDDEN);
     }
     {
         s32 sel = mn_804A04F0.hovered_selection - 0x18;
-        if (user_data->text2 != NULL) {
-            HSD_SisLib_803A5CC4(user_data->text2);
+        if (MNNAME_TEXT2(user_data) != NULL) {
+            HSD_SisLib_803A5CC4(MNNAME_TEXT2(user_data));
         }
         txt = HSD_SisLib_803A5ACC(0, 0, -9.5f, 9.1f, 17.0f, 364.68332f,
                                   38.38772f);
-        user_data->text2 = txt;
+        MNNAME_TEXT2(user_data) = txt;
         txt->font_size.x = 0.0521f;
         txt->font_size.y = 0.0521f;
         HSD_SisLib_803A6368(txt, mnName_804D4BE8[sel]);
@@ -1556,7 +1556,7 @@ HSD_GObj* mnName_8023A59C(u8 arg0)
                        archive->matanim_joint, archive->shapeanim_joint);
     HSD_JObjReqAnimAll(root_jobj[0], 0.0f);
     HSD_JObjAnimAll(root_jobj[0]);
-    user_data = (MnName_GObj*) HSD_MemAlloc(0x44);
+    user_data = (MnName_GObj*) HSD_MemAlloc(MNNAME_SCRATCH_SIZE);
     HSD_ASSERTREPORT(0x67CU, user_data, "Can't get user_data.\n");
     GObj_InitUserData(gobj, 0U, HSD_Free, user_data);
     *(u8*) &user_data->gobj.classifier = (u8) mn_804A04F0.cur_menu;
@@ -1565,15 +1565,19 @@ HSD_GObj* mnName_8023A59C(u8 arg0)
     user_data->gobj.gx_link = 0;
     user_data->gobj.p_priority = 0;
     user_data->gobj.p_link = arg0;
-    user_data->text = NULL;
-    user_data->text2 = NULL;
+    MNNAME_TEXT(user_data) = NULL;
+    MNNAME_TEXT2(user_data) = NULL;
     for (i = 0; i < 0xD; i++) {
+#ifdef TARGET_PC
+        lb_80011E24(root_jobj[0], MNNAME_SLOT_ADDR(user_data, i), i, -1);
+#else
         lb_80011E24(root_jobj[0],
                     (HSD_JObj**) ((u8*) user_data + (i << 2) + 8), i, -1);
+#endif
     }
     if (mn_804A04F0.x10 == 1) {
         struct mn_80231634_t* p =
-            (struct mn_80231634_t*) user_data->gobj.user_data_remove_func;
+            (struct mn_80231634_t*) MNNAME_GOBJ_REMOVE_FUNC(user_data);
         HSD_JObj* j;
         if (p == NULL) {
             j = NULL;
@@ -1581,34 +1585,38 @@ HSD_GObj* mnName_8023A59C(u8 arg0)
             j = (HSD_JObj*) p->x10;
         }
         HSD_JObjRemoveAll(j);
-        if (user_data->text != NULL) {
-            HSD_SisLib_803A5CC4(user_data->text);
-            user_data->text = NULL;
+        if (MNNAME_TEXT(user_data) != NULL) {
+            HSD_SisLib_803A5CC4(MNNAME_TEXT(user_data));
+            MNNAME_TEXT(user_data) = NULL;
         }
-        HSD_JObjSetFlagsAll((HSD_JObj*) user_data->gobj.hsd_obj, JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll((HSD_JObj*) MNNAME_GOBJ_HSD_OBJ(user_data), JOBJ_HIDDEN);
     } else {
         HSD_JObjRemoveAll((HSD_JObj*) mn_80231634(
-            (struct mn_80231634_t*) user_data->gobj.user_data_remove_func));
-        if (user_data->text != NULL) {
-            HSD_SisLib_803A5CC4(user_data->text);
-            user_data->text = NULL;
+            (struct mn_80231634_t*) MNNAME_GOBJ_REMOVE_FUNC(user_data)));
+        if (MNNAME_TEXT(user_data) != NULL) {
+            HSD_SisLib_803A5CC4(MNNAME_TEXT(user_data));
+            MNNAME_TEXT(user_data) = NULL;
         }
         mnName_80239A24((HSD_GObj*) user_data);
         mnName_80238754_noinline((HSD_GObj*) user_data);
     }
+#ifdef TARGET_PC
+    jobj7[0] = *MNNAME_SLOT_ADDR(user_data, 7);
+#else
     jobj7[0] = ((HSD_JObj**) user_data)[9];
+#endif
     HSD_JObjReqAnimAll(jobj7[0],
                        mnName_804D4BD0[mn_804A04F0.hovered_selection == 0x18]);
     HSD_JObjAnimAll(jobj7[0]);
-    jobj4 = (HSD_JObj*) user_data->gobj.proc;
+    jobj4 = (HSD_JObj*) MNNAME_GOBJ_PROC(user_data);
     HSD_JObjReqAnimAll(jobj4,
                        mnName_804D4BD8[mn_804A04F0.hovered_selection == 0x19]);
     HSD_JObjAnimAll(jobj4);
-    jobj5 = (HSD_JObj*) user_data->gobj.render_cb;
+    jobj5 = (HSD_JObj*) MNNAME_GOBJ_RENDER_CB(user_data);
     HSD_JObjReqAnimAll(jobj5,
                        mnName_804D4BD8[mn_804A04F0.hovered_selection == 0x1A]);
     HSD_JObjAnimAll(jobj5);
-    scrollbar_container = (HSD_JObj*) user_data->gobj.hsd_obj;
+    scrollbar_container = (HSD_JObj*) MNNAME_GOBJ_HSD_OBJ(user_data);
     count = GetNameCount_noinline();
     mnName_SetupScrollbarAndText(count, scrollbar_container, user_data);
     return gobj;
@@ -1617,7 +1625,7 @@ HSD_GObj* mnName_8023A59C(u8 arg0)
 static inline struct mn_80231634_t*
 mnName_8023A9B4_GetUserData(MnName_GObj* gobj2)
 {
-    return (struct mn_80231634_t*) gobj2->gobj.user_data_remove_func;
+    return (struct mn_80231634_t*) MNNAME_GOBJ_REMOVE_FUNC(gobj2);
 }
 
 static inline void mnName_8023A9B4_ResetDisplayOrder(void)
@@ -1654,17 +1662,17 @@ void mnName_8023A9B4(u8 arg0)
             jobj = (HSD_JObj*) p->x10;
         }
         HSD_JObjRemoveAll(jobj);
-        if (gobj2->text != NULL) {
-            HSD_SisLib_803A5CC4(gobj2->text);
-            gobj2->text = NULL;
+        if (MNNAME_TEXT(gobj2) != NULL) {
+            HSD_SisLib_803A5CC4(MNNAME_TEXT(gobj2));
+            MNNAME_TEXT(gobj2) = NULL;
         }
-        HSD_JObjSetFlagsAll((HSD_JObj*) gobj2->gobj.hsd_obj, JOBJ_HIDDEN);
+        HSD_JObjSetFlagsAll((HSD_JObj*) MNNAME_GOBJ_HSD_OBJ(gobj2), JOBJ_HIDDEN);
     } else {
         HSD_JObjRemoveAll((HSD_JObj*) mn_80231634(
-            (struct mn_80231634_t*) gobj2->gobj.user_data_remove_func));
-        if (gobj2->text != NULL) {
-            HSD_SisLib_803A5CC4(gobj2->text);
-            gobj2->text = NULL;
+            (struct mn_80231634_t*) MNNAME_GOBJ_REMOVE_FUNC(gobj2)));
+        if (MNNAME_TEXT(gobj2) != NULL) {
+            HSD_SisLib_803A5CC4(MNNAME_TEXT(gobj2));
+            MNNAME_TEXT(gobj2) = NULL;
         }
         mnName_80239A24((HSD_GObj*) gobj2);
         mnName_80238754_noinline((HSD_GObj*) gobj2);
@@ -1673,10 +1681,10 @@ void mnName_8023A9B4(u8 arg0)
     gobj2->gobj.gx_link = arg0;
     mnName_80238754_noinline((HSD_GObj*) gobj2);
     HSD_JObjRemoveAll((HSD_JObj*) mn_80231634(
-        (struct mn_80231634_t*) gobj2->gobj.user_data_remove_func));
-    if (gobj2->text != NULL) {
-        HSD_SisLib_803A5CC4(gobj2->text);
-        gobj2->text = NULL;
+        (struct mn_80231634_t*) MNNAME_GOBJ_REMOVE_FUNC(gobj2)));
+    if (MNNAME_TEXT(gobj2) != NULL) {
+        HSD_SisLib_803A5CC4(MNNAME_TEXT(gobj2));
+        MNNAME_TEXT(gobj2) = NULL;
     }
     mnName_80239A24((HSD_GObj*) gobj2);
 }

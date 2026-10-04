@@ -67,6 +67,12 @@ struct MnDataDelGObjUserData {
     /* +10 */ HSD_JObj* x10[8];
 };
 
+/* The code below reaches these fields through console byte offsets; derive
+ * them from the type so the PC's wider pointers move them along. */
+#define MNDD_XC_OFF offsetof(struct MnDataDelGObjUserData, xC)
+#define MNDD_X10_OFF offsetof(struct MnDataDelGObjUserData, x10)
+#define MNDD_JOBJ_STRIDE sizeof(HSD_JObj*)
+
 #define FRAME_IN_RANGE(frame, settings)                                       \
     ((frame) >= (settings).start_frame && (frame) < (settings).end_frame)
 
@@ -762,7 +768,8 @@ void fn_8024FBA4(HSD_GObj* gobj)
                         (enum _HSD_TypeMask) 0x480);
     for (i = 0; i < 6; i++) {
         mn_8022EE84(
-            *(HSD_JObj**) (user_data + mnDataDel_803EF8AC[i] * 4 + 0x10),
+            *(HSD_JObj**) (user_data + mnDataDel_803EF8AC[i] * MNDD_JOBJ_STRIDE +
+                           MNDD_X10_OFF),
             &data->xC, (enum _HSD_TypeMask) 0x480);
     }
     if (frame >= data->xC.end_frame) {
@@ -789,14 +796,15 @@ void fn_8024FC48(HSD_GObj* gobj)
         HSD_GObjProc_RemoveProc(HSD_GObj_CurrentInvokedProc);
         proc = HSD_GObj_SetupProc(gobj, fn_8024FBA4, 0);
         proc->flags_3 = HSD_GObj_804D783C;
-        HSD_SisLib_803A5CC4(*(HSD_Text**) (user_data + 0xC));
+        HSD_SisLib_803A5CC4(*(HSD_Text**) (user_data + MNDD_XC_OFF));
     } else {
         for (i = 0; i < 6; i++) {
             lb_80011E24(
                 fn_8024FC48_inline(mn_80231634(
                     *(struct mn_80231634_t**) ((u8*) gobj->user_data +
-                                               mnDataDel_803EF8AC[i] * 4 +
-                                               0x10))),
+                                               mnDataDel_803EF8AC[i] *
+                                                   MNDD_JOBJ_STRIDE +
+                                               MNDD_X10_OFF))),
                 &jobj, 1, -1);
             if (user_data[0] == i) {
                 mn_8022EC18(jobj, &mnDataDel_803EF888, (HSD_TypeMask) 0x400);
@@ -830,14 +838,15 @@ void fn_8024FD40(HSD_GObj* gobj)
         HSD_GObjProc_RemoveProc(HSD_GObj_CurrentInvokedProc);
         proc = HSD_GObj_SetupProc(gobj, fn_8024FBA4, 0);
         proc->flags_3 = HSD_GObj_804D783C;
-        HSD_SisLib_803A5CC4(*(HSD_Text**) (user_data + 0xC));
+        HSD_SisLib_803A5CC4(*(HSD_Text**) (user_data + MNDD_XC_OFF));
         return;
     }
     frame =
         mn_8022EE84(jobj, &mnDataDel_803EF870.x0, (enum _HSD_TypeMask) 0x480);
     for (i = 0; i < 6; i++) {
         mn_8022EE84(
-            *(HSD_JObj**) (user_data + mnDataDel_803EF8AC[i] * 4 + 0x10),
+            *(HSD_JObj**) (user_data + mnDataDel_803EF8AC[i] * MNDD_JOBJ_STRIDE +
+                           MNDD_X10_OFF),
             mnDataDel_GetAnimSettings(data), (enum _HSD_TypeMask) 0x480);
     }
     if (frame == data->x0.end_frame) {
@@ -887,11 +896,11 @@ void mnDataDel_8024FE4C(u8 arg0)
     user_data->xC = NULL;
     GObj_InitUserData(gobj, 0U, HSD_Free, user_data);
     i = (enabled = 0);
-    cursor = (u8*) user_data + i * 4;
+    cursor = (u8*) user_data + i * MNDD_JOBJ_STRIDE;
     do {
-        lb_80011E24(root, (HSD_JObj**) (cursor + 0x10), i, -1);
+        lb_80011E24(root, (HSD_JObj**) (cursor + MNDD_X10_OFF), i, -1);
         i++;
-        cursor += 4;
+        cursor += MNDD_JOBJ_STRIDE;
     } while (i < (int) ARRAY_SIZE(user_data->x10));
     proc = HSD_GObj_SetupProc(gobj, fn_8024FD40, 0U);
     proc->flags_3 = HSD_GObj_804D783C;

@@ -529,7 +529,7 @@ void HSD_SynthSFXGroupDataReaddress(AXVPB* arg0, void* callback)
     u8* p;
     int j;
 
-    p = (u8*) arg0 + 0x18;
+    p = (u8*) arg0 + offsetof(AXVPB, index);
     sfxGroupDataReaddressCounter += 1;
     HSD_DevComRequest(0, (uintptr_t) arg0->callback, (uintptr_t) callback,
                       arg0->userContext, 0x1B, 0,
@@ -1389,8 +1389,15 @@ void HSD_SynthPStreamMasterClockCallback(void)
     if (node->flags & 8) {
         return;
     }
+#ifdef TARGET_PC
+    pos = ((((u32) node->voice[0]->pb.addr.currentAddressHi << 16) |
+            node->voice[0]->pb.addr.currentAddressLo) -
+           HSD_Synth_804D7780 * 2) >>
+          0x11;
+#else
     pos = (*(u32*) ((u8*) node->voice[0] + 0x1B2) - HSD_Synth_804D7780 * 2) >>
           0x11;
+#endif
     if (pos != HSD_Synth_804D7774) {
         HSD_Synth_804D7774 = pos;
         for (i = 0; i < node->voice_count; i++) {

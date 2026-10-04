@@ -131,15 +131,26 @@ static void fn_8019EFC4(HSD_PadStatus* pad)
         HSD_JObjReqAnimAll(lbl_80479A98.x5C, (f32) lbl_80479A98.x6C);
         {
             s32 i;
+#ifdef TARGET_PC
+            HSD_JObj** slots = lbl_80479A98.x4_u.x0.x28.jobj_slots;
+#endif
             for (i = 10; i > 0; i--) {
                 if (i > lbl_80479A98.x70) {
+#ifdef TARGET_PC
+                    HSD_JObjSetFlags(slots[i], JOBJ_HIDDEN);
+#else
                     HSD_JObjSetFlags(
                         ((HSD_JObj**) ((u8*) &lbl_80479A98 + 0x28))[i],
                         JOBJ_HIDDEN);
+#endif
                 } else {
+#ifdef TARGET_PC
+                    HSD_JObjClearFlags(slots[i], JOBJ_HIDDEN);
+#else
                     HSD_JObjClearFlags(
                         ((HSD_JObj**) ((u8*) &lbl_80479A98 + 0x28))[i],
                         JOBJ_HIDDEN);
+#endif
                 }
             }
         }

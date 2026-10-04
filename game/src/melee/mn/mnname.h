@@ -15,6 +15,50 @@ typedef struct MnName_GObj {
     /* +40 */ HSD_Text* text2;
 } MnName_GObj;
 
+/**
+ * The name menu keeps 13 JObj pointers in its scratch block at +8, aliasing
+ * the fake HSD_GObj's pointer fields on the console. Reach them through a
+ * byte offset from the block, so the PC's wider pointers keep their own
+ * slots.
+ */
+#define MNNAME_JOBJ_SLOTS 13
+#define MNNAME_SLOT_OFF(index) (8 + (index) * sizeof(HSD_JObj*))
+#define MNNAME_SLOT(gobj, index)                                              \
+    (*(HSD_JObj**) ((u8*) (gobj) + MNNAME_SLOT_OFF(index)))
+#define MNNAME_SLOT_ADDR(gobj, index)                                         \
+    ((HSD_JObj**) ((u8*) (gobj) + MNNAME_SLOT_OFF(index)))
+#define MNNAME_SCRATCH_SIZE                                                   \
+    (MNNAME_SLOT_OFF(MNNAME_JOBJ_SLOTS) + 2 * sizeof(HSD_Text*))
+
+#ifdef TARGET_PC
+#define MNNAME_TEXT(g_)                                                       \
+    (*(HSD_Text**) ((u8*) (g_) + MNNAME_SLOT_OFF(MNNAME_JOBJ_SLOTS)))
+#define MNNAME_TEXT2(g_)                                                      \
+    (*(HSD_Text**) ((u8*) (g_) +                                              \
+                    MNNAME_SLOT_OFF(MNNAME_JOBJ_SLOTS) + sizeof(HSD_Text*)))
+#define MNNAME_GOBJ_NEXT_GX(g_) MNNAME_SLOT(g_, 2)
+#define MNNAME_GOBJ_PREV_GX(g_) MNNAME_SLOT(g_, 3)
+#define MNNAME_GOBJ_PROC(g_) MNNAME_SLOT(g_, 4)
+#define MNNAME_GOBJ_RENDER_CB(g_) MNNAME_SLOT(g_, 5)
+#define MNNAME_GOBJ_HSD_OBJ(g_) MNNAME_SLOT(g_, 8)
+#define MNNAME_GOBJ_USER_DATA(g_) MNNAME_SLOT(g_, 9)
+#define MNNAME_GOBJ_REMOVE_FUNC(g_) MNNAME_SLOT(g_, 10)
+#define MNNAME_GOBJ_X34(g_) MNNAME_SLOT(g_, 11)
+#define MNNAME_GOBJ_X38(g_) MNNAME_SLOT(g_, 12)
+#else
+#define MNNAME_TEXT(g_) ((g_)->text)
+#define MNNAME_TEXT2(g_) ((g_)->text2)
+#define MNNAME_GOBJ_NEXT_GX(g_) ((g_)->gobj.next_gx)
+#define MNNAME_GOBJ_PREV_GX(g_) ((g_)->gobj.prev_gx)
+#define MNNAME_GOBJ_PROC(g_) ((g_)->gobj.proc)
+#define MNNAME_GOBJ_RENDER_CB(g_) ((g_)->gobj.render_cb)
+#define MNNAME_GOBJ_HSD_OBJ(g_) ((g_)->gobj.hsd_obj)
+#define MNNAME_GOBJ_USER_DATA(g_) ((g_)->gobj.user_data)
+#define MNNAME_GOBJ_REMOVE_FUNC(g_) ((g_)->gobj.user_data_remove_func)
+#define MNNAME_GOBJ_X34(g_) ((g_)->gobj.x34_unk)
+#define MNNAME_GOBJ_X38(g_) ((g_)->x38)
+#endif
+
 /* 23749C */ char* mnName_8023749C(int slot);
 /* 23754C */ char* GetNameText(int slot);
 /* 237594 */ int GetNameCount(void);
