@@ -22,6 +22,8 @@
 #define GM_NAMETAG_BANK_SIZE 19
 
 /// @deprecated Replace with inline bitfields
+/// Written as a byte and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 typedef union UnkFlagStruct {
     u8 byte;
     struct UnkFlagStruct_x0 {
@@ -35,6 +37,7 @@ typedef union UnkFlagStruct {
         u8 b7 : 1;
     } x0;
 } UnkFlagStruct;
+CONSOLE_ORDER_END
 
 struct UnkMultimanData {
     u16 x0_0 : 1;
