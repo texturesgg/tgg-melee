@@ -179,11 +179,12 @@ typedef bool (*Predicate)(void);
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
-/// @def SCRIPT_ORDER_BEGIN
-/// @def SCRIPT_ORDER_END
-/// Around the types that view command scripts' words. The PC's archives
-/// keep script words in the console's byte order, and these types read them
-/// big-endian there so their bitfields fall where the console's do.
+/// @def CONSOLE_ORDER_BEGIN
+/// @def CONSOLE_ORDER_END
+/// Around types whose bitfields must fall where the console's do: those that
+/// view command scripts' words, which the PC's archives keep in the
+/// console's byte order, and unions read both as bitfields and as a whole
+/// word. On the PC they are stored big-endian.
 /// @def SCRIPT_U16
 /// @def SCRIPT_S16
 /// @def SCRIPT_U32
@@ -192,15 +193,15 @@ typedef bool (*Predicate)(void);
 /// The command a script command's pointer field refers to: on the PC, the
 /// field holds the target's offset from the command, which it begins.
 #ifdef TARGET_PC
-#define SCRIPT_ORDER_BEGIN _Pragma("scalar_storage_order big-endian")
-#define SCRIPT_ORDER_END _Pragma("scalar_storage_order default")
+#define CONSOLE_ORDER_BEGIN _Pragma("scalar_storage_order big-endian")
+#define CONSOLE_ORDER_END _Pragma("scalar_storage_order default")
 #define SCRIPT_U16(x) __builtin_bswap16(x)
 #define SCRIPT_S16(x) ((s16) __builtin_bswap16(x))
 #define SCRIPT_U32(x) __builtin_bswap32(x)
 #define SCRIPT_PTR(cmd, field) ((void*) ((u8*) (cmd) + (cmd)->field))
 #else
-#define SCRIPT_ORDER_BEGIN
-#define SCRIPT_ORDER_END
+#define CONSOLE_ORDER_BEGIN
+#define CONSOLE_ORDER_END
 #define SCRIPT_U16(x) (x)
 #define SCRIPT_S16(x) (x)
 #define SCRIPT_U32(x) (x)

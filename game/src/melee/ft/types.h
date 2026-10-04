@@ -1415,6 +1415,32 @@ typedef struct FtInputTimers {
     /* +02 */ u8 trigger;
 } FtInputTimers;
 
+CONSOLE_ORDER_BEGIN
+union Fighter_x594 {
+    struct Fighter_x594_x0 {
+        /* fp+594:0 */ u8 x594_b0 : 1;
+        /* fp+594:1 */ u8 x594_b1_loop : 1;
+        /* fp+594:2 */ u8 x594_b2 : 1;
+        /* fp+594:3 */ u8 x594_b3 : 1;
+        /* fp+594:4 */ u8 x594_b4 : 1;
+        /* fp+594:5 */ u8 x594_b5 : 1;
+        /* fp+594:6 */ u8 x594_b6 : 1;
+        /* fp+594:7 */ u8 x594_b7 : 1;
+        /* fp+596 */ struct Fighter_x594_x0_x596_bits {
+            /* fp+596:0 */ u8 x0 : 7;
+            /* fp+596:7 */ u16 x7 : 3;
+        } x596_bits;
+    } x0;
+    struct Fighter_x594_x0_1 {
+        u32 x594_pad : 10;
+        u32 x594_bits : 13;
+        u32 x594_pad2 : 3;
+        u32 x597_bits : 6; // FighterKind of this fighter's x590 FigaTree
+    } x0_1;
+    /* fp+594 */ s32 x594_s32;
+};
+CONSOLE_ORDER_END
+
 struct Fighter {
     /*    fp+0 */ HSD_GObj* gobj;
     /*    fp+4 */ FighterKind kind;
@@ -1477,29 +1503,7 @@ struct Fighter {
     /*  fp+588 */ HSD_LObj* x588;
     /*  fp+58C */ u32 x58C;
     /*  fp+590 */ FigaTree* x590;
-    /*  fp+594 */ union Fighter_x594 {
-        struct Fighter_x594_x0 {
-            /* fp+594:0 */ u8 x594_b0 : 1;
-            /* fp+594:1 */ u8 x594_b1_loop : 1;
-            /* fp+594:2 */ u8 x594_b2 : 1;
-            /* fp+594:3 */ u8 x594_b3 : 1;
-            /* fp+594:4 */ u8 x594_b4 : 1;
-            /* fp+594:5 */ u8 x594_b5 : 1;
-            /* fp+594:6 */ u8 x594_b6 : 1;
-            /* fp+594:7 */ u8 x594_b7 : 1;
-            /* fp+596 */ struct Fighter_x594_x0_x596_bits {
-                /* fp+596:0 */ u8 x0 : 7;
-                /* fp+596:7 */ u16 x7 : 3;
-            } x596_bits;
-        } x0;
-        struct Fighter_x594_x0_1 {
-            u32 x594_pad : 10;
-            u32 x594_bits : 13;
-            u32 x594_pad2 : 3;
-            u32 x597_bits : 6; // FighterKind of this fighter's x590 FigaTree
-        } x0_1;
-        /* fp+594 */ s32 x594_s32;
-    } x594;
+    /*  fp+594 */ union Fighter_x594 x594;
     /*  fp+598 */ FigaTree* x598;
     /*  fp+59C */ struct Fighter_x59C_t* x59C;
     /*  fp+5A0 */ struct Fighter_x59C_t* x5A0;
@@ -2056,12 +2060,12 @@ struct Fighter {
 };
 ASSERT_SIZE(struct Fighter, 0x23EC);
 
-SCRIPT_ORDER_BEGIN
+CONSOLE_ORDER_BEGIN
 struct gmScriptEventDefault {
     u32 opcode : 6;
     u32 value1 : 26;
 };
-SCRIPT_ORDER_END
+CONSOLE_ORDER_END
 
 struct ftData_UnkCountStruct {
     void* data;
