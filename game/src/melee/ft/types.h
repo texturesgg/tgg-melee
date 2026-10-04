@@ -705,7 +705,8 @@ struct ftData_x8_x8 {
     /*  +8 */ u32 x8;
     /// Per costume.
     /*  +C */ ftData_CostumeTObjs* xC
-        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes);
+        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes)
+            DAT_BIND(ftData_x8_x8::x8, x8);
 };
 
 /// One costume's and visibility category's parts-visibility lookups: the
