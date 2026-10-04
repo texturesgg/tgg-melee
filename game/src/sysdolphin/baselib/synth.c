@@ -13,6 +13,77 @@
 
 OSHeapHandle HSD_Synth_804D6018 = -1; // audio heap
 
+#ifdef TARGET_PC
+#include <stddef.h>
+#include <unistd.h>
+
+#define PC_ALIGN32 __attribute__((aligned(32)))
+
+static inline u32 be32(const void* p)
+{
+    u32 v;
+    memcpy(&v, p, sizeof(v));
+    return __builtin_bswap32(v);
+}
+
+// The banks and streams are big-endian on the disc. The synth reads them
+// into native structures, swapping each 16-bit field of an AX block on its
+// own: a 32-bit address in one is a Hi/Lo pair of them.
+static void swap16s(void* dst, const void* src, int count)
+{
+    int i;
+    for (i = 0; i < count; i++) {
+        u16 v;
+        memcpy(&v, (const u8*) src + i * 2, sizeof(v));
+        v = __builtin_bswap16(v);
+        memcpy((u8*) dst + i * 2, &v, sizeof(v));
+    }
+}
+
+static inline u32 voice_addr(AXVPB* voice)
+{
+    return (u32) voice->pb.addr.currentAddressHi << 16 |
+           voice->pb.addr.currentAddressLo;
+}
+
+/// The voice blocks of one SFX, as a bank file lays them out.
+struct SfxVoice {
+    AXPBADDR addr;
+    AXPBADPCM adpcm;
+    AXPBADPCMLOOP loop;
+};
+
+/// One SFX: the voices to start (one, or two for stereo) and their pitch.
+struct foo {
+    struct foo* next; // hash chain
+    int unk4;         // sound ID
+    int unk8;         // voice count
+    int unkC;         // sample rate
+    struct SfxVoice voice[];
+};
+
+/// The sounds of one bank file, in one allocation: this header, then its
+/// `struct foo`s.
+struct SfxGroup {
+    struct SfxGroup* next;
+    int entrynum;
+    int base_id;
+    int count;
+    uintptr_t aram_start; ///< bytes
+    u32 aram_size;        ///< bytes
+};
+
+#define SFX_FOO_SIZE(n)                                                       \
+    ((offsetof(struct foo, voice) + (n) * sizeof(struct SfxVoice) + 7) & ~7)
+
+static struct foo* SfxGroup_after(struct foo* e)
+{
+    return (struct foo*) ((u8*) e + SFX_FOO_SIZE(e->unk8));
+}
+#else
+#define PC_ALIGN32
+#endif
+
 struct SfxLoadStreamNode;
 
 /// Named after the assertion text pooled in this TU's `.data`.
@@ -58,8 +129,12 @@ static struct HSD_Synth_804C2A60_t {
     /* 08 */ void (*x8)(int, int);
     /* 0C */ int xC;
 } HSD_Synth_804C2A60[6];
-static u32 hsd_SynthSFXLoadBuf[0x20 / 4];
+static u32 hsd_SynthSFXLoadBuf[0x20 / 4] PC_ALIGN32;
+#ifdef TARGET_PC
+static struct SfxGroup* HSD_Synth_804C2AE0[0x80 / 4];
+#else
 static AXVPB* HSD_Synth_804C2AE0[0x80 / 4];
+#endif
 static int hsd_SynthSFXBank[0x80 / 4];
 static int hsd_SynthSFXBankHead[0x84 / 4];
 static struct HSD_SynthSFXNode hsd_SynthSFXNodes[0x40];
@@ -81,7 +156,7 @@ static struct pstHakoHeader_t {
     /* 04 */ s32 x4;
     /* 08 */ s32 x8;
     /* 0C */ char pad[0x14];
-} pstHakoHeader[3];
+} pstHakoHeader[3] PC_ALIGN32;
 
 /* 4D7720 */ static int HSD_Synth_804D7720;
 /* 4D7724 */ static int hsd_SynthSFXBankNum;
@@ -145,6 +220,163 @@ static inline s32 SfxLoadStreamDataSize(s32 size)
     return size + 8;
 }
 
+#ifdef TARGET_PC
+/// Size in bytes of the disc read of a bank file's table, which starts at its
+/// offset 0x20 (the 16 bytes before it came with the header).
+static size_t sfx_table_size;
+
+/// A bank file is [size of this table, size of the samples, group count, first
+/// sound ID, 16 bytes of the table...][the rest of the table][samples]. The
+/// table is, per sound, a voice count, a sample rate and that many 0x40-byte
+/// voice blocks. The samples go to ARAM as they are; the table is built into
+/// native structures here, addressed into ARAM.
+static void HSD_SynthSFXSampleLoadCallback(int result, uintptr_t args,
+                                           void* addr, bool cancelflag)
+{
+    BOOL intr;
+    s32 i;
+
+    if (HSD_Synth_804D7738 == 0) {
+        const u8* table = (const u8*) HSD_Synth_804D7730 + 16;
+        const u8* end = table + 16 + sfx_table_size;
+        int bankID = HSD_Synth_804C2A60[0].bankID;
+        u32 count = hsd_SynthSFXLoadBuf[2];
+        s32 base = hsd_SynthSFXLoadBuf[3];
+        u32 nibbles = hsd_SynthSFXBank[bankID] * 2;
+        size_t total = sizeof(struct SfxGroup);
+        const u8* p = table;
+        struct SfxGroup* group;
+        struct SfxGroup** pp;
+        struct foo* e;
+
+        for (i = 0; i < count; i++) {
+            HSD_ASSERT(0xE0, p + 8 <= end);
+            total += SFX_FOO_SIZE(be32(p));
+            p += 8 + be32(p) * 0x40;
+            HSD_ASSERT(0xE1, p <= end);
+        }
+        group = HSD_AudioMalloc(total);
+        memset(group, 0, total);
+        group->entrynum = HSD_Synth_804C2A60[0].entrynum;
+        group->base_id = base;
+        group->count = count;
+        group->aram_start = hsd_SynthSFXBank[bankID];
+        group->aram_size = hsd_SynthSFXLoadBuf[1];
+
+        pp = &HSD_Synth_804C2AE0[bankID];
+        while (*pp != NULL) {
+            pp = &(*pp)->next;
+        }
+        *pp = group;
+
+        p = table;
+        e = (struct foo*) (group + 1);
+        for (i = 0; i < count; i++) {
+            u32 n = be32(p);
+            u32 k;
+            struct foo** bucket;
+
+            e->unk4 = base + i;
+            e->unk8 = n;
+            e->unkC = be32(p + 4);
+            for (k = 0; k < n; k++) {
+                const u8* block = p + 8 + k * 0x40;
+                struct SfxVoice* v = &e->voice[k];
+                u32 loop;
+
+                swap16s(&v->addr, block, 8);
+                swap16s(&v->adpcm, block + 0x10, 20);
+                swap16s(&v->loop, block + 0x38, 3);
+                // The addresses count nibbles, from the start of the bank
+                if (v->addr.loopFlag != 0) {
+                    loop = ((u32) v->addr.loopAddressHi << 16 |
+                            v->addr.loopAddressLo) +
+                           nibbles;
+                } else {
+                    loop = HSD_Synth_804D7784;
+                }
+                v->addr.loopAddressHi = loop >> 16;
+                v->addr.loopAddressLo = loop & 0xFFFF;
+                loop = ((u32) v->addr.endAddressHi << 16 |
+                        v->addr.endAddressLo) +
+                       nibbles;
+                v->addr.endAddressHi = loop >> 16;
+                v->addr.endAddressLo = loop & 0xFFFF;
+                loop = ((u32) v->addr.currentAddressHi << 16 |
+                        v->addr.currentAddressLo) +
+                       nibbles;
+                v->addr.currentAddressHi = loop >> 16;
+                v->addr.currentAddressLo = loop & 0xFFFF;
+            }
+            bucket = (struct foo**) &hsd_SynthSFXDataHash[e->unk4 & 0x1F];
+            e->next = *bucket;
+            *bucket = e;
+            p += 8 + n * 0x40;
+            e = SfxGroup_after(e);
+        }
+        if (HSD_Synth_804C2A60[0].x8 != NULL) {
+            HSD_Synth_804C2A60[0].x8(HSD_Synth_804C2A60[0].entrynum,
+                                     HSD_Synth_804C2A60[0].xC);
+        }
+        hsd_SynthSFXBank[bankID] += hsd_SynthSFXLoadBuf[1];
+    } else {
+        HSD_Synth_804D7738 = 0;
+    }
+    if (HSD_Synth_804D7730 != NULL) {
+        HSD_AudioFree(HSD_Synth_804D7730);
+        HSD_Synth_804D7730 = NULL;
+    }
+    intr = OSDisableInterrupts();
+    HSD_Synth_804D772C -= 1;
+    for (i = 0; i < HSD_Synth_804D772C; i++) {
+        HSD_Synth_804C2A60[i] = HSD_Synth_804C2A60[i + 1];
+    }
+    HSD_SynthSFXLoadNewProc();
+    OSRestoreInterrupts(intr);
+}
+
+static void HSD_SynthSFXHeaderLoadCallback(int result, uintptr_t args,
+                                           void* addr, bool cancelflag)
+{
+    if (HSD_Synth_804D7738 == 0) {
+        int bankID = HSD_Synth_804C2A60[0].bankID;
+        int i;
+        s32 header_size;
+
+        // The table starts at file offset 0x10, which a disc read can't
+        // begin at: its first 16 bytes came with the file's header, and the
+        // read of the rest goes in after them
+        u32 table_head[4];
+
+        memcpy(table_head, &hsd_SynthSFXLoadBuf[4], 16);
+        for (i = 0; i < 8; i++) {
+            hsd_SynthSFXLoadBuf[i] = be32(&hsd_SynthSFXLoadBuf[i]);
+        }
+        sfx_table_size = OSRoundUp32B(hsd_SynthSFXLoadBuf[0] - 0x10);
+        HSD_Synth_804D7730 = HSD_AudioMalloc(32 + sfx_table_size);
+        memcpy((u8*) HSD_Synth_804D7730 + 16, table_head, 16);
+        HSD_ASSERTREPORT(0xCD,
+                         hsd_SynthSFXBankHead[bankID + 1] -
+                                 hsd_SynthSFXBank[bankID] >=
+                             hsd_SynthSFXLoadBuf[1],
+                         "Can't load SFX file; bank(id=%d) buffer overflow.\n",
+                         HSD_Synth_804C2A60[0].bankID);
+
+        header_size = hsd_SynthSFXLoadBuf[0];
+        HSD_Synth_804D6028[1] = HSD_DevComRequest(
+            HSD_Synth_804C2A60[0].entrynum, 0x20,
+            (uintptr_t) HSD_Synth_804D7730 + 32, sfx_table_size, 0x21, 1, NULL,
+            0);
+        HSD_Synth_804D6028[0] = HSD_DevComRequest(
+            HSD_Synth_804C2A60[0].entrynum, OSRoundUp32B(header_size + 0x10),
+            hsd_SynthSFXBank[bankID], hsd_SynthSFXLoadBuf[1], 0x23, 1,
+            HSD_SynthSFXSampleLoadCallback, 0);
+        return;
+    }
+    HSD_Synth_804D7730 = NULL;
+    HSD_SynthSFXSampleLoadCallback(0, 0, NULL, 0);
+}
+#else
 static void HSD_SynthSFXSampleLoadCallback(int result, uintptr_t args,
                                            void* addr, bool cancelflag)
 {
@@ -283,56 +515,10 @@ static void HSD_SynthSFXHeaderLoadCallback(int result, uintptr_t args,
     HSD_SynthSFXSampleLoadCallback(0, 0, NULL, 0);
 }
 
-#ifdef TARGET_PC
-// The SFX banks are big-endian sample tables the synth edits in place; until
-// the PC has a mixer they aren't read. A bank's load still completes later,
-// from an alarm, as the disc read's callback would: its owner's callback
-// often queues the next bank.
-static OSAlarm HSD_Synth_LoadAlarm;
-
-static void HSD_Synth_LoadDone(OSAlarm* alarm, OSContext* context)
-{
-    void (*cb)(int, int);
-    int entrynum;
-    int mode;
-    int i;
-    bool enabled = OSDisableInterrupts();
-
-    if (HSD_Synth_804D772C == 0) {
-        OSRestoreInterrupts(enabled);
-        return;
-    }
-    cb = HSD_Synth_804C2A60[0].x8;
-    entrynum = HSD_Synth_804C2A60[0].entrynum;
-    mode = HSD_Synth_804C2A60[0].xC;
-    HSD_Synth_804D772C -= 1;
-    for (i = 0; i < HSD_Synth_804D772C; i++) {
-        HSD_Synth_804C2A60[i] = HSD_Synth_804C2A60[i + 1];
-    }
-    OSRestoreInterrupts(enabled);
-    if (cb != NULL) {
-        cb(entrynum, mode);
-    }
-    HSD_SynthSFXLoadNewProc();
-}
 #endif
 
 void HSD_SynthSFXLoadNewProc(void)
 {
-#ifdef TARGET_PC
-    // OSSetAlarm re-arms an alarm that's already set; the alarm is created
-    // once, since creating it again would drop it from the queue's links
-    // while it's still queued
-    static bool created;
-    if (!created) {
-        OSCreateAlarm(&HSD_Synth_LoadAlarm);
-        created = true;
-    }
-    if (HSD_Synth_804D772C != 0) {
-        OSSetAlarm(&HSD_Synth_LoadAlarm, 0, HSD_Synth_LoadDone);
-    }
-    return;
-#endif
     if (HSD_Synth_804D772C != 0) {
         bool enabled = OSDisableInterrupts();
         HSD_Synth_804D6028[0] = HSD_DevComRequest(
@@ -354,6 +540,12 @@ int HSD_SynthSFXLoad(const char* filename, int bankID, void (*cb)(int, int),
     entrynum = DVDConvertPathToEntrynum(filename);
 
     while (HSD_Synth_804D772C >= 6) {
+#ifdef TARGET_PC
+        // The loads move on from alarms, which run when interrupts are
+        // re-enabled; nothing in this loop does that on its own
+        OSRestoreInterrupts(OSDisableInterrupts());
+        usleep(200);
+#endif
     }
 
     enabled = OSDisableInterrupts();
@@ -376,9 +568,10 @@ void HSD_SynthSFXWaitForLoadCompletion(void (*callback)(void))
     while (HSD_Synth_804D772C != 0) {
         callback();
 #ifdef TARGET_PC
-        // The loads complete from an alarm, which runs when interrupts are
+        // The loads move on from alarms, which run when interrupts are
         // re-enabled; nothing in this loop does that on its own
         OSRestoreInterrupts(OSDisableInterrupts());
+        usleep(200);
 #endif
     }
 }
@@ -445,6 +638,65 @@ static void order_data_0(void)
 }
 #endif
 
+#ifdef TARGET_PC
+static void HSD_SynthSFXGroupDataUnlink(struct SfxGroup* group)
+{
+    int i;
+    for (i = 0; i < group->count; i++) {
+        HSD_SynthSFXDataUnlink(group->base_id + i);
+    }
+}
+
+void HSD_SynthSFXUnloadBank(int bank_id)
+{
+    struct SfxGroup** head;
+    HSD_SynthSFXStopRange(bank_id);
+    head = &HSD_Synth_804C2AE0[bank_id];
+    while (*head != NULL) {
+        struct SfxGroup* cur;
+        HSD_SynthSFXGroupDataUnlink(*head);
+        cur = *head;
+        *head = (*head)->next;
+        HSD_AudioFree(cur);
+    }
+    hsd_SynthSFXBank[bank_id] = hsd_SynthSFXBankHead[bank_id];
+}
+
+void HSD_SynthSFXDataUnlink(int sfx_id)
+{
+    struct foo** pcur = (struct foo**) &hsd_SynthSFXDataHash[sfx_id & 0x1F];
+    struct foo* cur;
+
+    while ((cur = *pcur) != NULL) {
+        if (cur->unk4 == sfx_id) {
+            *pcur = cur->next;
+            return;
+        }
+        pcur = &cur->next;
+    }
+}
+
+void HSD_SynthSFXGroupDataRemove(int entrynum)
+{
+    struct SfxGroup* cur;
+    struct SfxGroup** pcur;
+    int i;
+
+    for (i = 0; i < 0x20; i++) {
+        pcur = &HSD_Synth_804C2AE0[i];
+        while (*pcur != NULL) {
+            cur = *pcur;
+            if (cur->entrynum == entrynum) {
+                HSD_SynthSFXGroupDataUnlink(cur);
+                *pcur = cur->next;
+                HSD_AudioFree(cur);
+                return;
+            }
+            pcur = &cur->next;
+        }
+    }
+}
+#else
 static void HSD_SynthSFXGroupDataUnlink(AXVPB* vpb)
 {
     int i;
@@ -503,6 +755,7 @@ void HSD_SynthSFXGroupDataRemove(int sfx_id)
         }
     }
 }
+#endif
 
 static void HSD_SynthSFXGroupDataReaddressCallback(int result, uintptr_t args,
                                                    void* addr, bool cancelflag)
@@ -520,6 +773,69 @@ static void order_data_1(void)
 }
 #endif
 
+#ifdef TARGET_PC
+/// Moves a group's samples to `aram_start` and points its sounds at them.
+void HSD_SynthSFXGroupDataReaddress(struct SfxGroup* group, uintptr_t start)
+{
+    struct foo* e = (struct foo*) (group + 1);
+    u32 delta = (u32) (start - group->aram_start) * 2;
+    int i;
+    u32 k;
+
+    sfxGroupDataReaddressCounter += 1;
+    HSD_DevComRequest(0, group->aram_start, start, group->aram_size, 0x1B, 0,
+                      HSD_SynthSFXGroupDataReaddressCallback, 0);
+    for (i = 0; i < group->count; i++) {
+        for (k = 0; k < e->unk8; k++) {
+            AXPBADDR* a = &e->voice[k].addr;
+            u32 addr;
+            if (a->loopFlag != 0) {
+                addr = ((u32) a->loopAddressHi << 16 | a->loopAddressLo) +
+                       delta;
+                a->loopAddressHi = addr >> 16;
+                a->loopAddressLo = addr & 0xFFFF;
+            }
+            addr = ((u32) a->endAddressHi << 16 | a->endAddressLo) + delta;
+            a->endAddressHi = addr >> 16;
+            a->endAddressLo = addr & 0xFFFF;
+            addr = ((u32) a->currentAddressHi << 16 | a->currentAddressLo) +
+                   delta;
+            a->currentAddressHi = addr >> 16;
+            a->currentAddressLo = addr & 0xFFFF;
+        }
+        e = SfxGroup_after(e);
+    }
+    group->aram_start = start;
+}
+
+void HSD_SynthSFXBankDeflag(int bank_id)
+{
+    struct SfxGroup* group;
+    uintptr_t offset;
+
+    HSD_SynthSFXStopRange(bank_id);
+    group = HSD_Synth_804C2AE0[bank_id];
+    offset = hsd_SynthSFXBankHead[bank_id];
+    while (group != NULL) {
+        if (group->aram_start != offset) {
+            HSD_SynthSFXGroupDataReaddress(group, offset);
+        }
+        offset += group->aram_size;
+        group = group->next;
+    }
+    hsd_SynthSFXBank[bank_id] = offset;
+}
+
+void HSD_SynthSFXBankDeflagSync(void)
+{
+    while (sfxGroupDataReaddressCounter) {
+        // The transfers finish from alarms, which run when interrupts are
+        // re-enabled
+        OSRestoreInterrupts(OSDisableInterrupts());
+        usleep(200);
+    }
+}
+#else
 void HSD_SynthSFXGroupDataReaddress(AXVPB* arg0, void* callback)
 {
     u8* q;
@@ -578,6 +894,7 @@ void HSD_SynthSFXBankDeflagSync(void)
         continue;
     }
 }
+#endif
 
 u32 HSD_SynthGetSoundMode(void)
 {
@@ -660,6 +977,11 @@ void dropcallback(void* dropped)
     OSRestoreInterrupts(enabled);
 }
 
+#ifdef TARGET_PC
+#define SFX_VOICE_ADDR(i) (&sfx_entry->voice[i].addr)
+#define SFX_VOICE_ADPCM(i) (&sfx_entry->voice[i].adpcm)
+#define SFX_VOICE_LOOP(i) (&sfx_entry->voice[i].loop)
+#else
 struct foo {
     void* next;
     int unk4; // sound ID
@@ -674,10 +996,27 @@ struct foo {
  *  less than the AX structures they carry.
  */
 #define SFX_VOICE(i) ((struct foo*) ((u8*) sfx_entry + (i) * 0x40))
+#define SFX_VOICE_ADDR(i) (&SFX_VOICE(i)->x10)
+#define SFX_VOICE_ADPCM(i) (&SFX_VOICE(i)->x20)
+#define SFX_VOICE_LOOP(i) (&SFX_VOICE(i)->x48)
+#endif
 
 static AXPBMIX lbl_80407FB4 = { 0 };
 
 static AXPBSRC HSD_Synth_80407FD8 = { 1, 0, 0, { 0, 0, 0, 0 } };
+
+/// The voice's resampling ratio, a 16.16 fixed-point number, is stored through
+/// the high half's address as one word; a little-endian host sets the halves.
+#ifdef TARGET_PC
+#define SET_SRC_RATIO(ratio)                                                  \
+    do {                                                                      \
+        u32 ratio_ = (ratio);                                                 \
+        HSD_Synth_80407FD8.ratioHi = ratio_ >> 16;                            \
+        HSD_Synth_80407FD8.ratioLo = ratio_ & 0xFFFF;                         \
+    } while (0)
+#else
+#define SET_SRC_RATIO(ratio) (*(u32*) &HSD_Synth_80407FD8.ratioHi = (ratio))
+#endif
 
 int HSD_Synth_80389334(int sfx_id, u8 vol, u8 vol2, u8 pan, int priority,
                        int itd_flag, float pitch1, float pitch2,
@@ -763,14 +1102,14 @@ int HSD_Synth_80389334(int sfx_id, u8 vol, u8 vol2, u8 pan, int priority,
             while (voice_idx < sfx_entry->unk8) {
                 AXSetVoicePriority(voices[voice_idx], priority);
                 AXSetVoiceVe(voices[voice_idx], &ve);
-                *(u32*) &HSD_Synth_80407FD8.ratioHi =
+                SET_SRC_RATIO(
                     (65536.0F *
-                     (sfx_node->x18[1] * (sfx_node->x14 * sfx_node->x18[0])));
+                     (sfx_node->x18[1] * (sfx_node->x14 * sfx_node->x18[0]))));
                 AXSetVoiceSrc(voices[voice_idx], &HSD_Synth_80407FD8);
-                AXSetVoiceAddr(voices[voice_idx], &SFX_VOICE(voice_idx)->x10);
-                AXSetVoiceAdpcm(voices[voice_idx], &SFX_VOICE(voice_idx)->x20);
+                AXSetVoiceAddr(voices[voice_idx], SFX_VOICE_ADDR(voice_idx));
+                AXSetVoiceAdpcm(voices[voice_idx], SFX_VOICE_ADPCM(voice_idx));
                 AXSetVoiceAdpcmLoop(voices[voice_idx],
-                                    &SFX_VOICE(voice_idx)->x48);
+                                    SFX_VOICE_LOOP(voice_idx));
                 AXSetVoiceState(voices[voice_idx], 1U);
                 voice_idx += 1;
             }
@@ -873,9 +1212,13 @@ static inline void stopRange(size_t lo, size_t hi)
     for (i = 0; i < 0x40; i++) {
         struct HSD_SynthSFXNode* node = &hsd_SynthSFXNodes[i];
         if (hsd_SynthSFXNodes[i].x0 > 0) {
+#ifdef TARGET_PC
+            addr = voice_addr(hsd_SynthSFXNodes[i].voice[0]);
+#else
             addr = *(size_t*) &hsd_SynthSFXNodes[i]
                         .voice[0]
                         ->pb.addr.currentAddressHi;
+#endif
             if (addr >= lo && addr < hi) {
                 HSD_SynthSFXStopNode(&hsd_SynthSFXNodes[i]);
             }
@@ -1338,9 +1681,27 @@ void HSD_SynthResetStreamCounters(int result, uintptr_t args, void* buf,
     HSD_Synth_804D7778 = 0;
 }
 
+#ifdef TARGET_PC
+/// Converts a block header, just read big-endian into pstHakoHeader[idx]: the
+/// block size, the last address and the next header's file offset, then the
+/// ADPCM loop state of each channel.
+static void HakoHeaderSwap(int idx)
+{
+    struct pstHakoHeader_t* h = &pstHakoHeader[idx];
+
+    h->x0 = be32(&h->x0);
+    h->x4 = be32(&h->x4);
+    h->x8 = be32(&h->x8);
+    swap16s(h->pad, h->pad, 8);
+}
+#endif
+
 void HSD_SynthPStreamHakoHeaderCallback(int dcReq, uintptr_t src, void* buf,
                                         bool cancelflag)
 {
+#ifdef TARGET_PC
+    HakoHeaderSwap(HSD_Synth_804D7768);
+#endif
     HSD_DevComRequest(HSD_Synth_804D7764, src,
                       HSD_Synth_804D7780 + (HSD_Synth_804D7768 << 16),
                       pstHakoHeader[HSD_Synth_804D7768].x0, 0x23, 0,
@@ -1389,8 +1750,12 @@ void HSD_SynthPStreamMasterClockCallback(void)
     if (node->flags & 8) {
         return;
     }
+#ifdef TARGET_PC
+    pos = (voice_addr(node->voice[0]) - HSD_Synth_804D7780 * 2) >> 0x11;
+#else
     pos = (*(u32*) ((u8*) node->voice[0] + 0x1B2) - HSD_Synth_804D7780 * 2) >>
           0x11;
+#endif
     if (pos != HSD_Synth_804D7774) {
         HSD_Synth_804D7774 = pos;
         for (i = 0; i < node->voice_count; i++) {
@@ -1451,11 +1816,10 @@ void HSD_SynthPStreamFirstHakoDataCallback(void)
         for (i = 0; i < node->voice_count; i++) {
             AXSetVoiceVe(node->voice[i], &ve);
             if (node->flags & 4) {
-                *(u32*) &HSD_Synth_80407FD8.ratioHi = 0;
+                SET_SRC_RATIO(0);
             } else {
-                *(u32*) &HSD_Synth_80407FD8.ratioHi =
-                    (u32) (65536.0F *
-                           (node->x14 * node->x18[0] * node->x18[1]));
+                SET_SRC_RATIO((u32) (65536.0F * (node->x14 * node->x18[0] *
+                                                 node->x18[1])));
             }
             AXSetVoiceSrc(node->voice[i], &HSD_Synth_80407FD8);
             AXSetVoiceCurrentAddr(
@@ -1491,6 +1855,9 @@ void HSD_SynthPStreamFirstHakoDataCallback(void)
 void HSD_SynthPStreamFirstHakoHeaderCallback(int dcReq, uintptr_t args,
                                              void* buf, bool cancelflag)
 {
+#ifdef TARGET_PC
+    HakoHeaderSwap(HSD_Synth_804D7768);
+#endif
     HSD_DevComRequest(
         HSD_Synth_804D7764, 0xA0,
         HSD_Synth_804D7780 + (HSD_Synth_804D7768 << 16),
@@ -1507,6 +1874,13 @@ void HSD_SynthPStreamHeaderCallback(int arg0, uintptr_t arg1, void* arg2,
 
     node = getNode(HSD_Synth_804D7760);
     if (node != NULL) {
+#ifdef TARGET_PC
+        // The stream's header: "\x20HALPST\0", the sample rate, the channel
+        // count, then an AX address block and ADPCM block for each channel
+        entry[2] = be32(&entry[2]);
+        entry[3] = be32(&entry[3]);
+        swap16s(&entry[4], &entry[4], 2 * 28);
+#endif
         node->voice_count = entry[3];
         if (node->voice_count == 2) {
             node->voice[1] = AXAcquireVoice(0x1D, dropcallback, 0);
@@ -1514,7 +1888,7 @@ void HSD_SynthPStreamHeaderCallback(int arg0, uintptr_t arg1, void* arg2,
         }
         node->x14 = 0.00003125f * (f32) entry[2];
         for (i = 0; i < node->voice_count; i++) {
-            *(u32*) &HSD_Synth_80407FD8.ratioHi = (u32) (65536.0f * node->x14);
+            SET_SRC_RATIO((u32) (65536.0f * node->x14));
             AXSetVoiceAddr(node->voice[i], (AXPBADDR*) &entry[i * 14 + 4]);
             AXSetVoiceAdpcm(node->voice[i], (AXPBADPCM*) &entry[i * 14 + 8]);
         }
