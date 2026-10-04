@@ -664,7 +664,8 @@ struct ftCommonData {
 
 typedef struct _FtSFXArr {
     int num;
-    s32* sfx_ids;
+    /// One is chosen at random (#ft_800889F4).
+    s32* sfx_ids DAT_COUNT(num);
 } FtSFXArr;
 
 struct FtSFX {
