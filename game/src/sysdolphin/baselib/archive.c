@@ -7,10 +7,19 @@
 static inline void Locate(HSD_Archive* archive)
 {
     u32 i;
+#ifdef TARGET_PC
+    // Native archives hold 8-byte pointers
+    uintptr_t* ptr;
+#else
     u32* ptr;
+#endif
 
     for (i = 0; i < archive->header.nb_reloc; i++) {
+#ifdef TARGET_PC
+        ptr = (uintptr_t*) (archive->data + archive->reloc_info[i].offset);
+#else
         ptr = (u32*) (archive->data + archive->reloc_info[i].offset);
+#endif
         *ptr += (uintptr_t) archive->data;
     }
 }
@@ -22,6 +31,20 @@ s32 HSD_ArchiveParse(HSD_Archive* archive, u8* src, size_t file_size)
     if (archive == NULL) {
         return -1;
     }
+
+#ifdef TARGET_PC
+    {
+        size_t native_size;
+        u8* native = HSD_ArchiveNative(src, file_size, &native_size);
+
+        if (native == NULL) {
+            OSReport("HSD_ArchiveParse: no native copy of this archive\n");
+            return -1;
+        }
+        src = native;
+        file_size = native_size;
+    }
+#endif
 
     memset(archive, 0, sizeof(HSD_Archive));
     archive->flags |= 1;
@@ -110,10 +133,22 @@ void HSD_ArchiveLocateExtern(HSD_Archive* archive, const char* symbols,
         return;
     }
 
+#ifdef TARGET_PC
+    // A native archive lists every slot, rather than chaining them through
+    // the data
+    for (i = 0; i < archive->header.nb_extern; i++) {
+        if (strcmp(symbols,
+                   archive->symbols + archive->extern_info[i].symbol) == 0)
+        {
+            *(void**) (archive->data + archive->extern_info[i].offset) = addr;
+        }
+    }
+#else
     while (offset != -1U && offset < archive->header.data_size) {
         u32* slot = (u32*) (archive->data + offset);
         u32 next = *slot;
         *slot = (uintptr_t) addr;
         offset = next;
     }
+#endif
 }
