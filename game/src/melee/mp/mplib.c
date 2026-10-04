@@ -813,7 +813,13 @@ static struct mpLib_803BF248_t mpLib_803BF248[0x47] = {
 extern Vec2 mpLib_803BF718[2];
 extern MapLine mpLib_803BF728;
 extern MapJoint mpLib_803BF738;
-extern MapCollData mpLib_803BF760;
+/// The empty map: its collision data, then the word stages that have it leave
+/// out
+struct mpLib_EmptyCollData {
+    MapCollData data;
+    int x2C;
+};
+extern struct mpLib_EmptyCollData mpLib_803BF760;
 
 MapCollData* mpLib_8004D164(void)
 {
@@ -912,7 +918,7 @@ void mpLibLoad(MapCollData* coll_data)
     HSD_ASSERT(414, groundCollJoint);
     grDynamicAttr_801CA0B4();
     if (coll_data == NULL) {
-        coll_data = &mpLib_803BF760;
+        coll_data = &mpLib_803BF760.data;
     }
     scale = Ground_801C0498();
     mpLib_80458868[0].right = F32_MAX;
@@ -6791,14 +6797,16 @@ MapJoint mpLib_803BF738 = {
     0,
     2,
 };
-MapCollData mpLib_803BF760 = {
-    /*  +0 */ mpLib_803BF718,
-    /*  +4 */ 2,
-    /*  +8 */ &mpLib_803BF728,
-    /*  +C */ 0x00000001,
-    /* +10 */ { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
-    /* +24 */ &mpLib_803BF738,
-    /* +28 */ 0x00000001,
+struct mpLib_EmptyCollData mpLib_803BF760 = {
+    {
+        /*  +0 */ mpLib_803BF718,
+        /*  +4 */ 2,
+        /*  +8 */ &mpLib_803BF728,
+        /*  +C */ 0x00000001,
+        /* +10 */ { { 0, 1 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 } },
+        /* +24 */ &mpLib_803BF738,
+        /* +28 */ 0x00000001,
+    },
     /* +2C */ 0x00000000,
 };
 
