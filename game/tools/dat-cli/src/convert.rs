@@ -351,8 +351,9 @@ impl<'a> Converter<'a> {
                         let dst = span.dst + i * layout.size;
                         self.value(src, die, dst);
                     }
-                    self.ends.entry(span.end).or_insert(span.dst + layout.size * count);
-                    self.stats.typed_bytes += layout.size * count;
+                    let size = self.native_size(span);
+                    self.ends.entry(span.end).or_insert(span.dst + size);
+                    self.stats.typed_bytes += size;
                 }
             }
         }
@@ -412,10 +413,16 @@ impl<'a> Converter<'a> {
             if gc.size == 0 {
                 continue;
             }
-            // A union whose member the walk chose spans only that member:
-            // the largest one can reach into the next object
+            // A union whose member the walk chose spans only that member: the
+            // largest one can reach into the next object. A record ending in
+            // a DAT_EXTENT array spans the elements the data holds, not the
+            // declared ones.
             let size = match count {
-                1 => self.chosen_size(src, die).unwrap_or(gc.size),
+                1 => self
+                    .extent_tail(src, die)
+                    .map(|(gc, _)| gc)
+                    .or_else(|| self.chosen_size(src, die))
+                    .unwrap_or(gc.size),
                 _ => gc.size,
             };
             candidates.push(Span {
@@ -533,11 +540,71 @@ impl<'a> Converter<'a> {
 
     fn native_size(&mut self, span: &Span) -> u64 {
         match span.kind {
+            Kind::Typed(die, 1) => match self.extent_tail(span.src, die) {
+                Some((_, native)) => native,
+                None => self.native.layout(die).map_or(0, |l| l.size),
+            },
             Kind::Typed(die, count) => {
                 self.native.layout(die).map_or(0, |l| l.size * count)
             }
             Kind::Script | Kind::Raw | Kind::Blob => (span.end - span.src).into(),
         }
+    }
+
+    /// For a record at `src` that ends in a `DAT_EXTENT` array: its size on
+    /// the GameCube and natively, with the elements the walk found there.
+    fn extent_tail(&mut self, src: u32, die: DieId) -> Option<(u64, u64)> {
+        let (from, to, element, count) = self.extent_member(src, die)?;
+        let resolved = self.native.resolve(die)?;
+        let align = self.native.layout(resolved)?.align;
+        let gc = self.gamecube.layout(element)?.size;
+        let native = self.native.layout(element)?.size;
+        Some((from + count * gc, (to + count * native).next_multiple_of(align)))
+    }
+
+    /// For a record at `src` that ends in a `DAT_EXTENT` array: the array's
+    /// GameCube and native offsets in the record, its element type, and how
+    /// many elements the walk found.
+    fn extent_member(
+        &mut self,
+        src: u32,
+        die: DieId,
+    ) -> Option<(u64, u64, DieId, u64)> {
+        let die = self.native.resolve(die)?;
+        let graph = self.graph;
+        let TypeKind::Record {
+            union: false,
+            members,
+            ..
+        } = &graph.types[&die].kind
+        else {
+            return None;
+        };
+        let last = members.last()?;
+        let extent = last.annotations.iter().any(|a| {
+            a.value.and_then(|v| DatTag::parse(graph.str(v)))
+                == Some(DatTag::Extent)
+        });
+        if !extent {
+            return None;
+        }
+        let index = members.len() - 1;
+        let (Place::Bytes(from), Place::Bytes(to)) = (
+            self.gamecube.layout(die)?.members[index],
+            self.native.layout(die)?.members[index],
+        ) else {
+            return None;
+        };
+        let count = *self.walk.extent_counts.get(&(src + from as u32))?;
+        let array = self.native.resolve(last.ty?)?;
+        let TypeKind::Array {
+            element: Some(element),
+            ..
+        } = graph.types[&array].kind
+        else {
+            return None;
+        };
+        Some((from, to, element, count))
     }
 
     /// Where an offset in the original data went.
@@ -624,8 +691,25 @@ impl<'a> Converter<'a> {
                 else {
                     return;
                 };
+                // A trailing DAT_EXTENT array holds only the elements the
+                // data has; the rest belongs to whatever follows.
+                let tail = self.extent_member(src, resolved);
                 for (i, member) in members.iter().enumerate() {
                     let Some(ty) = member.ty else { continue };
+                    if i + 1 == members.len()
+                        && let Some((from, to, element, count)) = tail
+                    {
+                        let gc = self.gamecube.layout(element).map_or(0, |l| l.size);
+                        let native = self.native.layout(element).map_or(0, |l| l.size);
+                        for n in 0..count {
+                            self.value(
+                                src + (from + n * gc) as u32,
+                                element,
+                                dst + to + n * native,
+                            );
+                        }
+                        continue;
+                    }
                     match (gc.members[i], native.members[i]) {
                         (Place::Bytes(from), Place::Bytes(to)) => {
                             self.value(src + from as u32, ty, dst + to)

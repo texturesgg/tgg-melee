@@ -124,6 +124,9 @@ pub struct Walk {
     /// from each start, the furthest end. Known to be bytes, unlike data
     /// nothing reaches.
     pub bytes: BTreeMap<u32, u32>,
+    /// Arrays a record ends in with `DAT_EXTENT`: from each array's offset,
+    /// how many elements the data holds, whatever the declared size.
+    pub extent_counts: BTreeMap<u32, u64>,
 }
 
 /// Names a `DAT_BIND` gives values to, for everything reached through the
@@ -162,6 +165,8 @@ pub struct Walker<'a> {
     /// Offsets some relocated pointer refers to: where objects start, which
     /// also bound `DAT_EXTENT` arrays.
     targets: HashSet<u32>,
+    /// The public symbols and pointer targets together, in order.
+    bounds: BTreeSet<u32>,
     walk: Walk,
     visited: HashSet<(u32, CanonId)>,
     /// Starts of `DAT_SCRIPT` scripts already walked.
@@ -181,6 +186,19 @@ impl<'a> Walker<'a> {
         macros: &'a HashMap<String, String>,
         archive: &'a Archive<'a>,
     ) -> Self {
+        let publics: HashSet<u32> =
+            archive.publics.iter().map(|p| p.offset).collect();
+        let targets: HashSet<u32> = archive
+            .relocs
+            .iter()
+            .filter_map(|&r| {
+                let at = r as usize;
+                Some(u32::from_be_bytes(
+                    archive.data.get(at..at + 4)?.try_into().ok()?,
+                ))
+            })
+            .collect();
+        let bounds = publics.iter().chain(&targets).copied().collect();
         Walker {
             graph,
             canonical,
@@ -188,17 +206,9 @@ impl<'a> Walker<'a> {
             data: archive.data,
             relocs: archive.relocs.iter().copied().collect(),
             externs: archive.extern_slots().into_keys().collect(),
-            publics: archive.publics.iter().map(|p| p.offset).collect(),
-            targets: archive
-                .relocs
-                .iter()
-                .filter_map(|&r| {
-                    let at = r as usize;
-                    Some(u32::from_be_bytes(
-                        archive.data.get(at..at + 4)?.try_into().ok()?,
-                    ))
-                })
-                .collect(),
+            publics,
+            targets,
+            bounds,
             walk: Walk::default(),
             visited: HashSet::new(),
             scripts: HashSet::new(),
@@ -557,6 +567,7 @@ impl<'a> Walker<'a> {
         let Some(array) = self.resolve(Some(array)) else {
             return;
         };
+        let inline = matches!(self.graph.types[&array].kind, TypeKind::Array { .. });
         let (offset, element, path) = match self.graph.types[&array].kind {
             TypeKind::Array { element, .. } => {
                 (offset, element, path.to_owned())
@@ -595,13 +606,15 @@ impl<'a> Walker<'a> {
             return;
         };
         let size = size as u32;
+        let mut laid = 0;
         for i in 0.. {
             let at = offset + i * size;
             if at as usize + size as usize > self.data.len() {
                 break;
             }
-            let boundary = self.publics.contains(&at)
-                || self.targets.contains(&at)
+            // An element can't start at, or reach over, a public symbol or
+            // a pointer target: that's where something else begins
+            let boundary = self.bounds.range(at..at + size).next().is_some()
                 || self.walk.objects.contains_key(&at);
             if i > 0 && (boundary || !self.fits(at, element)) {
                 break;
@@ -610,6 +623,10 @@ impl<'a> Walker<'a> {
             let ty = raw.unwrap_or(element);
             self.typed_extent(at, ty, 1);
             self.layout(at, ty, &format!("{path}[{i}]"), parent);
+            laid = u64::from(i) + 1;
+        }
+        if inline {
+            self.walk.extent_counts.insert(offset, laid);
         }
         self.env = outer;
     }
