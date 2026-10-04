@@ -42,20 +42,20 @@ void fn_80159AA4(HSD_GObj* gobj)
     fp->self_vel.x = 0;
 
     fp->mv.ch.unk0.x0 = da->xF8;
-    fp->mv.ch.ch_backcrush.x5C = da->x100;
+    fp->mv.ch.unk0.x44_u.ch.x5C = da->x100;
 
     HSD_JObjGetScale(jobj, &scl);
-    fp->mv.ch.ch_backcrush.x50.x = scl.x;
-    fp->mv.ch.ch_backcrush.x50.y = scl.y;
-    fp->mv.ch.ch_backcrush.x50.z = scl.z;
+    fp->mv.ch.unk0.x44_u.ch.x50.x = scl.x;
+    fp->mv.ch.unk0.x44_u.ch.x50.y = scl.y;
+    fp->mv.ch.unk0.x44_u.ch.x50.z = scl.z;
 
-    fp->mv.ch.ch_backcrush.x44.x = scl.x - da->xFC;
-    fp->mv.ch.ch_backcrush.x44.y = scl.y - da->xFC;
-    fp->mv.ch.ch_backcrush.x44.z = scl.z - da->xFC;
+    fp->mv.ch.unk0.x44_u.ch.x44.x = scl.x - da->xFC;
+    fp->mv.ch.unk0.x44_u.ch.x44.y = scl.y - da->xFC;
+    fp->mv.ch.unk0.x44_u.ch.x44.z = scl.z - da->xFC;
 
-    fp->mv.ch.ch_backcrush.x44.x /= da->x100;
-    fp->mv.ch.ch_backcrush.x44.y /= da->x100;
-    fp->mv.ch.ch_backcrush.x44.z /= da->x100;
+    fp->mv.ch.unk0.x44_u.ch.x44.x /= da->x100;
+    fp->mv.ch.unk0.x44_u.ch.x44.y /= da->x100;
+    fp->mv.ch.unk0.x44_u.ch.x44.z /= da->x100;
 
     scl.x = da->xFC;
     scl.y = da->xFC;
@@ -73,16 +73,16 @@ void ftCh_Wait1_1_Anim(HSD_GObj* gobj)
         Vec3 scl;
         /// @todo #GET_JOBJ
         HSD_JObj* jobj = get_jobj(gobj);
-        if (--fp->mv.ch.ch_backcrush.x5C < 0) {
+        if (--fp->mv.ch.unk0.x44_u.ch.x5C < 0) {
             fp->cmd_vars[0] = 0;
-            scl.x = fp->mv.ch.ch_backcrush.x50.x;
-            scl.y = fp->mv.ch.ch_backcrush.x50.y;
-            scl.z = fp->mv.ch.ch_backcrush.x50.z;
+            scl.x = fp->mv.ch.unk0.x44_u.ch.x50.x;
+            scl.y = fp->mv.ch.unk0.x44_u.ch.x50.y;
+            scl.z = fp->mv.ch.unk0.x44_u.ch.x50.z;
         } else {
             HSD_JObjGetScale(jobj, &scl);
-            scl.x += fp->mv.ch.ch_backcrush.x44.x;
-            scl.y += fp->mv.ch.ch_backcrush.x44.y;
-            scl.z += fp->mv.ch.ch_backcrush.x44.z;
+            scl.x += fp->mv.ch.unk0.x44_u.ch.x44.x;
+            scl.y += fp->mv.ch.unk0.x44_u.ch.x44.y;
+            scl.z += fp->mv.ch.unk0.x44_u.ch.x44.z;
         }
         HSD_JObjSetScale(jobj, &scl);
     }

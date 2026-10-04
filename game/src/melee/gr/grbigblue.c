@@ -34,23 +34,6 @@ typedef struct grBb_LineIds {
     s32 v[32];
 } grBb_LineIds;
 
-/// Big Blue's per-GObj state union, which starts at the console's 0xC4.
-#define BB_GV(gp) ((gp)->u.bigblue.x0_u)
-
-/**
- * The car gobj's lanes: the console reaches lane 0 at GObj+0xD4 with a
- * 0x40 stride. Name the base so the PC's wider pointers move it along,
- * and keep the walking code shape.
- */
-#define BB_LANE_STRIDE sizeof(struct grBigBlue_CarLane)
-#ifdef TARGET_PC
-#define BB_LANES_BASE(gp) ((u8*) &BB_GV(gp).car.lanes[0])
-#define BB_LANE_OFF 0
-#else
-#define BB_LANES_BASE(gp) ((u8*) (gp))
-#define BB_LANE_OFF 0xD4
-#endif
-
 typedef struct grBb_TrackEntry {
     s16 jobj_index;
     s16 start_index;
@@ -234,11 +217,6 @@ typedef struct grBb_Data803E2EB8 {
     u8 pad_0[0x58];
     u32 x58[4];
 } grBb_Data803E2EB8;
-
-typedef struct grBb_GroundStateFlag {
-    u8 pad_0[0xCC];
-    s32 xCC;
-} grBb_GroundStateFlag;
 
 GrJoint grBb_803E2938[] = {
     { 36, 34, 10 }, { 37, 34, 10 }, { 38, 34, 7 },  { 39, 34, 7 },
@@ -951,10 +929,10 @@ void grBigBlue_801E6C60(Ground_GObj* gobj)
                             grBigBlue_801E8A1C(sg_a1c);
                         }
                     }
-                    base->u.bigblue.x0_u.manager.flags += 1;
+                    base->u.bigblue.x0_u.x0_s.x0_u.x0_w += 1;
                     if ((intptr_t) grBigBlue_801E89DC(2) == 0) {
                         grBb_YakumonoParam* params = yakumono_param;
-                        u32 cnt = base->u.bigblue.x0_u.manager.flags;
+                        u32 cnt = base->u.bigblue.x0_u.x0_s.x0_u.x0_w;
                         if ((s32) cnt >= params->x11C) {
                             s32 max = params->x120;
                             if ((s32) cnt <= max &&
@@ -966,14 +944,14 @@ void grBigBlue_801E6C60(Ground_GObj* gobj)
                     }
                     if ((intptr_t) grBigBlue_801E89DC(1) == 0) {
                         grBb_YakumonoParam* params = yakumono_param;
-                        u32 cnt2 = base->u.bigblue.x0_u.manager.flags;
+                        u32 cnt2 = base->u.bigblue.x0_u.x0_s.x0_u.x0_w;
                         if ((s32) cnt2 >= params->xDC &&
                             (s32) gp->u.bigblue.x0_u.x0_s.data[i].x2 == 1 &&
                             ((s32) cnt2 >= params->xE0 || HSD_Randi(2) != 0))
                         {
                             grBigBlue_801E8978(0, NULL, NULL);
                             grBigBlue_801E8978(1, (HSD_JObj*) 1, jobj);
-                            base->u.bigblue.x0_u.manager.flags = 0;
+                            base->u.bigblue.x0_u.x0_s.x0_u.x0_w = 0;
                         }
                     }
                 }
@@ -1445,15 +1423,15 @@ void grBigBlue_801E8978(int index, void* data, void* extra)
 {
     Ground* gp = GET_GROUND(Ground_GetMapGObj(32));
     if (extra != NULL) {
-        gp->u.bigblue.x0_u.manager.event_extra = extra;
+        gp->u.bigblue.x0_u.x0_s.event_extra = extra;
     }
-    gp->u.bigblue.x0_u.manager.event_data[index] = data;
+    gp->u.bigblue.x0_u.x0_s.event_data[index] = (intptr_t) data;
 }
 
 void* grBigBlue_801E89DC(int arg)
 {
     Ground* gp = GET_GROUND(Ground_GetMapGObj(32));
-    return gp->u.bigblue.x0_u.manager.event_data[arg];
+    return (void*) gp->u.bigblue.x0_u.x0_s.event_data[arg];
 }
 
 void grBigBlue_801E8A1C(int idx)
@@ -1625,7 +1603,7 @@ void grBigBlue_801E8D64(Ground_GObj* gobj)
     {
         HSD_GObj* other = Ground_GetMapGObj(32);
         Ground* other_gp = other->user_data;
-        BB_GV(other_gp).manager.event_data[1] = (void*) 1;
+        other_gp->u.bigblue.x0_u.x0_s.event_data[1] = 1;
     }
 
     y_pos = grBigBlue_801EC58C(&pos, NULL, 500.0f);
@@ -1640,9 +1618,9 @@ void grBigBlue_801E8D64(Ground_GObj* gobj)
 
     HSD_JObjSetTranslateZ(jobj, 0.0F);
 
-    BB_GV(gp).platform.xD8 = 0.0F;
-    BB_GV(gp).platform.xC8_timer = (s32) yakumono_param->xD8;
-    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 2;
+    gp->u.bigblue.x0_u.flyer.vel_x = 0.0F;
+    gp->u.bigblue.x0_u.flyer.timer = (s32) yakumono_param->xD8;
+    gp->u.bigblue.x0_u.flyer.state = 2;
 
     grAnime_801C8138(gobj, gp->map_id, 0);
 
@@ -1676,6 +1654,19 @@ bool grBigBlue_801E93D0(Ground_GObj* arg)
     return false;
 }
 
+/* The GameCube build reaches the platform slots from the ground base. */
+#ifdef TARGET_PC
+#define GRBB_SLOTS(gp) ((u8*) (gp)->u.bigblue.x0_u.x0_s.data)
+#define GRBB_SLOT_OFS 0
+#else
+#define GRBB_SLOTS(gp) ((u8*) (gp))
+#define GRBB_SLOT_OFS 0xE4
+#endif
+#define GRBB_SLOT_X1(p)                                                       \
+    ((p)[GRBB_SLOT_OFS + offsetof(struct grBigBlue_GroundData, x1)])
+#define GRBB_SLOT_X4(p)                                                       \
+    (*(s32*) ((p) + GRBB_SLOT_OFS + offsetof(struct grBigBlue_GroundData, x4)))
+
 static inline s32 grBigBlue_CountCars(void)
 {
     s32 i;
@@ -1706,9 +1697,8 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
     u8 pad[4];
     Vec3 check_pos;
     Ground* gp = gobj->user_data;
-    u8* bp = BB_LANES_BASE(gp);
     HSD_JObj* jobj = GET_JOBJ(gobj);
-    PAD_STACK(56);
+    PAD_STACK(52);
 
     HSD_JObjGetTranslation2(jobj, &pos);
 
@@ -1735,12 +1725,12 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
     lbVector_Add(&back, &pos);
 
     {
-        s8 state = (s8) BB_GV(gp).x0_s.x0_u.x0_s.x0;
+        s8 state = gp->u.bigblue.x0_u.flyer.state;
 
         switch (state) {
         case 0:
-            if (((grBb_GroundStateFlag*) Ground_GetMapGObj(32)->user_data)
-                    ->xCC != 0)
+            if (GET_GROUND(Ground_GetMapGObj(32))
+                    ->u.bigblue.x0_u.x0_s.event_data[1] != 0)
             {
                 s32 count = grBigBlue_CountCars();
 
@@ -1786,10 +1776,10 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                                 1739, 0, "*** Not Set Position!(FFlyer)\n");
                         }
                         HSD_JObjSetTranslate(jobj, &pos);
-                        *(f32*) &BB_GV(gp).platform.xD0_timer = pos.y;
-                        BB_GV(gp).platform.xD8 = yakumono_param->xD0;
+                        gp->u.bigblue.x0_u.flyer.target_y = pos.y;
+                        gp->u.bigblue.x0_u.flyer.vel_x = yakumono_param->xD0;
                         HSD_JObjClearFlagsAll(jobj, JOBJ_HIDDEN);
-                        BB_GV(gp).x0_s.x0_u.x0_s.x0 = 1;
+                        gp->u.bigblue.x0_u.flyer.state = 1;
                     }
                 }
             }
@@ -1800,9 +1790,9 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
             switch (state) {
             case 1:
                 if (pos.x > 0.0f) {
-                    BB_GV(gp).platform.xD8 = 0.0f;
-                    BB_GV(gp).platform.xC8_timer = (s32) yakumono_param->xD8;
-                    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 2;
+                    gp->u.bigblue.x0_u.flyer.vel_x = 0.0f;
+                    gp->u.bigblue.x0_u.flyer.timer = (s32) yakumono_param->xD8;
+                    gp->u.bigblue.x0_u.flyer.state = 2;
                 } else {
                     f32 range_scale;
                     f32 range;
@@ -1818,79 +1808,63 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                             &pos, 1, (60.0f * Ground_801C0498()) + 30.0f,
                             next_velocity = 140.0f * Ground_801C0498()) != 0)
                     {
-                        BB_GV(gp).platform.xD8 = 0.0f;
+                        gp->u.bigblue.x0_u.flyer.vel_x = 0.0f;
                     } else {
-                        BB_GV(gp).platform.xD8 = yakumono_param->xD0;
+                        gp->u.bigblue.x0_u.flyer.vel_x = yakumono_param->xD0;
                     }
                 }
                 break;
             case 2: {
-                s32 timer = BB_GV(gp).platform.xC8_timer;
+                s32 timer = gp->u.bigblue.x0_u.flyer.timer;
                 if (timer <= 0) {
                     s32 idx;
                     u8* p;
                     u8* mgp;
                     s32 ctr = 3;
 
-                    BB_GV(gp).platform.xD8 = yakumono_param->xD0;
-                    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 3;
-                    mgp = Ground_GetMapGObj(32)->user_data;
+                    gp->u.bigblue.x0_u.flyer.vel_x = yakumono_param->xD0;
+                    gp->u.bigblue.x0_u.flyer.state = 3;
+                    mgp =
+                        GRBB_SLOTS((Ground*) Ground_GetMapGObj(32)->user_data);
                     idx = 0;
                     p = mgp;
 
                     while (ctr != 0) {
-#ifdef TARGET_PC
-                        struct grBigBlue_GroundData* d =
-                            &BB_GV((Ground*) mgp).x0_s.data[idx];
-                        if ((s8) d->x1 == 0) {
-                            d->x1 = 2;
-                            d->x4 = 0;
+                        if ((s8) GRBB_SLOT_X1(p) == 0) {
+                            u8* slot =
+                                mgp +
+                                idx * sizeof(struct grBigBlue_GroundData);
+                            GRBB_SLOT_X1(slot) = 2;
+                            GRBB_SLOT_X4(slot) = 0;
                             break;
                         }
-#else
-                        if ((s8) p[0xE5] == 0) {
-                            u8* slot = mgp + (idx * 0x54);
-                            slot[0xE5] = 2;
-                            *(s32*) (slot + 0xE8) = 0;
-                            break;
-                        }
-                        p += 0x54;
-#endif
+                        p += sizeof(struct grBigBlue_GroundData);
                         idx++;
                         ctr--;
                     }
                 } else {
-                    BB_GV(gp).platform.xC8_timer = timer - 1;
+                    gp->u.bigblue.x0_u.flyer.timer = timer - 1;
                 }
                 break;
             }
             case 3:
                 if (pos.x > (50.0f + Stage_GetBlastZoneRightOffset())) {
                     HSD_JObjSetFlagsAll(jobj, JOBJ_HIDDEN);
-                    BB_GV(gp).platform.xD8 = 0.0f;
+                    gp->u.bigblue.x0_u.flyer.vel_x = 0.0f;
                     {
-                        grBb_GroundStateFlag* manager =
-                            Ground_GetMapGObj(32)->user_data;
-                        manager->xCC = 0;
+                        Ground* manager = Ground_GetMapGObj(32)->user_data;
+                        manager->u.bigblue.x0_u.x0_s.event_data[1] = 0;
                     }
                     {
-#ifdef TARGET_PC
-                        Ground* mgp2 = (Ground*) Ground_GetMapGObj(32)->user_data;
+                        Ground* mgp2 = Ground_GetMapGObj(32)->user_data;
                         if (jobj != NULL) {
-                            BB_GV(mgp2).manager.event_extra = jobj;
+                            mgp2->u.bigblue.x0_u.x0_s.event_extra = jobj;
                         }
-                        BB_GV(mgp2).manager.event_data[0] = (void*) 1;
-#else
-                        u8* mgp2 = (u8*) Ground_GetMapGObj(32)->user_data;
-                        if (jobj != NULL) {
-                            *(HSD_JObj**) (mgp2 + 0xE0) = jobj;
-                        }
-                        *(s32*) (mgp2 + 0xC8) = 1;
-#endif
+                        mgp2->u.bigblue.x0_u.x0_s.event_data[0] = 1;
                     }
-                    *(f32*) &BB_GV(gp).platform.xCC_timer = 0.0f;
+                    gp->u.bigblue.x0_u.flyer.rot_z = 0.0f;
                     HSD_JObjSetRotationZ(jobj, 0.0f);
-                    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 0;
+                    gp->u.bigblue.x0_u.flyer.state = 0;
                 }
                 break;
             }
@@ -1902,28 +1876,30 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                 f32 check_h;
 
                 target_z = euler.z;
-                *(f32*) &BB_GV(gp).platform.xCC_timer = target_z;
-                if (HSD_JObjGetRotationZ(jobj) < *(f32*) &BB_GV(gp).platform.xCC_timer) {
+                gp->u.bigblue.x0_u.flyer.rot_z = target_z;
+                if (HSD_JObjGetRotationZ(jobj) <
+                    gp->u.bigblue.x0_u.flyer.rot_z)
+                {
                     f32 target;
                     f32 delta =
-                        0.017453292f *
-                        (yakumono_param->xD4 *
-                         (*(f32*) &BB_GV(gp).platform.xCC_timer - HSD_JObjGetRotationZ(jobj)));
+                        0.017453292f * (yakumono_param->xD4 *
+                                        (gp->u.bigblue.x0_u.flyer.rot_z -
+                                         HSD_JObjGetRotationZ(jobj)));
                     HSD_JObjAddRotationZ(jobj, delta);
                     if (HSD_JObjGetRotationZ(jobj) >=
-                        (target = *(f32*) &BB_GV(gp).platform.xCC_timer))
+                        (target = gp->u.bigblue.x0_u.flyer.rot_z))
                     {
                         HSD_JObjSetRotationZ(jobj, target);
                     }
                 } else {
                     f32 target;
                     f32 delta =
-                        0.017453292f *
-                        (yakumono_param->xD4 *
-                         (*(f32*) &BB_GV(gp).platform.xCC_timer - HSD_JObjGetRotationZ(jobj)));
+                        0.017453292f * (yakumono_param->xD4 *
+                                        (gp->u.bigblue.x0_u.flyer.rot_z -
+                                         HSD_JObjGetRotationZ(jobj)));
                     HSD_JObjAddRotationZ(jobj, delta);
                     if (HSD_JObjGetRotationZ(jobj) <=
-                        (target = *(f32*) &BB_GV(gp).platform.xCC_timer))
+                        (target = gp->u.bigblue.x0_u.flyer.rot_z))
                     {
                         HSD_JObjSetRotationZ(jobj, target);
                     }
@@ -1941,27 +1917,31 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                 check_h = grBigBlue_801EC58C(&check_pos, NULL, 500.0f);
                 if (bound_y <= check_h) {
                     if (check_h == -3.4028235e38f) {
-                        *(f32*) &BB_GV(gp).platform.xD0_timer = fwd.y;
+                        gp->u.bigblue.x0_u.flyer.target_y = fwd.y;
                     } else {
-                        *(f32*) &BB_GV(gp).platform.xD0_timer = check_h + yakumono_param->xCC;
+                        gp->u.bigblue.x0_u.flyer.target_y =
+                            check_h + yakumono_param->xCC;
                     }
                 } else {
-                    *(f32*) &BB_GV(gp).platform.xD0_timer = bound_y + yakumono_param->xCC;
+                    gp->u.bigblue.x0_u.flyer.target_y =
+                        bound_y + yakumono_param->xCC;
                 }
 
-                diff_y = pos.y - *(f32*) &BB_GV(gp).platform.xD0_timer;
+                diff_y = pos.y - gp->u.bigblue.x0_u.flyer.target_y;
                 if (diff_y < 0.0f) {
                     diff_y = -diff_y;
                 }
                 if (diff_y < 0.5f) {
                     vy = 0.0f;
-                } else if (pos.y < *(f32*) &BB_GV(gp).platform.xD0_timer) {
-                    vy = (*(f32*) &BB_GV(gp).platform.xD0_timer - pos.y) / yakumono_param->xE4;
+                } else if (pos.y < gp->u.bigblue.x0_u.flyer.target_y) {
+                    vy = (gp->u.bigblue.x0_u.flyer.target_y - pos.y) /
+                         yakumono_param->xE4;
                     if (vy > yakumono_param->xE8) {
                         vy = yakumono_param->xE8;
                     }
                 } else {
-                    vy = (*(f32*) &BB_GV(gp).platform.xD0_timer - pos.y) / yakumono_param->xEC;
+                    vy = (gp->u.bigblue.x0_u.flyer.target_y - pos.y) /
+                         yakumono_param->xEC;
                     if (vy < -yakumono_param->xF0) {
                         vy = -yakumono_param->xF0;
                     }
@@ -1969,7 +1949,7 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                 pos.y += vy;
 
                 {
-                    f32 translate_x = BB_GV(gp).platform.xD8;
+                    f32 translate_x = gp->u.bigblue.x0_u.flyer.vel_x;
                     HSD_JObjAddTranslationX(jobj, translate_x);
                 }
                 {
@@ -1999,8 +1979,8 @@ void grBigBlue_801E9F3C(Ground_GObj* gobj)
 
     HSD_JObjSetScale(jobj, &v);
 
-    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 0;
-    BB_GV(GET_GROUND(Ground_GetMapGObj(32))).manager.event_data[2] = NULL;
+    gp->u.bigblue.x0_u.x0_s.x0_u.x0_s.x0 = 0;
+    GET_GROUND(Ground_GetMapGObj(32))->u.bigblue.x0_u.x0_s.event_data[2] = 0;
     grAnime_801C8138(gobj, gp->map_id, 0);
 }
 
@@ -2047,8 +2027,8 @@ void grBigBlue_801EA05C(Ground_GObj* gobj)
 
     switch ((s8) gp->u.bigblue.x0_u.x0_s.x0_u.x0_s.x0) {
     case 0:
-        if ((intptr_t) BB_GV(GET_GROUND(Ground_GetMapGObj(32)))
-                .manager.event_data[2] != 0)
+        if (GET_GROUND(Ground_GetMapGObj(32))
+                ->u.bigblue.x0_u.x0_s.event_data[2] != 0)
         {
             gp->u.bigblue.x0_u.platform.xC8_timer = 0;
             gp->u.bigblue.x0_u.platform.xD0_timer = 0;
@@ -2302,8 +2282,8 @@ void grBigBlue_801EA05C(Ground_GObj* gobj)
             gp->u.bigblue.x0_u.platform.xEC = 0.0f;
             gp->u.bigblue.x0_u.platform.velocity.z = 0.0f;
             gp->u.bigblue.x0_u.platform.velocity.y = 0.0f;
-            *(u32*) &GET_GROUND(Ground_GetMapGObj(32))
-                 ->u.bigblue.x0_u.x0_s.xD0 = 0;
+            GET_GROUND(Ground_GetMapGObj(32))
+                ->u.bigblue.x0_u.x0_s.event_data[2] = 0;
             gp->u.bigblue.x0_u.x0_s.x0_u.x0_s.x0 = 0;
         }
         break;
@@ -2396,7 +2376,7 @@ s32 grBigBlue_801EACE8(HSD_JObj* exclude, Vec3* point, f32* out_y,
             continue;
         }
 
-        if ((int) BB_GV(gp).x0_s.data[i].x1 != 3) {
+        if ((int) gp->u.bigblue.x0_u.x0_s.data[i].x1 != 3) {
             continue;
         }
 
@@ -2793,20 +2773,6 @@ void grBigBlue_801EB4AC(Ground_GObj* gobj)
 
     mpLib_80058560();
 }
-
-/// Read as a byte or as bits, so in the console's bit order
-CONSOLE_ORDER_BEGIN
-typedef struct grBb_ByteBits {
-    u8 b0 : 1;
-    u8 b1 : 1;
-    u8 b2 : 1;
-    u8 b3 : 1;
-    u8 b4 : 1;
-    u8 b5 : 1;
-    u8 b6 : 1;
-    u8 b7 : 1;
-} grBb_ByteBits;
-CONSOLE_ORDER_END
 
 u32 lbl_803E3010[] = {
     0x0006DDD2,
@@ -3258,13 +3224,31 @@ void grBigBlue_801EC6C0(Ground_GObj* gobj)
     }
 }
 
+#ifdef TARGET_PC
+#define GRBB_LANES(gp) ((u8*) (gp)->u.bigblue.x0_u.car.lanes)
+#define GRBB_LANE_OFS 0
+#else
+#define GRBB_LANES(gp) ((u8*) (gp))
+#define GRBB_LANE_OFS 0xD4
+#endif
+#define GRBB_LANE(p) ((struct grBigBlue_CarLane*) ((p) + GRBB_LANE_OFS))
+#define GRBB_LANE_F32(p, field)                                               \
+    (*(f32*) ((p) + GRBB_LANE_OFS + offsetof(struct grBigBlue_CarLane, field)))
+#ifdef TARGET_PC
+#define GRBB_LANE_STATE(p) (GRBB_LANE(p)->x0.x0.state)
+#define GRBB_LANE_STATE_NEXT(p) (GRBB_LANE((p) + 0x40)->x0.x0.state)
+#else
+#define GRBB_LANE_STATE(p) (((p)[0xD4] >> 2) & 0x3F)
+#define GRBB_LANE_STATE_NEXT(p) (((p)[0x114] >> 2) & 0x3F)
+#endif
+
 static inline void grBigBlue_FindClosestCar(Ground* gp, s32* found_ten,
                                             s32* closest_lane)
 {
     f32 closest_dist = F32_MAX;
     f32 dist;
     s32 car_idx;
-    u8* car_p = BB_LANES_BASE(gp);
+    u8* car_p = GRBB_LANES(gp);
     s32 ctr;
     s32 j;
 
@@ -3274,14 +3258,14 @@ static inline void grBigBlue_FindClosestCar(Ground* gp, s32* found_ten,
 
     for (ctr = 0; ctr < 2; ctr++) {
         for (j = 0; j < 2; j++) {
-            u32 state = (car_p[BB_LANE_OFF] >> 2) & 0x3F;
+            u32 state = GRBB_LANE_STATE(car_p);
 
             if (state == 10) {
                 *found_ten = 1;
                 return;
             }
             if (state != 1 && state != 7 && state != 8) {
-                dist = *(f32*) (car_p + 0xE0);
+                dist = GRBB_LANE_F32(car_p, pos.x);
                 if (dist < 0.0F) {
                     dist = -dist;
                 }
@@ -3295,7 +3279,7 @@ static inline void grBigBlue_FindClosestCar(Ground* gp, s32* found_ten,
                     return;
                 }
             }
-            car_p += BB_LANE_STRIDE;
+            car_p += 0x40;
             car_idx++;
         }
     }
@@ -3364,24 +3348,24 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
 
     /* Count active cars (not in state 1, 7, or 8) */
     {
-        u8* bp = BB_LANES_BASE(gp);
+        u8* bp = GRBB_LANES(gp);
         u8* p;
         u32 st;
-        st = (bp[BB_LANE_OFF] >> 2) & 0x3F;
+        st = GRBB_LANE_STATE(bp);
         if (st != 1 && st != 7 && st != 8) {
             active_count = 1;
         }
-        p = bp + BB_LANE_STRIDE;
-        st = (p[BB_LANE_OFF] >> 2) & 0x3F;
+        p = bp + 0x40;
+        st = GRBB_LANE_STATE(p);
         if (st != 1 && st != 7 && st != 8) {
             active_count++;
         }
-        p += BB_LANE_STRIDE;
-        st = (p[BB_LANE_OFF] >> 2) & 0x3F;
+        p += 0x40;
+        st = GRBB_LANE_STATE(p);
         if (st != 1 && st != 7 && st != 8) {
             active_count++;
         }
-        st = (p[BB_LANE_OFF + BB_LANE_STRIDE] >> 2) & 0x3F;
+        st = GRBB_LANE_STATE_NEXT(p);
         if (st != 1 && st != 7 && st != 8) {
             active_count++;
         }
@@ -3393,88 +3377,114 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
 
     /* Find closest car */
     {
-        u8* bp = BB_LANES_BASE(gp);
+        u8* bp = GRBB_LANES(gp);
         s32 found_ten;
         s32 closest_lane;
 
         grBigBlue_FindClosestCar(gp, &found_ten, &closest_lane);
 
         if (found_ten == 0 && closest_lane != -1) {
+#ifndef TARGET_PC
             register s32 st_val;
             register u8 byte;
+#endif
             u8* p;
-            u8* target_car = bp + (closest_lane * BB_LANE_STRIDE);
+            u8* target_car = bp + (closest_lane << 6);
 
+#ifndef TARGET_PC
             st_val = 10;
-            byte = target_car[BB_LANE_OFF];
+#endif
+#ifdef TARGET_PC
+            GRBB_LANE(target_car)->x0.x0.state = 10;
+#else
+            byte = target_car[0xD4];
 #ifdef MUST_MATCH
             asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-            target_car[BB_LANE_OFF] = byte;
+            target_car[0xD4] = byte;
+#endif
 
+#ifndef TARGET_PC
             st_val = 4;
+#endif
             {
-                u32 st = (bp[BB_LANE_OFF] >> 2) & 0x3F;
-                if ((st == 7 &&
-                     *(f32*) (bp + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
-                    (st == 8 &&
-                     *(f32*) (bp + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
+                u32 st = GRBB_LANE_STATE(bp);
+                if ((st == 7 && GRBB_LANE_F32(bp, pos.x) <
+                                    GRBB_LANE_F32(target_car, pos.x)) ||
+                    (st == 8 && GRBB_LANE_F32(bp, pos.x) >
+                                    GRBB_LANE_F32(target_car, pos.x)))
                 {
-                    byte = bp[BB_LANE_OFF];
+#ifdef TARGET_PC
+                    GRBB_LANE(bp)->x0.x0.state = 4;
+#else
+                    byte = bp[0xD4];
 #ifdef MUST_MATCH
                     asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-                    bp[BB_LANE_OFF] = byte;
+                    bp[0xD4] = byte;
+#endif
                 }
             }
 
-            p = bp + BB_LANE_STRIDE;
+            p = bp + 0x40;
             {
-                u32 st = (p[BB_LANE_OFF] >> 2) & 0x3F;
-                if ((st == 7 &&
-                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
-                    (st == 8 &&
-                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
+                u32 st = GRBB_LANE_STATE(p);
+                if ((st == 7 && GRBB_LANE_F32(p, pos.x) <
+                                    GRBB_LANE_F32(target_car, pos.x)) ||
+                    (st == 8 && GRBB_LANE_F32(p, pos.x) >
+                                    GRBB_LANE_F32(target_car, pos.x)))
                 {
-                    byte = p[BB_LANE_OFF];
+#ifdef TARGET_PC
+                    GRBB_LANE(p)->x0.x0.state = 4;
+#else
+                    byte = p[0xD4];
 #ifdef MUST_MATCH
                     asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-                    p[BB_LANE_OFF] = byte;
-                }
-            }
-
-            {
-                u32 st;
-                p += BB_LANE_STRIDE;
-                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
-                if ((st == 7 &&
-                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
-                    (st == 8 &&
-                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
-                {
-                    byte = p[BB_LANE_OFF];
-#ifdef MUST_MATCH
-                    asm { rlwimi byte, st_val, 2, 24, 29 }
+                    p[0xD4] = byte;
 #endif
-                    p[BB_LANE_OFF] = byte;
                 }
             }
 
             {
                 u32 st;
-                p += BB_LANE_STRIDE;
-                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
-                if ((st == 7 &&
-                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
-                    (st == 8 &&
-                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
+                p += 0x40;
+                st = GRBB_LANE_STATE(p);
+                if ((st == 7 && GRBB_LANE_F32(p, pos.x) <
+                                    GRBB_LANE_F32(target_car, pos.x)) ||
+                    (st == 8 && GRBB_LANE_F32(p, pos.x) >
+                                    GRBB_LANE_F32(target_car, pos.x)))
                 {
-                    byte = p[BB_LANE_OFF];
+#ifdef TARGET_PC
+                    GRBB_LANE(p)->x0.x0.state = 4;
+#else
+                    byte = p[0xD4];
 #ifdef MUST_MATCH
                     asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-                    p[BB_LANE_OFF] = byte;
+                    p[0xD4] = byte;
+#endif
+                }
+            }
+
+            {
+                u32 st;
+                p += 0x40;
+                st = GRBB_LANE_STATE(p);
+                if ((st == 7 && GRBB_LANE_F32(p, pos.x) <
+                                    GRBB_LANE_F32(target_car, pos.x)) ||
+                    (st == 8 && GRBB_LANE_F32(p, pos.x) >
+                                    GRBB_LANE_F32(target_car, pos.x)))
+                {
+#ifdef TARGET_PC
+                    GRBB_LANE(p)->x0.x0.state = 4;
+#else
+                    byte = p[0xD4];
+#ifdef MUST_MATCH
+                    asm { rlwimi byte, st_val, 2, 24, 29 }
+#endif
+                    p[0xD4] = byte;
+#endif
                 }
             }
         }
@@ -3482,25 +3492,25 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
 
     /* Timer-based car spawn */
     {
-        u8* bp = BB_LANES_BASE(gp);
+        u8* bp = GRBB_LANES(gp);
         u8* p;
         u32 st;
         s16 timer = gp->u.bigblue.x0_u.car.spawn_timer;
         gp->u.bigblue.x0_u.car.spawn_timer = timer - 1;
         if (timer < 0) {
             active_count = -1;
-            if ((u32) ((bp[BB_LANE_OFF] >> 2) & 0x3F) == 1) {
+            if ((u32) (GRBB_LANE_STATE(bp)) == 1) {
                 active_count = 0;
             } else {
-                p = bp + BB_LANE_STRIDE;
-                if ((u32) ((p[BB_LANE_OFF] >> 2) & 0x3F) == 1) {
+                p = bp + 0x40;
+                if ((u32) (GRBB_LANE_STATE(p)) == 1) {
                     active_count = 1;
                 } else {
-                    p += BB_LANE_STRIDE;
-                    st = (p[BB_LANE_OFF] >> 2) & 0x3F;
+                    p += 0x40;
+                    st = GRBB_LANE_STATE(p);
                     if (st == 1) {
                         active_count = 2;
-                    } else if ((u32) ((p[BB_LANE_OFF + BB_LANE_STRIDE] >> 2) & 0x3F) == 1) {
+                    } else if ((u32) (GRBB_LANE_STATE_NEXT(p)) == 1) {
                         active_count = 3;
                     }
                 }
@@ -3511,27 +3521,27 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
                 s32 left_count = 0;
                 s32 direction;
 
-                st = (bp[BB_LANE_OFF] >> 2) & 0x3F;
+                st = GRBB_LANE_STATE(bp);
                 if (st == 7) {
                     right_count = 1;
                 } else if (st == 8) {
                     left_count = 1;
                 }
-                p = bp + BB_LANE_STRIDE;
-                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
+                p = bp + 0x40;
+                st = GRBB_LANE_STATE(p);
                 if (st == 7) {
                     right_count++;
                 } else if (st == 8) {
                     left_count++;
                 }
-                p += BB_LANE_STRIDE;
-                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
+                p += 0x40;
+                st = GRBB_LANE_STATE(p);
                 if (st == 7) {
                     right_count++;
                 } else if (st == 8) {
                     left_count++;
                 }
-                st = (p[BB_LANE_OFF + BB_LANE_STRIDE] >> 2) & 0x3F;
+                st = GRBB_LANE_STATE_NEXT(p);
                 if (st == 7) {
                     right_count++;
                 } else if (st == 8) {
@@ -3646,23 +3656,13 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
     }
 }
 
-typedef union grBigBlue_CarPhysics {
-    u8 raw[0x1D4];
-    struct grBigBlue_CarPhysics_data {
-        u8 pad_0[0xC8];
-        HSD_JObj** jobjs;
-        u8 pad_CC[8];
-        struct grBigBlue_CarLane lanes[4];
-    } data;
-} grBigBlue_CarPhysics;
+#define LANE(gp, i) ((gp)->u.bigblue.x0_u.car.lanes[i])
 
 void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
 {
-    grBigBlue_CarPhysics* gp = gobj->user_data;
+    Ground* gp = gobj->user_data;
     Point3d sp_vec;
-    s32 offset;
     HSD_JObj* jobj;
-    u8* lane_flags;
     s32 active;
     s32 behind;
     f32 rank_factor;
@@ -3670,6 +3670,7 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
     f32 f31_rot;
     f32 heading_osc;
     f32 heading_val;
+    PAD_STACK(8);
 
     /* Check and handle lane status */
     {
@@ -3684,55 +3685,36 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
     }
 
     /* Setup per-lane data */
-    offset = lane << 6;
-    lane_flags = (u8*) &gp->data.lanes[lane].x0.status;
-
     {
-        u16 hw = *(u16*) lane_flags;
-        jobj = gp->data.jobjs[(hw >> 4) & 0x1F];
+        jobj = gp->u.bigblue.x0_u.car
+                   .collision_jobjs[LANE(gp, lane).x0.x0_1.collision_slot];
     }
 
     f31_rot = HSD_JObjGetRotationZ(jobj);
 
     {
-        u32 state = (lane_flags[0] >> 2) & 0x3F;
+        u32 state = LANE(gp, lane).x0.x0.state;
         f32 target;
 
         if (state != 7 && state != 8) {
-#ifndef TARGET_PC
             u8* iter;
-#endif
             s32 idx;
 
             active = 0;
             behind = 0;
 
-#ifdef TARGET_PC
-            for (idx = 0; idx < 4; idx++) {
-                u32 st = (*(u8*) &gp->data.lanes[idx].x0 >> 2) & 0x3F;
+            for (idx = 0, iter = GRBB_LANES(gp); idx < 4; idx++, iter += 0x40)
+            {
+                u32 st = GRBB_LANE_STATE(iter);
                 if (st != 1 && st != 7 && st != 8) {
                     active++;
                     if (idx != lane &&
-                        gp->data.lanes[idx].pos.x <
-                            gp->data.lanes[lane].pos.x)
+                        GRBB_LANE_F32(iter, pos.x) < LANE(gp, lane).pos.x)
                     {
                         behind++;
                     }
                 }
             }
-#else
-            for (idx = 0, iter = gp->raw; idx < 4; idx++, iter += 0x40) {
-                u32 st = (iter[0xD4] >> 2) & 0x3F;
-                if (st != 1 && st != 7 && st != 8) {
-                    active++;
-                    if (idx != lane &&
-                        *(f32*) (iter + 0xE0) < gp->data.lanes[lane].pos.x)
-                    {
-                        behind++;
-                    }
-                }
-            }
-#endif
 
             /* Compute ranking-based target */
             rank_factor =
@@ -3741,7 +3723,7 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
             target = 0.5F * -((f32) yakumono_param->x1C * Ground_801C0498()) +
                      rank_factor;
         } else {
-            target = gp->data.lanes[lane].target;
+            target = LANE(gp, lane).target;
         }
 
         /* Convergence step for position index */
@@ -3749,77 +3731,76 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
             f32 current;
             f32 diff;
 
-            current = gp->data.lanes[lane].target;
+            current = LANE(gp, lane).target;
             diff = target - current;
 
             if (diff < -0.5F) {
-                gp->data.lanes[lane].target = current - 0.5F;
+                LANE(gp, lane).target = current - 0.5F;
             } else if (diff > 0.5F) {
-                gp->data.lanes[lane].target += 0.5F;
+                LANE(gp, lane).target += 0.5F;
             } else {
-                gp->data.lanes[lane].target = target;
+                LANE(gp, lane).target = target;
             }
         }
     }
 
     /* Velocity update: vel += accel */
     {
-        gp->data.lanes[lane].velocity += gp->data.lanes[lane].accel;
+        LANE(gp, lane).velocity += LANE(gp, lane).accel;
 
         /* Clamp velocity to +-max_speed*scale */
         {
-            if (gp->data.lanes[lane].velocity >
+            if (LANE(gp, lane).velocity >
                 yakumono_param->x24 * Ground_801C0498())
             {
-                gp->data.lanes[lane].velocity =
+                LANE(gp, lane).velocity =
                     yakumono_param->x24 * Ground_801C0498();
-            } else if (gp->data.lanes[lane].velocity <
+            } else if (LANE(gp, lane).velocity <
                        -(yakumono_param->x24 * Ground_801C0498()))
             {
-                gp->data.lanes[lane].velocity =
+                LANE(gp, lane).velocity =
                     -(yakumono_param->x24 * Ground_801C0498());
             }
         }
 
         /* Position update: xDC += vel, xE0 = xD8 + xDC */
         {
-            gp->data.lanes[lane].delta += gp->data.lanes[lane].velocity;
-            gp->data.lanes[lane].pos.x =
-                gp->data.lanes[lane].target + gp->data.lanes[lane].delta;
+            LANE(gp, lane).delta += LANE(gp, lane).velocity;
+            LANE(gp, lane).pos.x =
+                LANE(gp, lane).target + LANE(gp, lane).delta;
         }
     }
 
     /* Height/bounce simulation */
-    if (!((lane_flags[0] >> 1) & 1)) {
-        gp->data.lanes[lane].gravity +=
-            yakumono_param->x48 * Ground_801C0498();
-        gp->data.lanes[lane].height += gp->data.lanes[lane].gravity;
+    if (!LANE(gp, lane).x0.x0.direction) {
+        LANE(gp, lane).gravity += yakumono_param->x48 * Ground_801C0498();
+        LANE(gp, lane).height += LANE(gp, lane).gravity;
 
-        if (gp->data.lanes[lane].height > 0.0F) {
-            gp->data.lanes[lane].height = 0.0F;
-            gp->data.lanes[lane].gravity = 0.0F;
+        if (LANE(gp, lane).height > 0.0F) {
+            LANE(gp, lane).height = 0.0F;
+            LANE(gp, lane).gravity = 0.0F;
         } else {
-            if (gp->data.lanes[lane].height <
+            if (LANE(gp, lane).height <
                 -(yakumono_param->x4C * Ground_801C0498()))
             {
-                gp->data.lanes[lane].height =
+                LANE(gp, lane).height =
                     -(yakumono_param->x4C * Ground_801C0498());
             }
         }
     } else {
-        gp->data.lanes[lane].height = 0.0F;
-        gp->data.lanes[lane].gravity = 0.0F;
+        LANE(gp, lane).height = 0.0F;
+        LANE(gp, lane).gravity = 0.0F;
     }
 
     /* Heading direction from velocity */
-    if (!((lane_flags[0] >> 1) & 1)) {
-        f32 vel = gp->data.lanes[lane].velocity;
+    if (!LANE(gp, lane).x0.x0.direction) {
+        f32 vel = LANE(gp, lane).velocity;
 
         if (vel > 0.0F) {
             ground_y = yakumono_param->x24 * Ground_801C0498();
             rank_factor = yakumono_param->x34 * Ground_801C0498();
             rank_factor =
-                gp->data.lanes[lane].velocity *
+                LANE(gp, lane).velocity *
                 ((yakumono_param->x38 * Ground_801C0498() - rank_factor) /
                  ground_y);
             heading_val =
@@ -3828,7 +3809,7 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
             ground_y = yakumono_param->x24 * Ground_801C0498();
             rank_factor = yakumono_param->x34 * Ground_801C0498();
             rank_factor =
-                gp->data.lanes[lane].velocity *
+                LANE(gp, lane).velocity *
                 ((yakumono_param->x30 * Ground_801C0498() - rank_factor) /
                  ground_y);
             heading_val =
@@ -3841,81 +3822,78 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
     }
 
     /* Heading target interpolation */
-    gp->data.lanes[lane].amplitude +=
-        yakumono_param->x3C * (heading_val - gp->data.lanes[lane].amplitude);
+    LANE(gp, lane).amplitude +=
+        yakumono_param->x3C * (heading_val - LANE(gp, lane).amplitude);
 
     /* Rotation angle update */
-    gp->data.lanes[lane].rotation += 0.017453292F * yakumono_param->x40;
-    if (gp->data.lanes[lane].rotation > M_TAU) {
-        gp->data.lanes[lane].rotation =
-            (f32) ((f64) gp->data.lanes[lane].rotation - M_TAU);
+    LANE(gp, lane).rotation += 0.017453292F * yakumono_param->x40;
+    if (LANE(gp, lane).rotation > M_TAU) {
+        LANE(gp, lane).rotation =
+            (f32) ((f64) LANE(gp, lane).rotation - M_TAU);
     }
 
-    heading_osc =
-        gp->data.lanes[lane].amplitude * sinf(gp->data.lanes[lane].rotation);
+    heading_osc = LANE(gp, lane).amplitude * sinf(LANE(gp, lane).rotation);
 
     /* Compute ground reference level */
-    rank_factor = (gp->data.lanes[lane].pos.y -
-                   yakumono_param->x2C * Ground_801C0498()) -
-                  gp->data.lanes[lane].height - heading_osc;
+    rank_factor =
+        (LANE(gp, lane).pos.y - yakumono_param->x2C * Ground_801C0498()) -
+        LANE(gp, lane).height - heading_osc;
 
     /* Collision/grounding check */
-    if ((lane_flags[0] >> 1) & 1) {
+    if (LANE(gp, lane).x0.x0.direction) {
         /* Grounded path */
-        ground_y = grBigBlue_801EC58C(&gp->data.lanes[lane].pos, &sp_vec,
-                                      (f32) 500.0f);
+        ground_y =
+            grBigBlue_801EC58C(&LANE(gp, lane).pos, &sp_vec, (f32) 500.0f);
 
         if (-F32_MAX != ground_y && ground_y > rank_factor &&
-            gp->data.lanes[lane].angular_velocity < 0.0F)
+            LANE(gp, lane).angular_velocity < 0.0F)
         {
-            ((grBb_ByteBits*) lane_flags)->b6 = 0;
+            LANE(gp, lane).x0.x0.direction = 0;
         } else {
             if (-F32_MAX != ground_y) {
-                gp->data.lanes[lane].angular_velocity -=
+                LANE(gp, lane).angular_velocity -=
                     3.0F * (yakumono_param->x80 * Ground_801C0498());
             } else {
-                gp->data.lanes[lane].angular_velocity -=
+                LANE(gp, lane).angular_velocity -=
                     yakumono_param->x80 * Ground_801C0498();
             }
 
             /* Lateral position += angular velocity */
-            gp->data.lanes[lane].pos.y +=
-                gp->data.lanes[lane].angular_velocity;
+            LANE(gp, lane).pos.y += LANE(gp, lane).angular_velocity;
 
             /* Track reference adjustment */
             {
                 HSD_GObj* map_gobj = Ground_GetMapGObj(34);
-                u8* gp2;
+                Ground* gp2;
 
                 HSD_ASSERT(3255, map_gobj);
-                gp2 = (u8*) map_gobj->user_data;
+                gp2 = map_gobj->user_data;
                 HSD_ASSERT(3256, gp2);
-                gp->data.lanes[lane].pos.y +=
-                    BB_GV((Ground*) gp2).road.position.y -
-                    BB_GV((Ground*) gp2).road.previous_position.y;
+                LANE(gp, lane).pos.y +=
+                    gp2->u.bigblue.x0_u.road.position.y -
+                    gp2->u.bigblue.x0_u.road.previous_position.y;
             }
         }
     } else {
         /* Non-grounded path */
         f32 s = Ground_801C0498();
-        ground_y =
-            grBigBlue_801EC58C(&gp->data.lanes[lane].pos, &sp_vec, 20.0F * s);
+        ground_y = grBigBlue_801EC58C(&LANE(gp, lane).pos, &sp_vec, 20.0F * s);
 
         if (-F32_MAX != ground_y) {
-            gp->data.lanes[lane].pos.y =
+            LANE(gp, lane).pos.y =
                 heading_osc +
-                (gp->data.lanes[lane].height +
+                (LANE(gp, lane).height +
                  (yakumono_param->x2C * Ground_801C0498() + ground_y));
         } else {
-            ((grBb_ByteBits*) lane_flags)->b6 = 1;
+            LANE(gp, lane).x0.x0.direction = 1;
             rank_factor = yakumono_param->x84 * Ground_801C0498();
             heading_osc = sinf(f31_rot);
-            gp->data.lanes[lane].angular_velocity = heading_osc * rank_factor;
+            LANE(gp, lane).angular_velocity = heading_osc * rank_factor;
         }
     }
 
     /* Update rotation: smooth toward target angle */
-    if (-F32_MAX != ground_y && !((lane_flags[0] >> 1) & 1)) {
+    if (-F32_MAX != ground_y && !LANE(gp, lane).x0.x0.direction) {
         f32 angle = atan2f(-sp_vec.x, sp_vec.y);
         f31_rot += yakumono_param->x50 * (angle - f31_rot);
     } else {
@@ -3924,9 +3902,11 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
     }
 
     /* Update jobj transform */
-    HSD_JObjSetTranslate(jobj, &gp->data.lanes[lane].pos);
+    HSD_JObjSetTranslate(jobj, &LANE(gp, lane).pos);
     HSD_JObjSetRotationZ(jobj, f31_rot);
 }
+
+#undef LANE
 
 s32 grBigBlue_801EDF44(Ground_GObj* gobj, s32 index)
 {
@@ -4095,18 +4075,6 @@ s32 grBigBlue_801EDF44(Ground_GObj* gobj, s32 index)
 
     return result;
 }
-
-typedef union grBb_CarGround {
-    Ground ground;
-    struct grBb_CarGround_typed {
-        u8 pad_0[0xC8];
-        HSD_JObj** jobjs;
-        u8* ranks;
-        u8 pad_D0[4];
-        struct grBigBlue_CarLane cars[4];
-    } typed;
-    u8 bytes[0x1D4];
-} grBb_CarGround;
 
 static inline s32 grBigBlue_801EE398_sfx(void)
 {
@@ -4369,16 +4337,19 @@ s32 grBigBlue_801EE398(Ground_GObj* gobj, s32 arg1, s32 arg2)
     return result;
 }
 
+#define LANE(gp, i) ((gp)->u.bigblue.x0_u.car.lanes[i])
+
 bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
 {
     s32 offset;
-    grBb_CarGround* gp;
+    Ground* gp;
 
     offset = index << 6;
     gp = gobj->user_data;
 
-    switch ((*(volatile u8*) &BB_GV(&gp->ground).car.lanes[index].x0 >> 2) &
-            0x3F) {
+    switch (
+        ((volatile struct grBigBlue_CarLane*) &LANE(gp, index))->x0.x0.state)
+    {
     case 1:
         return 0;
 
@@ -4387,31 +4358,31 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
         f32 scale;
         f32 norm;
 
-        if (gp->typed.cars[index].pos.x > 0.0F) {
-            if ((abs_speed = gp->typed.cars[index].velocity) < 0.0F) {
+        if (LANE(gp, index).pos.x > 0.0F) {
+            if ((abs_speed = LANE(gp, index).velocity) < 0.0F) {
                 abs_speed = -abs_speed;
             }
             scale = Ground_801C0498();
             norm = abs_speed / (yakumono_param->x28 * scale);
-            if (((void) norm, (f32) gp->typed.cars[index].threshold) > norm) {
+            if (((void) norm, (f32) LANE(gp, index).threshold) > norm) {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = -(yakumono_param->x28 * scale);
+                LANE(gp, index).accel = -(yakumono_param->x28 * scale);
             } else {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+                LANE(gp, index).accel = yakumono_param->x28 * scale;
             }
         } else {
-            if ((abs_speed = gp->typed.cars[index].velocity) < 0.0F) {
+            if ((abs_speed = LANE(gp, index).velocity) < 0.0F) {
                 abs_speed = -abs_speed;
             }
             scale = Ground_801C0498();
             norm = abs_speed / (yakumono_param->x28 * scale);
-            if (((void) norm, (f32) gp->typed.cars[index].threshold) > norm) {
+            if (((void) norm, (f32) LANE(gp, index).threshold) > norm) {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+                LANE(gp, index).accel = yakumono_param->x28 * scale;
             } else {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = -(yakumono_param->x28 * scale);
+                LANE(gp, index).accel = -(yakumono_param->x28 * scale);
             }
         }
         break;
@@ -4422,21 +4393,20 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
         f32 scale;
         f32 norm;
 
-        if ((abs_speed = gp->typed.cars[index].velocity) < 0.0F) {
+        if ((abs_speed = LANE(gp, index).velocity) < 0.0F) {
             abs_speed = -abs_speed;
         }
         scale = Ground_801C0498();
         norm = abs_speed / (yakumono_param->x28 * scale);
-        if (((void) norm, (f32) gp->typed.cars[index].threshold) > norm) {
-            if (gp->typed.cars[index].pos.x < Stage_GetCamBoundsRightOffset())
-            {
+        if (((void) norm, (f32) LANE(gp, index).threshold) > norm) {
+            if (LANE(gp, index).pos.x < Stage_GetCamBoundsRightOffset()) {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+                LANE(gp, index).accel = yakumono_param->x28 * scale;
                 break;
             }
         }
         scale = Ground_801C0498();
-        gp->typed.cars[index].accel = -(yakumono_param->x28 * scale);
+        LANE(gp, index).accel = -(yakumono_param->x28 * scale);
         break;
     }
 
@@ -4445,20 +4415,20 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
         f32 scale;
         f32 norm;
 
-        if ((abs_speed = gp->typed.cars[index].velocity) < 0.0F) {
+        if ((abs_speed = LANE(gp, index).velocity) < 0.0F) {
             abs_speed = -abs_speed;
         }
         scale = Ground_801C0498();
         norm = abs_speed / (yakumono_param->x28 * scale);
-        if (((void) norm, (f32) gp->typed.cars[index].threshold) > norm) {
-            if (gp->typed.cars[index].pos.x > Stage_GetCamBoundsLeftOffset()) {
+        if (((void) norm, (f32) LANE(gp, index).threshold) > norm) {
+            if (LANE(gp, index).pos.x > Stage_GetCamBoundsLeftOffset()) {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = -(yakumono_param->x28 * scale);
+                LANE(gp, index).accel = -(yakumono_param->x28 * scale);
                 break;
             }
         }
         scale = Ground_801C0498();
-        gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+        LANE(gp, index).accel = yakumono_param->x28 * scale;
         break;
     }
 
@@ -4470,8 +4440,8 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
         f32 norm;
         f32 predicted;
 
-        target = gp->typed.cars[index].target;
-        abs_speed = gp->typed.cars[index].velocity;
+        target = LANE(gp, index).target;
+        abs_speed = LANE(gp, index).velocity;
         (void) abs_speed;
         if (abs_speed < 0.0F) {
             abs_speed = -abs_speed;
@@ -4480,44 +4450,40 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
         total = yakumono_param->x28 * scale;
         norm = abs_speed / total;
 
-        if (target > gp->typed.cars[index].pos.x) {
-            if (gp->typed.cars[index].velocity < 0.0F) {
+        if (target > LANE(gp, index).pos.x) {
+            if (LANE(gp, index).velocity < 0.0F) {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+                LANE(gp, index).accel = yakumono_param->x28 * scale;
             } else {
                 scale = Ground_801C0498();
                 predicted =
-                    gp->typed.cars[index].velocity * norm +
-                    gp->typed.cars[index].pos.x -
+                    LANE(gp, index).velocity * norm + LANE(gp, index).pos.x -
                     norm * (0.5F * (yakumono_param->x28 * scale) * norm);
 
                 if (predicted < target) {
                     scale = Ground_801C0498();
-                    gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+                    LANE(gp, index).accel = yakumono_param->x28 * scale;
                 } else {
                     scale = Ground_801C0498();
-                    gp->typed.cars[index].accel =
-                        -(yakumono_param->x28 * scale);
+                    LANE(gp, index).accel = -(yakumono_param->x28 * scale);
                 }
             }
         } else {
-            if (gp->typed.cars[index].velocity > 0.0F) {
+            if (LANE(gp, index).velocity > 0.0F) {
                 scale = Ground_801C0498();
-                gp->typed.cars[index].accel = -(yakumono_param->x28 * scale);
+                LANE(gp, index).accel = -(yakumono_param->x28 * scale);
             } else {
                 scale = Ground_801C0498();
                 predicted =
-                    gp->typed.cars[index].velocity * norm +
-                    gp->typed.cars[index].pos.x -
+                    LANE(gp, index).velocity * norm + LANE(gp, index).pos.x -
                     norm * (0.5F * -(yakumono_param->x28 * scale) * norm);
 
                 if (predicted < target) {
                     scale = Ground_801C0498();
-                    gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+                    LANE(gp, index).accel = yakumono_param->x28 * scale;
                 } else {
                     scale = Ground_801C0498();
-                    gp->typed.cars[index].accel =
-                        -(yakumono_param->x28 * scale);
+                    LANE(gp, index).accel = -(yakumono_param->x28 * scale);
                 }
             }
         }
@@ -4526,55 +4492,46 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
 
     case 5:
     case 6: {
-#ifdef TARGET_PC
-        f32* alpha = (f32*) &gp->typed.cars[index].alpha;
+        u8* car = GRBB_LANES(gp) + offset;
+        f32* alpha = &GRBB_LANE_F32(car, alpha);
 
-        gp->typed.cars[index].accel = 0.0F;
+        GRBB_LANE_F32(car, accel) = 0.0F;
         *alpha += (1.0F / 60.0F);
         if (*alpha > 1.0F) {
             *alpha = 1.0F;
         }
-        Ground_801C5630((Ground*) gp, index, *alpha);
-#else
-        u8* car = gp->bytes + offset;
-        f32* alpha = (f32*) (car + 0xEC);
-
-        *(f32*) (car + 0x100) = 0.0F;
-        *alpha += (1.0F / 60.0F);
-        if (*alpha > 1.0F) {
-            *alpha = 1.0F;
-        }
-        Ground_801C5630((Ground*) gp, index, *alpha);
-#endif
+        Ground_801C5630(gp, index, *alpha);
         break;
     }
 
     case 7: {
         f32 scale = Ground_801C0498();
 
-        gp->typed.cars[index].accel = yakumono_param->x28 * scale;
+        LANE(gp, index).accel = yakumono_param->x28 * scale;
         break;
     }
 
     case 8: {
         f32 scale = Ground_801C0498();
 
-        gp->typed.cars[index].accel = -(yakumono_param->x28 * scale);
+        LANE(gp, index).accel = -(yakumono_param->x28 * scale);
         break;
     }
 
     case 9: {
-        gp->typed.cars[index].alpha -= (1.0F / 60.0F);
-        if (gp->typed.cars[index].alpha < 0.0F) {
-            gp->typed.cars[index].alpha = 0.0F;
+        LANE(gp, index).alpha -= (1.0F / 60.0F);
+        if (LANE(gp, index).alpha < 0.0F) {
+            LANE(gp, index).alpha = 0.0F;
         }
-        Ground_801C5630((Ground*) gp, index, gp->typed.cars[index].alpha);
+        Ground_801C5630(gp, index, LANE(gp, index).alpha);
         break;
     }
     }
 
     return 1;
 }
+
+#undef LANE
 
 void grBigBlue_801EF424(Ground_GObj* gobj)
 {
@@ -4602,21 +4559,22 @@ void grBigBlue_801EF424(Ground_GObj* gobj)
     while (k < 10 && changed != 0) {
         changed = 0;
 
-        for (i = 0, car_i = (u8*) gp; i < 4; i++, car_i += BB_LANE_STRIDE) {
-            if ((u32) ((car_i[BB_LANE_OFF] >> 2) & 0x3F) == 1U) {
+        for (i = 0, car_i = GRBB_LANES(gp); i < 4; i++, car_i += 0x40) {
+            if ((u32) (GRBB_LANE_STATE(car_i)) == 1U) {
                 continue;
             }
 
-            for (j = 0, car_j = (u8*) gp; j < 4; j++, car_j += BB_LANE_STRIDE) {
+            for (j = 0, car_j = GRBB_LANES(gp); j < 4; j++, car_j += 0x40) {
                 if (i == j) {
                     continue;
                 }
 
-                if ((u32) ((car_j[BB_LANE_OFF] >> 2) & 0x3F) == 1U) {
+                if ((u32) (GRBB_LANE_STATE(car_j)) == 1U) {
                     continue;
                 }
 
-                diff = *(f32*) (car_i + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) - *(f32*) (car_j + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos));
+                diff =
+                    GRBB_LANE_F32(car_i, pos.x) - GRBB_LANE_F32(car_j, pos.x);
 
                 if (diff < zero) {
                     absDiff = -diff;
@@ -4638,10 +4596,10 @@ void grBigBlue_801EF424(Ground_GObj* gobj)
                     changed = 1;
                     diff *= 0.5;
 
-                    *(f32*) (car_i + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, delta)) -= diff;
-                    *(f32*) (car_i + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) -= diff;
-                    *(f32*) (car_j + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, delta)) += diff;
-                    *(f32*) (car_j + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) += diff;
+                    GRBB_LANE_F32(car_i, delta) -= diff;
+                    GRBB_LANE_F32(car_i, pos.x) -= diff;
+                    GRBB_LANE_F32(car_j, delta) += diff;
+                    GRBB_LANE_F32(car_j, pos.x) += diff;
                 }
             }
         }
@@ -4660,7 +4618,6 @@ void fn_801EF60C(void* user_data, int joint_id, CollData* coll, int coll_x50,
     grBb_YakumonoParam* params;
     u8* p;
     s32 i;
-    u16 hw;
     PAD_STACK(8);
 
     if ((s32) coll->x34_flags.b1234 != 1) {
@@ -4681,14 +4638,13 @@ void fn_801EF60C(void* user_data, int joint_id, CollData* coll, int coll_x50,
     HSD_ASSERT(0xED9, car_num!=Gr_Fzero_Car_Max);
 
     params = yakumono_param;
-    p = BB_LANES_BASE(gp);
+    p = GRBB_LANES(gp);
 
     for (i = 0; i < 4; i++) {
-        hw = *(u16*) (p + BB_LANE_OFF);
-        if (((hw >> 4) & 0x1F) == car_num) {
-            *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, gravity)) = -coll->x50 * params->x44;
+        if (GRBB_LANE(p)->x0.x0_1.collision_slot == car_num) {
+            GRBB_LANE(p)->gravity = -coll->x50 * params->x44;
         }
-        p += BB_LANE_STRIDE;
+        p += 0x40;
     }
 }
 

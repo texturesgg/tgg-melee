@@ -67,11 +67,6 @@ typedef struct IzumiReflection {
     HSD_ImageDesc* image;
 } IzumiReflection;
 
-typedef struct IzumiUnkCC {
-    u8 pad[0x18];
-    HSD_GObj* x18;
-} IzumiUnkCC;
-
 #define GET_REFLECTION(gobj) ((IzumiReflection*) HSD_GObjGetUserData(gobj))
 
 static struct grIzumi_YakumonoParam* yakumono_param;
@@ -335,8 +330,7 @@ void grIzumi_801CBE64(Ground_GObj* gobj)
         grLib_801C96F8(0x7536, 0x1E, &y);
     }
     gp->u.izumi.xCC = grIzumi_801CBCE8(2);
-    ((IzumiUnkCC*) HSD_GObjGetUserData(gp->u.izumi.xCC))->x18 =
-        gp->u.izumi.xC8;
+    GET_GROUND(gp->u.izumi.xCC)->x18 = gp->u.izumi.xC8;
     jobj = Ground_801C3FA4(gobj, 4);
     { // this looks like inlines, but there's a lot of small differences
         u8 _[4];
@@ -349,7 +343,7 @@ void grIzumi_801CBE64(Ground_GObj* gobj)
             HSD_GObj* plat =
                 grIzumi_801CCBDC(yakumono_param->x0, &x38, 0, gp->u.izumi.xD0);
             Ground* platground = GET_GROUND(plat);
-            platground->u.izumi2.xDC = yakumono_param->xC;
+            platground->u.izumi3.xDC = yakumono_param->xC;
             platground->x10_flags.b3 = 1;
             platground->x18 = gp->u.izumi.xC8;
         }
@@ -359,7 +353,7 @@ void grIzumi_801CBE64(Ground_GObj* gobj)
             HSD_GObj* plat =
                 grIzumi_801CCBDC(yakumono_param->x8, &x38, 1, gp->u.izumi.xD4);
             Ground* platground = GET_GROUND(plat);
-            platground->u.izumi2.xDC = yakumono_param->xC;
+            platground->u.izumi3.xDC = yakumono_param->xC;
             platground->x10_flags.b3 = 1;
             platground->x18 = gp->u.izumi.xC8;
         }

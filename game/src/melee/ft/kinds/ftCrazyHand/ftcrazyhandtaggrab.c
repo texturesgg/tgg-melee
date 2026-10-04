@@ -24,17 +24,17 @@ static inline void func_8015ADD0_inline(HSD_GObj* gobj)
     Fighter* fp = gobj->user_data;
     ftCrazyHand_DatAttrs* da = (void*) fp->ft_data->ext_attr;
     fp->self_vel.x = fp->self_vel.y = fp->self_vel.z = 0;
-    it_802F046C(fp->mv.ch.grab.x28);
-    it_802F046C(fp->mv.ch.grab.x2C);
-    it_802F046C(fp->mv.ch.grab.x30);
-    it_802F046C(fp->mv.ch.grab.x34);
-    fp->mv.ch.grab.x28 = NULL;
-    fp->mv.ch.grab.x2C = NULL;
-    fp->mv.ch.grab.x30 = NULL;
-    fp->mv.ch.grab.x34 = NULL;
-    lbAudioAx_800236B8(fp->mv.ch.unk0.x38);
-    lbAudioAx_800236B8(fp->mv.ch.unk0.x3C);
-    lbAudioAx_800236B8(fp->mv.ch.unk0.x40);
+    it_802F046C(fp->mv.ch.unk0.x28_u.ch.x28);
+    it_802F046C(fp->mv.ch.unk0.x28_u.ch.x2C);
+    it_802F046C(fp->mv.ch.unk0.x28_u.ch.x30);
+    it_802F046C(fp->mv.ch.unk0.x28_u.ch.x34);
+    fp->mv.ch.unk0.x28_u.ch.x28 = NULL;
+    fp->mv.ch.unk0.x28_u.ch.x2C = NULL;
+    fp->mv.ch.unk0.x28_u.ch.x30 = NULL;
+    fp->mv.ch.unk0.x28_u.ch.x34 = NULL;
+    lbAudioAx_800236B8(fp->mv.ch.unk0.x28_u.ch.x38);
+    lbAudioAx_800236B8(fp->mv.ch.unk0.x28_u.ch.x3C);
+    lbAudioAx_800236B8(fp->mv.ch.unk0.x28_u.ch.x40);
     if (fp->mv.ch.unk0.x20) {
         ftCh_GrabUnk1_8015B800(fp->victim_gobj);
     }
@@ -55,8 +55,8 @@ void ftCh_GrabUnk1_8015ADD0(HSD_GObj* gobj)
     ftAnim_8006EBA4(gobj);
     ft_800881D8(fp, 0x4E217, 127, 64);
     ft_PlaySFX(fp, 0x4E219, 127, 64);
-    fp->mv.ch.ch_dmg.x60 = 0;
-    fp->mv.ch.ch_dmg.x64 = 0;
+    fp->mv.ch.unk0.x44_u.ch.x60 = 0;
+    fp->mv.ch.unk0.x44_u.ch.x64 = 0;
 }
 
 void ftCh_TagGrab_Anim(HSD_GObj* gobj)
@@ -64,10 +64,10 @@ void ftCh_TagGrab_Anim(HSD_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     if (fp->cmd_vars[0]) {
         ftCrazyHand_DatAttrs* da = (void*) fp->ft_data->ext_attr;
-        if (++fp->mv.ch.ch_dmg.x60 <= da->x124) {
+        if (++fp->mv.ch.unk0.x44_u.ch.x60 <= da->x124) {
             lbAudioAx_8002438C(0x81652);
         } else {
-            if (++fp->mv.ch.ch_dmg.x64 <= da->x128) {
+            if (++fp->mv.ch.unk0.x44_u.ch.x64 <= da->x128) {
                 lbAudioAx_8002438C(0x81653);
             }
         }
@@ -88,10 +88,10 @@ void ftCh_TagSqueeze_Anim(HSD_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     if (fp->cmd_vars[0]) {
         ftCrazyHand_DatAttrs* da = (void*) fp->ft_data->ext_attr;
-        if (++fp->mv.ch.ch_dmg.x60 <= da->x124) {
+        if (++fp->mv.ch.unk0.x44_u.ch.x60 <= da->x124) {
             lbAudioAx_8002438C(0x81652);
         } else {
-            if (++fp->mv.ch.ch_dmg.x64 <= da->x128) {
+            if (++fp->mv.ch.unk0.x44_u.ch.x64 <= da->x128) {
                 lbAudioAx_8002438C(0x81653);
             }
         }

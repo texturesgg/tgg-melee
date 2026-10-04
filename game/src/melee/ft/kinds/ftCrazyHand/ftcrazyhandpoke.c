@@ -25,9 +25,9 @@ void fn_801582D8(HSD_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     Fighter_ChangeMotionState(gobj, 0x166, Ft_MF_None, 0.0f, 1.0f, 0.0f, NULL);
     ftAnim_8006EBA4(gobj);
-    fp->mv.ch.unk0.x38 = -1;
-    fp->mv.ch.unk0.x3C = -1;
-    fp->mv.ch.unk0.x40 = -1;
+    fp->mv.ch.unk0.x28_u.ch.x38 = -1;
+    fp->mv.ch.unk0.x28_u.ch.x3C = -1;
+    fp->mv.ch.unk0.x28_u.ch.x40 = -1;
 }
 
 void ftCh_PaperCrush_Anim(HSD_GObj* gobj)
@@ -66,14 +66,14 @@ void ftCh_Poke1_Anim(HSD_GObj* gobj)
     if (!ftAnim_IsFramesRemaining(gobj)) {
         Fighter* fp = GET_FIGHTER(gobj);
         ftCh_Init_8015868C(gobj);
-        it_802F046C(fp->mv.ch.grab.x28);
-        it_802F046C(fp->mv.ch.grab.x2C);
-        it_802F046C(fp->mv.ch.grab.x30);
-        it_802F046C(fp->mv.ch.grab.x34);
-        fp->mv.ch.grab.x28 = NULL;
-        fp->mv.ch.grab.x2C = NULL;
-        fp->mv.ch.grab.x30 = NULL;
-        fp->mv.ch.grab.x34 = NULL;
+        it_802F046C(fp->mv.ch.unk0.x28_u.ch.x28);
+        it_802F046C(fp->mv.ch.unk0.x28_u.ch.x2C);
+        it_802F046C(fp->mv.ch.unk0.x28_u.ch.x30);
+        it_802F046C(fp->mv.ch.unk0.x28_u.ch.x34);
+        fp->mv.ch.unk0.x28_u.ch.x28 = NULL;
+        fp->mv.ch.unk0.x28_u.ch.x2C = NULL;
+        fp->mv.ch.unk0.x28_u.ch.x30 = NULL;
+        fp->mv.ch.unk0.x28_u.ch.x34 = NULL;
     }
 }
 
@@ -103,24 +103,24 @@ void fn_80158534(HSD_GObj* gobj)
     {
         Vec3 vec;
         lb_8000B1CC(fp->parts[FtPart_RLegJA].joint, 0, &vec);
-        fp->mv.ch.grab.x28 =
+        fp->mv.ch.unk0.x28_u.ch.x28 =
             it_802F0340(gobj, &vec, &vec, FtPart_RLegJA,
                         It_Kind_MasterHand_Laser, fp->facing_dir);
         lb_8000B1CC(fp->parts[FtPart_BustN].joint, 0, &vec);
-        fp->mv.ch.grab.x2C =
+        fp->mv.ch.unk0.x28_u.ch.x2C =
             it_802F0340(gobj, &vec, &vec, FtPart_BustN,
                         It_Kind_MasterHand_Laser, fp->facing_dir);
         lb_8000B1CC(fp->parts[FtPart_LHandN].joint, 0, &vec);
-        fp->mv.ch.grab.x30 =
+        fp->mv.ch.unk0.x28_u.ch.x30 =
             it_802F0340(gobj, &vec, &vec, FtPart_LHandN,
                         It_Kind_MasterHand_Laser, fp->facing_dir);
         lb_8000B1CC(fp->parts[FtPart_L3rdNa].joint, 0, &vec);
-        fp->mv.ch.grab.x34 =
+        fp->mv.ch.unk0.x28_u.ch.x34 =
             it_802F0340(gobj, &vec, &vec, FtPart_L3rdNa,
                         It_Kind_MasterHand_Laser, fp->facing_dir);
-        fp->mv.ch.unk0.x38 = lbAudioAx_800237A8(320004, 127, 64);
-        fp->mv.ch.unk0.x3C = lbAudioAx_800237A8(320005, 127, 64);
-        fp->mv.ch.unk0.x40 = lbAudioAx_800237A8(320006, 127, 64);
+        fp->mv.ch.unk0.x28_u.ch.x38 = lbAudioAx_800237A8(320004, 127, 64);
+        fp->mv.ch.unk0.x28_u.ch.x3C = lbAudioAx_800237A8(320005, 127, 64);
+        fp->mv.ch.unk0.x28_u.ch.x40 = lbAudioAx_800237A8(320006, 127, 64);
         fp->cmd_vars[0] = 0;
     }
 }
@@ -130,12 +130,12 @@ void ftCh_Init_8015868C(HSD_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     Fighter_ChangeMotionState(gobj, 0x168, Ft_MF_None, 0.0f, 1.0f, 0.0f, NULL);
     ftAnim_8006EBA4(gobj);
-    lbAudioAx_800236B8(fp->mv.ch.unk0.x38);
-    lbAudioAx_800236B8(fp->mv.ch.unk0.x3C);
-    lbAudioAx_800236B8(fp->mv.ch.unk0.x40);
-    fp->mv.ch.unk0.x38 = -1;
-    fp->mv.ch.unk0.x3C = -1;
-    fp->mv.ch.unk0.x40 = -1;
+    lbAudioAx_800236B8(fp->mv.ch.unk0.x28_u.ch.x38);
+    lbAudioAx_800236B8(fp->mv.ch.unk0.x28_u.ch.x3C);
+    lbAudioAx_800236B8(fp->mv.ch.unk0.x28_u.ch.x40);
+    fp->mv.ch.unk0.x28_u.ch.x38 = -1;
+    fp->mv.ch.unk0.x28_u.ch.x3C = -1;
+    fp->mv.ch.unk0.x28_u.ch.x40 = -1;
 }
 
 void ftCh_Poke2_Anim(HSD_GObj* gobj)

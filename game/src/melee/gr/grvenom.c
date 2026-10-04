@@ -600,9 +600,13 @@ Ground_GObj* grVenom_80203EAC(int gobj_id)
 {
     Ground_GObj* gobj;
     Ground* gp;
+#ifdef TARGET_PC
+    StageCallbacks* callbacks = &grVe_StageCallbacks[gobj_id];
+#else
     grVe_Data* base = &grVe_803E5348;
     StageCallbacks* callbacks =
         &((StageCallbacks*) ((char*) base + 0x44))[gobj_id];
+#endif
 
     gobj = Ground_GetStageGObj(gobj_id);
 
@@ -766,10 +770,7 @@ void grVenom_80204284(Ground_GObj* gobj)
                 if (other_gobj != NULL) {
                     Ground* other_gp = GET_GROUND(other_gobj);
                     grCorneria_801E25C4(
-                        other_gobj,
-                        (struct grSmashTaunt_GroundVars*) &other_gp->u.venom.x0
-                            .xC4,
-                        4, 6, 0x6B6CC);
+                        other_gobj, &other_gp->u.smashtaunt, 4, 6, 0x6B6CC);
                 }
             } else {
                 ifStatus_802F6898();
@@ -811,7 +812,7 @@ void grVenom_80204428(Ground_GObj* gobj)
     gp->u.venom2.xE0_state.x0.b5 = 0;
     gp->u.venom2.xE0_state.x0.b6 = 0;
 
-    gp->u.venom.x20.xE4 = 0.0F;
+    gp->u.venom2.xE4 = 0.0F;
 
     Ground_801C5440(gp, 0, 0x6B6C3);
     mpLib_80057BC0(2);
@@ -883,78 +884,78 @@ void grVenom_8020454C(Ground_GObj* gobj)
             HSD_AObj* a = grAnime_801C8318(gobj, 0, 7);
             if (a != NULL) {
                 float frame = HSD_AObjGetCurrFrame(a);
-                if ((gp->u.venom.x20.xE4 < 1033.0F && 1033.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 1086.0F && 1086.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 1185.0F && 1185.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 1238.0F && 1238.0F <= frame))
+                if ((gp->u.venom2.xE4 < 1033.0F && 1033.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 1086.0F && 1086.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 1185.0F && 1185.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 1238.0F && 1238.0F <= frame))
                 {
                     Ground_801C53EC(0x6B6C5);
                 }
-                if ((gp->u.venom.x20.xE4 < 1063.0F && 1063.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 1116.0F && 1116.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 1215.0F && 1215.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 1268.0F && 1268.0F <= frame))
+                if ((gp->u.venom2.xE4 < 1063.0F && 1063.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 1116.0F && 1116.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 1215.0F && 1215.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 1268.0F && 1268.0F <= frame))
                 {
                     Ground_801C53EC(0x6B6C6);
                 }
-                if ((gp->u.venom.x20.xE4 < 2460.0F && 2460.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 6440.0F && 6440.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 9330.0F && 9330.0F <= frame))
+                if ((gp->u.venom2.xE4 < 2460.0F && 2460.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 6440.0F && 6440.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 9330.0F && 9330.0F <= frame))
                 {
                     gp->u.venom2.xE0_state.x0.b6 = true;
                 }
-                if ((gp->u.venom.x20.xE4 < 2460.0F && 2460.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 2747.0F && 2747.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 3030.0F && 3030.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 3393.0F && 3393.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 3727.0F && 3727.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 6440.0F && 6440.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 6880.0F && 6880.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 9330.0F && 9330.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 9600.0F && 9600.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 9835.0F && 9835.0F <= frame))
+                if ((gp->u.venom2.xE4 < 2460.0F && 2460.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 2747.0F && 2747.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 3030.0F && 3030.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 3393.0F && 3393.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 3727.0F && 3727.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 6440.0F && 6440.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 6880.0F && 6880.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 9330.0F && 9330.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 9600.0F && 9600.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 9835.0F && 9835.0F <= frame))
                 {
                     Ground_801C53EC(0x6B6C7);
                 }
-                if ((gp->u.venom.x20.xE4 < 4070.0F && 4070.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 < 7220.0F && 7220.0F <= frame) ||
-                    (gp->u.venom.x20.xE4 > frame))
+                if ((gp->u.venom2.xE4 < 4070.0F && 4070.0F <= frame) ||
+                    (gp->u.venom2.xE4 < 7220.0F && 7220.0F <= frame) ||
+                    (gp->u.venom2.xE4 > frame))
                 {
                     gp->u.venom2.xE0_state.x0.b6 = false;
                 }
-                if (gp->u.venom.x20.xE4 < 4200 && 4200 <= frame) {
+                if (gp->u.venom2.xE4 < 4200 && 4200 <= frame) {
                     gp->u.venom2.xE0_state.x0.b0 = true;
                 }
-                if (gp->u.venom.x20.xE4 < 3800 && 3800 <= frame) {
+                if (gp->u.venom2.xE4 < 3800 && 3800 <= frame) {
                     gp->u.venom2.xE0_state.x0.b1 = true;
                 }
-                if (gp->u.venom.x20.xE4 < 4400 && 4400 <= frame) {
+                if (gp->u.venom2.xE4 < 4400 && 4400 <= frame) {
                     Ground_801C5440(gp, 0, 0x6B6C4);
                     gp->u.venom2.xE0_state.x0.b2 = true;
                     mpJointListAdd(2);
                 }
-                if (gp->u.venom.x20.xE4 < 6100 && 6100 <= frame) {
+                if (gp->u.venom2.xE4 < 6100 && 6100 <= frame) {
                     Ground_801C5440(gp, 0, 0x6B6C3);
                     gp->u.venom2.xE0_state.x0.b0 = false;
                     gp->u.venom2.xE0_state.x0.b1 = false;
                     gp->u.venom2.xE0_state.x0.b2 = false;
                     mpLib_80057BC0(2);
                 }
-                if (gp->u.venom.x20.xE4 < 7210 && 7210 <= frame) {
+                if (gp->u.venom2.xE4 < 7210 && 7210 <= frame) {
                     gp->u.venom2.xE0_state.x0.b3 = true;
                 }
-                if (gp->u.venom.x20.xE4 < 6810 && 6810 <= frame) {
+                if (gp->u.venom2.xE4 < 6810 && 6810 <= frame) {
                     gp->u.venom2.xE0_state.x0.b4 = true;
                 }
-                if (gp->u.venom.x20.xE4 < 7410 && 7410 <= frame) {
+                if (gp->u.venom2.xE4 < 7410 && 7410 <= frame) {
                     gp->u.venom2.xE0_state.x0.b5 = true;
                 }
-                if (gp->u.venom.x20.xE4 < 9200 && 9200 <= frame) {
+                if (gp->u.venom2.xE4 < 9200 && 9200 <= frame) {
                     gp->u.venom2.xE0_state.x0.b3 = false;
                     gp->u.venom2.xE0_state.x0.b4 = false;
                     gp->u.venom2.xE0_state.x0.b5 = false;
                 }
-                gp->u.venom.x20.xE4 = frame;
+                gp->u.venom2.xE4 = frame;
             }
         }
 
@@ -1089,7 +1090,7 @@ void grVenom_80204F20(Ground_GObj* arg0)
         other_gp->x10_flags.b2 = 0;
         other_gp = other->user_data;
         if (other_gp != NULL) {
-            other_gp->u.venom.xC8 = gp->u.venom.xC8;
+            other_gp->u.arwing.xC8 = gp->u.venom.xC8;
         } else {
             OSReport("arwin:user data error\n");
         }
@@ -1291,15 +1292,15 @@ void grVenom_802056B0(Ground_GObj* gobj)
     int joint_id;
 
     Ground_InitMapColl(jobj, gp->map_id);
-    gp->u.venom.xC8 = grVe_804D6A34;
+    gp->u.arwing.xC8 = grVe_804D6A34;
     joint_idx = grVe_803E5380;
     joints = grVe_803E5680;
-    gp->u.venom.xD0 = 0;
-    gp->u.venom.x18.xDC = 0.0F;
-    gp->u.venom.x24.xE8 = 0.0F;
-    gp->u.venom.x20.xE4 = 0.0F;
-    gp->u.venom.x1C.xE0 = 0.0F;
-    joint_offset = joint_idx[gp->u.venom.xC8];
+    gp->u.arwing.xD0 = 0;
+    gp->u.arwing.xDC = 0.0F;
+    gp->u.arwing.xE0.z = 0.0F;
+    gp->u.arwing.xE0.y = 0.0F;
+    gp->u.arwing.xE0.x = 0.0F;
+    joint_offset = joint_idx[gp->u.arwing.xC8];
     joint_id = joints[joint_offset];
     mpJointListAdd(joint_id);
 
@@ -1316,7 +1317,7 @@ void grVenom_80205758(Ground_GObj* gobj)
     Ground* gp = GET_GROUND(gobj);
     HSD_JObj* jobj = GET_JOBJ(gobj);
 
-    if (grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8] != NULL) {
+    if (grVe_803E5348.arwing.arwing_gobj[gp->u.arwing.xC8] != NULL) {
         Ground_UpdateStarFoxArwingVisibility(gp, jobj, 50.0F);
         {
             f32 scale = Ground_801C0498();
@@ -1335,7 +1336,7 @@ void grVenom_80205758(Ground_GObj* gobj)
         }
         Ground_UpdateMapColl(gobj);
     } else {
-        mpLib_80057BC0(grVe_803E5680[grVe_803E5380[gp->u.venom.xC8]]);
+        mpLib_80057BC0(grVe_803E5680[grVe_803E5380[gp->u.arwing.xC8]]);
         Ground_801C4A08(gobj);
     }
 }
@@ -1355,11 +1356,11 @@ void grVenom_80205AD4(Ground_GObj* gobj)
     f32 scale;
 
     scale = Ground_801C0498();
-    gp->u.venom.xC8 = grVe_804D6A34;
+    gp->u.starfox.arwing_slot = grVe_804D6A34;
     Ground_ClearStarFoxArwingGObjs(gp);
     Ground_AnimateStarFoxArwingWithBackground(gobj);
 
-    switch (grVe_803E5348.arwing.arwing_type[gp->u.venom.xC8]) {
+    switch (grVe_803E5348.arwing.arwing_type[gp->u.starfox.arwing_slot]) {
     case 1:
     case 2:
     case 3:
@@ -1368,7 +1369,8 @@ void grVenom_80205AD4(Ground_GObj* gobj)
     case 6:
     case 7: {
         HSD_GObj* other =
-            grVenom_80203EAC(grVe_803E566C[grVe_803E5380[gp->u.venom.xC8]]);
+            grVenom_80203EAC(
+                grVe_803E566C[grVe_803E5380[gp->u.starfox.arwing_slot]]);
         Ground_LinkStarFoxArwing(gp, other);
         break;
     }
@@ -1377,7 +1379,8 @@ void grVenom_80205AD4(Ground_GObj* gobj)
     case 10:
     case 11:
         Ground_AttachStarFoxArwingModel(
-            gobj, gp, grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8], 5);
+            gobj, gp,
+            grVe_803E5348.arwing.arwing_gobj[gp->u.starfox.arwing_slot], 5);
         break;
     default:
         Ground_DisableStarFoxArwingGObjs(gp);
@@ -1387,9 +1390,9 @@ void grVenom_80205AD4(Ground_GObj* gobj)
     HSD_JObjSetScaleY(jobj, scale * yakumono_param->x34);
     HSD_JObjSetScaleZ(jobj, scale * yakumono_param->x34);
     Ground_ResetStarFoxArwingState(gp);
-    gp->u.venom.xF8 = (s32) yakumono_param->x2C;
-    gp->u.venom.xFC = 0;
-    gp->u.venom.x100 = HSD_Randi(2);
+    gp->u.starfox.xF8 = (s32) yakumono_param->x2C;
+    gp->u.starfox.xFC = 0;
+    gp->u.starfox.x100 = HSD_Randi(2);
 }
 
 bool grVenom_80205DF0(Ground_GObj* arg)
@@ -1432,7 +1435,7 @@ typedef struct grVe_AnimArg {
 static inline s32 grVe_GetAnimArg(s32 fire_kind, Ground* gp,
                                   grVe_AnimData* anim_data)
 {
-    anim_data = (grVe_AnimData*) ((s32*) anim_data + gp->u.venom.xF4 * 2);
+    anim_data = (grVe_AnimData*) ((s32*) anim_data + gp->u.starfox.xF4 * 2);
     anim_data = (grVe_AnimData*) ((s32*) anim_data + fire_kind);
     return ((volatile grVe_AnimArg*) anim_data)->value;
 }
@@ -1441,7 +1444,7 @@ static inline s32 getFireKind(Ground_GObj* gobj, const s32* base)
 {
     s32 fire_kind = -1;
 
-    switch (base[GET_GROUND(gobj)->u.venom.xC8 + 14]) {
+    switch (base[GET_GROUND(gobj)->u.starfox.arwing_slot + 14]) {
     case 0:
         break;
     case 1:
@@ -1494,9 +1497,9 @@ void grVenom_80205F30(Ground_GObj* gobj)
         return;
     }
 
-    entry = base + gp->u.venom.xC8;
+    entry = base + gp->u.starfox.arwing_slot;
 #ifdef TARGET_PC
-    if (grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8] != NULL) {
+    if (grVe_803E5348.arwing.arwing_gobj[gp->u.starfox.arwing_slot] != NULL) {
 #else
     if ((u32) entry[8] != 0U) {
 #endif
@@ -1505,7 +1508,7 @@ void grVenom_80205F30(Ground_GObj* gobj)
             HSD_JObjSetRotationZ(tmp_jobj, 0.0F);
         }
 
-        state = base[gp->u.venom.xC8 + 11];
+        state = base[gp->u.starfox.arwing_slot + 11];
         switch (state) {
         case 1:
         case 2:
@@ -1516,14 +1519,14 @@ void grVenom_80205F30(Ground_GObj* gobj)
         case 7:
             HSD_JObjSetRotationY(jobj, 0.0F);
 
-            switch (gp->u.venom.xF4) {
+            switch (gp->u.starfox.xF4) {
             case 0:
-                if (gp->u.venom.xF8 <= 0) {
-                    gp->u.venom.xF4 = HSD_Randi(4) + 1;
+                if (gp->u.starfox.xF8 <= 0) {
+                    gp->u.starfox.xF4 = HSD_Randi(4) + 1;
                     fire_kind = getFireKind(gobj, base);
                     {
                         grVe_AnimData* anim_data = (grVe_AnimData*) base;
-                        s32 idx0 = base[gp->u.venom.xC8 + 14];
+                        s32 idx0 = base[gp->u.starfox.arwing_slot + 14];
                         s32 anim_arg =
                             grVe_GetAnimArg(fire_kind, gp, anim_data);
                         s32 anim_id = anim_data->anim_ids[idx0];
@@ -1531,32 +1534,34 @@ void grVenom_80205F30(Ground_GObj* gobj)
                                          1.0F);
                     }
                 } else {
-                    s32 idx0 = base[gp->u.venom.xC8 + 14];
+                    s32 idx0 = base[gp->u.starfox.arwing_slot + 14];
                     s32 anim_id = base[idx0 + 0xD6];
                     tmp_jobj = Ground_801C3FA4(gobj, anim_id);
                     HSD_JObjSetRotationZ(tmp_jobj, 0.0F);
                 }
-                gp->u.venom.xF8 = gp->u.venom.xF8 - 1;
+                gp->u.starfox.xF8 = gp->u.starfox.xF8 - 1;
                 break;
             case 1:
             case 2:
             case 3:
             case 4:
                 if (grAnime_801C83D0(gobj, 0, 7)) {
-                    gp->u.venom.xF4 = 0;
-                    gp->u.venom.xF8 = (s32) yakumono_param->x2C;
+                    gp->u.starfox.xF4 = 0;
+                    gp->u.starfox.xF8 = (s32) yakumono_param->x2C;
                 }
                 break;
             }
 
-            if ((other = grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8]) != NULL) {
+            if ((other =
+                  grVe_803E5348.arwing
+                      .arwing_gobj[gp->u.starfox.arwing_slot]) != NULL) {
                 other_gp = other->user_data;
                 Ground_GetMapGObj(5);
                 lb_8000B1CC(Ground_801C3FA4(other, 5), NULL, &sp64);
                 {
                     VenomSpawnData* spawn_data =
                         (VenomSpawnData*) (base +
-                                           base[other_gp->u.venom.xC8 + 11] *
+                                           base[other_gp->u.arwing.xC8 + 11] *
                                                3);
                     sp94.x = sp64.x + spawn_data->x;
                     sp94.y = sp64.y + spawn_data->y;
@@ -1569,27 +1574,27 @@ void grVenom_80205F30(Ground_GObj* gobj)
             HSD_JObjSetTranslate(jobj, &sp94);
 
             {
-                s32 idx0 = base[gp->u.venom.xC8 + 14];
+                s32 idx0 = base[gp->u.starfox.arwing_slot + 14];
                 s32 anim_id = base[idx0 + 0xD6];
                 lb_8000B1CC(Ground_801C3FA4(gobj, anim_id), NULL, &sp94);
             }
-            if (gp->u.venom.x18.linked_gobj != NULL) {
-                Ground* sub = gp->u.venom.x18.linked_gobj->user_data;
+            if (gp->u.starfox.linked_gobj != NULL) {
+                Ground* sub = gp->u.starfox.linked_gobj->user_data;
                 if (sub != NULL) {
-                    *(Vec3*) &sub->u.venom.x1C.xE0 = sp94;
+                    sub->u.arwing.xE0 = sp94;
                 }
             }
 
             {
                 f32 rot_z;
-                s32 idx0 = base[gp->u.venom.xC8 + 14];
+                s32 idx0 = base[gp->u.starfox.arwing_slot + 14];
                 s32 anim_id = base[idx0 + 0xD6];
                 helper = Ground_801C3FA4(gobj, anim_id);
                 rot_z = HSD_JObjGetRotationZ(helper);
-                if (gp->u.venom.x18.linked_gobj != NULL) {
-                    Ground* sub = gp->u.venom.x18.linked_gobj->user_data;
+                if (gp->u.starfox.linked_gobj != NULL) {
+                    Ground* sub = gp->u.starfox.linked_gobj->user_data;
                     if (sub != NULL) {
-                        sub->u.venom.x18.xDC = rot_z;
+                        sub->u.arwing.xDC = rot_z;
                     }
                 }
             }
@@ -1598,40 +1603,42 @@ void grVenom_80205F30(Ground_GObj* gobj)
         case 9:
         case 10:
         case 11:
-            if (!(gp->u.venom.xF0 & 7) && HSD_Randi(8) == 0) {
-                gp->u.venom.xFC = 0;
-                type_idx = base[gp->u.venom.xC8 + 11];
+            if (!(gp->u.starfox.xF0 & 7) && HSD_Randi(8) == 0) {
+                gp->u.starfox.xFC = 0;
+                type_idx = base[gp->u.starfox.arwing_slot + 11];
                 switch (type_idx) {
                 case 8:
-                    if (gp->u.venom.xF0 > 0x3C && gp->u.venom.xF0 < 0xE6) {
-                        gp->u.venom.xFC = 1;
+                    if (gp->u.starfox.xF0 > 0x3C && gp->u.starfox.xF0 < 0xE6) {
+                        gp->u.starfox.xFC = 1;
                     }
                     break;
                 case 9:
-                    if (gp->u.venom.xF0 > 0x32 && gp->u.venom.xF0 < 0xE6) {
-                        gp->u.venom.xFC = 1;
+                    if (gp->u.starfox.xF0 > 0x32 && gp->u.starfox.xF0 < 0xE6) {
+                        gp->u.starfox.xFC = 1;
                     }
                     break;
                 case 10:
-                    if (gp->u.venom.xF0 > 0x5A && gp->u.venom.xF0 < 0x104) {
-                        gp->u.venom.xFC = 1;
+                    if (gp->u.starfox.xF0 > 0x5A && gp->u.starfox.xF0 < 0x104) {
+                        gp->u.starfox.xFC = 1;
                     }
                     break;
                 case 11:
-                    if (gp->u.venom.xF0 > 0x46 && gp->u.venom.xF0 < 0xF0) {
-                        gp->u.venom.xFC = 1;
+                    if (gp->u.starfox.xF0 > 0x46 && gp->u.starfox.xF0 < 0xF0) {
+                        gp->u.starfox.xFC = 1;
                     }
                     break;
                 }
             } else {
-                gp->u.venom.xFC = 0;
+                gp->u.starfox.xFC = 0;
             }
 
             {
                 HSD_GObj* far_other;
                 Ground* far_other_gp;
 
-                if ((far_other = grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8]) !=
+                if ((far_other =
+                         grVe_803E5348.arwing
+                             .arwing_gobj[gp->u.starfox.arwing_slot]) !=
                     NULL)
                 {
                     far_other_gp = far_other->user_data;
@@ -1640,7 +1647,7 @@ void grVenom_80205F30(Ground_GObj* gobj)
                     {
                         VenomSpawnData* spawn_data =
                             (VenomSpawnData*) (base +
-                                               base[far_other_gp->u.venom.xC8 +
+                                               base[far_other_gp->u.arwing.xC8 +
                                                     11] *
                                                    3);
                         sp94.x = sp50.x + spawn_data->x;
@@ -1652,9 +1659,9 @@ void grVenom_80205F30(Ground_GObj* gobj)
                 }
             }
 
-            if (-100.0F > sp94.z && sp94.z > -2000.0F && gp->u.venom.xFC != 0)
+            if (-100.0F > sp94.z && sp94.z > -2000.0F && gp->u.starfox.xFC != 0)
             {
-                gp->u.venom.xFC = 0;
+                gp->u.starfox.xFC = 0;
                 slot = HSD_Randi(4);
                 retries = 0;
                 do {
@@ -1676,14 +1683,14 @@ void grVenom_80205F30(Ground_GObj* gobj)
                         it_802E7654(gobj, Ground_801C3FA4(gobj, 7), &sp88, 3,
                                     0, yakumono_param->x34);
                     } else {
-                        if (gp->u.venom.x100 != 0) {
+                        if (gp->u.starfox.x100 != 0) {
                             it_802E7654(gobj, Ground_801C3FA4(gobj, 5), &sp88,
                                         1, 0, yakumono_param->x34);
                         } else {
                             it_802E7654(gobj, Ground_801C3FA4(gobj, 6), &sp88,
                                         1, 0, yakumono_param->x34);
                         }
-                        gp->u.venom.x100 = (gp->u.venom.x100 + 1) & 1;
+                        gp->u.starfox.x100 = (gp->u.starfox.x100 + 1) & 1;
                     }
                     grMaterial_801C9604(gobj, yakumono_param->x38, 0);
                 }
@@ -1691,19 +1698,19 @@ void grVenom_80205F30(Ground_GObj* gobj)
             break;
         }
 
-        gp->u.venom.xF0 = gp->u.venom.xF0 + 1;
+        gp->u.starfox.xF0 = gp->u.starfox.xF0 + 1;
     } else {
-        if (*(u32*) &gp->u.venom.x1C.xE0 != 0U) {
-            Ground_801C4A08(*(HSD_GObj**) &gp->u.venom.x1C.xE0);
+        if (gp->u.starfox.article_gobjs[0] != NULL) {
+            Ground_801C4A08(gp->u.starfox.article_gobjs[0]);
         }
-        if (*(u32*) &gp->u.venom.x20.xE4 != 0U) {
-            Ground_801C4A08(*(HSD_GObj**) &gp->u.venom.x20.xE4);
+        if (gp->u.starfox.article_gobjs[1] != NULL) {
+            Ground_801C4A08(gp->u.starfox.article_gobjs[1]);
         }
-        if (*(u32*) &gp->u.venom.x24.xE8 != 0U) {
-            Ground_801C4A08(*(HSD_GObj**) &gp->u.venom.x24.xE8);
+        if (gp->u.starfox.article_gobjs[2] != NULL) {
+            Ground_801C4A08(gp->u.starfox.article_gobjs[2]);
         }
-        if (*(u32*) &gp->u.venom.x28.xEC != 0U) {
-            Ground_801C4A08(*(HSD_GObj**) &gp->u.venom.x28.xEC);
+        if (gp->u.starfox.article_gobjs[3] != NULL) {
+            Ground_801C4A08(gp->u.starfox.article_gobjs[3]);
         }
         Ground_801C4A08(gobj);
     }
@@ -1718,11 +1725,11 @@ void grVenom_80206874(Ground_GObj* gobj)
     f32 scale;
 
     scale = Ground_801C0498();
-    gp->u.venom.xC8 = grVe_804D6A34;
+    gp->u.starfox.arwing_slot = grVe_804D6A34;
     Ground_ClearStarFoxArwingGObjs(gp);
     Ground_AnimateStarFoxArwing(gobj);
 
-    switch (grVe_803E5348.arwing.arwing_type[gp->u.venom.xC8]) {
+    switch (grVe_803E5348.arwing.arwing_type[gp->u.starfox.arwing_slot]) {
     case 1:
     case 2:
     case 3:
@@ -1731,7 +1738,8 @@ void grVenom_80206874(Ground_GObj* gobj)
     case 6:
     case 7: {
         HSD_GObj* other =
-            grVenom_80203EAC(grVe_803E566C[grVe_803E5380[gp->u.venom.xC8]]);
+            grVenom_80203EAC(
+                grVe_803E566C[grVe_803E5380[gp->u.starfox.arwing_slot]]);
         Ground_LinkStarFoxArwing(gp, other);
         break;
     }
@@ -1740,7 +1748,8 @@ void grVenom_80206874(Ground_GObj* gobj)
     case 10:
     case 11:
         Ground_AttachStarFoxArwingModel(
-            gobj, gp, grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8], 5);
+            gobj, gp,
+            grVe_803E5348.arwing.arwing_gobj[gp->u.starfox.arwing_slot], 5);
         break;
     default:
         Ground_DisableStarFoxArwingGObjs(gp);
@@ -1753,8 +1762,8 @@ void grVenom_80206874(Ground_GObj* gobj)
 
     Ground_ResetStarFoxArwingState(gp);
 
-    gp->u.venom.xF8 = (s32) yakumono_param->x2C;
-    gp->u.venom.xFC = 0;
+    gp->u.starfox.xF8 = (s32) yakumono_param->x2C;
+    gp->u.starfox.xFC = 0;
 }
 
 bool grVenom_80206B68(Ground_GObj* arg)

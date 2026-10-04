@@ -265,53 +265,57 @@ struct GroundVars_flatzone2 {
 };
 
 /// @todo Should be merged with #grOldKongo_GroundVars
+/// A tilting pair of jobjs; the Jungle Japes stage ground keeps two.
+struct grKongo_Rot {
+    /* +0 */ f32 angle;
+    /* +4 */ f32 vel;
+    /* +8 */ HSD_JObj* jobj[2];
+};
+
+/// The stage ground's own state.
 struct grKongo_GroundVars {
-    /* gp+C4 */ f32 xC4;
-    /* gp+C8 */ f32 xC8;
-    /* gp+CC */ f32 xCC;
-    /* gp+D0 */ union grKongo_GroundVars_u {
-        struct grKongo_GroundVars_u_taru {
-            void* keep;
-        } taru;
-    } u;
-    /* gp+D4 */ f32 xD4;
-    /* gp+D8 */ f32 xD8;
-    /* gp+DC */ HSD_JObj* xDC;
-    /* gp+E0 */ HSD_JObj* xE0;
+    /* gp+C4 */ struct grKongo_Rot rot[2];
     /* gp+E4 */ s16 xE4;
     /* gp+E6 */ s16 xE6;
-    /* gp+E8 */ f32 xE8;
 };
 
+/// Spline platform.
 struct grKongo_GroundVars2 {
-    HSD_Spline* xC4;
-    f32 xC8;
-    s16 xCC;
-    s16 xCE;
-    f32 xD0;
-    f32 xD4;
-    f32 xD8;
-    f32 xDC;
-    f32 xE0;
-    f32 xE4;
-    f32 xE8;
+    /* gp+C4 */ HSD_Spline* xC4;
+    /* gp+C8 */ f32 xC8;
+    /* gp+CC */ f32 xCC;
+    /* gp+D0 */ f32 xD0;
+    /* gp+D4 */ f32 xD4;
+    /* gp+D8 */ f32 xD8;
+    /* gp+DC */ f32 xDC;
 };
 
-/// @todo Investigate if these extra structs could be
-/// shared among stages/other things as more are decompiled.
+/// Barrel cannon.
 struct grKongo_GroundVars3 {
     /* gp+C4 */ s16 xC4;
     /* gp+C6 */ s16 xC6;
     /* gp+C8 */ s16 xC8;
     /* gp+CA */ s16 xCA;
-    HSD_JObj* xCC;
-    HSD_JObj* xD0;
-    f32 xD4;
-    f32 xD8;
-    f32 xDC;
-    f32 xE0;
-    f32 xE4;
-    f32 xE8;
+    /* gp+CC */ s16 xCC;
+    /* gp+CE */ s16 xCE;
+    /* gp+D0 */ HSD_GObj* keep;
+    /* gp+D4 */ f32 xD4;
+    /* gp+D8 */ f32 xD8;
+    /* gp+DC */ f32 xDC;
+    /* gp+E0 */ f32 xE0;
+    /* gp+E4 */ f32 xE4;
+    /* gp+E8 */ f32 xE8;
+};
+
+/// Moving platform.
+struct grKongo_GroundVars4 {
+    /* gp+C4 */ s16 xC4;
+    /* gp+C6 */ s16 xC6;
+    /* gp+C8 */ s16 xC8;
+    /* gp+CA */ s16 xCA;
+    /* gp+CC */ f32 xCC;
+    /* gp+D0 */ f32 xD0;
+    /* gp+D4 */ f32 xD4;
 };
 
 struct grKraid_GroundVars {
@@ -544,31 +548,6 @@ struct grVenom_GroundVars {
     /* +0C gp+D0 */ u32 xD0;
     /* +10 gp+D4 */ s32 xD4;
     /* +14 gp+D8 */ s32 xD8;
-    /* +18 gp+DC */ union grVenom_GroundVars_x18 {
-        f32 xDC;
-        Ground_GObj* linked_gobj;
-    } x18;
-    /* +1C gp+E0 */ union grVenom_GroundVars_x1C {
-        f32 xE0;
-        s32 xE0_int;
-    } x1C;
-    /* +20 gp+E4 */ union grVenom_GroundVars_x20 {
-        f32 xE4;
-        s32 xE4_int;
-    } x20;
-    /* +24 gp+E8 */ union grVenom_GroundVars_x24 {
-        f32 xE8;
-        s32 xE8_int;
-    } x24;
-    /* +28 gp+EC */ union grVenom_GroundVars_x28 {
-        f32 xEC;
-        s32 xEC_int;
-    } x28;
-    /* +2C gp+F0 */ s32 xF0;
-    /* +30 gp+F4 */ s32 xF4;
-    /* +34 gp+F8 */ s32 xF8;
-    /* +38 gp+FC */ s32 xFC;
-    /* +3C gp+100 */ s32 x100;
 };
 
 struct grVenom_GroundVars2 {
@@ -596,6 +575,7 @@ struct grVenom_GroundVars2 {
             u8 b7 : 1;
         } x0;
     } xE0_state;
+    /* +20 gp+E4 */ f32 xE4;
 };
 
 struct grArwing_GroundVars {
@@ -702,8 +682,6 @@ struct grIceMt_GroundVars {
     /* +2C gp+F0 */ u32 x2C;
     /* +30 gp+F4 */ s16 x30[2];
     /* +34 gp+F8 */ u32 x34[2];
-    /* +44 gp+10E */ s16 x100[4];
-    /* +44 gp+108 */ s16 x108[8];
 };
 
 /// @todo ::Map_GroundVars?
@@ -723,6 +701,58 @@ struct grIceMt_GObj1_GroundVars {
     /* +2C   gp+F0   */ HSD_JObj* x2C;
     /* +30   gp+F4   */ HSD_JObj* x30;
     /* +34   gp+F8   */ HSD_GObj* x34[20];
+};
+
+/// A joint collision that starts a map animation when stepped on.
+struct grIceMt_JointTrigger {
+    /*  +0 */ s16 active;
+    /*  +2 */ s16 timer;
+    /*  +4 */ s16 anim;
+    /*  +6 */ s16 anim2;
+    /*  +8 */ s16 joint;
+    /*  +A */ s16 remove_frame;
+    /*  +C */ s16 add_frame;
+};
+
+/// Same leading fields as ::grIceMt_GObj1_GroundVars.
+struct grIceMt_GObj2_GroundVars {
+    /*  +0:0 gp+C4:0 */ u8 x0_b0 : 1;
+    /*  +0:1 gp+C4:1 */ u8 x0_b1 : 1;
+    /*  +4   gp+C8   */ HSD_JObj* x4;
+    /*  +8   gp+CC   */ HSD_JObj* x8;
+    /*  +C   gp+D0   */ HSD_JObj* xC;
+    /* +10   gp+D4   */ HSD_JObj* x10;
+    /* +14   gp+D8   */ HSD_JObj* x14;
+    /* +18   gp+DC   */ HSD_JObj* x18;
+    /* +1C   gp+E0   */ HSD_JObj* x1C;
+    /* +20   gp+E4   */ HSD_JObj* x20;
+    /* +24   gp+E8   */ HSD_JObj* x24;
+    /* +28   gp+EC   */ HSD_JObj* x28;
+    /* +2C   gp+F0   */ HSD_JObj* x2C;
+    /* +30   gp+F4   */ HSD_JObj* x30;
+    /* +34   gp+F8   */ HSD_GObj* x34[2];
+    /* +3C   gp+100  */ struct grIceMt_JointTrigger x3C;
+    /* +4A   gp+10E  */ struct grIceMt_JointTrigger x4A;
+};
+
+/// Same leading fields as ::grIceMt_GObj1_GroundVars.
+struct grIceMt_GObj4_GroundVars {
+    /*  +0:0 gp+C4:0 */ u8 x0_b0 : 1;
+    /*  +0:1 gp+C4:1 */ u8 x0_b1 : 1;
+    /*  +4   gp+C8   */ HSD_JObj* x4;
+    /*  +8   gp+CC   */ HSD_JObj* x8;
+    /*  +C   gp+D0   */ HSD_JObj* xC;
+    /* +10   gp+D4   */ HSD_JObj* x10;
+    /* +14   gp+D8   */ HSD_JObj* x14;
+    /* +18   gp+DC   */ HSD_JObj* x18;
+    /* +1C   gp+E0   */ HSD_JObj* x1C;
+    /* +20   gp+E4   */ HSD_JObj* x20;
+    /* +24   gp+E8   */ HSD_JObj* x24;
+    /* +28   gp+EC   */ HSD_JObj* x28;
+    /* +2C   gp+F0   */ HSD_JObj* x2C;
+    /* +30   gp+F4   */ HSD_JObj* x30;
+    /* +34   gp+F8   */ HSD_GObj* x34[4];
+    /* +44   gp+108  */ struct grIceMt_JointTrigger x44;
 };
 
 struct grIceMt_BG_GroundVars {
@@ -995,19 +1025,22 @@ struct grZebes_GroundVars3 {
     /*  +4 gp+C8 */ s32 xC8;
 };
 
+typedef struct grZe_AcidState {
+    /* +00 */ u8 x00_state;
+    /* +01 */ u8 x01_next;
+    /* +02 */ s16 x02_timer;
+    /* +04 */ f32 x04_base_x;
+    /* +08 */ f32 x08_offset;
+    /* +0C */ f32 x0C_velocity;
+    /* +10 */ f32 x10_damage;
+    /* +14 */ HSD_JObj* x14_jobj1;
+    /* +18 */ HSD_JObj* x18_jobj2;
+    /* +1C */ Item_GObj* x1C_mat;
+    /* +20 */ s16 x20_anim_idx;
+} grZe_AcidState;
+
 struct grZebes_GroundVars4 {
-    /* +00 gp+C4 */ u8 xC4;
-    /* +01 gp+C5 */ u8 xC5;
-    /* +02 gp+C6 */ u16 xC6;
-    /* +04 gp+C8 */ f32 xC8;
-    /* +08 gp+CC */ f32 xCC;
-    /* +0C gp+D0 */ f32 xD0;
-    /* +10 gp+D4 */ f32 xD4;
-    /* +14 gp+D8 */ HSD_JObj* xD8;
-    /* +18 gp+DC */ void* xDC;
-    /* +1C gp+E0 */ Item_GObj* xE0;
-    /* +20 gp+E4 */ s16 xE4;
-    /* +22 gp+E6 */ s16 xE6;
+    /* +00 gp+C4 */ grZe_AcidState acid;
     /* +24 gp+E8 */ s32 xE8;
     /* +28 gp+EC */ grZakoGenerator_Config* xEC;
 };
@@ -1015,23 +1048,25 @@ struct grZebes_GroundVars4 {
 struct grZebes_GroundVars5 {
     /* +00 gp+C4 */ s16 xC4;
     /* +02 gp+C6 */ s16 xC6;
+    /* +04 gp+C8 */ grZe_AcidState acid;
+    /* +28 gp+EC */ s32 xEC;
+    /* +2C gp+F0 */ HSD_GObj* xF0;
+    /* +30 gp+F4 */ s16 xF4;
+    /* +32 gp+F6 */ s16 xF6;
+    /* +34 gp+F8 */ s16 xF8;
+    /* +38 gp+FC */ grZakoGenerator_Config* xFC;
+    /* +3C gp+100 */ Item_GObj* x100;
+};
+
+struct grZebes_GroundVars6 {
+    /* +00 gp+C4 */ s16 xC4;
+    /* +02 gp+C6 */ s16 xC6;
     /* +04 gp+C8 */ u32 xC8;
     /* +08 gp+CC */ f32 xCC;
     /* +0C gp+D0 */ f32 xD0;
     /* +10 gp+D4 */ f32 xD4;
     /* +14 gp+D8 */ f32 xD8;
-    /* +18 gp+DC */ u32 xDC;
-    /* +1C gp+E0 */ u32 xE0;
-    /* +20 gp+E4 */ u32 xE4;
-    /* +24 gp+E8 */ s16 xE8;
-    /* +26 gp+EA */ s16 xEA;
-    /* +28 gp+EC */ u32 xEC;
-    /* +2C gp+F0 */ HSD_GObj* xF0;
-    /* +30 gp+F4 */ s16 xF4;
-    /* +32 gp+F6 */ s16 xF6;
-    /* +34 gp+F8 */ u32 xF8;
-    /* +38 gp+FC */ grZakoGenerator_Config* xFC;
-    /* +3C gp+100 */ Item_GObj* x100;
+    /* +18 gp+DC */ HSD_LObj* xDC;
 };
 
 struct grRCruise_Entry {
@@ -1093,7 +1128,7 @@ struct grRCruise_GroundVars {
     /* +38 gp+FC */ s32 x38;
     /* +3C gp+100 */ struct grRCruise_SubEntry x3C[3];
     /* +6C gp+130 */ struct grRCruise_Entry* entries;
-    /* +70 gp+134 */ struct Map_VanishDesc* vanish;
+    /* +70 gp+134 */ struct Map_VanishEntry* vanish;
     /* +74 gp+138 */ u8 pad_74[0xC];
 };
 
@@ -1200,10 +1235,6 @@ struct grGreens_GroundVars {
     /*  +4 gp+C8 */ Vec* x4;
     /*  +8 gp+CC */ struct grGreens_BlockVars (*x8_blocks)[6];
     /*  +C gp+D0 */ int xC;
-    /* +10 gp+D4 */ int x10;
-    /* +14 gp+D8 */ int x14;
-    /* +18 gp+DC */ int x18;
-    /* +1C gp+E0 */ int x1C;
 };
 
 struct grGreens_GroundVars2 {
@@ -1350,15 +1381,15 @@ struct grBigBlue_GroundData {
 };
 ASSERT_SIZE(struct grBigBlue_GroundData, 0x54);
 
-/// Platform manager state (gobj ID 32).
-struct grBigBlue_ManagerVars {
-    /* gp+C4 */ u32 flags;
-    /* gp+C8 */ void* event_data[3];
-    /* gp+D4 */ HSD_JObj* platform_jobjs[3];
-    /* gp+E0 */ void* event_extra;
-    /* gp+E4 */ struct grBigBlue_GroundData data[3];
+/// Falcon Flyer state (gobj ID 35).
+struct grBigBlue_FlyerVars {
+    /* gp+C4 */ s8 state;
+    /* gp+C8 */ s32 timer;
+    /* gp+CC */ f32 rot_z;
+    /* gp+D0 */ f32 target_y;
+    /* gp+D4 */ u8 pad_D4[4];
+    /* gp+D8 */ f32 vel_x;
 };
-ASSERT_SIZE(struct grBigBlue_ManagerVars, 0x11C);
 
 struct grBigBlue_PlatformVars {
     /* gp+C4 */ u32 xC4;
@@ -1468,22 +1499,20 @@ struct grBigBlue_GroundVars {
                     /* +3 gp+C7:4 */ u32 nibble_lo : 4;
                 } x0_2;
             } x0_u;
-            /*  +4 gp+C8 */ void* xC8;
-            /*  +8 gp+CC */ void* xCC;
-            /*  +C gp+D0 */ f32 xD0;
+            /*  +4 gp+C8 */ intptr_t event_data[3];
             /* +10 gp+D4 */ HSD_JObj* xD4[3];
-            /* pad */ char pad_3[4];
+            /* +1C gp+E0 */ void* event_extra;
             /* +20 gp+E4 */ struct grBigBlue_GroundData data[3];
         } x0_s;
-        struct grBigBlue_ManagerVars manager;
         struct grBigBlue_PlatformVars platform;
+        struct grBigBlue_FlyerVars flyer;
         struct grBigBlue_RoadVars road;
         struct grBigBlue_CarVars car;
     } x0_u;
 };
 
 struct grBigBlueRoute_GroundVars {
-    /* +0 gp+C4 */ HSD_GObj* xC4;
+    /* +0 gp+C4 */ u32 xC4;
     /* +4 gp+C8 */ void* car_info;
     /* +8 gp+CC */ HSD_Spline* xCC;
     /* +C gp+D0 */ HSD_Spline* xD0;
@@ -1530,13 +1559,6 @@ struct grCastle_GroundVars3 {
     /* +1C gp+E0 */ DynamicsDesc dynamics[12];
 };
 
-struct grCastle_GroundVars5 {
-    /* +00 gp+C4 */ s16 xC4;
-    /* +02 gp+C6 */ s16 xC6;
-    /* +04 gp+C8 */ u8 pad_C8[4];
-    /* +08 gp+CC */ HSD_GObj* xCC;
-};
-
 struct grCastle_GroundVars6 {
     /* +00 gp+C4 */ s16 xC4;
     /* +02 gp+C6 */ s16 xC6;
@@ -1547,10 +1569,14 @@ struct grCastle_GroundVars6 {
 
 struct grCastle_GroundVars7 {
     /* +00 gp+C4 */ s16 xC4;
-    /* +02 gp+C6 */ u8 pad_xC6[0xA];
+    /* +02 gp+C6 */ u8 pad_xC6[2];
+    /* +04 gp+C8 */ s16 xC8;
+    /* +06 gp+CA */ s16 xCA;
+    /* +08 gp+CC */ s16 xCC;
+    /* +0A gp+CE */ u8 pad_xCE[2];
     /* +0C gp+D0 */ HSD_GObj* xD0;
     /* +10 gp+D4 */ HSD_JObj* xD4;
-    /* +14 gp+D8 */ s32 xD8;
+    /* +14 gp+D8 */ Item_GObj* xD8;
 };
 
 struct grCastle_Platform {
@@ -1592,23 +1618,19 @@ struct grCastle_GroundVars11 {
         u8 b6 : 1;
         u8 b7 : 1;
     } xC4;
-    /* +01 gp+C5 */ u8 pad_01[3];
+    /* +01 gp+C5 */ u8 pad_01[1];
+    /* +02 gp+C6 */ s16 xC6;
     /* +04 gp+C8 */ s16 xC8;
     /* +06 gp+CA */ s16 xCA;
     /* +08 gp+CC */ HSD_GObj* xCC;
-    /* +0C gp+D0 */ HSD_GObj* xD0;
-    /* +10 gp+D4 */ void* xD4;
-    /* +14 gp+D8 */ void* xD8;
+    /* +0C gp+D0 */ Item_GObj* xD0;
+    /* +10 gp+D4 */ HSD_GObj* xD4;
+    /* +14 gp+D8 */ CmSubject* xD8;
 };
 
-/// Arwing-like camera/generator slots used by Castle's maps.
-struct grCastle_GroundVars_arwing {
+struct grCastle_GroundVars12 {
     /* +00 gp+C4 */ Item_GObj* xC4;
     /* +04 gp+C8 */ CmSubject* xC8;
-    /* +08 gp+CC */ s32 xCC;
-    /* +0C gp+D0 */ Item_GObj* xD0;
-    /* +10 gp+D4 */ s32 xD4;
-    /* +14 gp+D8 */ CmSubject* xD8;
 };
 
 struct grPura_GroundVars {
@@ -1652,6 +1674,7 @@ struct grShrineroute_GroundVars {
         /* +0 */ Vec3 offset;
         /* +C */ HSD_JObj* jobj;
     } platforms[3];
+    /* +44 gp+108 */ HSD_GObj* symbol[6];
 };
 
 struct grShrineroute_GroundVars2 {
@@ -1720,7 +1743,7 @@ struct grHomeRun_GroundVars {
     /* +04 gp+C8 */ HSD_GObj** back;
     /* +08 gp+CC */ HSD_Text* xCC;
     /* +0C gp+D0 */ HSD_JObj* xD0;
-    /* +10 gp+D4 */ HSD_GObj* xD4;
+    /* +10 gp+D4 */ HSD_GObj* text_gobj;
     /* +14 gp+D8 */ HSD_GObj* bg_gobj[4];
     /* +24 gp+E8 */ struct grHomeRun_GroundVars_xE8_flags {
         u8 b0 : 1;
@@ -1738,21 +1761,9 @@ struct grHomeRun_GroundVars {
 struct grHomeRun_GroundVars2 {
     /* +00 gp+C4 */ u16 xC4;
     /* +02 gp+C6 */ u16 xC6;
-    /* +04 gp+C8 */ int xC8;
-    /* +08 gp+CC */ int xCC;
+    /* +04 gp+C8 */ HSD_Text* xC8;
+    /* +08 gp+CC */ HSD_JObj* xCC;
     /* +0C gp+D0 */ float xD0;
-};
-
-/// Per-target text/jobj slots used by the Home-Run Contest side maps.
-struct grHomeRun_GroundVars3 {
-    /* +00 gp+C4 */ int xC4;
-    /* +04 gp+C8 */ void* xC8;
-    /* +08 gp+CC */ void* xCC;
-    /* +0C gp+D0 */ HSD_JObj* xD0;
-    /* +10 gp+D4 */ HSD_GObj* text_gobj;
-    /* +14 gp+D8 */ int xD8;
-    /* +18 gp+DC */ int xDC;
-    /* +1C gp+E0 */ int xE0;
 };
 
 struct Map_Chikuwa {
@@ -1866,13 +1877,12 @@ struct Ground {
         struct grBigBlueRoute_GroundVars2 bigblueroute2;
         struct grCastle_GroundVars castle;
         struct grCastle_GroundVars3 castle3;
-        struct grCastle_GroundVars5 castle5;
         struct grCastle_GroundVars6 castle6;
         struct grCastle_GroundVars7 castle7;
         struct grCastle_GroundVars8 castle8;
         struct grCastle_GroundVars10 castle10;
         struct grCastle_GroundVars11 castle11;
-        struct grCastle_GroundVars_arwing castle_arwing;
+        struct grCastle_GroundVars12 castle12;
         struct grCorneria_GroundVars corneria;
         struct grCorneria_GroundVars2 corneria2;
         struct grGreatBay_GroundVars greatbay;
@@ -1893,6 +1903,8 @@ struct Ground {
         struct grGarden_GroundVars2 garden2;
         struct grIceMt_GroundVars icemt;
         struct grIceMt_GObj1_GroundVars icemt1;
+        struct grIceMt_GObj2_GroundVars icemt2;
+        struct grIceMt_GObj4_GroundVars icemt4;
         struct grIceMt_BG_GroundVars icemt_bg;
         struct grIceMt_GObj9_GroundVars icemt9;
         struct grIceMt_GObj10_GroundVars icemt10;
@@ -1921,6 +1933,7 @@ struct Ground {
         struct grKongo_GroundVars kongo;
         struct grKongo_GroundVars2 kongo2;
         struct grKongo_GroundVars3 kongo3;
+        struct grKongo_GroundVars4 kongo4;
         struct grKraid_GroundVars kraid;
         struct grKraid_GroundVars2 kraid2;
         struct grMuteCity_GroundVars mutecity;
@@ -1941,7 +1954,6 @@ struct Ground {
         struct GroundVars_unk unk;
         struct grHomeRun_GroundVars homerun;
         struct grHomeRun_GroundVars2 homerun2;
-        struct grHomeRun_GroundVars3 homerun3;
         struct grVenom_Platform_GroundVars venom_platform;
         struct grVenom_GroundVars venom;
         struct grVenom_GroundVars2 venom2;
@@ -1951,6 +1963,7 @@ struct Ground {
         struct grZebes_GroundVars3 zebes3;
         struct grZebes_GroundVars4 zebes4;
         struct grZebes_GroundVars5 zebes5;
+        struct grZebes_GroundVars6 zebes6;
         struct grStadium_GroundVars stadium;
         struct grStadium_type9_GroundVars stadium9;
         struct grStadium_Display display; ///< Pokemon Stadium jumbotron
