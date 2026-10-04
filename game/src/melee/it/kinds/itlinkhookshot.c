@@ -1225,6 +1225,10 @@ static inline f64 it_802A6A78_normalize_diff(Vec3* a, Vec3* b, Vec3* vec)
 /// MSL sqrtf expansion with its volatile spill shifted to the retail slots.
 static inline f32 it_802A4BFC_sqrtf_offset(f32 x)
 {
+#ifdef TARGET_PC
+    // Console spills 6 floats past y into a retail stack slot
+    return x > 0.0F ? sqrtf(x) : x;
+#else
     volatile f32 y;
 
     if (x > 0.0F) {
@@ -1236,6 +1240,7 @@ static inline f32 it_802A4BFC_sqrtf_offset(f32 x)
         return *(&y + 6);
     }
     return x;
+#endif
 }
 
 static inline f64 it_802A4BFC_normalize_diff(Vec3* a, Vec3* b, Vec3* vec)

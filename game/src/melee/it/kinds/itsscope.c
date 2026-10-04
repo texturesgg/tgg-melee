@@ -134,6 +134,10 @@ int it_80291DAC(Item_GObj* gobj, int arg1)
     } else {
         return level;
     }
+#ifdef TARGET_PC
+    // Console returns the exhausted loop counter (0) left in r3
+    return level;
+#endif
 }
 
 void it_80291F14(Item_GObj* gobj, int charge_level)
