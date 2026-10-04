@@ -137,10 +137,20 @@ typedef struct MnVibrationData {
 } MnVibrationData;
 
 // The asset blocks are also addressed as a contiguous array in Init.
+#ifdef TARGET_PC
+// These are consecutive only in the GameCube's data layout, and the archive
+// load fills them all through mnVibration_804A0868; one array holds them
+static MnVibrationJointAssets mnVibration_Assets[4];
+#define mnVibration_804A0868 (mnVibration_Assets[0])
+#define mnVibration_804A0878 (mnVibration_Assets[1])
+#define mnVibration_804A0888 (mnVibration_Assets[2])
+#define mnVibration_804A0898 (mnVibration_Assets[3])
+#else
 static MnVibrationJointAssets mnVibration_804A0868;
 static MnVibrationJointAssets mnVibration_804A0878;
 static MnVibrationJointAssets mnVibration_804A0888;
 static MnVibrationJointAssets mnVibration_804A0898;
+#endif
 
 /// --- Function Implementation ---
 

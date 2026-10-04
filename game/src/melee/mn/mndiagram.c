@@ -57,8 +57,20 @@ typedef struct mnDiagram_PopupAnimTableHead {
     /* 0x00 */ Point3d points[3];
 } mnDiagram_PopupAnimTableHead;
 
+#ifdef TARGET_PC
+// mnDiagram_NameDisplayOrder follows mnDiagram_FighterDisplayOrder only in
+// the GameCube's data layout, and mnDiagram_SortNamesByKOs reaches it through
+// mnDiagram_Assets; one block holds both
+static struct {
+    u8 fighters[0x1C];
+    u8 names[GM_NAMETAG_COUNT];
+} mnDiagram_DisplayOrders;
+#define mnDiagram_FighterDisplayOrder (mnDiagram_DisplayOrders.fighters)
+#define mnDiagram_NameDisplayOrder (mnDiagram_DisplayOrders.names)
+#else
 u8 mnDiagram_FighterDisplayOrder[0x1C];
 u8 mnDiagram_NameDisplayOrder[GM_NAMETAG_COUNT];
+#endif
 
 static mnDiagram_PopupAnimTableHead mnDiagram_PopupTextOffsets = {
     {
@@ -1467,7 +1479,13 @@ void mnDiagram_PopupAnimProc(HSD_GObj* arg0)
         text->default_alignment = 1;
     }
 
+#ifdef TARGET_PC
+    // mnDiagram_CursorAnim follows mnDiagram_PopupTextOffsets only in the
+    // GameCube's data layout
+    anim_frame = mn_8022EFD8(data->jobjs[12], &mnDiagram_CursorAnim);
+#else
     anim_frame = mn_8022EFD8(data->jobjs[12], &tbl->cursor_anim);
+#endif
     {
         HSD_Text* t;
         f32 y;
@@ -1481,7 +1499,11 @@ void mnDiagram_PopupAnimProc(HSD_GObj* arg0)
     }
     text->default_alignment = 1;
 
+#ifdef TARGET_PC
+    if (anim_frame == mnDiagram_CursorAnim.end_frame) {
+#else
     if (anim_frame == tbl->cursor_anim.end_frame) {
+#endif
         HSD_GObjProc_RemoveProc(HSD_GObj_CurrentInvokedProc);
     }
 }
