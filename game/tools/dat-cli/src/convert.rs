@@ -283,6 +283,10 @@ pub struct Converter<'a> {
     out: Vec<u8>,
     /// Where each converted field, element and object went.
     map: BTreeMap<u32, u64>,
+    /// Where the end of each typed object went, for pointers one past it.
+    /// Only a fallback: the next object often starts at the same offset,
+    /// and a pointer there means that object.
+    ends: BTreeMap<u32, u64>,
     /// Pointer words to fill once everything is placed: where, and the
     /// offset they point to in the original data.
     slots: Vec<(u64, u32)>,
@@ -308,6 +312,7 @@ impl<'a> Converter<'a> {
             externs: archive.extern_slots(),
             out: Vec::new(),
             map: BTreeMap::new(),
+            ends: BTreeMap::new(),
             slots: Vec::new(),
             script_slots: Vec::new(),
             stats: Stats::default(),
@@ -346,7 +351,7 @@ impl<'a> Converter<'a> {
                         let dst = span.dst + i * layout.size;
                         self.value(src, die, dst);
                     }
-                    self.map.entry(span.end).or_insert(span.dst + layout.size * count);
+                    self.ends.entry(span.end).or_insert(span.dst + layout.size * count);
                     self.stats.typed_bytes += layout.size * count;
                 }
             }
@@ -538,6 +543,15 @@ impl<'a> Converter<'a> {
     /// Where an offset in the original data went.
     fn locate(&mut self, spans: &[Span], src: u32) -> u64 {
         if let Some(&dst) = self.map.get(&src) {
+            return dst;
+        }
+        // An object starting here was placed first; past that, the end of
+        // the object before it
+        let at = spans.partition_point(|s| s.src < src);
+        if let Some(span) = spans.get(at).filter(|s| s.src == src) {
+            return span.dst;
+        }
+        if let Some(&dst) = self.ends.get(&src) {
             return dst;
         }
         let index = spans.partition_point(|s| s.src <= src).saturating_sub(1);
