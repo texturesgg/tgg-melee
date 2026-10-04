@@ -58,7 +58,11 @@ void un_8031D9E4(int arg0, int arg1, int arg2)
 }
 
 void un_8031D9F8(CharacterKind char_kind, int costume, int spawn_mode,
+#ifdef TARGET_PC
+                 u8* spawn_count)
+#else
                  int spawn_count)
+#endif
 {
     s32 pad0;
     s32 pad1;
@@ -93,7 +97,11 @@ void un_8031D9F8(CharacterKind char_kind, int costume, int spawn_mode,
     Player_80032768(0, &initial_pos);
     Player_80036F34(0, 8);
 
+#ifdef TARGET_PC
+    counts = spawn_count;
+#else
     counts = (u8*) spawn_count;
+#endif
     pos = grLib_801C9A10();
     for (i = 1; i < 4; i++) {
         Player_80036E20(CKind_Kirby, un_804D6F74, 6);
@@ -220,8 +228,13 @@ void vi0501_Scene_OnEnter(void* arg)
         HSD_GObj_SetupProc(model_gobj, mn_8022EAE0, 0x17);
     }
 
+#ifdef TARGET_PC
+    un_8031D9F8(desc->p1_char_index, desc->p1_costume_index,
+                desc->p2_costume_index, (u8*) &desc->spawn_count);
+#else
     un_8031D9F8(desc->p1_char_index, desc->p1_costume_index,
                 desc->p2_costume_index, (int) (&desc->spawn_count));
+#endif
     lbAudioAx_800237A8(0x20B, 0x7F, 0x40);
     lbAudioAx_800237A8(0x20C, 0x7F, 0x40);
 }
