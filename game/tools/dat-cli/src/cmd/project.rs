@@ -160,6 +160,34 @@ impl Project {
                     rooted,
                     result,
                 })?;
+                // `packed`: a root whose data is more archives, which the
+                // game copies out and loads one at a time
+                for (public, symbol) in archive.named_publics() {
+                    let public = String::from_utf8_lossy(public);
+                    let packed = self
+                        .symbols
+                        .lookup(&public, &file)
+                        .is_some_and(|e| e.other.iter().any(|a| a == "packed"));
+                    let Some(data) = archive.data.get(symbol.offset as usize..)
+                    else {
+                        continue;
+                    };
+                    if !packed {
+                        continue;
+                    }
+                    for (inner_at, inner) in Archive::parse_run(data) {
+                        let (rooted, result) = self.walk(&file, &inner);
+                        let size = inner.header.file_size as usize;
+                        each(Walked {
+                            file: &file,
+                            name: format!("{file}:{public}@{inner_at:#X}"),
+                            archive: &inner,
+                            bytes: &data[inner_at..inner_at + size],
+                            rooted,
+                            result,
+                        })?;
+                    }
+                }
             }
         }
         Ok(())

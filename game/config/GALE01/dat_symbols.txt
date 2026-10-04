@@ -1,5 +1,5 @@
 // Fighter animations, named by ftData tables
-*_figatree = Pl??AJ.dat; // type:FigaTree
+*_figatree = *; // type:FigaTree
 
 // Named by HSD's exporter conventions. The first match wins.
 *_matanim_joint = *; // type:HSD_MatAnimJoint
@@ -57,8 +57,9 @@ yakumono_param = GrVe.*; // type:grVenom_YakumonoParam
 yakumono_param = GrYt.*; // type:YorsterParams
 yakumono_param = GrZe.*; // type:grZe_YakumonoParam
 
-// Demo motions: packed archives the game relocates itself, like Pl??AJ
-ftDemo*MotionFile* = *; // type:u8[]
+// Demo motions: archives packed like Pl??AJ, which the game copies out and
+// loads one at a time; `packed` converts each
+ftDemo*MotionFile* = *; // type:u8[] packed
 
 // Scene lights: null-terminated LightList* arrays (Toy_LoadLObjList loops
 // while (*list != NULL)). The loaders record only the element type, and the
