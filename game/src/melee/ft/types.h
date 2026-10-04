@@ -991,11 +991,11 @@ struct ftData {
         /* +13 */ u8 x13;
         /* +14 */ u8 x14;
     }* x8;
-    /// @todo Count: #ftData_Table_Unk0 of the fighter's kind.
-    /*  +C */ Fighter_WaitAnimData* xC DAT_EXTENT;
+    /*  +C */ Fighter_WaitAnimData* xC
+        DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
     /* +10 */ u8 (*x10)[2];
-    /// @todo Count: #ftData_UnkIntPairs of the fighter's kind.
-    /* +14 */ Fighter_WaitAnimData* x14 DAT_EXTENT;
+    /* +14 */ Fighter_WaitAnimData* x14
+        DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
     /* +18 */ u8 (*x18)[2];
     /* +1C */ ftData_x1C** x1C DAT_EXTENT; ///< Up to one per #Fighter::x8B0
     /* +20 */ ftData_x20* x20;
