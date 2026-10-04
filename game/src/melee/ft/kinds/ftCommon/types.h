@@ -33,7 +33,7 @@ union ftCommon_MotionVars {
     struct ftCommon_MotionVars_common {
         /* fp+2340 */ int x0;
         /* fp+2344 */ Vec3 x4;
-        /* fp+2350 */ UNK_T x10;
+        /* fp+2350 */ int x10;
         /* fp+2354 */ float x14;
         /* fp+2358 */ float x18;
         /* fp+235C */ float x1C;
@@ -130,8 +130,8 @@ union ftCommon_MotionVars {
         /* fp+2340 */ float x0;
         /* fp+2344 */ int x4;
         /* fp+2348 */ int x8;
-        /* fp+234C */ UNK_T xC;
-        /* fp+2350 */ UNK_T x10;
+        /* fp+234C */ int xC;
+        /* fp+2350 */ int x10;
         /* fp+2354 */ float x14;
         /* fp+2358 */ u8 x18;
         /* fp+2359 */ u8 x19;
@@ -157,7 +157,7 @@ union ftCommon_MotionVars {
         /* fp+235C */ int x1C;
         /* fp+2360 */ int x20;
         /* fp+2364 */ int x24;
-        /* fp+2368 */ UNK_T x28;
+        /* fp+2368 */ int x28;
         /* fp+236C */ float x2C;
     } guard;
     struct ftCommon_MotionVars_itemget {
@@ -176,8 +176,8 @@ union ftCommon_MotionVars {
         /* fp+234C */ int xC;
         /* fp+2350 */ float x10;
         /* fp+2354 */ int x14;
-        /* fp+2358 */ UNK_T x18;
-        /* fp+235C */ UNK_T x1C;
+        /* fp+2358 */ int x18;
+        /* fp+235C */ int x1C;
         /* fp+2360 */ int x20;
     } itemthrow;
     struct ftCommon_MotionVars_itemthrow4 {
@@ -278,10 +278,10 @@ union ftCommon_MotionVars {
         /* fp+2348 */ Vec2 x8;
         /* fp+2350 */ Vec2 x10;
         /* fp+2358 */ bool x18;
-        /* fp+235C */ UNK_T x1C;
-        /* fp+2360 */ UNK_T x20;
-        /* fp+2364 */ UNK_T x24;
-        /* fp+2368 */ UNK_T x28;
+        /* fp+235C */ int x1C;
+        /* fp+2360 */ int x20;
+        /* fp+2364 */ int x24;
+        /* fp+2368 */ int x28;
         /* fp+236C */ Vec3 scale;
     } capturekirby;
     struct ftCommon_MotionVars_thrownkirby {
@@ -343,7 +343,7 @@ union ftCommon_MotionVars {
         /* fp+2348 */ float x8;
     } hammerkneebend;
     struct ftCommon_MotionVars_hammerlanding {
-        /* fp+2340 */ UNK_T x0;
+        /* fp+2340 */ int x0;
         /* fp+2344 */ float x4;
     } hammerlanding;
     struct ftCommon_MotionVars_captureleadead {
