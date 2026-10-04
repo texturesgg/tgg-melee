@@ -80,7 +80,13 @@ typedef struct _HSD_PSCmdList {
     float param2; /* 0x34 */
     float param3; /* 0x38 */
 
+#ifdef TARGET_PC
+    /// The script in the bank. The header is a copy in the native byte
+    /// order, built by #psInitDataBankLoad, so the script does not follow it.
+    u8* cmdList;
+#else
     u8 cmdList[1]; /* 0x3C */
+#endif
 } HSD_PSCmdList;
 
 enum PS_AppStatus {
