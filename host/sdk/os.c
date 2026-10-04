@@ -18,6 +18,8 @@
 #include <aurora/aurora.h>
 #include <dolphin/os.h>
 #include <dolphin/os/OSAlarm.h>
+#include <dolphin/os/OSError.h>
+#include <dolphin/os/OSThread.h>
 
 static pthread_mutex_t intr_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static __thread int intr_depth;
@@ -209,4 +211,48 @@ u32 OSGetConsoleSimulatedMemSize(void)
 s32 OSCheckActiveThreads(void)
 {
     return 1;
+}
+
+void OSInitAlarm(void) {}
+
+/* Exceptions and the debugger: the PC build has no PowerPC context to save
+ * or report, so the crash reporter's hooks do nothing */
+
+OSErrorHandler OSSetErrorHandler(OSError error, OSErrorHandler handler)
+{
+    (void) error;
+    (void) handler;
+    return NULL;
+}
+
+u32 OSSaveContext(OSContext* context)
+{
+    (void) context;
+    return 0;
+}
+
+BOOL DBIsDebuggerPresent(void)
+{
+    return 0;
+}
+
+/* Only the debug console's crash reporter starts a thread */
+
+BOOL OSCreateThread(OSThread* thread, void* (*func)(void*), void* param,
+                    void* stack, u32 stackSize, OSPriority priority, u16 attr)
+{
+    (void) thread;
+    (void) func;
+    (void) param;
+    (void) stack;
+    (void) stackSize;
+    (void) priority;
+    (void) attr;
+    return 0;
+}
+
+s32 OSResumeThread(OSThread* thread)
+{
+    (void) thread;
+    return 0;
 }
