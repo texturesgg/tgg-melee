@@ -13,8 +13,8 @@
 *_image = *; // type:u8[]
 *_tlut = *; // type:u16[]
 
-// SISLib text: string tables, loaded by name from a parameter
-SIS_*Data* = Sd*.dat; // type:u8*[]
+// SISLib font tables: glyph images, widths and encoded strings
+SIS_*Data* = Sd*.dat; // type:SisTable
 
 // Stage parameters: each stage's code casts them to its own type
 yakumono_param = GrBb.dat; // type:grBb_YakumonoParam
