@@ -187,8 +187,11 @@ typedef struct _HSD_Tlut {
     u16 n_entries;
 } HSD_Tlut;
 
+/// Palette entries, in the order #GXInitTlutObj uploads them.
+typedef u16 HSD_TlutData DAT_BLOB;
+
 typedef struct _HSD_TlutDesc {
-    u16* lut DAT_COUNT(n_entries);
+    HSD_TlutData* lut DAT_COUNT(n_entries);
     GXTlutFmt fmt;
     u32 tlut_name;
     u16 n_entries;

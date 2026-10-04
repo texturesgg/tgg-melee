@@ -239,7 +239,7 @@ type instead.
 | `DAT_SCRIPT_LENGTHS(len...)` | A `DAT_SCRIPT` whose interpreter has no length table: every opcode's length, from 0. |
 | `DAT_SCRIPT_END(op...)` | Beside either: the opcodes that end a script, instead of 0. |
 | `DAT_TERMINATED(value)` | Pointer to elements up to one whose first word (or whole value, if smaller) is `value` and not a relocated pointer: `0` for null-terminated lists, `GX_VA_NULL` for vertex descriptors, `-1` for `s8` lists. On a member, or on a pointer typedef for nested lists. |
-| `DAT_BLOB` | On a `u8` typedef: one format of bytes the archive doesn't break down: keyframe streams (`HSD_FObjData`), texels (`HSD_ImageData`), display lists (`HSD_DisplayList`). The size comes from the pointer, e.g. `DAT_COUNT(length)`. Raw `u8` data stays unexplained. |
+| `DAT_BLOB` | On a `u8` or `u16` typedef: one format of bytes the archive doesn't break down: keyframe streams (`HSD_FObjData`), texels (`HSD_ImageData`), palettes (`HSD_TlutData`), display lists (`HSD_DisplayList`). The bytes are copied as they are, in the console's byte order, whatever the element type. The size comes from the pointer, e.g. `DAT_COUNT(length)`. Raw `u8` data stays unexplained. |
 
 Expressions are C. Names resolve to fields of the enclosing record, then
 bindings, then globals of the code, then macros and enum constants. A
