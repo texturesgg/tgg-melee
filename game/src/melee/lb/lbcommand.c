@@ -71,7 +71,7 @@ void Command_05(CommandInfo* info)
 {
     NEXT_CMD(info);
     info->event_return[info->loop_count++] = info->x8.u + 1;
-    info->x8.u = SCRIPT_PTR(info->x8.u->Command_05.ptr);
+    info->x8.u = SCRIPT_PTR(info->x8.u, Command_05.ptr);
 }
 
 /// Return
@@ -84,7 +84,7 @@ void Command_06(CommandInfo* info)
 void Command_07(CommandInfo* info)
 {
     NEXT_CMD(info);
-    info->x8.u = SCRIPT_PTR(info->x8.u->Command_07.ptr);
+    info->x8.u = SCRIPT_PTR(info->x8.u, Command_07.ptr);
 }
 
 /// SetTimerAnimation

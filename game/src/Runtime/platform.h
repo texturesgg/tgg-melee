@@ -189,22 +189,22 @@ typedef bool (*Predicate)(void);
 /// @def SCRIPT_U32
 /// A halfword or word read from (or written to) a script some other way.
 /// @def SCRIPT_PTR
-/// The command a script's pointer field refers to: on the PC, the field
-/// holds the target's offset from the field.
+/// The command a script command's pointer field refers to: on the PC, the
+/// field holds the target's offset from the command, which it begins.
 #ifdef TARGET_PC
 #define SCRIPT_ORDER_BEGIN _Pragma("scalar_storage_order big-endian")
 #define SCRIPT_ORDER_END _Pragma("scalar_storage_order default")
 #define SCRIPT_U16(x) __builtin_bswap16(x)
 #define SCRIPT_S16(x) ((s16) __builtin_bswap16(x))
 #define SCRIPT_U32(x) __builtin_bswap32(x)
-#define SCRIPT_PTR(field) ((void*) ((u8*) &(field) + (field)))
+#define SCRIPT_PTR(cmd, field) ((void*) ((u8*) (cmd) + (cmd)->field))
 #else
 #define SCRIPT_ORDER_BEGIN
 #define SCRIPT_ORDER_END
 #define SCRIPT_U16(x) (x)
 #define SCRIPT_S16(x) (x)
 #define SCRIPT_U32(x) (x)
-#define SCRIPT_PTR(field) (field)
+#define SCRIPT_PTR(cmd, field) ((cmd)->field)
 #endif
 
 #endif
