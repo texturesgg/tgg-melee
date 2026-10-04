@@ -237,7 +237,7 @@ type instead.
 | `DAT_BIND(T::f, value)` | `T::f` is `value` for everything reached through this member. |
 | `DAT_SCRIPT(table, len...)` | Pointer to a command script: opcode in the top 6 bits, lengths in words from the listed values, then from `table` in the code. Ends at opcode 0; relocated words point to more script. |
 | `DAT_TERMINATED(value)` | Pointer to elements up to one whose first word (or whole value, if smaller) is `value` and not a relocated pointer: `0` for null-terminated lists, `GX_VA_NULL` for vertex descriptors, `-1` for `s8` lists. On a member, or on a pointer typedef for nested lists. |
-| `DAT_BLOB` | On a `u8` typedef: one format of bytes the archive doesn't break down: keyframe streams (`HSD_FObjData`), texels (`HSD_ImageData`), display lists (`HSD_DisplayList`). The size comes from the pointer, e.g. `DAT_COUNT(length)`. Raw `u8` data stays unexplained. |
+| `DAT_BLOB` | On a `u8` or `u16` typedef: one format of bytes the archive doesn't break down: keyframe streams (`HSD_FObjData`), texels (`HSD_ImageData`), palettes (`HSD_TlutData`), display lists (`HSD_DisplayList`). The bytes are copied as they are, in the console's byte order, whatever the element type. The size comes from the pointer, e.g. `DAT_COUNT(length)`. Raw `u8` data stays unexplained. |
 
 Expressions are C. Names resolve to fields of the enclosing record, then
 bindings, then macros and enum constants. `_index` is the element index
