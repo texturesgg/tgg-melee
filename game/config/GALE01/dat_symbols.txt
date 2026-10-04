@@ -33,6 +33,7 @@ yakumono_param = GrKr.dat; // type:grKraid_YakumonoParam
 yakumono_param = GrMc.dat; // type:grMc_YakumonoParam
 yakumono_param = GrNBa.dat; // type:grBattle_YakumonoParam
 yakumono_param = GrNBr.dat; // type:grBigBlueRoute_YakumonoParam
+yakumono_param = GrNLa.dat; // type:grLast_YakumonoParam
 yakumono_param = GrNPo.dat; // type:grPushon_YakumonoParam
 yakumono_param = GrNSr.dat; // type:grShrineRoute_YakumonoParam
 yakumono_param = GrNZr.dat; // type:grZebesRoute_YakumonoParam
@@ -43,6 +44,8 @@ yakumono_param = GrSt.dat; // type:grStory_YakumonoParam
 yakumono_param = GrTFc.dat; // type:grTFalco_YakumonoParam
 yakumono_param = GrTFx.dat; // type:grTFox_YakumonoParam
 yakumono_param = GrTGn.dat; // type:grTGn_YakumonoParam
+yakumono_param = GrTMt.dat; // type:grTMewtwo_UnkStruct
+yakumono_param = GrTPr.dat; // type:grTPrSpecialParams
 yakumono_param = GrVe.dat; // type:grVenom_YakumonoParam
 yakumono_param = GrZe.dat; // type:grZe_YakumonoParam
 
