@@ -698,7 +698,8 @@ struct ftData_x8_x8 {
 
 struct FtPartsDesc {
     /*  +0 */ u32 model_num;
-    /*  +4 */ void* (*vis_table)[4];
+    /// Per costume, one #FtPartsVisLookup per model.
+    /*  +4 */ FtPartsVisLookup* (*vis_table)[4];
 };
 
 typedef struct ftData_x20 {
