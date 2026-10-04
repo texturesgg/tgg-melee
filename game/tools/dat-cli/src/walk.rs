@@ -120,6 +120,10 @@ pub struct Walk {
     pub laid: Vec<(u32, DieId, u64)>,
     /// `DAT_SCRIPT` scripts: each command's offset and length in words.
     pub commands: BTreeMap<u32, u32>,
+    /// Raw bytes the walk reached through a byte type (`u8`, `char`):
+    /// from each start, the furthest end. Known to be bytes, unlike data
+    /// nothing reaches.
+    pub bytes: BTreeMap<u32, u32>,
 }
 
 /// Names a `DAT_BIND` gives values to, for everything reached through the
@@ -166,6 +170,8 @@ pub struct Walker<'a> {
     /// was reached.
     queue: Vec<(u32, DieId, String, Env)>,
     env: Env,
+    /// Bindings every root starts with (`bind:` in `dat_symbols.txt`).
+    roots_env: Env,
 }
 
 impl<'a> Walker<'a> {
@@ -198,12 +204,31 @@ impl<'a> Walker<'a> {
             scripts: HashSet::new(),
             queue: Vec::new(),
             env: None,
+            roots_env: None,
         }
+    }
+
+    /// Give `name` the value of `value` for everything walked from the
+    /// roots that follow, until the next call to `unbind_roots`. A value
+    /// that cannot be evaluated is left out.
+    pub fn bind_root(&mut self, name: &str, value: &Expr) {
+        if let Some(value) = eval_expr(self.macros, value, &|_| None) {
+            self.roots_env = Some(Rc::new(Scope {
+                name: name.to_owned(),
+                value,
+                outer: self.roots_env.take(),
+            }));
+        }
+    }
+
+    pub fn unbind_roots(&mut self) {
+        self.roots_env = None;
     }
 
     /// Walk everything reachable from an object of type `die` at `offset`.
     pub fn root(&mut self, offset: u32, die: DieId, name: &str) {
-        self.queue.push((offset, die, name.to_owned(), None));
+        self.queue
+            .push((offset, die, name.to_owned(), self.roots_env.clone()));
         while let Some((offset, die, path, env)) = self.queue.pop() {
             self.env = env;
             self.object(offset, die, path);
@@ -220,6 +245,7 @@ impl<'a> Walker<'a> {
         count: Option<u64>,
         name: &str,
     ) {
+        self.env = self.roots_env.clone();
         let raw = element;
         let Some(element) = self.resolve(Some(element)) else {
             return;
@@ -278,6 +304,7 @@ impl<'a> Walker<'a> {
         }
         for i in 0..count {
             let at = offset + (i * size) as u32;
+            self.env = self.roots_env.clone();
             self.layout(at, element, &format!("{name}[{i}]"), None);
             while let Some((offset, die, path, env)) = self.queue.pop() {
                 self.env = env;
@@ -307,7 +334,9 @@ impl<'a> Walker<'a> {
             .paths
             .entry(offset)
             .or_insert_with(|| path.clone());
-        self.layout(offset, die, &path, None);
+        // Unresolved, so that typedef tags on the type (a DAT_TERMINATED
+        // element pointer, say) still apply
+        self.layout(offset, raw, &path, None);
     }
 
     /// Lay the type `die` over the data at `offset`. `parent` is the record
@@ -324,6 +353,17 @@ impl<'a> Walker<'a> {
         }
         if let Some(target) = self.typedef_type(die) {
             return self.typed(offset, target, path);
+        }
+        // A pointer typedef with a `DAT_COUNT`: evaluated where the pointer
+        // is, against the record holding it and the bindings in effect, so
+        // that an element of a table of pointers can be counted
+        if let Some(count) = self.typedef_count(die) {
+            let count = eval_expr(self.macros, &count, &|name| {
+                self.name(parent, name)
+            });
+            if let Some(count) = count {
+                return self.counted(offset, die, None, count, path, &[], parent);
+            }
         }
         let Some(die) = self.resolve(Some(die)) else {
             return;
@@ -882,6 +922,30 @@ impl<'a> Walker<'a> {
         None
     }
 
+    /// A `DAT_COUNT` on a typedef, or one it names.
+    fn typedef_count(&self, mut die: DieId) -> Option<Expr> {
+        while let Some(ty) = self.graph.types.get(&die) {
+            let TypeKind::Typedef {
+                target: Some(target),
+            } = ty.kind
+            else {
+                return None;
+            };
+            let count =
+                ty.annotations.iter().find_map(|a| {
+                    match DatTag::parse(self.graph.str(a.value?))? {
+                        DatTag::Count(count) => Some(count),
+                        _ => None,
+                    }
+                });
+            if count.is_some() {
+                return count;
+            }
+            die = target;
+        }
+        None
+    }
+
     fn script_tag(&self, member: &Member) -> Option<Script> {
         member.annotations.iter().find_map(|a| {
             match DatTag::parse(self.graph.str(a.value?))? {
@@ -1020,6 +1084,14 @@ impl<'a> Walker<'a> {
     /// they are raw bytes.
     fn typed_extent(&mut self, offset: u32, die: DieId, count: u64) {
         if self.is_raw(die) {
+            if let Some(size) = self
+                .resolve(Some(die))
+                .and_then(|die| self.canonical.byte_size(self.graph, die))
+            {
+                let end = offset + (size * count) as u32;
+                let furthest = self.walk.bytes.entry(offset).or_insert(end);
+                *furthest = end.max(*furthest);
+            }
             return;
         }
         let Some(size) = self
