@@ -185,8 +185,10 @@ typedef struct {
 } ItHurtBoneDesc;
 
 typedef struct {
+    /// @brief How many #descs #it_8027163C (itcoll.c) copies, which asserts
+    /// it is at most 2.
     s32 count;
-    ItHurtBoneDesc* descs;
+    ItHurtBoneDesc* descs DAT_COUNT(count);
 } ItHurtBoneList;
 
 struct Article {
