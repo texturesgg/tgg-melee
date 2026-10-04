@@ -33,6 +33,9 @@ void DrawRectangle(f32 x_min, f32 y_min, f32 w, f32 h, GXColor* color)
     GXColor4u8(color->r, color->g, color->b, color->a);
     GXPosition2f32(x_min, y_max);
     GXColor4u8(color->r, color->g, color->b, color->a);
+#ifdef TARGET_PC
+    GXEnd();
+#endif
 }
 
 static u8 lbl_80408630[0x268] = {
@@ -116,6 +119,9 @@ f32 DrawASCII(int chr, float x, float y, GXColor* color)
             py = lbl_804D6074 * 0.9 + y;
             GXPosition2f32(px, py);
             GXColor4u8(color->r, color->g, color->b, color->a);
+#ifdef TARGET_PC
+            GXEnd();
+#endif
             return lbl_804D6070;
         }
         case ':': {
@@ -124,6 +130,9 @@ f32 DrawASCII(int chr, float x, float y, GXColor* color)
             GXColor4u8(color->r, color->g, color->b, color->a);
             GXPosition2f32(lbl_804D6070 * 0.3 + x, lbl_804D6074 * 0.7 + y);
             GXColor4u8(color->r, color->g, color->b, color->a);
+#ifdef TARGET_PC
+            GXEnd();
+#endif
             return lbl_804D6070;
         }
         case '-':
@@ -176,6 +185,9 @@ f32 DrawASCII(int chr, float x, float y, GXColor* color)
         GXPosition2f32(lbl_804D6070 * (0.11F * (p1 >> 4)) + x,
                        lbl_804D6074 * (0.11F * (p1 & 0xF)) + y);
         GXColor4u8(color->r, color->g, color->b, color->a);
+#ifdef TARGET_PC
+        GXEnd();
+#endif
     }
     return lbl_804D6070;
 }
@@ -301,8 +313,13 @@ void hsd_80391E18(const u8* list, f32 x1, f32 y1, f32 x2, f32 y2)
 
         GXBegin(0xA8, 0, 2);
 
+#ifdef TARGET_PC
+        GXTexCoord1f32(prev_x);
+        GXTexCoord1f32(prev_y);
+#else
         GXWGFifo.f32 = prev_x;
         GXWGFifo.f32 = prev_y;
+#endif
 
         prev_x = t * dx + x1;
         prev_y = t * dy + y1;
@@ -315,6 +332,9 @@ void hsd_80391E18(const u8* list, f32 x1, f32 y1, f32 x2, f32 y2)
         GXColor4u8(r, g, b, a);
         GXPosition2f32(prev_x, prev_y);
         GXColor4u8(r, g, b, a);
+#ifdef TARGET_PC
+        GXEnd();
+#endif
     }
 }
 
@@ -374,6 +394,9 @@ void hsd_80391F28(GXColor* color, f32 x1, f32 y1, f32 x2, f32 y2, f32 count)
     GXColor4u8(color->r, color->g, color->b, color->a);
     GXPosition2f32(x2, y2);
     GXColor4u8(color->r, color->g, color->b, color->a);
+#ifdef TARGET_PC
+    GXEnd();
+#endif
 
     x = x1;
     y = y1;
@@ -388,6 +411,9 @@ void hsd_80391F28(GXColor* color, f32 x1, f32 y1, f32 x2, f32 y2, f32 count)
             GXPosition2f32(x + tick4_x, y + tick4_y);
         }
         GXColor4u8(color->r, color->g, color->b, color->a);
+#ifdef TARGET_PC
+        GXEnd();
+#endif
         x += dx / count;
         y += dy / count;
     }
@@ -420,9 +446,16 @@ GlyphEntry lbl_80408898[4] = {
     { 0xB3808000, hsd_80392194 },
 };
 
+#ifdef TARGET_PC
+/* debug_font.inc is the debug font's pixel data, generated from the DOL by
+ * the matching build and not in the decomp source; the port has no DOL, so
+ * leave the atlas zeroed. 128 glyphs is what the debug console indexes. */
+DebugFontGlyph HSD_DebugFontAtlas[128];
+#else
 DebugFontGlyph HSD_DebugFontAtlas[] = {
 #include <sysdolphin/baselib/debug_font.inc>
 };
+#endif
 
 void hsd_803921B8(void* bitmap, s32 x, s32 y, s32 dst, s32 w, s32 h,
                   s32 stride, void* tbl)
@@ -472,7 +505,8 @@ void hsd_803921B8(void* bitmap, s32 x, s32 y, s32 dst, s32 w, s32 h,
             while (bit_off < 16 && (u32) col < max_x) {
                 val = (word >> ((15 - bit_off) * 2)) & 3;
                 entry = &table[val];
-                entry->callback((u8*) shift, col, y, val, (const u8*) entry);
+                entry->callback((u8*) (uintptr_t) (u32) shift, col, y, val,
+                                (const u8*) entry);
                 bit_off++;
                 bit_x++;
                 shift += 2;
@@ -539,7 +573,8 @@ void hsd_803922FC(void* bitmap, s32 x, s32 y, s32 parity, s32 dst, s32 w,
             while (bit_off < 16 && (u32) col < max_x) {
                 val = (word >> ((15 - bit_off) * 2)) & 3;
                 entry = &((GlyphEntry*) tbl)[val];
-                entry->callback((u8*) shift, col, y, val, (const u8*) entry);
+                entry->callback((u8*) (uintptr_t) (u32) shift, col, y, val,
+                                (const u8*) entry);
                 bit_off++;
                 bit_x++;
                 shift += 2;
