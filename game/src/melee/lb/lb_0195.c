@@ -9,6 +9,10 @@
 #include <dolphin/vi.h>
 #include <sysdolphin/baselib/controller.h>
 
+#ifdef TARGET_PC
+#include <sdk/sdk.h>
+#endif
+
 struct UnkArrElem {
     /* 0x00 */ s64 x0;
     /* 0x08 */ s64 x8;

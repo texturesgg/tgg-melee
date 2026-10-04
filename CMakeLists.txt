@@ -29,7 +29,8 @@ target_include_directories(melee PRIVATE ${PORT_INCLUDES})
 # Files MeleeConfig.cmake's EXCLUSIONS drops; each one compiles here now
 target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/db/dberror.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/gm/gmmain.c")
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/gm/gmmain.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/melee/lb/lb_0195.c")
 
 add_executable(tgg-melee
     host/main.c
