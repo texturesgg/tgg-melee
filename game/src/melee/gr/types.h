@@ -260,53 +260,57 @@ struct GroundVars_flatzone2 {
 };
 
 /// @todo Should be merged with #grOldKongo_GroundVars
+/// A tilting pair of jobjs; the Jungle Japes stage ground keeps two.
+struct grKongo_Rot {
+    /* +0 */ f32 angle;
+    /* +4 */ f32 vel;
+    /* +8 */ HSD_JObj* jobj[2];
+};
+
+/// The stage ground's own state.
 struct grKongo_GroundVars {
-    /* gp+C4 */ f32 xC4;
-    /* gp+C8 */ f32 xC8;
-    /* gp+CC */ f32 xCC;
-    /* gp+D0 */ union grKongo_GroundVars_u {
-        struct grKongo_GroundVars_u_taru {
-            void* keep;
-        } taru;
-    } u;
-    /* gp+D4 */ f32 xD4;
-    /* gp+D8 */ f32 xD8;
-    /* gp+DC */ HSD_JObj* xDC;
-    /* gp+E0 */ HSD_JObj* xE0;
+    /* gp+C4 */ struct grKongo_Rot rot[2];
     /* gp+E4 */ s16 xE4;
     /* gp+E6 */ s16 xE6;
-    /* gp+E8 */ f32 xE8;
 };
 
+/// Spline platform.
 struct grKongo_GroundVars2 {
-    HSD_Spline* xC4;
-    f32 xC8;
-    s16 xCC;
-    s16 xCE;
-    f32 xD0;
-    f32 xD4;
-    f32 xD8;
-    f32 xDC;
-    f32 xE0;
-    f32 xE4;
-    f32 xE8;
+    /* gp+C4 */ HSD_Spline* xC4;
+    /* gp+C8 */ f32 xC8;
+    /* gp+CC */ f32 xCC;
+    /* gp+D0 */ f32 xD0;
+    /* gp+D4 */ f32 xD4;
+    /* gp+D8 */ f32 xD8;
+    /* gp+DC */ f32 xDC;
 };
 
-/// @todo Investigate if these extra structs could be
-/// shared among stages/other things as more are decompiled.
+/// Barrel cannon.
 struct grKongo_GroundVars3 {
     /* gp+C4 */ s16 xC4;
     /* gp+C6 */ s16 xC6;
     /* gp+C8 */ s16 xC8;
     /* gp+CA */ s16 xCA;
-    HSD_JObj* xCC;
-    HSD_JObj* xD0;
-    f32 xD4;
-    f32 xD8;
-    f32 xDC;
-    f32 xE0;
-    f32 xE4;
-    f32 xE8;
+    /* gp+CC */ s16 xCC;
+    /* gp+CE */ s16 xCE;
+    /* gp+D0 */ HSD_GObj* keep;
+    /* gp+D4 */ f32 xD4;
+    /* gp+D8 */ f32 xD8;
+    /* gp+DC */ f32 xDC;
+    /* gp+E0 */ f32 xE0;
+    /* gp+E4 */ f32 xE4;
+    /* gp+E8 */ f32 xE8;
+};
+
+/// Moving platform.
+struct grKongo_GroundVars4 {
+    /* gp+C4 */ s16 xC4;
+    /* gp+C6 */ s16 xC6;
+    /* gp+C8 */ s16 xC8;
+    /* gp+CA */ s16 xCA;
+    /* gp+CC */ f32 xCC;
+    /* gp+D0 */ f32 xD0;
+    /* gp+D4 */ f32 xD4;
 };
 
 struct grKraid_GroundVars {
@@ -1928,6 +1932,7 @@ struct Ground {
         struct grKongo_GroundVars kongo;
         struct grKongo_GroundVars2 kongo2;
         struct grKongo_GroundVars3 kongo3;
+        struct grKongo_GroundVars4 kongo4;
         struct grKraid_GroundVars kraid;
         struct grKraid_GroundVars2 kraid2;
         struct grMuteCity_GroundVars mutecity;
