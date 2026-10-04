@@ -532,9 +532,9 @@ void grKraid_801FF068(HSD_GObj* gobj, int val)
     Ground* gp = GET_GROUND(gobj);
     PAD_STACK(8);
 
-    gp->u.kraid.x1 = val;
-    grAnime_801C8138(gobj, gp->map_id, gp->u.kraid.x1);
-    temp = gp->u.kraid.x1;
+    gp->u.kraid2.x1 = val;
+    grAnime_801C8138(gobj, gp->map_id, gp->u.kraid2.x1);
+    temp = gp->u.kraid2.x1;
     gobj = Ground_GetMapGObj(1);
     gp = GET_GROUND(gobj);
     gp->u.kraid.x1 = temp;
