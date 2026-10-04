@@ -1,10 +1,12 @@
-#include "mnstagesel.h"
-
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 #include <placeholder.h>
 
 #include "forward.h"
 #include "inlines.h"
 #include "mnmain.h"
+#include "mnstagesel.h"
 #include <melee/gm/gm_unsplit.h>
 #include <melee/gm/gmmain_lib.h>
 #include <melee/lb/lb_00B0.h>
@@ -354,6 +356,19 @@ void fn_8025A310(HSD_GObj* gobj)
         return;
     }
     HSD_JObjGetTranslation(jobj, &sp1C);
+#ifdef TARGET_PC
+    {
+        /* TGG_SSS_AT="x,y" puts the cursor there once the screen has
+         * settled, so scripted runs need no cursor travel. */
+        static int frames;
+        const char* at = getenv("TGG_SSS_AT");
+        if (++frames == 100 && at != NULL) {
+            char* end;
+            sp1C.x = strtof(at, &end);
+            sp1C.y = strtof(*end == 0x2C ? end + 1 : end, NULL);
+        }
+    }
+#endif
     sp1C.x = 0.03f * mnStageSel_804D6CAC + sp1C.x;
     if (-27.0F > sp1C.x) {
         sp1C.x = -27.0F;
