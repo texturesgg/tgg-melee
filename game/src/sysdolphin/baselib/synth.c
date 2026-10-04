@@ -283,8 +283,56 @@ static void HSD_SynthSFXHeaderLoadCallback(int result, uintptr_t args,
     HSD_SynthSFXSampleLoadCallback(0, 0, NULL, 0);
 }
 
+#ifdef TARGET_PC
+// The SFX banks are big-endian sample tables the synth edits in place; until
+// the PC has a mixer they aren't read. A bank's load still completes later,
+// from an alarm, as the disc read's callback would: its owner's callback
+// often queues the next bank.
+static OSAlarm HSD_Synth_LoadAlarm;
+
+static void HSD_Synth_LoadDone(OSAlarm* alarm, OSContext* context)
+{
+    void (*cb)(int, int);
+    int entrynum;
+    int mode;
+    int i;
+    bool enabled = OSDisableInterrupts();
+
+    if (HSD_Synth_804D772C == 0) {
+        OSRestoreInterrupts(enabled);
+        return;
+    }
+    cb = HSD_Synth_804C2A60[0].x8;
+    entrynum = HSD_Synth_804C2A60[0].entrynum;
+    mode = HSD_Synth_804C2A60[0].xC;
+    HSD_Synth_804D772C -= 1;
+    for (i = 0; i < HSD_Synth_804D772C; i++) {
+        HSD_Synth_804C2A60[i] = HSD_Synth_804C2A60[i + 1];
+    }
+    OSRestoreInterrupts(enabled);
+    if (cb != NULL) {
+        cb(entrynum, mode);
+    }
+    HSD_SynthSFXLoadNewProc();
+}
+#endif
+
 void HSD_SynthSFXLoadNewProc(void)
 {
+#ifdef TARGET_PC
+    // OSSetAlarm re-arms an alarm that's already set; the alarm is created
+    // once, since creating it again would drop it from the queue's links
+    // while it's still queued
+    static bool created;
+    if (!created) {
+        OSCreateAlarm(&HSD_Synth_LoadAlarm);
+        created = true;
+    }
+    if (HSD_Synth_804D772C != 0) {
+        OSSetAlarm(&HSD_Synth_LoadAlarm, 0, HSD_Synth_LoadDone);
+    }
+    return;
+#endif
     if (HSD_Synth_804D772C != 0) {
         bool enabled = OSDisableInterrupts();
         HSD_Synth_804D6028[0] = HSD_DevComRequest(
@@ -304,15 +352,6 @@ int HSD_SynthSFXLoad(const char* filename, int bankID, void (*cb)(int, int),
                      "invalid bankID = %d; filename = %s\n", bankID, filename);
 
     entrynum = DVDConvertPathToEntrynum(filename);
-
-#ifdef TARGET_PC
-    // The SFX banks are big-endian sample tables the synth edits in place;
-    // until the PC has a mixer, report each load done without reading it
-    if (cb != NULL) {
-        cb(entrynum, mode);
-    }
-    return entrynum;
-#endif
 
     while (HSD_Synth_804D772C >= 6) {
     }

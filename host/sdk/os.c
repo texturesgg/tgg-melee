@@ -19,6 +19,7 @@
 #include <aurora/aurora.h>
 #include <dolphin/os.h>
 #include <dolphin/arq.h>
+#include <dolphin/card.h>
 #include <dolphin/os/OSAlarm.h>
 #include <dolphin/os/OSError.h>
 #include <dolphin/os/OSThread.h>
@@ -133,8 +134,10 @@ void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period,
 
 void host_run_alarms(void)
 {
-    /* ARAM transfers finish here, as the DMA interrupt would */
+    /* ARAM transfers and memory-card calls finish here, as their interrupts
+     * would */
     aurora_arq_deliver();
+    aurora_card_deliver();
 
     OSTime now = OSGetTime();
     BOOL intr = OSDisableInterrupts();

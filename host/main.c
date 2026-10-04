@@ -79,6 +79,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    host_input_script_open();
     host_os_init();
     host_vi_begin();
     return melee_main();

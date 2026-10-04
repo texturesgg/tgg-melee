@@ -1,0 +1,92 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Scripted input, for running the game without a controller (tests, and
+ * off-screen checks). $TGG_INPUT_SCRIPT names a file of lines
+ *
+ *     <frame> [buttons and sticks...]
+ *
+ * Each line sets port 1's state from that frame (the retrace count) until
+ * the next line: buttons are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
+ * are SX=<n> SY=<n> CX=<n> CY=<n> (-128..127). A line with no buttons
+ * releases everything. Lines starting with # are comments.
+ */
+#include <dolphin/pad.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "host.h"
+
+#define MAX_STEPS 4096
+
+static struct {
+    unsigned frame;
+    PADStatus status;
+} steps[MAX_STEPS];
+static int step_count;
+static int next_step;
+
+static void parse_token(const char* token, PADStatus* status)
+{
+    static const struct {
+        const char* name;
+        u16 bit;
+    } buttons[] = {
+        { "A", PAD_BUTTON_A },        { "B", PAD_BUTTON_B },
+        { "X", PAD_BUTTON_X },        { "Y", PAD_BUTTON_Y },
+        { "Z", PAD_TRIGGER_Z },       { "L", PAD_TRIGGER_L },
+        { "R", PAD_TRIGGER_R },       { "START", PAD_BUTTON_START },
+        { "UP", PAD_BUTTON_UP },      { "DOWN", PAD_BUTTON_DOWN },
+        { "LEFT", PAD_BUTTON_LEFT },  { "RIGHT", PAD_BUTTON_RIGHT },
+    };
+    for (size_t i = 0; i < sizeof(buttons) / sizeof(buttons[0]); i++) {
+        if (strcmp(token, buttons[i].name) == 0) {
+            status->button |= buttons[i].bit;
+            return;
+        }
+    }
+    int value;
+    if (sscanf(token, "SX=%d", &value) == 1) {
+        status->stickX = (s8) value;
+    } else if (sscanf(token, "SY=%d", &value) == 1) {
+        status->stickY = (s8) value;
+    } else if (sscanf(token, "CX=%d", &value) == 1) {
+        status->substickX = (s8) value;
+    } else if (sscanf(token, "CY=%d", &value) == 1) {
+        status->substickY = (s8) value;
+    } else {
+        fprintf(stderr, "input script: unknown input \"%s\"\n", token);
+    }
+}
+
+void host_input_script_open(void)
+{
+    const char* path = getenv("TGG_INPUT_SCRIPT");
+    FILE* file = path != NULL ? fopen(path, "r") : NULL;
+    if (file == NULL) {
+        return;
+    }
+    char line[512];
+    while (step_count < MAX_STEPS && fgets(line, sizeof(line), file) != NULL) {
+        char* token = strtok(line, " \t\r\n");
+        if (token == NULL || token[0] == '#') {
+            continue;
+        }
+        steps[step_count].frame = (unsigned) strtoul(token, NULL, 10);
+        memset(&steps[step_count].status, 0, sizeof(PADStatus));
+        while ((token = strtok(NULL, " \t\r\n")) != NULL) {
+            parse_token(token, &steps[step_count].status);
+        }
+        step_count++;
+    }
+    fclose(file);
+}
+
+void host_input_script_frame(unsigned frame)
+{
+    while (next_step < step_count && steps[next_step].frame <= frame) {
+        PADSetVirtualStatus(0, &steps[next_step].status);
+        next_step++;
+    }
+}
