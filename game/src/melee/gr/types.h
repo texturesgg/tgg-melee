@@ -2012,7 +2012,10 @@ struct UnkStageDat_x8_t {
     /* +1C */ HSD_FogDesc* x1C;
     /* +20 */ GrJoint* unk20;
     /* +24 */ s32 unk24; // size of unk20 array
-    /* +28 */ UNK_T x28;
+    /// One byte per animation in #anims: grAnime_801C7C1C and
+    /// grAnime_801C8138 read `x28[anim_id]` and set #HSD_AObj flags when it
+    /// is non-zero.
+    /* +28 */ u8* x28;
     /* +2C */ s16* x2C;
     /* +30 */ int x30;
 };
