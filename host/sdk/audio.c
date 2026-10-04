@@ -15,8 +15,9 @@
  * or to a WAV file when $TGG_AUDIO_DUMP names one (no device is opened then).
  *
  * Emulated per voice: ADPCM/PCM16/PCM8 decode, loop and end addresses,
- * linear resampling, the volume envelope, the main L/R mix and ITD delays.
- * Not emulated: the auxiliary buses (reverb, delay), surround, the FIR.
+ * linear resampling, the volume envelope, the main L/R mix, ITD delays and
+ * the two auxiliary buses, which run the game's effects (the standard reverb
+ * and the delay; AXFX implements them). Not emulated: surround, the FIR.
  */
 #include <math.h>
 #include <stdio.h>
@@ -58,6 +59,7 @@ typedef struct {
     s32 vol; /* 0x8000 is unity */
     s32 delta;
     float gain_l, gain_r;
+    float aux_gain[4]; /* bus A left and right, bus B left and right */
     s16 itd_hist[64];
     u32 itd_pos;
 } Dsp;
@@ -66,6 +68,8 @@ static AXVPB voices[VOICES];
 static Dsp dsp[VOICES];
 static bool voice_used[VOICES];
 static void (*frame_callback)(void);
+static void (*aux_callback[2])(void*, void*);
+static void* aux_context[2];
 
 static const u8* aram;
 static u32 aram_size;
@@ -144,7 +148,10 @@ static void output_write(const s16* samples, u32 frames)
         wav_bytes += frames * 4;
         wav_header();
     } else if (stream != NULL) {
-        SDL_PutAudioStreamData(stream, samples, (int) (frames * 4));
+        /* A device that isn't taking samples mustn't make them pile up */
+        if (SDL_GetAudioStreamQueued(stream) < AX_RATE * 4 / 2) {
+            SDL_PutAudioStreamData(stream, samples, (int) (frames * 4));
+        }
     }
 }
 
@@ -220,7 +227,8 @@ static s32 voice_next(int i)
     return sample;
 }
 
-static void voice_render(int i, float* out_l, float* out_r)
+static void voice_render(int i, float* out_l, float* out_r,
+                         float aux[2][2][AX_FRAME])
 {
     Dsp* d = &dsp[i];
     AXPB* pb = &voices[i].pb;
@@ -229,6 +237,15 @@ static void voice_render(int i, float* out_l, float* out_r)
     const float step_l = (target_l - d->gain_l) / AX_FRAME;
     const float step_r = (target_r - d->gain_r) / AX_FRAME;
     float gl = d->gain_l, gr = d->gain_r;
+    const float aux_target[4] = { pb->mix.vAuxAL / 32768.0f,
+                                  pb->mix.vAuxAR / 32768.0f,
+                                  pb->mix.vAuxBL / 32768.0f,
+                                  pb->mix.vAuxBR / 32768.0f };
+    float aux_step[4], ga[4];
+    for (int k = 0; k < 4; k++) {
+        aux_step[k] = (aux_target[k] - d->aux_gain[k]) / AX_FRAME;
+        ga[k] = d->aux_gain[k];
+    }
 
     /* The interaural delays move one sample a frame towards their targets */
     if (pb->itd.flag != 0) {
@@ -260,12 +277,20 @@ static void voice_render(int i, float* out_l, float* out_r)
         gr += step_r;
         out_l[n] += sl * v * gl;
         out_r[n] += sr * v * gr;
+        for (int k = 0; k < 4; k++) {
+            ga[k] += aux_step[k];
+        }
+        aux[0][0][n] += sl * v * ga[0];
+        aux[0][1][n] += sr * v * ga[1];
+        aux[1][0][n] += sl * v * ga[2];
+        aux[1][1][n] += sr * v * ga[3];
         d->vol += d->delta;
         if (d->vol < 0) d->vol = 0;
         if (d->vol > 0xFFFF) d->vol = 0xFFFF;
     }
     d->gain_l = target_l;
     d->gain_r = target_r;
+    memcpy(d->aux_gain, aux_target, sizeof(aux_target));
 
     /* What the DSP writes back to the parameter block */
     pb->addr.currentAddressHi = d->cur >> 16;
@@ -281,9 +306,28 @@ static void voice_render(int i, float* out_l, float* out_r)
 static void ax_frame(void)
 {
     float l[AX_FRAME] = { 0 }, r[AX_FRAME] = { 0 };
+    float aux[2][2][AX_FRAME] = { 0 };
     for (int i = 0; i < VOICES; i++) {
         if (voice_used[i] && dsp[i].run) {
-            voice_render(i, l, r);
+            voice_render(i, l, r, aux);
+        }
+    }
+    /* Each effect turns what was sent to its bus into what the bus adds to
+     * the output; a bus with no effect is dropped */
+    for (int bus = 0; bus < 2; bus++) {
+        if (aux_callback[bus] == NULL) {
+            continue;
+        }
+        long buf[3][AX_FRAME] = { { 0 } };
+        for (int n = 0; n < AX_FRAME; n++) {
+            buf[0][n] = lrintf(aux[bus][0][n]);
+            buf[1][n] = lrintf(aux[bus][1][n]);
+        }
+        struct AXFX_BUFFERUPDATE update = { buf[0], buf[1], buf[2] };
+        aux_callback[bus](&update, aux_context[bus]);
+        for (int n = 0; n < AX_FRAME; n++) {
+            l[n] += (float) buf[0][n];
+            r[n] += (float) buf[1][n];
         }
     }
     s16* out = ring[frames_made % RING_FRAMES];
@@ -369,14 +413,14 @@ void AXRegisterCallback(void (*callback)())
 
 void AXRegisterAuxACallback(void (*callback)(void*, void*), void* context)
 {
-    (void) callback;
-    (void) context;
+    aux_callback[0] = callback;
+    aux_context[0] = context;
 }
 
 void AXRegisterAuxBCallback(void (*callback)(void*, void*), void* context)
 {
-    (void) callback;
-    (void) context;
+    aux_callback[1] = callback;
+    aux_context[1] = context;
 }
 
 static void voice_reset(int i)
@@ -550,7 +594,8 @@ void AXSetVoiceItdTarget(AXVPB* p, u16 lShift, u16 rShift)
     p->pb.itd.targetShiftR = rShift;
 }
 
-/* AXFX: the effects run on the auxiliary buses, which aren't mixed yet */
+/* AXFX: the effects the game puts on the auxiliary buses. The chorus and the
+ * high-quality reverb aren't used. */
 
 void AXFXSetHooks(void* (*alloc_hook)(size_t), void (*free_hook)(void*))
 {
@@ -577,23 +622,51 @@ void AXFXChorusCallback(struct AXFX_BUFFERUPDATE* update,
     (void) c;
 }
 
+/* The delay: a feedback delay line per bus channel, its length in
+ * milliseconds. feedback and output are percentages. */
+
 int AXFXDelayInit(struct AXFX_DELAY* delay)
 {
-    (void) delay;
+    long** line[3] = { &delay->left, &delay->right, &delay->sur };
+    for (int i = 0; i < 3; i++) {
+        delay->currentSize[i] = delay->delay[i] * (AX_RATE / 1000);
+        delay->currentPos[i] = 0;
+        delay->currentFeedback[i] = delay->feedback[i];
+        delay->currentOutput[i] = delay->output[i];
+        *line[i] = calloc(delay->currentSize[i] + 1, sizeof(long));
+    }
     return 1;
 }
 
 int AXFXDelayShutdown(struct AXFX_DELAY* delay)
 {
-    (void) delay;
+    long** line[3] = { &delay->left, &delay->right, &delay->sur };
+    for (int i = 0; i < 3; i++) {
+        free(*line[i]);
+        *line[i] = NULL;
+    }
     return 1;
 }
 
 void AXFXDelayCallback(struct AXFX_BUFFERUPDATE* update,
                        struct AXFX_DELAY* delay)
 {
-    (void) update;
-    (void) delay;
+    long* in[3] = { update->left, update->right, update->surround };
+    long* line[3] = { delay->left, delay->right, delay->sur };
+    for (int c = 0; c < 3; c++) {
+        if (line[c] == NULL || delay->currentSize[c] == 0) {
+            continue;
+        }
+        const float feedback = delay->currentFeedback[c] / 100.0f;
+        const float output = delay->currentOutput[c] / 100.0f;
+        for (int n = 0; n < AX_FRAME; n++) {
+            u32* pos = &delay->currentPos[c];
+            const long delayed = line[c][*pos];
+            line[c][*pos] = in[c][n] + (long) (delayed * feedback);
+            in[c][n] = (long) (delayed * output);
+            *pos = (*pos + 1) % delay->currentSize[c];
+        }
+    }
 }
 
 int AXFXReverbHiInit(struct AXFX_REVERBHI* rev)
@@ -615,21 +688,112 @@ void AXFXReverbHiCallback(struct AXFX_BUFFERUPDATE* update,
     (void) rev;
 }
 
+/* The standard reverb: per bus channel, a pre-delay, two parallel comb
+ * filters, a low-pass for damping and two all-pass filters. The comb gains
+ * set the decay time. The line lengths are the ones the game budgets heap for
+ * (HSD_AudioGetAuxHeapSize); the structure's own delay lines are used for
+ * the state, indexed channel * 2 + filter. */
+
+static const int comb_length[2] = { 0x6FD, 0x7CF };
+static const int allpass_length[2] = { 0x1B1, 0x95 };
+
+static void line_init(struct AXFX_REVSTD_DELAYLINE* line, int length)
+{
+    line->length = length;
+    line->inPoint = 0;
+    line->outPoint = 0;
+    line->inputs = calloc(length, sizeof(float));
+    line->lastOutput = 0.0f;
+}
+
+static void line_free(struct AXFX_REVSTD_DELAYLINE* line)
+{
+    free(line->inputs);
+    line->inputs = NULL;
+}
+
 int AXFXReverbStdInit(struct AXFX_REVERBSTD* rev)
 {
-    (void) rev;
+    struct AXFX_REVSTD_WORK* rv = &rev->rv;
+    const long pre = (long) (rev->preDelay * AX_RATE);
+    for (int c = 0; c < 3; c++) {
+        for (int i = 0; i < 2; i++) {
+            line_init(&rv->C[c * 2 + i], comb_length[i]);
+            line_init(&rv->AP[c * 2 + i], allpass_length[i]);
+            rv->combCoef[c * 2 + i] = powf(
+                10.0f, -3.0f * comb_length[i] / (AX_RATE * rev->time));
+        }
+        rv->lpLastout[c] = 0.0f;
+        rv->preDelayLine[c] = calloc(pre > 0 ? pre : 1, sizeof(float));
+        rv->preDelayPtr[c] = rv->preDelayLine[c];
+    }
+    rv->preDelayTime = pre;
+    rv->allPassCoeff = rev->coloration;
+    rv->damping = 1.0f - rev->damping;
+    rv->level = rev->mix;
     return 1;
 }
 
 int AXFXReverbStdShutdown(struct AXFX_REVERBSTD* rev)
 {
-    (void) rev;
+    struct AXFX_REVSTD_WORK* rv = &rev->rv;
+    for (int c = 0; c < 3; c++) {
+        for (int i = 0; i < 2; i++) {
+            line_free(&rv->C[c * 2 + i]);
+            line_free(&rv->AP[c * 2 + i]);
+        }
+        free(rv->preDelayLine[c]);
+        rv->preDelayLine[c] = NULL;
+        rv->preDelayPtr[c] = NULL;
+    }
     return 1;
 }
 
 void AXFXReverbStdCallback(struct AXFX_BUFFERUPDATE* update,
                            struct AXFX_REVERBSTD* rev)
 {
-    (void) update;
-    (void) rev;
+    struct AXFX_REVSTD_WORK* rv = &rev->rv;
+    long* bus[3] = { update->left, update->right, update->surround };
+    if (rev->tempDisableFX) {
+        return;
+    }
+    for (int c = 0; c < 3; c++) {
+        if (rv->C[c * 2].inputs == NULL) {
+            continue;
+        }
+        for (int n = 0; n < AX_FRAME; n++) {
+            const float dry = (float) bus[c][n];
+            float x = dry;
+            if (rv->preDelayTime > 0) {
+                float* p = rv->preDelayPtr[c];
+                const float delayed = *p;
+                *p = x;
+                if (++p >= rv->preDelayLine[c] + rv->preDelayTime) {
+                    p = rv->preDelayLine[c];
+                }
+                rv->preDelayPtr[c] = p;
+                x = delayed;
+            }
+            float sum = 0.0f;
+            for (int i = 0; i < 2; i++) {
+                struct AXFX_REVSTD_DELAYLINE* line = &rv->C[c * 2 + i];
+                const float out = line->inputs[line->inPoint];
+                line->inputs[line->inPoint] = x + out * rv->combCoef[c * 2 + i];
+                line->inPoint = (line->inPoint + 1) % line->length;
+                sum += out;
+            }
+            rv->lpLastout[c] =
+                rv->lpLastout[c] * (1.0f - rv->damping) + sum * rv->damping;
+            float y = rv->lpLastout[c] * 0.5f;
+            for (int i = 0; i < 2; i++) {
+                struct AXFX_REVSTD_DELAYLINE* line = &rv->AP[c * 2 + i];
+                const float out = line->inputs[line->inPoint];
+                const float w = y + out * rv->allPassCoeff;
+                line->inputs[line->inPoint] = w;
+                line->inPoint = (line->inPoint + 1) % line->length;
+                y = out - w * rv->allPassCoeff;
+            }
+            bus[c][n] = (long) (dry * (1.0f - rv->level) + y * rv->level);
+        }
+    }
 }
