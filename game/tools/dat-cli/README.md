@@ -242,7 +242,10 @@ type instead.
 | `DAT_BLOB` | On a `u8` typedef: one format of bytes the archive doesn't break down: keyframe streams (`HSD_FObjData`), texels (`HSD_ImageData`), display lists (`HSD_DisplayList`). The size comes from the pointer, e.g. `DAT_COUNT(length)`. Raw `u8` data stays unexplained. |
 
 Expressions are C. Names resolve to fields of the enclosing record, then
-bindings, then macros and enum constants. `_index` is the element index
+bindings, then globals of the code, then macros and enum constants. A
+global's elements and fields read its initial value from the DWARF build,
+so a count the code keeps in a table can be used:
+`CostumeListsForeachCharacter[ftData::kind].numCostumes`. `_index` is the element index
 inside arrays and counted pointers. Float fields convert to integers as C
 would. Calls are to functions of the code that the tool ports
 (`interop/dwarf/expr.rs`), so an annotation can say what the game itself

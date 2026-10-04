@@ -819,6 +819,62 @@ impl<'a> Walker<'a> {
         record
             .and_then(|(record, base)| self.field_value(record, base, name))
             .or_else(|| lookup(&self.env, name))
+            .or_else(|| self.global(name))
+    }
+
+    /// The value of an element or field of a global of the code, written
+    /// as `table[3].count`, read from the initial data the DWARF build
+    /// holds.
+    fn global(&self, path: &str) -> Option<u64> {
+        let end = path.find(['[', '.']).unwrap_or(path.len());
+        let base = &path[..end];
+        let global = self.graph.globals.get(&self.graph.strings.get(base)?)?;
+        let (mut address, mut die) = (global.address, global.ty?);
+        let mut rest = &path[end..];
+        while !rest.is_empty() {
+            let resolved = self.resolve(Some(die))?;
+            if let Some(inner) = rest.strip_prefix('[') {
+                let close = inner.find(']')?;
+                let index: u64 = inner[..close].parse().ok()?;
+                let TypeKind::Array { element, .. } =
+                    &self.graph.types[&resolved].kind
+                else {
+                    return None;
+                };
+                die = (*element)?;
+                address += index * self.canonical.byte_size(self.graph, die)?;
+                rest = &inner[close + 1..];
+            } else {
+                let field = rest.strip_prefix('.')?;
+                let len = field.find(['[', '.']).unwrap_or(field.len());
+                let TypeKind::Record { members, .. } =
+                    &self.graph.types[&resolved].kind
+                else {
+                    return None;
+                };
+                let member = members.iter().find(|m| {
+                    m.name.map(|n| self.graph.str(n)) == Some(&field[..len])
+                })?;
+                address += member.offset?;
+                die = member.ty?;
+                rest = &field[len..];
+            }
+        }
+        let size = self.canonical.byte_size(self.graph, die)?;
+        let bytes = self.graph.bytes(address, size as usize)?;
+        let value = bytes.iter().fold(0, |v, &b| v << 8 | u64::from(b));
+        let ty = self.resolve(Some(die))?;
+        Some(match self.graph.types[&ty].kind {
+            TypeKind::Base { encoding } if encoding == gimli::DW_ATE_float.0 => {
+                match size {
+                    4 => f32::from_bits(value as u32) as i64 as u64,
+                    8 => f64::from_bits(value) as i64 as u64,
+                    _ => return None,
+                }
+            }
+            TypeKind::Base { .. } | TypeKind::Enum { .. } => value,
+            _ => return None,
+        })
     }
 
     /// A member's `DAT_BIND`s, in order.
