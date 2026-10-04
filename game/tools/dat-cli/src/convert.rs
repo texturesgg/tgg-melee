@@ -87,7 +87,45 @@ impl<'g> Layouts<'g> {
         }
     }
 
+    /// Whether `die` is an integer as wide as a pointer, and if so whether
+    /// it's signed. The DWARF comes from the GameCube build, where these
+    /// typedefs name 4-byte types.
+    pub fn pointer_sized(&self, mut die: DieId) -> Option<bool> {
+        const NAMES: [(&str, bool); 4] = [
+            ("uintptr_t", false),
+            ("intptr_t", true),
+            ("size_t", false),
+            ("ptrdiff_t", true),
+        ];
+        loop {
+            let ty = self.graph.types.get(&die)?;
+            match &ty.kind {
+                TypeKind::Typedef { target } => {
+                    let name = ty.name.map(|n| self.graph.str(n));
+                    if let Some(&(_, signed)) =
+                        NAMES.iter().find(|(n, _)| Some(*n) == name)
+                    {
+                        return Some(signed);
+                    }
+                    die = (*target)?;
+                }
+                TypeKind::Const { target }
+                | TypeKind::Volatile { target }
+                | TypeKind::Restrict { target } => die = (*target)?,
+                _ => return None,
+            }
+        }
+    }
+
     pub fn layout(&mut self, die: DieId) -> Option<Layout> {
+        if self.pointer_sized(die).is_some() {
+            let size = self.abi.pointer;
+            return Some(Layout {
+                size,
+                align: size,
+                members: Vec::new(),
+            });
+        }
         let die = self.resolve(die)?;
         if let Some(layout) = self.cache.get(&die) {
             return layout.clone();
@@ -643,6 +681,19 @@ impl<'a> Converter<'a> {
         if self.is_blob(die) {
             if let Some(gc) = self.gamecube.layout(die) {
                 self.copy(src, dst, gc.size);
+            }
+            return;
+        }
+        if let Some(signed) = self.native.pointer_sized(die) {
+            if self.relocs.contains(&src) || self.externs.contains_key(&src) {
+                self.pointer(src, dst);
+            } else {
+                let word = self.word(src);
+                let value = match signed {
+                    true => word as i32 as i64 as u64,
+                    false => u64::from(word),
+                };
+                self.out[dst as usize..][..8].copy_from_slice(&value.to_le_bytes());
             }
             return;
         }
