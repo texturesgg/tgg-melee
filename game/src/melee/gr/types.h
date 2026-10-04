@@ -1986,9 +1986,10 @@ struct GroundParam {
     s16 x6A[(0xB0 - 0x6A) / 2];
     /**
      * One row per #StKind this ground serves, looked up by
-     * #StageParam::stkind.
+     * #StageParam::stkind; `stage_param_count` of them (Ground_801C24F8
+     * loops over them).
      */
-    StageParam* stage_params;
+    StageParam* stage_params DAT_COUNT(stage_param_count);
     s32 stage_param_count;
     GXColor xB8;
     GXColor xBC;
@@ -2010,13 +2011,17 @@ struct UnkStageDat_x8_t {
     /* +14 */ UNK_T x14;
     /* +18 */ LightList** x18 DAT_TERMINATED(0);
     /* +1C */ HSD_FogDesc* x1C;
-    /* +20 */ GrJoint* unk20;
+    /// One #GrJoint of each map joint Ground_801C1DE4 moves; `unk24` of
+    /// them.
+    /* +20 */ GrJoint* unk20 DAT_COUNT(unk24);
     /* +24 */ s32 unk24; // size of unk20 array
     /// One byte per animation in #anims: grAnime_801C7C1C and
     /// grAnime_801C8138 read `x28[anim_id]` and set #HSD_AObj flags when it
     /// is non-zero.
     /* +28 */ u8* x28;
-    /* +2C */ s16* x2C;
+    /// One joint index per element; `x30` of them (ground.c's map setup
+    /// loop reads them).
+    /* +2C */ s16* x2C DAT_COUNT(x30);
     /* +30 */ int x30;
 };
 
