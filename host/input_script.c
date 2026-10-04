@@ -10,6 +10,10 @@
  * are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
  * are SX=<n> SY=<n> CX=<n> CY=<n> (-128..127). A line with no buttons
  * releases everything. Lines starting with # are comments.
+ *
+ * With TGG_SYNC_DISC=1, disc reads finish at the next frame boundary, so
+ * the frames a script names line up with the game however busy the machine
+ * is.
  */
 #include <dolphin/pad.h>
 

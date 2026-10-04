@@ -11,6 +11,7 @@
 #include "host.h"
 #include <aurora/aurora.h>
 #include <aurora/event.h>
+#include <dolphin/dvd.h>
 #include <dolphin/vi.h>
 #include <SDL3/SDL_timer.h>
 
@@ -62,12 +63,22 @@ void VIWaitForRetrace(void)
         next_field_ns += FIELD_NS;
     }
 
+    static int sync_disc = -1;
+    if (sync_disc < 0) {
+        const char* env = getenv("TGG_SYNC_DISC");
+        sync_disc = env != NULL && env[0] == '1';
+    }
     retrace_count++;
     host_input_script_frame(retrace_count);
     if (pre_retrace != NULL) {
         pre_retrace(retrace_count);
     }
     current_fb = next_fb;
+    /* TGG_SYNC_DISC: wait for disc reads here, so they finish on the same
+     * frame however busy the machine is and input scripts stay in step */
+    if (sync_disc) {
+        aurora_dvd_wait_idle();
+    }
     host_run_alarms();
     if (post_retrace != NULL) {
         post_retrace(retrace_count);
