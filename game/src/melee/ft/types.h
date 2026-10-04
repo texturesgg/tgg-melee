@@ -1022,7 +1022,7 @@ struct ftData {
         DAT_BIND(ftData::slot, _index);
     /* +4C */ FtSFX* x4C_sfx;
     /* +50 */ Vec2* x50;
-    /* +54 */ int* x54;
+    /* +54 */ int* x54 DAT_COUNT(5); ///< Bones #ftCo_8009F834 cycles through
     /* +58 */ struct ftData_x58_t* x58;
     /* +5C */ HSD_Joint* x5C;
 };
