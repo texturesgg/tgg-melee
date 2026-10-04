@@ -9,7 +9,10 @@
  * frame (the retrace count) until the next line for that port. Buttons
  * are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
  * are SX=<n> SY=<n> CX=<n> CY=<n> (-128..127). A line with no buttons
- * releases everything. Lines starting with # are comments.
+ * releases everything. A line that is only MARK=<label> changes no input and
+ * prints "[script] frame <n> mark <label>" to stderr, which a wrapper can
+ * watch for to take a screenshot on a known frame. Lines starting with # are
+ * comments.
  *
  * With TGG_SYNC_DISC=1, disc reads finish at the next frame boundary, so
  * the frames a script names line up with the game however busy the machine
@@ -30,6 +33,8 @@ static struct {
     unsigned frame;
     int port;
     PADStatus status;
+    char* mark; /* MARK=<label>: print the label at this frame */
+    int input;  /* the line sets a port's state */
 } steps[MAX_STEPS];
 static int step_count;
 static int next_step;
@@ -83,14 +88,25 @@ void host_input_script_open(void)
         steps[step_count].frame = (unsigned) strtoul(token, NULL, 10);
         steps[step_count].port = 0;
         memset(&steps[step_count].status, 0, sizeof(PADStatus));
+        steps[step_count].mark = NULL;
+        steps[step_count].input = 1;
+        int has_other = 0;
         while ((token = strtok(NULL, " \t\r\n")) != NULL) {
             if (token[0] == 'P' && token[1] >= '1' && token[1] <= '4' &&
                 token[2] == '\0')
             {
                 steps[step_count].port = token[1] - '1';
+            } else if (strncmp(token, "MARK=", 5) == 0) {
+                steps[step_count].mark = strdup(token + 5);
             } else {
+                has_other = 1;
                 parse_token(token, &steps[step_count].status);
             }
+        }
+        if (steps[step_count].mark != NULL && !has_other &&
+            steps[step_count].port == 0)
+        {
+            steps[step_count].input = 0;
         }
         step_count++;
     }
@@ -100,7 +116,14 @@ void host_input_script_open(void)
 void host_input_script_frame(unsigned frame)
 {
     while (next_step < step_count && steps[next_step].frame <= frame) {
-        PADSetVirtualStatus(steps[next_step].port, &steps[next_step].status);
+        if (steps[next_step].input) {
+            PADSetVirtualStatus(steps[next_step].port,
+                                &steps[next_step].status);
+        }
+        if (steps[next_step].mark != NULL) {
+            fprintf(stderr, "[script] frame %u mark %s\n", frame,
+                    steps[next_step].mark);
+        }
         next_step++;
     }
 }

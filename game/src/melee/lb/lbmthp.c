@@ -89,6 +89,19 @@ typedef struct THPDecComp {
     /* 0x1B8 */ GXTexObj unk_1B8;
 } THPDecComp;
 
+/*
+ * The movie file is big-endian. On PC the header and the per-frame size
+ * prefix are byte-swapped once, where they are read from the file, and the
+ * frame buffer pointer array is sized for native pointers.
+ */
+#ifdef TARGET_PC
+#define MTH_SWAP32(x) ((x) = __builtin_bswap32(x))
+#define MTH_PTR_SIZE sizeof(void*)
+#else
+#define MTH_SWAP32(x) ((void) 0)
+#define MTH_PTR_SIZE 4
+#endif
+
 /* 01F294 */ static s32 fn_8001F294(void);
 /* 4333E0 */ static THPDecComp MoviePlayer;
 
@@ -117,6 +130,7 @@ static void fn_8001E910(int arg0, uintptr_t arg1, void* arg2, bool cancelflag)
     } else {
         var_r0 = streamPlayer->unk_8C - 1;
     }
+    MTH_SWAP32(streamPlayer->frame_buffers[var_r0]->next_packed_size);
     streamPlayer->currPackedSize =
         streamPlayer->frame_buffers[var_r0]->next_packed_size;
     if (streamPlayer->unk_90 != streamPlayer->unk_8C &&
@@ -167,6 +181,15 @@ static s32 fn_8001EB14(THPDecComp* data, const char* path)
     THPInit();
     data->file_entrynum = DVDConvertPathToEntrynum(path);
     lbFile_800161C4(data->file_entrynum, 0, (uintptr_t) data, 0x40, 0x21, 1);
+    MTH_SWAP32(data->version);
+    MTH_SWAP32(data->buf_size);
+    MTH_SWAP32(data->x_size);
+    MTH_SWAP32(data->y_size);
+    MTH_SWAP32(data->frame_rate);
+    MTH_SWAP32(data->num_frames);
+    MTH_SWAP32(data->first_frame);
+    MTH_SWAP32(data->frame_offsets);
+    MTH_SWAP32(data->first_frame_size);
 
     data->unk_40 = data->num_frames;
     data->width = data->x_size;
@@ -242,7 +265,7 @@ size_t fn_8001EBF0(THPDecComp* data)
     data->unk_AA = data->height;
     data->unk_AC = 0;
 
-    size += ALIGN_32(data->unk_104 * 4);
+    size += ALIGN_32(data->unk_104 * MTH_PTR_SIZE);
     size += ALIGN_32(data->unk_40 * 4);
 
     return size;
@@ -266,7 +289,7 @@ static void fn_8001ECF4(THPDecComp* data, void* buf)
     count = data->unk_104;
     data->unk_64 = 0;
     uv_size = (width * height) >> 2U;
-    var_r29 = (u8*) buf + (((count * 4) + 0x1F) & 0xFFFFFFE0);
+    var_r29 = (u8*) buf + ALIGN_32(count * MTH_PTR_SIZE);
     if ((data->unk_6C != 0) && (data->unk_11C != 0)) {
         var_r24 = data->first_frame_size;
         csizep = (u8*) &data->first_frame_size;
@@ -296,6 +319,7 @@ static void fn_8001ECF4(THPDecComp* data, void* buf)
             lbFile_800161C4(data->file_entrynum, data->curr_file_offset,
                             (uintptr_t) var_r29, (var_r24 + 0x1F) & 0xFFFFFFE0,
                             0x21, 1);
+            MTH_SWAP32(((THPFrameBuffer*) var_r29)->next_packed_size);
             csizep = var_r29;
             data->curr_file_offset += var_r24;
             var_r24 = ((THPFrameBuffer*) var_r29)->next_packed_size;
