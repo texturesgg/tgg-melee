@@ -45,6 +45,11 @@ union ftCommon_MotionVars {
         /* fp+238C */ Vec3 x4C;
         /* fp+2398 */ Vec3 x58;
     } common;
+    /// Sling Shot: the charge timer and the button-hold flag.
+    struct ftCommon_MotionVars_itemscope {
+        /* fp+2340 */ float timer;
+        /* fp+2344 */ s32 flag;
+    } itemscope;
     struct ftCommon_MotionVars_walk {
         /* fp+2340 */ float x0;
         /* fp+2344 */ FtMotionId msid;

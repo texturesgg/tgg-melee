@@ -2975,7 +2975,11 @@ void ftKb_SpecialN_800EF0E4(Fighter_GObj* gobj, int arg1, u8* arg2)
                     HSD_ASSERT(0x43E, 0);
                 }
                 dst = fp->u.kb.hat.x14.data;
+#ifdef TARGET_PC
+                dst[total_dobjs] = dobj;
+#else
                 *(HSD_DObj**) ((u8*) dst + dst_off) = dobj;
+#endif
                 mobj = dobj->mobj;
                 if (mobj != NULL) {
                     hsdChangeClass(mobj, &ftMObj);
@@ -3083,7 +3087,11 @@ void ftKb_SpecialN_800EF438(Fighter_GObj* gobj, KirbyHatStruct* hat)
                         HSD_ASSERT(0x4B9, 0);
                     }
                     dst = fp->u.kb.hat.x1C.data;
+#ifdef TARGET_PC
+                    dst[total_dobjs] = dobj;
+#else
                     *(HSD_DObj**) ((u8*) dst + dst_off) = dobj;
+#endif
                     mobj = dobj->mobj;
                     if (mobj != NULL) {
                         hsdChangeClass(mobj, &ftMObj);
@@ -3140,7 +3148,8 @@ void ftKb_SpecialN_800EF69C(Fighter_GObj* gobj, int arg1, KirbyHatStruct* hat)
             if (jobj != NULL &&
                 (bone->x8.x0.flags_b6 || bone->x8.x0.flags2_b7))
             {
-                u8* b9p = &((u8*) bone)[9];
+                u8* b9p = (u8*) bone + offsetof(struct FighterBone, x8) +
+                          offsetof(struct FighterBone_x8_x0_1, lo);
                 if ((*b9p >> 1) & 1) {
                     if ((*b9p >> 2) & 1) {
                         dobj = fp->x203C.data[bone->xC_u.x0.xD];
@@ -3710,9 +3719,10 @@ void ftKb_SpecialN_800F14B4(Fighter_GObj* gobj)
         fp->u.kb.hat.x24.xC[4] = lookup;
         fp->x5AC.xC[4] = lookup;
         ftParts_80074D7C(&fp->u.kb.hat.x24, 4, &fp->u.kb.hat.x14);
-        ftKb_SpecialN_800F1420(gobj, (u32*) ((u8*) hat->hat_dynamics[4] + 4));
+        ftKb_SpecialN_800F1420(gobj,
+                               (u32*) &hat->hat_dynamics[4]->x0.ftDynamicBones);
         *(u32*) &fp->x610_color_rgba[1] =
-            *(u32*) ((u8*) hat->hat_dynamics[4] + 8);
+            *(u32*) &hat->hat_dynamics[4]->x4;
         Fighter_UpdateModelScale(gobj);
     }
 }
