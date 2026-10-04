@@ -11,6 +11,11 @@ void host_os_init(void);
  * thread re-enables interrupts. */
 void host_run_alarms(void);
 
+/* sdk/audio.c */
+/* Mixes the audio frames due and runs the game's AX callback after each;
+ * called with interrupts masked, where the AX interrupt would have run. */
+void host_audio_pump(void);
+
 /* archives.c */
 /* Maps the pack of converted archives HSD_ArchiveParse reads from. */
 bool host_archives_open(const char* path);

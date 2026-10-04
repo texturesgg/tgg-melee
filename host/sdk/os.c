@@ -165,6 +165,7 @@ void host_run_alarms(void)
         }
         a = next;
     }
+    host_audio_pump();
     OSRestoreInterrupts(intr);
 }
 

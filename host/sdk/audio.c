@@ -1,19 +1,332 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * AI, AX and AXFX: silent for now. Voices are handed out from a pool and
- * every setting is accepted and dropped; no audio frame callback ever runs,
- * so the synth never advances. A mixer replaces this.
+ * AI, AX and AXFX. AX is the GameCube's 64-voice sample mixer: a voice reads
+ * DSP-ADPCM (or PCM) samples out of ARAM, resamples them, applies its volume
+ * envelope and pans them into the stereo output, 160 samples (5 ms at
+ * 32 kHz) per frame. The game drives it through AXVPB parameter blocks and
+ * runs its own per-frame callback after each frame.
+ *
+ * The mixer runs on the game thread, from host_audio_pump(), which
+ * host_run_alarms calls where the console would have taken the AX
+ * interrupt. That keeps the game's interrupt-masked sections atomic against
+ * the callback, and lets the callback see a voice's state (current address,
+ * stopped) the way it would after the DSP ran. Frames are produced against
+ * the wall clock a little ahead of what has been played and handed to SDL,
+ * or to a WAV file when $TGG_AUDIO_DUMP names one (no device is opened then).
+ *
+ * Emulated per voice: ADPCM/PCM16/PCM8 decode, loop and end addresses,
+ * linear resampling, the volume envelope, the main L/R mix and ITD delays.
+ * Not emulated: the auxiliary buses (reverb, delay), surround, the FIR.
  */
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
+#include <SDL3/SDL.h>
+
+#include "../host.h"
 #include <dolphin/ai.h>
+#include <dolphin/ar.h>
 #include <dolphin/ax.h>
 #include <dolphin/axfx.h>
 
-#define VOICES 64
+#define VOICES AX_MAX_VOICES
+#define AX_RATE 32000
+#define AX_FRAME 160
+#define RING_FRAMES 64
+#define FORMAT_ADPCM 0
+#define FORMAT_PCM16 10
+
+/* What the DSP keeps for a voice between frames */
+typedef struct {
+    bool run;
+    bool loop;
+    u16 format;
+    u32 cur;
+    u32 loop_addr;
+    u32 end_addr;
+    s16 coef[8][2];
+    u16 ps;
+    s16 yn1, yn2;
+    u16 loop_ps;
+    s16 loop_yn1, loop_yn2;
+    u32 ratio; /* 16.16 */
+    u32 frac;
+    s32 h0, h1;
+    s32 vol; /* 0x8000 is unity */
+    s32 delta;
+    float gain_l, gain_r;
+    s16 itd_hist[64];
+    u32 itd_pos;
+} Dsp;
 
 static AXVPB voices[VOICES];
+static Dsp dsp[VOICES];
 static bool voice_used[VOICES];
+static void (*frame_callback)(void);
+
+static const u8* aram;
+static u32 aram_size;
+
+static bool ax_ready;
+
+/* Output */
+static FILE* wav;
+static u32 wav_bytes;
+static SDL_AudioStream* stream;
+static s16 ring[RING_FRAMES][AX_FRAME * 2];
+static u64 frames_made;
+static u64 t0_ns;
+
+static u64 now_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (u64) ts.tv_sec * 1000000000ull + (u64) ts.tv_nsec;
+}
+
+/* Rewritten after every write, so a run that is killed leaves a valid file */
+static void wav_header(void)
+{
+    u8 h[44];
+    const u32 rate = AX_RATE, byte_rate = AX_RATE * 4, fmt_size = 16;
+    const u32 riff = 36 + wav_bytes;
+    const u16 pcm = 1, channels = 2, align = 4, bits = 16;
+    memcpy(h, "RIFF", 4);
+    memcpy(h + 4, &riff, 4);
+    memcpy(h + 8, "WAVEfmt ", 8);
+    memcpy(h + 16, &fmt_size, 4);
+    memcpy(h + 20, &pcm, 2);
+    memcpy(h + 22, &channels, 2);
+    memcpy(h + 24, &rate, 4);
+    memcpy(h + 28, &byte_rate, 4);
+    memcpy(h + 32, &align, 2);
+    memcpy(h + 34, &bits, 2);
+    memcpy(h + 36, "data", 4);
+    memcpy(h + 40, &wav_bytes, 4);
+    fseek(wav, 0, SEEK_SET);
+    fwrite(h, 1, sizeof(h), wav);
+    fseek(wav, 0, SEEK_END);
+    fflush(wav);
+}
+
+static void output_open(void)
+{
+    const char* dump = getenv("TGG_AUDIO_DUMP");
+    if (dump != NULL && dump[0] != '\0') {
+        wav = fopen(dump, "wb");
+        if (wav != NULL) {
+            wav_header();
+            return;
+        }
+        fprintf(stderr, "tgg-melee: can't write %s\n", dump);
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        fprintf(stderr, "tgg-melee: no audio: %s\n", SDL_GetError());
+        return;
+    }
+    const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, AX_RATE };
+    stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                                       &spec, NULL, NULL);
+    if (stream == NULL) {
+        fprintf(stderr, "tgg-melee: no audio: %s\n", SDL_GetError());
+        return;
+    }
+    SDL_ResumeAudioStreamDevice(stream);
+}
+
+static void output_write(const s16* samples, u32 frames)
+{
+    if (wav != NULL) {
+        fwrite(samples, 4, frames, wav);
+        wav_bytes += frames * 4;
+        wav_header();
+    } else if (stream != NULL) {
+        SDL_PutAudioStreamData(stream, samples, (int) (frames * 4));
+    }
+}
+
+/* Voices */
+
+static inline s32 clamp16(s32 x)
+{
+    return x > 32767 ? 32767 : x < -32768 ? -32768 : x;
+}
+
+static void voice_stop(int i)
+{
+    dsp[i].run = false;
+    voices[i].pb.state = 0;
+}
+
+/* Reads voice i's next sample and steps its address, looping or stopping at
+ * the end address */
+static s32 voice_next(int i)
+{
+    Dsp* d = &dsp[i];
+    u32 a = d->cur;
+    s32 sample = 0;
+    if (aram == NULL) {
+        voice_stop(i);
+        return 0;
+    }
+    if (d->format == FORMAT_ADPCM) {
+        /* Addresses count nibbles; each 16-nibble frame starts with a
+         * header byte */
+        if ((a & 15) == 0) {
+            if ((a >> 1) < aram_size) {
+                d->ps = aram[a >> 1];
+            }
+            a += 2;
+        }
+        const u32 byte = a >> 1;
+        int n = 0;
+        if (byte < aram_size) {
+            n = (a & 1) ? aram[byte] & 15 : aram[byte] >> 4;
+        }
+        if (n >= 8) {
+            n -= 16;
+        }
+        const int scale = 1 << (d->ps & 15);
+        const int idx = (d->ps >> 4) & 7;
+        sample = clamp16((((n * scale) << 11) + 0x400 +
+                          d->coef[idx][0] * d->yn1 +
+                          d->coef[idx][1] * d->yn2) >>
+                         11);
+        d->yn2 = d->yn1;
+        d->yn1 = (s16) sample;
+    } else if (d->format == FORMAT_PCM16) {
+        const u32 byte = a * 2;
+        if (byte + 1 < aram_size) {
+            sample = (s16) ((aram[byte] << 8) | aram[byte + 1]);
+        }
+    } else if (a < aram_size) {
+        sample = (s8) aram[a] * 256;
+    }
+    const bool at_end = a == d->end_addr;
+    d->cur = a + 1;
+    if (at_end) {
+        if (d->loop) {
+            d->cur = d->loop_addr;
+            d->ps = d->loop_ps;
+            d->yn1 = d->loop_yn1;
+            d->yn2 = d->loop_yn2;
+        } else {
+            voice_stop(i);
+        }
+    }
+    return sample;
+}
+
+static void voice_render(int i, float* out_l, float* out_r)
+{
+    Dsp* d = &dsp[i];
+    AXPB* pb = &voices[i].pb;
+    const float target_l = pb->mix.vL / 32768.0f;
+    const float target_r = pb->mix.vR / 32768.0f;
+    const float step_l = (target_l - d->gain_l) / AX_FRAME;
+    const float step_r = (target_r - d->gain_r) / AX_FRAME;
+    float gl = d->gain_l, gr = d->gain_r;
+
+    /* The interaural delays move one sample a frame towards their targets */
+    if (pb->itd.flag != 0) {
+        if (pb->itd.shiftL < pb->itd.targetShiftL) pb->itd.shiftL++;
+        else if (pb->itd.shiftL > pb->itd.targetShiftL) pb->itd.shiftL--;
+        if (pb->itd.shiftR < pb->itd.targetShiftR) pb->itd.shiftR++;
+        else if (pb->itd.shiftR > pb->itd.targetShiftR) pb->itd.shiftR--;
+    }
+    const u32 sh_l = pb->itd.flag ? pb->itd.shiftL & 31 : 0;
+    const u32 sh_r = pb->itd.flag ? pb->itd.shiftR & 31 : 0;
+
+    for (int n = 0; n < AX_FRAME; n++) {
+        float s = 0.0f;
+        if (d->run && d->ratio != 0) {
+            d->frac += d->ratio;
+            while (d->frac >= 0x10000 && d->run) {
+                d->frac -= 0x10000;
+                d->h0 = d->h1;
+                d->h1 = voice_next(i);
+            }
+            s = d->h0 + (d->h1 - d->h0) * (d->frac / 65536.0f);
+        }
+        d->itd_hist[d->itd_pos & 63] = (s16) clamp16((s32) s);
+        const float sl = d->itd_hist[(d->itd_pos - sh_l) & 63];
+        const float sr = d->itd_hist[(d->itd_pos - sh_r) & 63];
+        d->itd_pos++;
+        const float v = d->vol / 32768.0f;
+        gl += step_l;
+        gr += step_r;
+        out_l[n] += sl * v * gl;
+        out_r[n] += sr * v * gr;
+        d->vol += d->delta;
+        if (d->vol < 0) d->vol = 0;
+        if (d->vol > 0xFFFF) d->vol = 0xFFFF;
+    }
+    d->gain_l = target_l;
+    d->gain_r = target_r;
+
+    /* What the DSP writes back to the parameter block */
+    pb->addr.currentAddressHi = d->cur >> 16;
+    pb->addr.currentAddressLo = d->cur & 0xFFFF;
+    pb->src.currentAddressFrac = (u16) d->frac;
+    pb->ve.currentVolume = (u16) d->vol;
+    pb->adpcm.pred_scale = d->ps;
+    pb->adpcm.yn1 = (u16) d->yn1;
+    pb->adpcm.yn2 = (u16) d->yn2;
+}
+
+/* Mixes one frame into the ring, then runs the game's callback */
+static void ax_frame(void)
+{
+    float l[AX_FRAME] = { 0 }, r[AX_FRAME] = { 0 };
+    for (int i = 0; i < VOICES; i++) {
+        if (voice_used[i] && dsp[i].run) {
+            voice_render(i, l, r);
+        }
+    }
+    s16* out = ring[frames_made % RING_FRAMES];
+    for (int n = 0; n < AX_FRAME; n++) {
+        out[n * 2] = (s16) clamp16((s32) lrintf(l[n]));
+        out[n * 2 + 1] = (s16) clamp16((s32) lrintf(r[n]));
+    }
+    frames_made++;
+    if (frame_callback != NULL) {
+        frame_callback();
+    }
+}
+
+/* Runs the frames due since the last call. Called with interrupts masked on
+ * the game thread. */
+void host_audio_pump(void)
+{
+    static bool busy;
+    if (!ax_ready || busy) {
+        return;
+    }
+    busy = true;
+    const u64 lead = 8; /* frames kept ahead of the wall clock */
+    const u64 limit = wav != NULL ? 400 : 48;
+    u64 target = (now_ns() - t0_ns) / 5000000ull + lead;
+    if (target > frames_made + limit) {
+        /* Fell behind (a stall, or a slow frame): drop the gap */
+        t0_ns += (target - frames_made - limit) * 5000000ull;
+        target = frames_made + limit;
+    }
+    while (frames_made < target) {
+        const u64 first = frames_made;
+        while (frames_made < target && frames_made - first < RING_FRAMES) {
+            ax_frame();
+        }
+        for (u64 k = first; k < frames_made; k++) {
+            output_write(ring[k % RING_FRAMES], AX_FRAME);
+        }
+    }
+    busy = false;
+}
+
+/* AI */
 
 void AIInit(u8* stack)
 {
@@ -35,11 +348,23 @@ void AISetStreamVolRight(u8 vol)
     (void) vol;
 }
 
-void AXInit(void) {}
+/* AX */
+
+void AXInit(void)
+{
+    if (ax_ready) {
+        return;
+    }
+    aram = ARGetStorageAddress();
+    aram_size = ARGetSize();
+    output_open();
+    t0_ns = now_ns();
+    ax_ready = true;
+}
 
 void AXRegisterCallback(void (*callback)())
 {
-    (void) callback;
+    frame_callback = callback;
 }
 
 void AXRegisterAuxACallback(void (*callback)(void*, void*), void* context)
@@ -54,26 +379,55 @@ void AXRegisterAuxBCallback(void (*callback)(void*, void*), void* context)
     (void) context;
 }
 
+static void voice_reset(int i)
+{
+    memset(&dsp[i], 0, sizeof(dsp[i]));
+    memset(&voices[i], 0, sizeof(voices[i]));
+    voices[i].index = i;
+}
+
 AXVPB* AXAcquireVoice(u32 priority, void (*callback)(void*), u32 userContext)
 {
-    for (u32 i = 0; i < VOICES; i++) {
+    int pick = -1;
+    for (int i = 0; i < VOICES; i++) {
         if (!voice_used[i]) {
-            voice_used[i] = true;
-            memset(&voices[i], 0, sizeof(voices[i]));
-            voices[i].index = i;
-            voices[i].priority = (int) priority;
-            voices[i].callback = callback;
-            voices[i].userContext = userContext;
-            return &voices[i];
+            pick = i;
+            break;
         }
     }
-    return NULL;
+    if (pick < 0) {
+        /* Drop the lowest-priority voice if it ranks below the request
+         * (priority 0 is never dropped). Its owner hears of it before the
+         * voice is handed on. */
+        for (int i = 0; i < VOICES; i++) {
+            if (voices[i].priority > 0 &&
+                (pick < 0 || voices[i].priority < voices[pick].priority))
+            {
+                pick = i;
+            }
+        }
+        if (pick < 0 || (u32) voices[pick].priority >= priority) {
+            return NULL;
+        }
+        voice_stop(pick);
+        if (voices[pick].callback != NULL) {
+            voices[pick].callback(&voices[pick]);
+        }
+    }
+    voice_reset(pick);
+    voice_used[pick] = true;
+    voices[pick].priority = (int) priority;
+    voices[pick].callback = callback;
+    voices[pick].userContext = userContext;
+    return &voices[pick];
 }
 
 void AXFreeVoice(AXVPB* p)
 {
     if (p != NULL && p >= voices && p < voices + VOICES) {
-        voice_used[p - voices] = false;
+        const int i = (int) (p - voices);
+        voice_stop(i);
+        voice_used[i] = false;
     }
 }
 
@@ -84,93 +438,119 @@ void AXSetVoicePriority(AXVPB* p, u32 priority)
 
 void AXSetVoiceState(AXVPB* p, u16 state)
 {
-    (void) p;
-    (void) state;
+    p->pb.state = state;
+    dsp[p - voices].run = state != 0;
 }
 
 void AXSetVoiceAddr(AXVPB* p, AXPBADDR* addr)
 {
-    (void) p;
-    (void) addr;
+    Dsp* d = &dsp[p - voices];
+    p->pb.addr = *addr;
+    d->loop = addr->loopFlag != 0;
+    d->format = addr->format;
+    d->loop_addr = (u32) addr->loopAddressHi << 16 | addr->loopAddressLo;
+    d->end_addr = (u32) addr->endAddressHi << 16 | addr->endAddressLo;
+    d->cur = (u32) addr->currentAddressHi << 16 | addr->currentAddressLo;
+    d->frac = 0;
+    d->h0 = d->h1 = 0;
 }
 
 void AXSetVoiceCurrentAddr(AXVPB* p, u32 addr)
 {
-    (void) p;
-    (void) addr;
+    p->pb.addr.currentAddressHi = addr >> 16;
+    p->pb.addr.currentAddressLo = addr & 0xFFFF;
+    dsp[p - voices].cur = addr;
 }
 
 void AXSetVoiceEndAddr(AXVPB* p, u32 addr)
 {
-    (void) p;
-    (void) addr;
+    p->pb.addr.endAddressHi = addr >> 16;
+    p->pb.addr.endAddressLo = addr & 0xFFFF;
+    dsp[p - voices].end_addr = addr;
 }
 
 void AXSetVoiceLoopAddr(AXVPB* p, u32 addr)
 {
-    (void) p;
-    (void) addr;
+    p->pb.addr.loopAddressHi = addr >> 16;
+    p->pb.addr.loopAddressLo = addr & 0xFFFF;
+    dsp[p - voices].loop_addr = addr;
 }
 
 void AXSetVoiceLoop(AXVPB* p, u16 loop)
 {
-    (void) p;
-    (void) loop;
+    p->pb.addr.loopFlag = loop;
+    dsp[p - voices].loop = loop != 0;
 }
 
 void AXSetVoiceAdpcm(AXVPB* p, AXPBADPCM* adpcm)
 {
-    (void) p;
-    (void) adpcm;
+    Dsp* d = &dsp[p - voices];
+    p->pb.adpcm = *adpcm;
+    for (int k = 0; k < 8; k++) {
+        d->coef[k][0] = (s16) adpcm->a[k][0];
+        d->coef[k][1] = (s16) adpcm->a[k][1];
+    }
+    d->ps = adpcm->pred_scale;
+    d->yn1 = (s16) adpcm->yn1;
+    d->yn2 = (s16) adpcm->yn2;
 }
 
 void AXSetVoiceAdpcmLoop(AXVPB* p, AXPBADPCMLOOP* adpcmloop)
 {
-    (void) p;
-    (void) adpcmloop;
+    Dsp* d = &dsp[p - voices];
+    p->pb.adpcmLoop = *adpcmloop;
+    d->loop_ps = adpcmloop->loop_pred_scale;
+    d->loop_yn1 = (s16) adpcmloop->loop_yn1;
+    d->loop_yn2 = (s16) adpcmloop->loop_yn2;
 }
 
 void AXSetVoiceMix(AXVPB* p, AXPBMIX* mix)
 {
-    (void) p;
-    (void) mix;
+    p->pb.mix = *mix;
 }
 
 void AXSetVoiceSrc(AXVPB* p, AXPBSRC* src)
 {
-    (void) p;
-    (void) src;
+    Dsp* d = &dsp[p - voices];
+    p->pb.src = *src;
+    d->ratio = (u32) src->ratioHi << 16 | src->ratioLo;
+    d->frac = src->currentAddressFrac;
 }
 
 void AXSetVoiceSrcRatio(AXVPB* p, float ratio)
 {
-    (void) p;
-    (void) ratio;
+    const u32 r = ratio <= 0.0f ? 0 : (u32) (ratio * 65536.0f);
+    p->pb.src.ratioHi = r >> 16;
+    p->pb.src.ratioLo = r & 0xFFFF;
+    dsp[p - voices].ratio = r;
 }
 
 void AXSetVoiceVe(AXVPB* p, AXPBVE* ve)
 {
-    (void) p;
-    (void) ve;
+    Dsp* d = &dsp[p - voices];
+    p->pb.ve = *ve;
+    d->vol = ve->currentVolume;
+    d->delta = ve->currentDelta;
 }
 
 void AXSetVoiceVeDelta(AXVPB* p, s16 delta)
 {
-    (void) p;
-    (void) delta;
+    p->pb.ve.currentDelta = delta;
+    dsp[p - voices].delta = delta;
 }
 
 void AXSetVoiceItdOn(AXVPB* p)
 {
-    (void) p;
+    p->pb.itd.flag = 1;
 }
 
 void AXSetVoiceItdTarget(AXVPB* p, u16 lShift, u16 rShift)
 {
-    (void) p;
-    (void) lShift;
-    (void) rShift;
+    p->pb.itd.targetShiftL = lShift;
+    p->pb.itd.targetShiftR = rShift;
 }
+
+/* AXFX: the effects run on the auxiliary buses, which aren't mixed yet */
 
 void AXFXSetHooks(void* (*alloc_hook)(size_t), void (*free_hook)(void*))
 {
