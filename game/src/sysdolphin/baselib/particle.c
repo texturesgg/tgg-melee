@@ -23,6 +23,10 @@ typedef struct {
 
 #include <math.h>
 #include <string.h>
+#ifdef TARGET_PC
+#include <stddef.h>
+#include <stdlib.h>
+#endif
 
 #include "gobjobject.h"
 #include "mtx.h"
@@ -119,12 +123,205 @@ void hsd_803983A4(HSD_Generator* gen)
     }
 }
 
+#ifdef TARGET_PC
+// The banks stay in the console's byte order, with their pointers as 32-bit
+// offsets from the start of the bank. Loading one builds the tables the code
+// reads: command lists and texture groups with native fields and pointers,
+// referring to the scripts and images where they are in the bank.
+
+/// What loading built for each bank, to free when the bank is loaded again
+static struct {
+    void* cmd_lists;
+    void* tex_groups;
+} psBankTables[65];
+
+static u16 psBankU16(const u8* p)
+{
+    u16 value;
+
+    memcpy(&value, p, sizeof(value));
+    return __builtin_bswap16(value);
+}
+
+static u32 psBankU32(const u8* p)
+{
+    u32 value;
+
+    memcpy(&value, p, sizeof(value));
+    return __builtin_bswap32(value);
+}
+
+static f32 psBankF32(const u8* p)
+{
+    u32 bits = psBankU32(p);
+    f32 value;
+
+    memcpy(&value, &bits, sizeof(value));
+    return value;
+}
+
+static void psFreeBank(int bank)
+{
+    free(psBankTables[bank].cmd_lists);
+    free(psBankTables[bank].tex_groups);
+    psBankTables[bank].cmd_lists = NULL;
+    psBankTables[bank].tex_groups = NULL;
+}
+
+static void psLoadCmdLists(int bank, const u8* cmdBank)
+{
+    u32 version = psBankU16(cmdBank);
+    u32 first;
+    u32 num;
+    const u8* offsets;
+    HSD_PSCmdList** table;
+    HSD_PSCmdList* lists;
+    u32 i;
+
+    switch (version) {
+    case 0:
+        first = 0;
+        num = psBankU32(cmdBank + 4);
+        offsets = cmdBank + 8;
+        break;
+    case 0x40:
+    case 0x41:
+    case 0x42:
+    case 0x43:
+        first = psBankU32(cmdBank + 4);
+        num = psBankU32(cmdBank + 8);
+        offsets = cmdBank + 12;
+        break;
+    default:
+        OSPanic(__FILE__, 207, "psInitDataBanks: unknown version\n");
+        return;
+    }
+
+    table = calloc(num, sizeof(*table) + sizeof(*lists));
+    lists = (HSD_PSCmdList*) (table + num);
+    psBankTables[bank].cmd_lists = table;
+    for (i = 0; i < num; i++) {
+        u32 offset = psBankU32(offsets + i * 4);
+        const u8* src = cmdBank + offset;
+        HSD_PSCmdList* cl = &lists[i];
+
+        if (offset == 0) {
+            continue;
+        }
+        cl->type = psBankU16(src + 0x0);
+        cl->texGroup = psBankU16(src + 0x2);
+        cl->genLife = psBankU16(src + 0x4);
+        cl->life = psBankU16(src + 0x6);
+        cl->kind = (psBankU32(src + 0x8) & 0xF1FFFFFF) | 0x08000000;
+        cl->grav = psBankF32(src + 0xC);
+        cl->fric = psBankF32(src + 0x10);
+        cl->vx = psBankF32(src + 0x14);
+        cl->vy = psBankF32(src + 0x18);
+        cl->vz = psBankF32(src + 0x1C);
+        cl->radius = psBankF32(src + 0x20);
+        cl->angle = psBankF32(src + 0x24);
+        cl->random = psBankF32(src + 0x28);
+        cl->size = psBankF32(src + 0x2C);
+        cl->param1 = psBankF32(src + 0x30);
+        cl->param2 = psBankF32(src + 0x34);
+        cl->param3 = psBankF32(src + 0x38);
+        cl->cmdList = (u8*) src + 0x3C;
+        table[i] = cl;
+    }
+
+    psCmdListArray[bank] = first + num;
+    // Command lists are numbered from the first, as the console reads them
+    ptclref_804D0E5C[bank] = table - first;
+}
+
+/// The entries of a texture group's table: the images, then the palettes of
+/// the formats that have them.
+static u32 psTexGroupEntries(const u8* group)
+{
+    u32 num = psBankU32(group);
+    u32 fmt = psBankU32(group + 0x4);
+    u16 palnum = psBankU16(group + 0x14);
+    u16 palflag = psBankU16(group + 0x16);
+
+    if (fmt != 8 && (fmt - 9) > 1) {
+        return num;
+    }
+    if (palflag & 1) {
+        return num + 1;
+    }
+    if (palnum != 0) {
+        return num + palnum;
+    }
+    return num * 2;
+}
+
+static void psLoadTexGroups(int bank, const u8* texBank)
+{
+    u32 num = psBankU32(texBank);
+    const u8* offsets = texBank + 4;
+    size_t size = num * sizeof(HSD_PSTexGroup*);
+    HSD_PSTexGroup** table;
+    u8* next;
+    u32 i;
+
+    for (i = 0; i < num; i++) {
+        u32 offset = psBankU32(offsets + i * 4);
+
+        if (offset != 0) {
+            size += offsetof(HSD_PSTexGroup, texTable) +
+                    psTexGroupEntries(texBank + offset) * sizeof(u8*);
+        }
+    }
+
+    table = calloc(1, size);
+    psBankTables[bank].tex_groups = table;
+    next = (u8*) (table + num);
+    for (i = 0; i < num; i++) {
+        u32 offset = psBankU32(offsets + i * 4);
+        const u8* src = texBank + offset;
+        HSD_PSTexGroup* tg = (HSD_PSTexGroup*) next;
+        u32 entries;
+        u32 j;
+
+        if (offset == 0) {
+            continue;
+        }
+        entries = psTexGroupEntries(src);
+        tg->num = psBankU32(src + 0x0);
+        tg->fmt = psBankU32(src + 0x4);
+        tg->tlutfmt = psBankU32(src + 0x8);
+        tg->width = psBankU32(src + 0xC);
+        tg->height = psBankU32(src + 0x10);
+        tg->palnum = psBankU16(src + 0x14);
+        tg->palflag = psBankU16(src + 0x16);
+        for (j = 0; j < entries; j++) {
+            u32 image = psBankU32(src + 0x18 + j * 4);
+
+            tg->texTable[j] = image != 0 ? (u8*) texBank + image : NULL;
+        }
+        table[i] = tg;
+        next += offsetof(HSD_PSTexGroup, texTable) + entries * sizeof(u8*);
+    }
+
+    psFormGroupArray[bank] = (HSD_PSFormGroup**) (intptr_t) num;
+    psTexGroupArray[bank] = table;
+}
+#endif
+
 void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
                         const u32* ref, const int* formBank)
 {
 #ifdef TARGET_PC
-    // The particle banks keep pointers in 32-bit words, relocated here; until
-    // the particle system is ported to 64-bit, no bank is set up
+    // Form banks hold display lists in the console's byte order; no bank has
+    // one
+    if (formBank != NULL) {
+        OSPanic(__FILE__, 177, "form banks are not supported\n");
+    }
+    psFreeBank(bank);
+    hsd_804D0948[bank] = (u32*) ref;
+    psNumCmdList[bank] = NULL;
+    psLoadTexGroups(bank, (const u8*) texBank);
+    psLoadCmdLists(bank, (const u8*) cmdBank);
     return;
 #endif
     u16 version;
@@ -169,8 +366,7 @@ void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
 void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
 {
 #ifdef TARGET_PC
-    // The particle banks keep pointers in 32-bit words, relocated here; until
-    // the particle system is ported to 64-bit, no bank is set up
+    // The banks are read where they are: loading one reads its offsets
     return;
 #endif
     s32 num;
@@ -335,11 +531,6 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
 void psInitDataBank(int bank, int* cmdBank, int* texBank, u32* ref,
                     int* formBank)
 {
-#ifdef TARGET_PC
-    // The particle banks keep pointers in 32-bit words, relocated here; until
-    // the particle system is ported to 64-bit, no bank is set up
-    return;
-#endif
     if (bank < 65) {
         psInitDataBankLocate(cmdBank, texBank, formBank);
         psInitDataBankLoad(bank, cmdBank, texBank, ref, formBank);
@@ -367,6 +558,9 @@ void hsd_80398A08(u32 unused)
     hsd_804D78E2 = 0;
     numPeakParticles = 0;
     for (i = 0; i < 0x41; i++) {
+#ifdef TARGET_PC
+        psFreeBank(i);
+#endif
         psCmdListArray[i] = 0;
         psFormGroupArray[i] = NULL;
         ptclref_804D0E5C[i] = NULL;
@@ -639,10 +833,18 @@ static inline void psEnableTexture(HSD_Particle* pp, u8* const* textures)
 static inline void psReadFloat(u8** stream)
 {
     u8* p = *stream;
+#ifdef TARGET_PC
+    // Scripts keep floats in the console's byte order
+    ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[3] = *p++;
+    ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[2] = *p++;
+    ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[1] = *p++;
+    ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[0] = *p++;
+#else
     ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[0] = *p++;
     ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[1] = *p++;
     ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[2] = *p++;
     ((ParticleFloatBytes*) &hsd_804D78D0)->bytes[3] = *p++;
+#endif
     *stream = p;
 }
 

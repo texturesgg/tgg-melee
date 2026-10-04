@@ -22,11 +22,11 @@
 
 void grDatFiles_801C5FC0(HSD_Archive* archive, void* data, size_t length)
 {
-    int* map_ptcl;
-    int* map_texg;
+    void* map_ptcl;
+    void* map_texg;
     lbArchive_InitializeDAT(archive, data, length);
-    map_ptcl = HSD_ArchiveGetPublicAs(int, archive, "map_ptcl");
-    map_texg = HSD_ArchiveGetPublicAs(int, archive, "map_texg");
+    map_ptcl = HSD_ArchiveGetPublicAs(void, archive, "map_ptcl");
+    map_texg = HSD_ArchiveGetPublicAs(void, archive, "map_texg");
 
     if (map_ptcl != NULL && map_texg != NULL) {
         psInitDataBankLocate(map_ptcl, map_texg, NULL);

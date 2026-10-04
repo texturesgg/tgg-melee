@@ -19,6 +19,23 @@
 #undef FLT_EPSILON
 #define FLT_EPSILON 1.19209290e-07F
 
+/// Vertex data the console's code writes to the GX FIFO. Aurora has no FIFO
+/// to write to.
+#ifdef TARGET_PC
+#define PS_POS3(x, y, z) GXPosition3f32(x, y, z)
+#define PS_TEX2(s, t) GXTexCoord2f32(s, t)
+#define PS_TEX_INDEX(index) GXTexCoord1x8(index)
+#else
+#define PS_POS3(x, y, z)                                                      \
+    GXWGFifo.f32 = (x);                                                       \
+    GXWGFifo.f32 = (y);                                                       \
+    GXWGFifo.f32 = (z)
+#define PS_TEX2(s, t)                                                         \
+    GXWGFifo.f32 = (s);                                                       \
+    GXWGFifo.f32 = (t)
+#define PS_TEX_INDEX(index) GXWGFifo.u8 = (index)
+#endif
+
 typedef struct {
     HSD_Particle* head;
     HSD_Particle* tail;
@@ -559,6 +576,7 @@ static inline HSD_Particle* psDispSubPoint(HSD_Particle* pp)
                         GXTexCoord1x8(1);
                     }
                 }
+                GXEnd();
                 p = buf;
                 count = 0;
             }
@@ -583,6 +601,7 @@ static inline HSD_Particle* psDispSubPoint(HSD_Particle* pp)
                 GXTexCoord1x8(1);
             }
         }
+        GXEnd();
         /* Keeping the walker alive to the end of the batch is what gives the
          * flush pointer and `last` their retail registers. */
         if (q != NULL) {
@@ -692,6 +711,7 @@ static inline HSD_Particle* psDispSubPointTrail(HSD_Particle* pp)
                     p += 2;
                     c += 2;
                 }
+                GXEnd();
                 p = vbuf;
                 c = cbuf;
                 count = 0;
@@ -730,6 +750,7 @@ static inline HSD_Particle* psDispSubPointTrail(HSD_Particle* pp)
             p += 2;
             draw_colors += 2;
         }
+        GXEnd();
     }
     (void) p;
     return last;
@@ -814,7 +835,7 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
             if (pp->kind & DispTexture) {
                 u8 tex_base = (pp->kind >> 16) & 0xC;
 
-                GXWGFifo.u8 = tex_base;
+                PS_TEX_INDEX(tex_base);
             }
             GXPosition3f32(x - up.x, y - up.y, z - up_z);
             {
@@ -825,7 +846,7 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
                 GXColor4u8(r, g, b, a);
             }
             if (pp->kind & DispTexture) {
-                GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 1;
+                PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 1);
             }
             GXPosition3f32(x + right.x, y + right.y, z + right_z);
             {
@@ -836,7 +857,7 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
                 GXColor4u8(r, g, b, a);
             }
             if (pp->kind & DispTexture) {
-                GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 2;
+                PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 2);
             }
             GXPosition3f32((*prev_x) + up.x, (*prev_y) + up.y,
                            (*prev_z) + up_z);
@@ -849,8 +870,9 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
                 GXColor4u8(r, g, b, (u8) alpha);
             }
             if (pp->kind & DispTexture) {
-                GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 3;
+                PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 3);
             }
+            GXEnd();
         } else {
             f32 trail_alpha = 255.0f * (1.0f - pp->trail);
             f32 up_len = sqrtf(up.x * up.x + up.y * up.y + up_z * up_z);
@@ -908,15 +930,15 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
                         if (pp->kind & TexFlipT) {
                             t = 1.0f - t;
                         }
-                        GXWGFifo.f32 = up.x * tx + (right.x * sx + x);
-                        GXWGFifo.f32 = up.y * tx + (right.y * sx + y);
-                        GXWGFifo.f32 = up_z * tx + (right_z * sx + z);
+                        PS_POS3(up.x * tx + (right.x * sx + x),
+                                up.y * tx + (right.y * sx + y),
+                                up_z * tx + (right_z * sx + z));
                         GXColor4u8(color->r, color->g, color->b, alpha);
                         if (pp->kind & DispTexture) {
-                            GXWGFifo.f32 = s;
-                            GXWGFifo.f32 = t;
+                            PS_TEX2(s, t);
                         }
                     }
+                    GXEnd();
                 }
             }
         }
@@ -930,20 +952,21 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
         }
         GXPosition3f32((cx = x - right.x), y - right.y, z - right_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = (pp->kind >> 16) & 0xC;
+            PS_TEX_INDEX((pp->kind >> 16) & 0xC);
         }
         GXPosition3f32((cx = x - up.x), y - up.y, z - up_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 1;
+            PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 1);
         }
         GXPosition3f32((cx = x + right.x), y + right.y, z + right_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 2;
+            PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 2);
         }
         GXPosition3f32(x + up.x, y + up.y, z + up_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 3;
+            PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 3);
         }
+        GXEnd();
     } else {
         u32 primitive_count = *(u32*) it;
         it += sizeof(u32);
@@ -979,10 +1002,10 @@ static inline void psDispSubMakePolygon(HSD_Particle* pp, u8* texform, f32 x,
                                y + right.y * sx + up.y * tx,
                                z + right_z * sx + up_z * tx);
                 if (pp->kind & DispTexture) {
-                    GXWGFifo.f32 = s;
-                    GXWGFifo.f32 = t;
+                    PS_TEX2(s, t);
                 }
             }
+            GXEnd();
         }
     }
     (void) (up.x + up.y + up_z);
@@ -1327,6 +1350,7 @@ static inline void psDispSubAPPSRTPoint(HSD_Particle* pp)
         if (pp->kind & DispTexture) {
             GXTexCoord1x8(1);
         }
+        GXEnd();
     } else {
         if (prevPointSize != (s32) w) {
             prevPointSize = w;
@@ -1343,6 +1367,7 @@ static inline void psDispSubAPPSRTPoint(HSD_Particle* pp)
         if (pp->kind & DispTexture) {
             GXTexCoord1x8(1);
         }
+        GXEnd();
     }
 }
 
@@ -1646,6 +1671,7 @@ static inline void psDispSubAppSRT(HSD_Particle* pp, u8* texform)
             if (pp->kind & DispTexture) {
                 GXTexCoord1x8(((pp->kind >> 16) & 0xC) + 3);
             }
+            GXEnd();
         } else {
             f32 trail_alpha = 255.0f * (1.0f - pp->trail);
             f32 axis_len = sqrtf(bx * bx + by * by);
@@ -1708,10 +1734,10 @@ static inline void psDispSubAppSRT(HSD_Particle* pp, u8* texform)
                         GXColor4u8(draw_color.r, draw_color.g, draw_color.b,
                                    (u8) alpha);
                         if (pp->kind & DispTexture) {
-                            GXWGFifo.f32 = s;
-                            GXWGFifo.f32 = t;
+                            PS_TEX2(s, t);
                         }
                     }
+                    GXEnd();
                 }
             }
         }
@@ -1723,30 +1749,23 @@ static inline void psDispSubAppSRT(HSD_Particle* pp, u8* texform)
             setVtxDesc(1);
             GXBegin(GX_QUADS, GX_VTXFMT1, 4U);
         }
-        GXWGFifo.f32 = -ax + cur_x;
-        GXWGFifo.f32 = -ay + cur_y;
-        GXWGFifo.f32 = cur_z;
+        PS_POS3(-ax + cur_x, -ay + cur_y, cur_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = (pp->kind >> 16) & 0xC;
+            PS_TEX_INDEX((pp->kind >> 16) & 0xC);
         }
-        GXWGFifo.f32 = -bx + cur_x;
-        GXWGFifo.f32 = -by + cur_y;
-        GXWGFifo.f32 = cur_z;
+        PS_POS3(-bx + cur_x, -by + cur_y, cur_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 1;
+            PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 1);
         }
-        GXWGFifo.f32 = ax + cur_x;
-        GXWGFifo.f32 = ay + cur_y;
-        GXWGFifo.f32 = cur_z;
+        PS_POS3(ax + cur_x, ay + cur_y, cur_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 2;
+            PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 2);
         }
-        GXWGFifo.f32 = bx + cur_x;
-        GXWGFifo.f32 = by + cur_y;
-        GXWGFifo.f32 = cur_z;
+        PS_POS3(bx + cur_x, by + cur_y, cur_z);
         if (pp->kind & DispTexture) {
-            GXWGFifo.u8 = ((pp->kind >> 16) & 0xC) + 3;
+            PS_TEX_INDEX(((pp->kind >> 16) & 0xC) + 3);
         }
+        GXEnd();
     } else {
         u32 primitive_count = *(u32*) it;
 
@@ -1781,10 +1800,10 @@ static inline void psDispSubAppSRT(HSD_Particle* pp, u8* texform)
                 GXPosition3f32(cur_x + ax * sx + bx * tx,
                                cur_y + ay * sx + by * tx, cur_z);
                 if (pp->kind & DispTexture) {
-                    GXWGFifo.f32 = s;
-                    GXWGFifo.f32 = t;
+                    PS_TEX2(s, t);
                 }
             }
+            GXEnd();
         }
     }
 }
