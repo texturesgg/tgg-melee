@@ -3,10 +3,11 @@
  * Scripted input, for running the game without a controller (tests, and
  * off-screen checks). $TGG_INPUT_SCRIPT names a file of lines
  *
- *     <frame> [buttons and sticks...]
+ *     <frame> [P2|P3|P4] [buttons and sticks...]
  *
- * Each line sets port 1's state from that frame (the retrace count) until
- * the next line: buttons are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
+ * Each line sets a port's state (port 1 unless P2-P4 is given) from that
+ * frame (the retrace count) until the next line for that port. Buttons
+ * are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
  * are SX=<n> SY=<n> CX=<n> CY=<n> (-128..127). A line with no buttons
  * releases everything. Lines starting with # are comments.
  */
@@ -22,6 +23,7 @@
 
 static struct {
     unsigned frame;
+    int port;
     PADStatus status;
 } steps[MAX_STEPS];
 static int step_count;
@@ -74,9 +76,16 @@ void host_input_script_open(void)
             continue;
         }
         steps[step_count].frame = (unsigned) strtoul(token, NULL, 10);
+        steps[step_count].port = 0;
         memset(&steps[step_count].status, 0, sizeof(PADStatus));
         while ((token = strtok(NULL, " \t\r\n")) != NULL) {
-            parse_token(token, &steps[step_count].status);
+            if (token[0] == 'P' && token[1] >= '1' && token[1] <= '4' &&
+                token[2] == '\0')
+            {
+                steps[step_count].port = token[1] - '1';
+            } else {
+                parse_token(token, &steps[step_count].status);
+            }
         }
         step_count++;
     }
@@ -86,7 +95,7 @@ void host_input_script_open(void)
 void host_input_script_frame(unsigned frame)
 {
     while (next_step < step_count && steps[next_step].frame <= frame) {
-        PADSetVirtualStatus(0, &steps[next_step].status);
+        PADSetVirtualStatus(steps[next_step].port, &steps[next_step].status);
         next_step++;
     }
 }

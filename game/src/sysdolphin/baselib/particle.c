@@ -122,6 +122,11 @@ void hsd_803983A4(HSD_Generator* gen)
 void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
                         const u32* ref, const int* formBank)
 {
+#ifdef TARGET_PC
+    // The particle banks keep pointers in 32-bit words, relocated here; until
+    // the particle system is ported to 64-bit, no bank is set up
+    return;
+#endif
     u16 version;
 
     (void) hsd_804D0908;
@@ -163,6 +168,11 @@ void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
 
 void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
 {
+#ifdef TARGET_PC
+    // The particle banks keep pointers in 32-bit words, relocated here; until
+    // the particle system is ported to 64-bit, no bank is set up
+    return;
+#endif
     s32 num;
     s32* ptr;
     s32* group;
@@ -325,6 +335,11 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
 void psInitDataBank(int bank, int* cmdBank, int* texBank, u32* ref,
                     int* formBank)
 {
+#ifdef TARGET_PC
+    // The particle banks keep pointers in 32-bit words, relocated here; until
+    // the particle system is ported to 64-bit, no bank is set up
+    return;
+#endif
     if (bank < 65) {
         psInitDataBankLocate(cmdBank, texBank, formBank);
         psInitDataBankLoad(bank, cmdBank, texBank, ref, formBank);
