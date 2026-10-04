@@ -38,6 +38,27 @@ struct ftKb_Init_803CB4EC_t {
     Vec3 vec;
 };
 
+#ifdef TARGET_PC
+// ftKb_Init_803CB4EC follows ftKb_Init_803CB490 only in the GameCube's data
+// layout, and the code reaches its vec through ftKb_Init_803CB490_layout; one
+// block holds both
+static struct {
+    bool flags[23];
+    struct ftKb_Init_803CB4EC_t x5C;
+} ftKb_Init_803CB490_block = {
+    {
+        false, true,  false, false, false, false, true,  true,
+        false, false, false, true,  true,  true,  false, false,
+        true,  true,  true,  true,  false, true,  true,
+    },
+    {
+        { 0, 2, 3, 4, 5, 6 },
+        { 0.0F, 1.0F, 0.0F },
+    },
+};
+#define ftKb_Init_803CB490 (ftKb_Init_803CB490_block.flags)
+#define ftKb_Init_803CB4EC (ftKb_Init_803CB490_block.x5C)
+#else
 bool ftKb_Init_803CB490[] = {
     false, true,  false, false, false, false, true,  true,
     false, false, false, true,  true,  true,  false, false,
@@ -48,6 +69,7 @@ struct ftKb_Init_803CB4EC_t ftKb_Init_803CB4EC = {
     { 0, 2, 3, 4, 5, 6 },
     { 0.0F, 1.0F, 0.0F },
 };
+#endif
 
 static inline bool fbKb_SpecialLw_IASA_Inline(Fighter_GObj* gobj)
 {

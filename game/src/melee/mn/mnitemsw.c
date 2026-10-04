@@ -29,12 +29,24 @@ HSD_GObj* mnItemSw_804D6BE8;
 extern StaticModelDesc MenMainCursorIs_Top;
 extern StaticModelDesc MenMainConIs_Top;
 
+#ifdef TARGET_PC
+/* The code reaches mnItemSw_803ED340 through mnItemSw_803ED438 as one
+ * MnItemSwTable. They're consecutive only in the GameCube's data layout, so
+ * on PC the table points at each of them (see mnItemSw_GetTable). */
+struct MnItemSwTable {
+    f32 (*x00)[3];
+    f32* x30;
+    f32* items;
+    u8* item_order;
+};
+#else
 struct MnItemSwTable {
     /* 0x00 */ f32 x00[4][3];
     /* 0x30 */ f32 x30[18];
     /* 0x78 */ f32 items[32];
     /* 0xF8 */ u8 item_order[32];
 };
+#endif
 
 static f32 mnItemSw_803ED340[4][3] = {
     { 0.0f, 9.0f, -0.1f },
@@ -86,10 +98,24 @@ u8 mnItemSw_803ED438[32] = {
 static f32 mnItemSw_804D4BA0[2] = { 0.0f, 1.0f };
 
 // Some routines address the adjacent data blocks as one table.
+#ifdef TARGET_PC
+static struct MnItemSwTable mnItemSw_Table = {
+    mnItemSw_803ED340,
+    mnItemSw_AnimTable.x30,
+    mnItemSw_AnimTable.items,
+    mnItemSw_803ED438,
+};
+
+static inline struct MnItemSwTable* mnItemSw_GetTable(void)
+{
+    return &mnItemSw_Table;
+}
+#else
 static inline struct MnItemSwTable* mnItemSw_GetTable(void)
 {
     return (struct MnItemSwTable*) mnItemSw_803ED340;
 }
+#endif
 
 s32 mnItemSw_80233A98(s32 arg0)
 {

@@ -84,9 +84,18 @@ static u16 mnDataDel_803EF8C8[] = {
     0xC0, 0xC1, 0xC2, 0xC3, 0xC4, 0xC6,
 };
 static Vec3 lbl_803EF8D4 = { -5.5F, -2.8F, 23 };
+#ifdef TARGET_PC
+// These are consecutive only in the GameCube's data layout, and the archive
+// load fills them all through mnDataDel_804A0918; one array holds them
+static StaticModelDesc mnDataDel_Assets[3];
+#define mnDataDel_804A0918 (mnDataDel_Assets[0])
+#define mnDataDel_804A0928 (mnDataDel_Assets[1])
+#define mnDataDel_804A0938 (mnDataDel_Assets[2])
+#else
 static StaticModelDesc mnDataDel_804A0918;
 static StaticModelDesc mnDataDel_804A0928;
 static StaticModelDesc mnDataDel_804A0938;
+#endif
 
 HSD_Text* mnDataDel_804D6C6C;
 HSD_GObj* mnDataDel_804D6C68;

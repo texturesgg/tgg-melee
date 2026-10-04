@@ -67,7 +67,11 @@ typedef struct lbl_80472ED8_t {
 ASSERT_SIZE(lbl_80472ED8_t, 0x6BC);
 
 typedef struct RegClearRecordOverlay {
+#ifdef TARGET_PC
+    lbl_80472ED8_t base;
+#else
     u8 pad[0x6BC];
+#endif
     RegClearRecordState record[1];
 } RegClearRecordOverlay;
 
@@ -110,8 +114,16 @@ static RecordBlock lbl_803D8D08[6] = {
         0x0FFFFFFF, 0x0FFFFFFF } },
 };
 
+#ifdef TARGET_PC
+// lbl_80473594 follows lbl_80472ED8 only in the GameCube's data layout, and
+// the code reaches it through lbl_80472ED8 + 0x6BC; one block holds both
+static RegClearRecordOverlay lbl_80472ED8_block;
+#define lbl_80472ED8 (lbl_80472ED8_block.base)
+#define lbl_80473594 (lbl_80472ED8_block.record[0])
+#else
 lbl_80472ED8_t lbl_80472ED8;
 RegClearRecordState lbl_80473594;
+#endif
 
 int gm_80181A14(void)
 {
@@ -568,7 +580,11 @@ bool gm_IsMultimanSmashMode(void)
 /// lbl_80472ED8+0x6BC (0x80472ED8 + 0x6BC == 0x80473594), and gm_80182578
 /// below already reads the same storage via lbl_80473594.
 typedef struct {
+#ifdef TARGET_PC
+    lbl_80472ED8_t base;
+#else
     u8 pad_0[0x6BC];
+#endif
     u8 x6BC;
     u8 pad_6BD;
     u16 x6BE;

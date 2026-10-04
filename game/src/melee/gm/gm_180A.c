@@ -35,8 +35,19 @@ struct lbl_80472E48_t {
 }; /* size = 0x80 */
 ASSERT_SIZE(struct lbl_80472E48_t, 0x80);
 
+#ifdef TARGET_PC
+// lbl_80472EC8 follows lbl_80472E48 only in the GameCube's data layout, and
+// the code reaches it through lbl_80472E48_with_ec8; one block holds both
+static struct {
+    struct lbl_80472E48_t x0;
+    s32 x80[4];
+} lbl_80472E48_block;
+#define lbl_80472E48 (lbl_80472E48_block.x0)
+#define lbl_80472EC8 (lbl_80472E48_block.x80)
+#else
 static struct lbl_80472E48_t lbl_80472E48;
 static s32 lbl_80472EC8[4];
+#endif
 
 static HSD_Archive* lbl_804D65C8;
 static DynamicModelDesc** lbl_804D65CC;

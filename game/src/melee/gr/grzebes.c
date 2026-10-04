@@ -143,9 +143,11 @@ typedef struct grZe_BubbleSpawnPos {
     /* 0x1C */ f32 pad_1C[2];
 } grZe_BubbleSpawnPos;
 
+#ifndef TARGET_PC
 /* 8049F140 */ static Vec3 grZe_8049F140[2];
 /* 8049F158 */ static Vec3 grZe_8049F158[2];
 /* 8049F170 */ static grZe_BubbleEntry grZe_8049F170[20];
+#endif
 
 typedef struct grZe_BubbleScales {
     f32 values[7];
@@ -160,6 +162,30 @@ typedef struct grZe_BubbleState {
     Vec3 positions[4];
     grZe_BubbleEntry bubbles[20];
 } grZe_BubbleState;
+
+#ifdef TARGET_PC
+// The code reaches grZe_8049F158 and grZe_8049F170 through grZe_8049F140 as
+// one grZe_BubbleState. They're consecutive only in the GameCube's data
+// layout, so on PC they're views into one block.
+static grZe_BubbleState grZe_Bubbles;
+#define grZe_8049F140 (grZe_Bubbles.positions)
+#define grZe_8049F158 (grZe_Bubbles.positions + 2)
+#define grZe_8049F170 (grZe_Bubbles.bubbles)
+
+/// The (x14_x, x18_y) pair grZe_BubbleSpawnPos reads at index  i, at its
+/// GameCube offset from grZe_8049F140: grZe_BubbleEntry holds pointers, so
+/// the offsets don't hold on PC.
+static inline void grZe_GetBubbleSpawnPos(s32 i, f32* x, f32* y)
+{
+    if (i == 0) {
+        *x = grZe_8049F140[1].z;
+        *y = grZe_8049F158[0].x;
+    } else {
+        *x = grZe_8049F170[i - 1].x08_x;
+        *y = grZe_8049F170[i - 1].x0C_y;
+    }
+}
+#endif
 
 typedef struct grZe_AcidState {
     /* +00 */ u8 x00_state;
@@ -523,6 +549,13 @@ void grZebes_801D881C(HSD_GObj* gobj)
                 if (spawn_phase < mirror) {
                     f32 rand = HSD_Randf();
                     f32 scale_min = yakumono_param->x58;
+#ifdef TARGET_PC
+                    f32 x, y;
+                    grZe_GetBubbleSpawnPos(spawn_phase, &x, &y);
+                    grZebes_801DAE70(
+                        spawn_phase, 4, x, y,
+                        (yakumono_param->x5C - scale_min) * rand + scale_min);
+#else
                     grZe_BubbleSpawnPos* pos =
                         (grZe_BubbleSpawnPos*) grZe_8049F140;
                     {
@@ -532,14 +565,21 @@ void grZebes_801D881C(HSD_GObj* gobj)
                                          pos[spawn_phase].x18_y,
                                          scale_range * rand + scale_min);
                     }
+#endif
                 }
                 if (spawn_phase <= mirror) {
                     f32 rand2 = HSD_Randf();
+#ifdef TARGET_PC
+                    f32 x, y;
+                    grZe_GetBubbleSpawnPos(mirror + 2, &x, &y);
+                    grZebes_801DAE70(mirror, 4, x, y, (f32) (0.5 * rand2 + 1.0));
+#else
                     grZe_BubbleSpawnPos* pos =
                         (grZe_BubbleSpawnPos*) grZe_8049F140;
                     grZebes_801DAE70(mirror, 4, pos[mirror + 2].x14_x,
                                      pos[mirror + 2].x18_y,
                                      (f32) (0.5 * rand2 + 1.0));
+#endif
                 }
             }
             if (grAnime_801C83D0(gobj, 0xE, 1) != 0) {

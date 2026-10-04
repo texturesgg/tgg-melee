@@ -29,6 +29,30 @@
 
 /// Name-entry menu animation loop windows (.data block owned by this
 /// translation unit; see symbols.txt 0x803ED538..0x803ED62F).
+#ifdef TARGET_PC
+/* The code reaches 0x803ED538..0x803ED62F by offsets from mnName_803ED538,
+ * across what the decomp splits into separate variables. They're consecutive
+ * only in the GameCube's data layout, so on PC they're views into one block.
+ * It's all f32, so the GameCube offsets hold. */
+f32 mnName_803ED538_block[0xF8 / sizeof(f32)] = {
+    0.0F,  0.0F,  -0.1F, 0.0F,  0.0F,  -0.1F, 0.0F, 0.0F, -0.1F, 0.0F,
+    0.0F,  -0.1F, 50.0F, 59.0F, -0.1F, 40.0F, 49.0F, -0.1F, 30.0F, 39.0F,
+    -0.1F, 10.0F, 19.0F, -0.1F, 20.0F, 29.0F, -0.1F, 0.0F,  9.0F,  -0.1F,
+    0.0F,  0.0F,  0.0F,  0.0F,  0.0F,  0.0F,  0.0F,  0.0F,  0.0F,  1.0F,
+    0.0F,  0.0F,  2.0F,  3.0F,  4.0F,  0.0F,  5.0F,  6.0F,  7.0F,  8.0F,
+    0.0F,  9.0F,  -0.1F, 20.0F, 29.0F, -0.1F, -2.0F, 0.5F, 0.0F, -5.5F,
+    -2.9F, 23.0F,
+};
+#define mnName_803ED538 ((AnimLoopSettings*) mnName_803ED538_block)
+#define mnName_803ED568 (*(AnimLoopSettings*) (mnName_803ED538_block + 12))
+#define mnName_803ED574 (*(AnimLoopSettings*) (mnName_803ED538_block + 15))
+#define mnName_803ED580 (*(AnimLoopSettings*) (mnName_803ED538_block + 18))
+#define mnName_803ED58C (*(AnimLoopSettings*) (mnName_803ED538_block + 21))
+#define mnName_803ED598 (*(AnimLoopSettings*) (mnName_803ED538_block + 24))
+#define mnName_803ED5A4 (mnName_803ED538_block + 27)
+#define mnName_803ED600 (mnName_803ED538_block + 50)
+#define mnName_803ED618 ((Vec3*) (mnName_803ED538_block + 56))
+#else
 /* 3ED538 */ AnimLoopSettings mnName_803ED538[4] = {
     { 0.0F, 0.0F, -0.1F },
     { 0.0F, 0.0F, -0.1F },
@@ -51,6 +75,7 @@
     { -2.0F, 0.5F, 0.0F },
     { -5.5F, -2.9F, 23.0F },
 };
+#endif
 
 /// Animation loop window lookup table for mnName_FindAnimLoop (.rodata block
 /// owned by this translation unit; see symbols.txt 0x803B8510..0x803B8527).

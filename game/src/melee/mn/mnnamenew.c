@@ -52,6 +52,22 @@ typedef struct MnNameNewGlyphTable {
     GlyphChar* upper_glyphs[50][4];
 } MnNameNewGlyphTable;
 
+#ifdef TARGET_PC
+/* The code reaches mnNameNew_803EDA58 through unk_vec as one
+ * MnNameNewDataLayout. They're consecutive only in the GameCube's data
+ * layout, so on PC the layout points at each table (see
+ * mnNameNew_DataLayout). */
+typedef struct MnNameNewDataLayout {
+    AnimLoopSettings* anim;
+    u16* key_jobj_ids;
+    char** x34;
+    char** xFC;
+    char** character_bytes;
+    GlyphRow* lower_glyphs;
+    GlyphRow* upper_glyphs;
+    Vec3 x8CC;
+} MnNameNewDataLayout;
+#else
 typedef struct MnNameNewDataLayout {
     AnimLoopSettings anim[3];
     u16 key_jobj_ids[8];
@@ -63,6 +79,7 @@ typedef struct MnNameNewDataLayout {
     Vec3 x8CC;
     Vec3 x8D8;
 } MnNameNewDataLayout;
+#endif
 
 extern StaticModelDesc mnNameNew_804A06F0;
 extern StaticModelDesc mnNameNew_804A0700;
@@ -219,7 +236,23 @@ static MnNameNewGlyphTable mnNameNew_GlyphTable = {
     },
 };
 
+#ifdef TARGET_PC
+/* The layout the code reads as (MnNameNewDataLayout*) mnNameNew_803EDA58;
+ * holds unk_vec itself */
+static MnNameNewDataLayout mnNameNew_DataLayout = {
+    mnNameNew_803EDA58,
+    mnNameNew_KeyMap.key_jobj_ids,
+    (char**) mnNameNew_KeyMap.x34,
+    (char**) mnNameNew_KeyMap.xFC,
+    (char**) mnNameNew_KeyMap.character_bytes,
+    (GlyphRow*) mnNameNew_GlyphTable.lower_glyphs,
+    (GlyphRow*) mnNameNew_GlyphTable.upper_glyphs,
+    { -0.8f, 0.4f, 0.0f },
+};
+#define unk_vec (mnNameNew_DataLayout.x8CC)
+#else
 Vec3 unk_vec = { -0.8f, 0.4f, 0.0f };
+#endif
 static Vec3 mnNameNew_803EE330 = { -0.7f, 0.7f, 0.0f };
 
 void mnNameNew_8023B0F8(HSD_GObj* arg0, u8 arg1)
@@ -377,7 +410,11 @@ HSD_Text* mnNameNew_KeySetup(NameNewEntry* arg0, u8 arg1)
 
     PAD_STACK(16);
 
+#ifdef TARGET_PC
+    layout = &mnNameNew_DataLayout;
+#else
     layout = (MnNameNewDataLayout*) mnNameNew_803EDA58;
+#endif
     key_color = mnNameNew_804DBF44;
     selected_key_color = mnNameNew_804DBF48;
 
@@ -727,7 +764,11 @@ char* AddCharacterToName(char* arg0, u8 arg1, u8 arg2, u8 arg3)
     char** table;
     MnNameNewDataLayout* layout;
 
+#ifdef TARGET_PC
+    layout = &mnNameNew_DataLayout;
+#else
     layout = (MnNameNewDataLayout*) mnNameNew_803EDA58;
+#endif
     switch (arg3) {
     case 0:
     case 1: {
@@ -959,7 +1000,11 @@ void mnNameNew_MainInput(HSD_GObj* arg0)
         NameNewEntry* entry = mnNameNew_804D6C08->user_data;
         data = entry;
     }
+#ifdef TARGET_PC
+    layout = &mnNameNew_DataLayout;
+#else
     layout = (MnNameNewDataLayout*) mnNameNew_803EDA58;
+#endif
 
     if (data->variant_gobj != NULL) {
         mnNameNew_GlyphVariantInput(arg0);
@@ -1348,7 +1393,11 @@ HSD_Text* mnNameNew_8023D130(GlyphVariantEntry* arg0, u16 arg1, u8 arg2,
     Vec3 text_pos;
     GXColor glyph_color;
 
+#ifdef TARGET_PC
+    layout = &mnNameNew_DataLayout;
+#else
     layout = (MnNameNewDataLayout*) mnNameNew_803EDA58;
+#endif
     text = HSD_SisLib_803A6754(0, (s32) mn_804D6BB4);
     jobj14 = arg0->jobjs[4];
     jobj18 = arg0->jobjs[5];
@@ -1556,7 +1605,11 @@ void fn_8023DAEC(HSD_GObj* arg0)
 
     PAD_STACK(8);
 
+#ifdef TARGET_PC
+    layout = &mnNameNew_DataLayout;
+#else
     layout = (MnNameNewDataLayout*) mnNameNew_803EDA58;
+#endif
     if ((data = arg0->user_data)->key_text != NULL) {
         HSD_SisLib_803A5CC4(data->key_text);
         data->key_text = NULL;
@@ -1706,7 +1759,11 @@ void mnNameNew_8023E0D8(NameNewEntry* arg0)
     u16* jobj_ids;
     s32 i;
 
+#ifdef TARGET_PC
+    layout = &mnNameNew_DataLayout;
+#else
     layout = (MnNameNewDataLayout*) mnNameNew_803EDA58;
+#endif
     anim = layout->anim;
     jobj = arg0->jobjs[12];
     HSD_JObjReqAnim(jobj, anim[2].start_frame);

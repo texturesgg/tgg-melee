@@ -31,7 +31,11 @@ typedef struct grVe_Data {
     /* +1E */ u16 pad;
     /* +20 */ struct grVe_Data_arwing {
         /* +20 */ HSD_GObj* arwing_gobj[3];
+#ifdef TARGET_PC
+        int* arwing_type; ///< into grVe_Words
+#else
         int arwing_type[3];
+#endif
     } arwing;
 } grVe_Data;
 
@@ -48,6 +52,41 @@ struct grVenom_YakumonoParam {
     void* x38;
 };
 
+#ifdef TARGET_PC
+/* The code reads Arwing types, grVe_803E5380 and the tables from
+ * grVe_803E5530 to grVe_803E56A0 as words at their GameCube offsets from
+ * grVe_803E5348 (base[i + 11], base[i + 14], base[state + 0x7A]...). They're
+ * at those offsets only in the GameCube's data layout, and grVe_803E5348
+ * holds pointers, so on PC the words are one block at the GameCube offsets
+ * and the code's base points at it instead. */
+static s32 grVe_Words[0x370 / 4] = {
+    [0x1E8 / 4] = -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 3, 3, 3, 6,
+    [0x2FC / 4] = -1, -1, 1, 0, 2, 2, 4, 4, 5, 5,
+    0x0A, 0x0A, 0x0B, 0x0C, 0x0D,
+    4, 4, 4, 4, 3,
+    [0x358 / 4] = 1, 1, 1, 1, 1, 0,
+};
+#define grVe_803E5380 (grVe_Words + 0x38 / 4)
+#define grVe_803E5530 (grVe_Words + 0x1E8 / 4)
+#define grVe_803E5644 (grVe_Words + 0x2FC / 4)
+#define grVe_803E566C (grVe_Words + 0x324 / 4)
+#define grVe_803E5680 (grVe_Words + 0x338 / 4)
+#define grVe_803E56A0 (grVe_Words + 0x358 / 4)
+
+static grVe_Data grVe_803E5348 = {
+    {
+        { 0, 5, 0 },
+        { 1, 5, 0 },
+        { 2, 9, 0 },
+        { 4, 10, 0 },
+        { 3, 13, 0 },
+    },
+    0,
+    { { NULL }, grVe_Words + 0x2C / 4 },
+};
+#else
 static grVe_Data grVe_803E5348 = {
     {
         { 0, 5, 0 },
@@ -59,6 +98,7 @@ static grVe_Data grVe_803E5348 = {
 };
 
 static int grVe_803E5380[3] = { 0 };
+#endif
 
 static void stageGObj0_OnInit(Ground_GObj* gobj);
 static void stageGObj9_GObjProc(Ground_GObj* arg);
@@ -591,11 +631,13 @@ Ground_GObj* grVenom_80203EAC(int gobj_id)
 /// Per-state map animation ids, read via the stage data base pointer
 /// (`base[state + 0x7A]`, see #grVenom_802053B0); trailing entries are
 /// the zero/3/6 words observed in the reference object.
+#ifndef TARGET_PC
 static int grVe_803E5530[53] = {
     -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0, 0, 0, 0, 0, 0,
     0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  0, 0, 0, 0, 0, 0,
     0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,  3, 3, 3, 3, 6,
 };
+#endif
 
 static void stageGObj0_OnInit(Ground_GObj* gobj)
 {
@@ -1027,7 +1069,11 @@ void grVenom_80204F1C(Ground_GObj* arg) {}
 
 void grVenom_80204F20(Ground_GObj* arg0)
 {
+#ifdef TARGET_PC
+    s32* base = grVe_Words;
+#else
     s32* base = (s32*) &grVe_803E5348;
+#endif
     Ground* gp = arg0->user_data;
     HSD_JObj* jobj = arg0->hsd_obj;
     HSD_GObj* other;
@@ -1095,7 +1141,11 @@ void grVenom_802052E0(Ground_GObj* gobj, Vec3* pos)
 {
     u8* new_var2;
     Vec3 jobj_pos;
+#ifdef TARGET_PC
+    s32* spawn_table = grVe_Words;
+#else
     s32* spawn_table = (s32*) &grVe_803E5348;
+#endif
     Ground* gp;
     HSD_JObj* jobj;
     s32* new_var;
@@ -1164,7 +1214,11 @@ void grVenom_802053B0(Ground_GObj* gobj)
     PAD_STACK(0xC);
 
     gp = gobj->user_data;
+#ifdef TARGET_PC
+    base = grVe_Words;
+#else
     base = (s32*) &grVe_803E5348;
+#endif
     jobj = gobj->hsd_obj;
     ptr = base + gp->u.venom.xC8;
 
@@ -1216,6 +1270,7 @@ void grVenom_802053B0(Ground_GObj* gobj)
 
 void grVenom_802056AC(Ground_GObj* arg) {}
 
+#ifndef TARGET_PC
 /// Per-state animation ids (cf. Corneria's grCn_803E214C).
 static int grVe_803E5644[10] = { -1, -1, 1, 0, 2, 2, 4, 4, 5, 5 };
 
@@ -1224,6 +1279,7 @@ static int grVe_803E566C[5] = { 0x0A, 0x0A, 0x0B, 0x0C, 0x0D };
 
 /// Joint id per Arwing group (cf. Corneria's grCn_803E2190).
 static int grVe_803E5680[5] = { 4, 4, 4, 4, 3 };
+#endif
 
 void grVenom_802056B0(Ground_GObj* gobj)
 {
@@ -1286,7 +1342,9 @@ void grVenom_80205758(Ground_GObj* gobj)
 
 /// Per-group animation flags (cf. Corneria's grCn_803E21B0); the
 /// trailing zero word is present in the reference object.
+#ifndef TARGET_PC
 static int grVe_803E56A0[6] = { 1, 1, 1, 1, 1, 0 };
+#endif
 
 void grVenom_80205AD0(Ground_GObj* arg) {}
 
@@ -1421,7 +1479,11 @@ void grVenom_80205F30(Ground_GObj* gobj)
     s32 type_idx;
     HSD_JObj* helper;
 
+#ifdef TARGET_PC
+    base = grVe_Words;
+#else
     base = (s32*) &grVe_803E5348;
+#endif
     gp = gobj->user_data;
     jobj = gobj->hsd_obj;
     sp94 = grVe_803B82D0;
@@ -1433,7 +1495,11 @@ void grVenom_80205F30(Ground_GObj* gobj)
     }
 
     entry = base + gp->u.venom.xC8;
+#ifdef TARGET_PC
+    if (grVe_803E5348.arwing.arwing_gobj[gp->u.venom.xC8] != NULL) {
+#else
     if ((u32) entry[8] != 0U) {
+#endif
         if (entry[14] == 4) {
             tmp_jobj = Ground_801C3FA4(gobj, 1);
             HSD_JObjSetRotationZ(tmp_jobj, 0.0F);

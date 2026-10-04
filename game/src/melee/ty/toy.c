@@ -2265,8 +2265,15 @@ void _Toy_803075E8(s32 arg0)
 
     /// @todo Layout-dependent: this is @c _Toy_803FDEBC[arg0], but indexing
     ///       it directly changes register allocation.
+#ifdef TARGET_PC
+    // _Toy_803FDEBC follows _Toy_str_TyLight_dat only in the GameCube's data
+    // layout
+    ptr = &_Toy_803FDEBC[arg0];
+    if (*ptr != NULL) {
+#else
     ptr = (char**) (data + arg0 * 4);
     if (*(ptr += 0x69) != NULL) {
+#endif
         joint = HSD_ArchiveGetPublicAs(HSD_Joint, td->archive, *ptr);
         if (joint != NULL) {
             td->gobj = GObj_Create(4, 7, 0);

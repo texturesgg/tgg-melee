@@ -13,7 +13,9 @@ extern UNK_T gmClassic_80470708[];
 extern DebugGameOverData gmClassic_80470850;
 extern UNK_T gmClassic_8047086C;
 extern UNK_T gmClassic_80472AF8;
+#ifndef TARGET_PC
 u8 gm_804908A0[112];
+#endif
 UNK_T gmClassic_804D68D0;
 
 typedef struct gmClassicMatchup {
@@ -92,7 +94,16 @@ typedef struct gmClassicSceneData {
 } gmClassicSceneData;
 ASSERT_SIZE(gmClassicSceneData, 0x560);
 
+#ifdef TARGET_PC
+// gm_804908A0 follows gmClassicIntroDataBuffer only in the GameCube's data
+// layout, and the code reaches it through gmClassicRuntimeData; one block
+// holds both
+gmClassicRuntimeData gmClassicIntroDataBuffer_block;
+#define gmClassicIntroDataBuffer (gmClassicIntroDataBuffer_block.intro)
+#define gm_804908A0 (gmClassicIntroDataBuffer_block.state.bytes)
+#else
 gmClassicIntroData gmClassicIntroDataBuffer;
+#endif
 
 GameModeState gm_Mode_Classic_States[] = {
     {
@@ -598,8 +609,16 @@ static gm_803DDEC8Struct* gmClassic_801B2D54(gm_803DDEC8Struct* arg0)
     gmClassicRuntimeData* o =
         (gmClassicRuntimeData*) &gmClassicIntroDataBuffer;
     gm_803DDEC8Struct* ptr;
+#ifdef TARGET_PC
+    // gmClassic_803DDEC8 follows gm_Mode_Classic_States only in the
+    // GameCube's data layout
+    struct {
+        gmClassic_803DDEC8Data matchups;
+    }* scene_data = (void*) &gmClassic_803DDEC8;
+#else
     gmClassicSceneData* scene_data =
         (gmClassicSceneData*) gm_Mode_Classic_States;
+#endif
 
     for (ptr = arg0; ptr->x0 != 0xD; ptr++) {
         if (ptr->x1 & 8) {
@@ -685,8 +704,16 @@ static gm_803DDEC8Struct* gmClassic_801B2D54(gm_803DDEC8Struct* arg0)
 void gm_Mode_Classic_OnLoad(void)
 {
     UnkAllstarData* data;
+#ifdef TARGET_PC
+    // gmClassic_803DDEC8 follows gm_Mode_Classic_States only in the
+    // GameCube's data layout
+    struct {
+        gmClassic_803DDEC8Data matchups;
+    }* scene_data = (void*) &gmClassic_803DDEC8;
+#else
     gmClassicSceneData* scene_data =
         (gmClassicSceneData*) gm_Mode_Classic_States;
+#endif
     gmClassicRuntimeData* o =
         (gmClassicRuntimeData*) &gmClassicIntroDataBuffer;
     gm_803DDEC8Struct* entry;

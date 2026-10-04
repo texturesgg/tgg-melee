@@ -813,9 +813,19 @@ void mnDiagram2_UpdateScrollArrows(HSD_GObj* gobj)
 {
     Diagram2* data;
     HSD_JObj* jobj;
+#ifdef TARGET_PC
+    // mnDiagram2_803EEB60 follows mnDiagram2_803EEAD0 only in the GameCube's
+    // data layout
+    struct {
+        AnimLoopSettings anim[2];
+    }* base;
+
+    base = (void*) mnDiagram2_803EEB60;
+#else
     MnDiagram2DataLayout* base;
 
     base = (MnDiagram2DataLayout*) &mnDiagram2_803EEAD0;
+#endif
     data = HSD_GObjGetUserData(gobj);
 
     jobj = data->down_arrow;
