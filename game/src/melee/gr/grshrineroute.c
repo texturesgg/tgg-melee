@@ -1525,7 +1525,7 @@ void grShrineRoute_8020AF38(HSD_GObj* gobj, s32 arg1)
     }
 }
 
-void grShrineRoute_8020B020(HSD_GObj* gobj, int r4, int r5)
+void grShrineRoute_8020B020(HSD_GObj* gobj, int r4, bool r5)
 {
     Ground* gp = gobj->user_data;
     int comp;
