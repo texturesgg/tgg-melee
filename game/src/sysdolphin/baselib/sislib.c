@@ -385,7 +385,7 @@ void HSD_SisLib_803A5DA0(s32 font_idx)
     while (curr != NULL) {
         sislib_UnkAlloc3* next = curr->x0;
         if (curr->xA == font_idx) {
-            if (curr->x4 != 0U) {
+            if (curr->x4 != NULL) {
                 HSD_GObjFree(curr->x4);
                 curr->x4 = 0;
             }

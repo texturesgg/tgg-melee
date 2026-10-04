@@ -49,8 +49,8 @@ typedef struct {
 /* 4D78E4 */ static u16 hsd_804D78E4 = 0;
 #pragma pop
 #endif
-/* 4D78E8 */ u32 hsd_804D78E8 = 0;
-/* 4D78EC */ u32 hsd_804D78EC = 0;
+/* 4D78E8 */ void (*hsd_804D78E8)(HSD_Generator*, Mtx) = NULL;
+/* 4D78EC */ void (*hsd_804D78EC)(HSD_Generator*) = NULL;
 /* 4D78F0 */ HSD_CObj* psCamera = NULL;
 /* 4D78F4 */ HSD_SList* hsd_804D78F4 = NULL;
 static HSD_JObj* psPointJObj[8];
@@ -181,7 +181,7 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
         base = (s32*) ((u8*) cmdBank + 8);
         num = 0;
         for (i = 0; i < num2; i++) {
-            ((s32*) cmdBank)[i + 2] += (s32) cmdBank;
+            ((s32*) cmdBank)[i + 2] += (intptr_t) cmdBank;
         }
         break;
     case 0x40:
@@ -195,7 +195,7 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
         j = 0;
         while (j < (s32) cmdBank[2]) {
             if (ptr[3] != 0) {
-                ptr[3] += (s32) cmdBank;
+                ptr[3] += (intptr_t) cmdBank;
             }
             ptr++;
             j++;
@@ -206,10 +206,10 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
     /* Phase 2: Fix cmdList kind bits */
     ptr = base + num;
     for (i = num; i < num2; i++) {
-        s32* cmd = (s32*) ptr[0];
+        s32* cmd = (s32*) (intptr_t) ptr[0];
         if (cmd != NULL) {
             cmd[2] = cmd[2] & 0xF1FFFFFF;
-            cmd = (s32*) ptr[0];
+            cmd = (s32*) (intptr_t) ptr[0];
             cmd[2] = cmd[2] | 0x08000000;
         }
         ptr++;
@@ -223,7 +223,7 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
         group = groups = (s32*) texBank + 1;
         for (k = 1; k <= num_groups; k++) {
             if (group[0] != 0) {
-                group[0] += (s32) texBank;
+                group[0] += (intptr_t) texBank;
             }
             group++;
         }
@@ -231,7 +231,7 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
         {
             group = groups;
             for (k = 0; k < num_groups; group++, k++) {
-                HSD_PSTexGroup* tg = (HSD_PSTexGroup*) group[0];
+                HSD_PSTexGroup* tg = (HSD_PSTexGroup*) (intptr_t) group[0];
                 if (tg == NULL) {
                     continue;
                 }
@@ -239,16 +239,18 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
                 /* Relocate texture pointers in the group */
                 {
                     s32 ti;
-                    for (ti = 0; (u32) ti < ((HSD_PSTexGroup*) group[0])->num;
+                    for (ti = 0; (u32) ti <
+                                 ((HSD_PSTexGroup*) (intptr_t) group[0])->num;
                          ti++)
                     {
-                        if (((HSD_PSTexGroup*) group[0])->texTable[ti] != NULL)
+                        if (((HSD_PSTexGroup*) (intptr_t) group[0])
+                                ->texTable[ti] != NULL)
                         {
-                            ((HSD_PSTexGroup*) group[0])->texTable[ti] +=
-                                (u32) texBank;
+                            ((HSD_PSTexGroup*) (intptr_t) group[0])
+                                ->texTable[ti] += (uintptr_t) texBank;
                         }
                     }
-                    tg = (HSD_PSTexGroup*) group[0];
+                    tg = (HSD_PSTexGroup*) (intptr_t) group[0];
                 }
 
                 /* Check format for palette relocation */
@@ -264,31 +266,35 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
                     /* Single palette pointer */
                     i = tg->num;
                     if (tg->texTable[i] != NULL) {
-                        tg->texTable[i] += (u32) texBank;
+                        tg->texTable[i] += (uintptr_t) texBank;
                     }
                 } else if (tg->palnum != 0) {
                     /* Multiple palette pointers (palnum > 0) */
                     i = tg->num;
-                    for (; (u32) i < ((HSD_PSTexGroup*) group[0])->num +
-                                         ((HSD_PSTexGroup*) group[0])->palnum;
+                    for (; (u32) i <
+                           ((HSD_PSTexGroup*) (intptr_t) group[0])->num +
+                               ((HSD_PSTexGroup*) (intptr_t) group[0])->palnum;
                          i++)
                     {
-                        HSD_PSTexGroup* tg2 = (HSD_PSTexGroup*) group[0];
+                        HSD_PSTexGroup* tg2 =
+                            (HSD_PSTexGroup*) (intptr_t) group[0];
                         u8** entry = &tg2->texTable[i];
                         if (*entry != NULL) {
-                            *entry += (u32) texBank;
+                            *entry += (uintptr_t) texBank;
                         }
                     }
                 } else {
                     /* palnum == 0: relocate double the num entries */
                     i = tg->num;
-                    for (; (u32) i < ((HSD_PSTexGroup*) group[0])->num * 2;
+                    for (; (u32) i <
+                           ((HSD_PSTexGroup*) (intptr_t) group[0])->num * 2;
                          i++)
                     {
-                        HSD_PSTexGroup* tg2 = (HSD_PSTexGroup*) group[0];
+                        HSD_PSTexGroup* tg2 =
+                            (HSD_PSTexGroup*) (intptr_t) group[0];
                         u8** entry = &tg2->texTable[i];
                         if (*entry != NULL) {
-                            *entry += (u32) texBank;
+                            *entry += (uintptr_t) texBank;
                         }
                     }
                 }
@@ -303,11 +309,11 @@ void psInitDataBankLocate(int* cmdBank, int* texBank, int* formBank)
             for (i = 1; i <= num_groups; i++) {
                 if (formBank[i] != 0) {
                     s32 fi;
-                    formBank[i] += (s32) formBank;
-                    fg = (HSD_PSFormGroup*) formBank[i];
+                    formBank[i] += (intptr_t) formBank;
+                    fg = (HSD_PSFormGroup*) (intptr_t) formBank[i];
                     for (fi = 0; (u32) fi < fg->num; fi++) {
                         if (fg->formTable[fi] != NULL) {
-                            fg->formTable[fi] += (u32) formBank;
+                            fg->formTable[fi] += (uintptr_t) formBank;
                         }
                     }
                 }

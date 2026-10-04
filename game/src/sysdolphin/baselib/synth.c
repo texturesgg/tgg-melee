@@ -269,7 +269,8 @@ static void HSD_SynthSFXHeaderLoadCallback(int result, uintptr_t args,
         HSD_Synth_804D7730 =
             HSD_AudioMalloc(OSRoundUp32B(alloc_size + header_size));
         HSD_Synth_804D6028[1] = HSD_DevComRequest(
-            HSD_Synth_804C2A60[0].entrynum, 0x20, (u32) HSD_Synth_804D7730,
+            HSD_Synth_804C2A60[0].entrynum, 0x20,
+            (uintptr_t) HSD_Synth_804D7730,
             OSRoundUp32B(header_size - 0x10), 0x21, 1, NULL, 0);
         HSD_Synth_804D6028[0] = HSD_DevComRequest(
             HSD_Synth_804C2A60[0].entrynum, OSRoundUp32B(header_size + 0x10),
@@ -395,7 +396,7 @@ static void HSD_SynthSFXGroupDataUnlink(AXVPB* vpb)
 {
     int i;
     for (i = 0; i < vpb->priority; i++) {
-        HSD_SynthSFXDataUnlink((int) vpb->next1 + i);
+        HSD_SynthSFXDataUnlink((int) (intptr_t) vpb->next1 + i);
     }
 }
 
@@ -439,7 +440,7 @@ void HSD_SynthSFXGroupDataRemove(int sfx_id)
         while (*pcur != NULL) {
             cur = *pcur;
             /// @todo AXVPB prev must be a signed int type, not a pointer
-            if ((int) cur->prev == sfx_id) {
+            if ((int) (intptr_t) cur->prev == sfx_id) {
                 HSD_SynthSFXGroupDataUnlink(cur);
                 *pcur = cur->next;
                 HSD_AudioFree(cur);
