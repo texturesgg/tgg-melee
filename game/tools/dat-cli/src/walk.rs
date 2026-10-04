@@ -451,6 +451,10 @@ impl<'a> Walker<'a> {
                         )
                     {
                         self.walk.choices.insert((offset, id), index);
+                        // Only the chosen member's bytes are this object's
+                        if let Some(ty) = member.ty.and_then(|t| self.resolve(Some(t))) {
+                            return self.scalar(offset, ty, path);
+                        }
                     }
                     return self.scalar(offset, die, path);
                 }
