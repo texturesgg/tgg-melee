@@ -29,8 +29,8 @@ pub fn run(args: Args) -> Result<()> {
         fs::create_dir_all(out)?;
     }
     println!(
-        "{:<20} {:>9} {:>9} {:>9} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}",
-        "archive", "typed", "raw", "script", "ptrs", "scrptr", "rawrel",
+        "{:<20} {:>9} {:>9} {:>9} {:>9} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}",
+        "archive", "typed", "raw", "untyped", "script", "ptrs", "scrptr", "rawrel",
         "inter", "unrel", "ambig", "ovrlp", "layout"
     );
     project.walk_all(&only, |w| {
@@ -46,8 +46,8 @@ pub fn run(args: Args) -> Result<()> {
         .convert();
         let s = &converted.stats;
         println!(
-            "{:<20} {:>9} {:>9} {:>9} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}",
-            w.name, s.typed_bytes, s.raw_bytes, s.script_bytes, s.pointers,
+            "{:<20} {:>9} {:>9} {:>9} {:>9} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}",
+            w.name, s.typed_bytes, s.raw_bytes, s.untyped_bytes, s.script_bytes, s.pointers,
             s.script_pointers, s.raw_relocs, s.interior, s.unrelocated,
             s.ambiguous_unions, s.overlaps, s.layout_mismatches.len()
         );
