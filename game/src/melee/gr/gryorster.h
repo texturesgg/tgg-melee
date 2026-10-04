@@ -7,6 +7,20 @@
 
 #include <dolphin/mtx.h>
 
+/// Yoshi's Island's (Melee) parameters: the per-element values the falling
+/// and rising elements read (grYorster_80202428, grYorster_802024F0 and
+/// grYorster_8020266C).
+typedef struct YorsterParams {
+    f32 x00;
+    f32 x04;
+    f32 x08;
+    f32 x0C;
+    s32 x10;
+    s32 x14;
+    s32 x18;
+    s32 x1C;
+} YorsterParams;
+
 /* 201FA0 */ void grYorster_80201FA0(bool);
 /* 201FA4 */ void grYorster_80201FA4(void);
 /* 20200C */ void grYorster_8020200C(void);

@@ -1,6 +1,8 @@
 #ifndef GALE01_1E3734
 #define GALE01_1E3734
 
+#include <Runtime/platform.h>
+
 #include <melee/gr/forward.h>
 #include <melee/it/forward.h>
 #include <melee/lb/forward.h>
@@ -8,6 +10,40 @@
 #include <sysdolphin/baselib/forward.h>
 
 #include <dolphin/mtx.h>
+
+/// Onett stage yakumono parameters: the awnings' spring and wind values
+/// (grOnett_801E5214), the awning timer range (grOnett_801E3A34), the
+/// buildings' hit thresholds and timer range (grOnett_801E40E4,
+/// grOnett_801E3DA0) and the car's timings (grOnett_StartNextCar,
+/// grOnett_WaitCar).
+struct grOnett_StageParam {
+    /* 0x00 */ f32 awning_initial;
+    /* 0x04 */ f32 max_velocity;
+    /* 0x08 */ f32 vel_threshold;
+    /* 0x0C */ f32 pos_threshold;
+    /* 0x10 */ f32 damping;
+    /* 0x14 */ f32 spring_force;
+    /* 0x18 */ f32 spring_constant;
+    /* 0x1C */ f32 max_displacement;
+    /* 0x20 */ f32 awning_delta;
+    /* 0x24 */ f32 x24;
+    /* 0x28 */ f32 x28;
+    /* 0x2C */ f32 x2C;
+    /* 0x30 */ f32 x30;
+    /* 0x34 */ f32 x34;
+    /* 0x38 */ f32 x38;
+    /* 0x3C */ f32 x3C;
+    /* 0x40 */ f32 x40;
+    /* 0x44 */ f32 x44;
+    /* 0x48 */ f32 x48;
+    /* 0x4C */ f32 x4C;
+    /* 0x50 */ f32 x50;
+    /* 0x54 */ f32 x54;
+    /* 0x58 */ f32 x58;
+    /* 0x5C */ f32 x5C;
+    /* 0x60 */ f32 x60;
+    /* 0x64 */ f32 x64;
+};
 
 /* 1E3734 */ void grOnett_801E3734(bool);
 /* 1E3738 */ void grOnett_801E3738(void);
