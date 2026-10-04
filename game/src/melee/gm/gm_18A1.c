@@ -15,9 +15,12 @@ typedef struct ClassicStageEntry {
     /* 0x06 */ u8 pad_6[0xA];
 } ClassicStageEntry;
 
+/// Written as a byte and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 typedef struct {
     u8 b7 : 1, b6 : 1, b5 : 1, b4 : 1, b3 : 1, b2 : 1, b1 : 1, b0 : 1;
 } u8_bits;
+CONSOLE_ORDER_END
 
 /* 473A18 */ UnkAllstarData gm_80473A18;
 

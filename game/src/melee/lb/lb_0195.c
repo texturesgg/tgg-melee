@@ -11,6 +11,7 @@
 
 #ifdef TARGET_PC
 #include <sdk/sdk.h>
+#include <unistd.h>
 #endif
 
 struct UnkArrElem {
@@ -51,6 +52,12 @@ void lb_800195D0(void)
 {
     lb_800192A8(lb_8001955C);
     lb_8001CC84();
+#ifdef TARGET_PC
+    // The loops that call this wait on the disc, ARAM and memory card, which
+    // finish from alarms; those run when interrupts are re-enabled
+    OSRestoreInterrupts(OSDisableInterrupts());
+    usleep(100);
+#endif
 }
 
 void fn_800195FC(void)

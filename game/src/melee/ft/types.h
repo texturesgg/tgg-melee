@@ -1203,41 +1203,47 @@ struct ftData {
     /* +5C */ HSD_Joint* x5C;
 };
 
+/// Written as a word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union FighterBone_x8 {
+    struct FighterBone_x8_x0 {
+        /* +8:0 */ u8 flags_b0 : 1;
+        /* +8:1 */ u8 flags_b1 : 1;
+        /* +8:2 */ u8 flags_b2 : 1;
+        /* +8:3 */ u8 flags_b3 : 1;
+        /* +8:4 */ u8 flags_b4 : 1;
+        /* +8:5 */ u8 flags_b5 : 1;
+        /* +8:6 */ u8 flags_b6 : 1;
+        /* +8:7 */ u8 flags_b7 : 1;  ///< jobj lighting flag
+        /* +9:0 */ u8 flags2_b0 : 1; ///< jobj texgen flag
+        /* +9:1 */ u8 flags2_b1 : 1; ///< jobj specular flag
+        /* +9:2 */ u8 flags2_b2 : 1;
+        /* +9:3 */ u8 flags2_b3 : 1;
+        /* +9:4 */ u8 flags2_b4 : 1;
+        /* +9:5 */ u8 flags2_b5 : 1;
+        /* +9:6 */ u8 flags2_b6 : 1;
+        /* +9:7 */ u8 flags2_b7 : 1;
+    } x0;
+    struct FighterBone_x8_x0_1 {
+        u8 hi;
+        u8 lo;
+    } x0_1;
+    u16 flags8;
+};
+union FighterBone_xC {
+    struct FighterBone_xC_x0 {
+        /* +C */ u8 xC;
+        /* +D */ u8 xD : 7;
+    } x0;
+    u32 flagsC;
+};
+CONSOLE_ORDER_END
+
 struct FighterBone {
     /* +0 */ HSD_JObj* joint;
     /* +4 */ HSD_JObj* x4_jobj2; ///< used for interpolation
-    union FighterBone_x8 {
-        struct FighterBone_x8_x0 {
-            /* +8:0 */ u8 flags_b0 : 1;
-            /* +8:1 */ u8 flags_b1 : 1;
-            /* +8:2 */ u8 flags_b2 : 1;
-            /* +8:3 */ u8 flags_b3 : 1;
-            /* +8:4 */ u8 flags_b4 : 1;
-            /* +8:5 */ u8 flags_b5 : 1;
-            /* +8:6 */ u8 flags_b6 : 1;
-            /* +8:7 */ u8 flags_b7 : 1;  ///< jobj lighting flag
-            /* +9:0 */ u8 flags2_b0 : 1; ///< jobj texgen flag
-            /* +9:1 */ u8 flags2_b1 : 1; ///< jobj specular flag
-            /* +9:2 */ u8 flags2_b2 : 1;
-            /* +9:3 */ u8 flags2_b3 : 1;
-            /* +9:4 */ u8 flags2_b4 : 1;
-            /* +9:5 */ u8 flags2_b5 : 1;
-            /* +9:6 */ u8 flags2_b6 : 1;
-            /* +9:7 */ u8 flags2_b7 : 1;
-        } x0;
-        struct FighterBone_x8_x0_1 {
-            u8 hi;
-            u8 lo;
-        } x0_1;
-        u16 flags8;
-    } x8;
-    union FighterBone_xC {
-        struct FighterBone_xC_x0 {
-            /* +C */ u8 xC;
-            /* +D */ u8 xD : 7;
-        } x0;
-        u32 flagsC;
-    } xC_u;
+    union FighterBone_x8 x8;
+    union FighterBone_xC xC_u;
 };
 ASSERT_SIZE(struct FighterBone, 0x10);
 
@@ -1331,6 +1337,8 @@ struct Fighter_DemoStrings {
 };
 
 /// @todo Rename this and its members; investigate using it elsewhere.
+/// Written as a word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 /* fp+2070 */ union Struct2070 {
     /* fp+2070 */ struct Struct2070_x0 {
         /* fp+2070 */ s8 x2070;
@@ -1351,38 +1359,44 @@ struct Fighter_DemoStrings {
     } x0;
     /* fp+2070 */ int x2070_int;
 };
+CONSOLE_ORDER_END
 
 struct Struct207C {
     f32 x;
     s32 y;
 };
 
+/// Written as a word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union Struct2074_x10 {
+    u32 x2084;
+    struct Struct2074_x10_x0 {
+        u8 x2084_b0 : 1;
+        u8 x2084_b1 : 1;
+        u8 x2084_b2 : 1;
+        u8 x2084_b3 : 1;
+        u8 x2084_b4 : 1;
+        u8 x2084_b5 : 1;
+        u8 x2084_b6 : 1;
+        u8 x2084_b7 : 1;
+        u8 x2085_b0 : 1;
+        u8 x2085_b1 : 1;
+        u8 x2085_b2 : 1;
+        u8 x2085_b3 : 1;
+        u8 x2085_b4 : 1;
+        u8 x2085_b5 : 1;
+        u8 x2085_b6 : 1;
+        u8 x2085_b7 : 1;
+    } x0;
+};
+CONSOLE_ORDER_END
+
 /// @todo See if this should likewise be instituted for item->xD94 thru
 /// xDA4_word/xDA8_short
 /* fp+2074 */ struct Struct2074 {
     /* fp+2074 */ S32Vec2 x2074_vec;
     /* fp+207C */ struct Struct207C x207C;
-    /* fp+2084 */ union Struct2074_x10 {
-        u32 x2084;
-        struct Struct2074_x10_x0 {
-            u8 x2084_b0 : 1;
-            u8 x2084_b1 : 1;
-            u8 x2084_b2 : 1;
-            u8 x2084_b3 : 1;
-            u8 x2084_b4 : 1;
-            u8 x2084_b5 : 1;
-            u8 x2084_b6 : 1;
-            u8 x2084_b7 : 1;
-            u8 x2085_b0 : 1;
-            u8 x2085_b1 : 1;
-            u8 x2085_b2 : 1;
-            u8 x2085_b3 : 1;
-            u8 x2085_b4 : 1;
-            u8 x2085_b5 : 1;
-            u8 x2085_b6 : 1;
-            u8 x2085_b7 : 1;
-        } x0;
-    } x10;
+    /* fp+2084 */ union Struct2074_x10 x10;
     /* fp+2088 */ u16 x2088;
 };
 
@@ -1614,6 +1628,23 @@ union Fighter_x594 {
         u32 x597_bits : 6; // FighterKind of this fighter's x590 FigaTree
     } x0_1;
     /* fp+594 */ s32 x594_s32;
+};
+CONSOLE_ORDER_END
+
+/// Written as a word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union Fighter_x2210 {
+    u32 throw_flags;
+    struct Fighter_x2210_x0 {
+        u8 throw_flags_b0 : 1;
+        u8 throw_flags_b1 : 1;
+        u8 throw_flags_b2 : 1;
+        u8 throw_flags_b3 : 1;
+        u8 throw_flags_b4 : 1;
+        u8 throw_flags_b5 : 1;
+        u8 throw_flags_b6 : 1;
+        u8 throw_flags_b7 : 1;
+    } x0;
 };
 CONSOLE_ORDER_END
 
@@ -1998,19 +2029,7 @@ struct Fighter {
     /* fp+21FC */ UnkFlagStruct x21FC_flag;
     /* fp+21FC */ u8 filler_x21FC[0x2200 - 0x21FD];
     /* fp+2200 */ u32 cmd_vars[4];
-    /* fp+2210 */ union Fighter_x2210 {
-        u32 throw_flags;
-        struct Fighter_x2210_x0 {
-            u8 throw_flags_b0 : 1;
-            u8 throw_flags_b1 : 1;
-            u8 throw_flags_b2 : 1;
-            u8 throw_flags_b3 : 1;
-            u8 throw_flags_b4 : 1;
-            u8 throw_flags_b5 : 1;
-            u8 throw_flags_b6 : 1;
-            u8 throw_flags_b7 : 1;
-        } x0;
-    } x2210;
+    /* fp+2210 */ union Fighter_x2210 x2210;
     /* fp+2214 */ float cmd_timer;
     /* fp+2218:0 */ u8 allow_interrupt : 1;
     /* fp+2218:1 */ u8 x2218_b1 : 1;

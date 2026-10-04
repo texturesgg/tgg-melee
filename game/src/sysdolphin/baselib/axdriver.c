@@ -2,6 +2,9 @@
 
 #include <math.h>
 #include <string.h>
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 
 #include "debug.h"
 #include "synth.h"
@@ -835,6 +838,31 @@ bool HSD_AudioSFXCheck(int vid)
     return true;
 }
 
+#ifdef TARGET_PC
+/// The tables of offsets in a sound-effect table file, as arrays of pointers
+/// into the file.
+static void* sem_tables[3];
+
+static void* SemRelocate(int which, void* offsets, s32 count)
+{
+    const u32* words = offsets;
+    void** table;
+    s32 i;
+
+    free(sem_tables[which]);
+    sem_tables[which] = NULL;
+    if (count == 0) {
+        return NULL;
+    }
+    table = malloc(count * sizeof(void*));
+    for (i = 0; i < count; i++) {
+        table[i] = (u8*) AXDriver_804D7798 + words[i];
+    }
+    sem_tables[which] = table;
+    return table;
+}
+#endif
+
 static void fn_8038DA5C(s32 result, DVDFileInfo* fileInfo)
 {
     if (result != -1) {
@@ -865,13 +893,6 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
         return;
     }
 
-#ifdef TARGET_PC
-    // The sound-effect tables relocate 32-bit pointers in place; until the
-    // PC has a mixer they stay empty, so every sound lookup finds nothing
-    DVDClose(&fileInfo);
-    return;
-#endif
-
     alignedSize = (AXDriver_804D779C + 0x1F) & ~0x1F;
     AXDriver_804D7798 = HSD_AudioMalloc(alignedSize);
     AXDriver_804D77EC = 0;
@@ -883,6 +904,14 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
     }
 
     DVDClose(&fileInfo);
+
+#ifdef TARGET_PC
+    // The file is a run of big-endian words
+    for (i = 0; i < alignedSize / 4; i++) {
+        u32* word = &((u32*) AXDriver_804D7798)[i];
+        *word = __builtin_bswap32(*word);
+    }
+#endif
 
     AXDriver_804D77A0 = ((s32*) AXDriver_804D7798)[0];
     count = AXDriver_804D77A0;
@@ -903,6 +932,9 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
     }
     AXDriver_804D77AC = ptr;
 
+#ifdef TARGET_PC
+    AXDriver_804D77AC = SemRelocate(0, ptr, AXDriver_804D77A8);
+#else
     i = 0;
     j = i;
     while (i < AXDriver_804D77A8) {
@@ -911,6 +943,7 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
             (uintptr_t) AXDriver_804D7798 & ~(uintptr_t) 3;
         j += 4;
     }
+#endif
 
     offset += AXDriver_804D77A8 * 4;
     ptr = AXDriver_804D7798;
@@ -930,12 +963,16 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
     j = 0;
     AXDriver_804D77BC = ptr;
     i = j;
+#ifdef TARGET_PC
+    AXDriver_804D77BC = SemRelocate(1, ptr, AXDriver_804D77B8);
+#else
     while (j < AXDriver_804D77B8) {
         j++;
         *(u32*) ((u8*) AXDriver_804D77BC + i) +=
             (uintptr_t) AXDriver_804D7798 & ~(uintptr_t) 3;
         i += 4;
     }
+#endif
 
     offset += AXDriver_804D77B8 * 4;
     AXDriver_804D77C0 = *(s32*) ((u8*) AXDriver_804D7798 + offset);
@@ -948,12 +985,16 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
     j = 0;
     AXDriver_804D77C4 = ptr;
     i = j;
+#ifdef TARGET_PC
+    AXDriver_804D77C4 = SemRelocate(2, ptr, AXDriver_804D77C0);
+#else
     while (j < AXDriver_804D77C0) {
         j++;
         *(u32*) ((u8*) AXDriver_804D77C4 + i) +=
             (uintptr_t) AXDriver_804D7798 & ~(uintptr_t) 3;
         i += 4;
     }
+#endif
 }
 
 void AXDriver_8038DCFC(void)
@@ -962,6 +1003,15 @@ void AXDriver_8038DCFC(void)
         HSD_AudioFree(AXDriver_804D7798);
     }
     AXDriver_804D7798 = NULL;
+#ifdef TARGET_PC
+    {
+        int k;
+        for (k = 0; k < 3; k++) {
+            free(sem_tables[k]);
+            sem_tables[k] = NULL;
+        }
+    }
+#endif
 }
 
 int AXDriverSetupAux(int channel, AXDriverAuxType type, void* param)

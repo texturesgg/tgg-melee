@@ -123,6 +123,23 @@ struct CameraDebugMode {
     u8 _58[4];
 };
 
+/// Read as a vector or as bitfields, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union Camera_x35C {
+    Vec3 vec;
+    s32 (*cb)(Vec3*);
+    struct Camera_x35C_orbit {
+        u8 b0 : 1;
+        u8 b1 : 1;
+        u8 b2 : 1;
+        u8 pad;
+        s16 distance;
+        f32 pitch;
+        f32 yaw;
+    } orbit;
+};
+CONSOLE_ORDER_END
+
 struct Camera {
     /* 0x000 */ HSD_GObj* gobj;
     /* 0x004 */ CameraType mode;
@@ -175,19 +192,7 @@ struct Camera {
         s32 (*cb)(Vec3*);
     } x344;
     /* 0x350 */ Vec3 x350;
-    /* 0x35C */ union Camera_x35C {
-        Vec3 vec;
-        s32 (*cb)(Vec3*);
-        struct Camera_x35C_orbit {
-            u8 b0 : 1;
-            u8 b1 : 1;
-            u8 b2 : 1;
-            u8 pad;
-            s16 distance;
-            f32 pitch;
-            f32 yaw;
-        } orbit;
-    } x35C;
+    /* 0x35C */ union Camera_x35C x35C;
     /* 0x368 */ union Camera_x368 {
         Vec3 vec;
         struct Camera_x368_orbit {

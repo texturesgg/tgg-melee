@@ -2786,8 +2786,10 @@ void fn_8019610C(s32* state, u32 buttons, u32 trigger)
 {
     TmData* td;
     s32 i;
+#ifndef TARGET_PC
     u8* src_ptr;
     u8* dst_ptr;
+#endif
     s32 base_val;
 
     i = 1;
@@ -2812,10 +2814,24 @@ void fn_8019610C(s32* state, u32 buttons, u32 trigger)
             } else {
                 td = gm_GetTournamentData();
                 i = 0;
+#ifndef TARGET_PC
                 src_ptr = (u8*) td;
                 dst_ptr = (u8*) td;
+#endif
                 base_val = i;
                 while (i < td->x2E) {
+#ifdef TARGET_PC
+                    td->x37[i].xE = td->x37[i].xD;
+                    td->x37[i].xF = base_val;
+                    if (i < td->x30) {
+                        td->x4B8[i].x6 = td->x37[i].x9;
+                        td->x4B8[i].x5 = td->x37[i].x2;
+                        td->x4B8[i].x1 = td->x37[i].x3;
+                        td->x4B8[i].x0 = td->x37[i].x0;
+                        td->x4B8[i].x3 = td->x37[i].x7;
+                        td->x4B8[i].x2 = td->x37[i].x5;
+                    }
+#else
                     src_ptr[0x45] = src_ptr[0x44];
                     src_ptr[0x46] = base_val;
                     if (i < td->x30) {
@@ -2828,6 +2844,7 @@ void fn_8019610C(s32* state, u32 buttons, u32 trigger)
                     }
                     src_ptr += 0x12;
                     dst_ptr += 0xA;
+#endif
                     i++;
                 }
                 gm_SetNextGameModeStateId(2);

@@ -266,14 +266,6 @@ static void HSD_DevComDVDARAMEndCallback(ARQRequest* request)
     HSD_DevCom_804D77FC[i] = NULL;
 }
 
-#ifdef TARGET_PC
-// DVD completions arrive on a worker thread. The console ran them as
-// interrupt handlers, so they never overlapped the main thread's
-// interrupt-disabled sections; the wrappers below restore that.
-#define HSD_DevComDVDMemCallback HSD_DevComDVDMemCallback_impl
-#define HSD_DevComDVDCallback HSD_DevComDVDCallback_impl
-#endif
-
 static void HSD_DevComDVDMemCallback(s32 result, DVDFileInfo* unused)
 {
     HSD_DevCom* dc;
@@ -359,22 +351,43 @@ static void HSD_DevComDVDCallback(s32 result, DVDFileInfo* unused)
 }
 
 #ifdef TARGET_PC
-#undef HSD_DevComDVDMemCallback
-#undef HSD_DevComDVDCallback
+// A disc read completes on a worker thread, possibly before the code that
+// started it has finished setting up. The completion handlers are written
+// for the interrupt that ends a read, which can't run before that, so they
+// run from an alarm on the game thread instead. Only one read is in flight.
+static OSAlarm dvdAlarm;
+static s32 dvdAlarmResult;
+static void (*dvdAlarmHandler)(s32, DVDFileInfo*);
 
-static void HSD_DevComDVDMemCallback(s32 result, DVDFileInfo* file)
+static void HSD_DevComDVDAlarm(OSAlarm* alarm, OSContext* context)
+{
+    dvdAlarmHandler(dvdAlarmResult, NULL);
+}
+
+static void DVDDefer(void (*handler)(s32, DVDFileInfo*), s32 result)
 {
     bool enabled = OSDisableInterrupts();
-    HSD_DevComDVDMemCallback_impl(result, file);
+    dvdAlarmHandler = handler;
+    dvdAlarmResult = result;
+    OSSetAlarm(&dvdAlarm, 0, HSD_DevComDVDAlarm);
     OSRestoreInterrupts(enabled);
 }
 
-static void HSD_DevComDVDCallback(s32 result, DVDFileInfo* file)
+static void HSD_DevComDVDMemCallbackDeferred(s32 result, DVDFileInfo* info)
 {
-    bool enabled = OSDisableInterrupts();
-    HSD_DevComDVDCallback_impl(result, file);
-    OSRestoreInterrupts(enabled);
+    DVDDefer(HSD_DevComDVDMemCallback, result);
 }
+
+static void HSD_DevComDVDCallbackDeferred(s32 result, DVDFileInfo* info)
+{
+    DVDDefer(HSD_DevComDVDCallback, result);
+}
+
+#define DVD_MEM_CALLBACK HSD_DevComDVDMemCallbackDeferred
+#define DVD_CALLBACK HSD_DevComDVDCallbackDeferred
+#else
+#define DVD_MEM_CALLBACK HSD_DevComDVDMemCallback
+#define DVD_CALLBACK HSD_DevComDVDCallback
 #endif
 
 void HSD_DevComDVDWakeUp(void)
@@ -402,7 +415,7 @@ void HSD_DevComDVDWakeUp(void)
             if (dvdDC->type == 0x21) {
                 DVDReadAsyncPrio(&fileinfo, (void*) dvdDC->dest,
                                  MIN(dvdDC->size, 0x80000), (s32) dvdDC->src,
-                                 HSD_DevComDVDMemCallback, 2);
+                                 DVD_MEM_CALLBACK, 2);
                 HSD_DevCom_804D77F5 = 1;
                 OSRestoreInterrupts(enabled);
                 return;
@@ -412,7 +425,7 @@ void HSD_DevComDVDWakeUp(void)
                 HSD_DevCom_804D77F6 = buf_idx;
                 DVDReadAsyncPrio(&fileinfo, HSD_DevCom_804C6330_bufs[buf_idx],
                                  MIN(dvdDC->size, DEVCOM_BUF_SIZE), dvdDC->src,
-                                 HSD_DevComDVDCallback, 2);
+                                 DVD_CALLBACK, 2);
                 HSD_DevCom_804D77F5 = 1;
                 OSRestoreInterrupts(enabled);
                 return;

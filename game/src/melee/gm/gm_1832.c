@@ -693,13 +693,23 @@ void fn_801857C4(HSD_GObj* arg0)
 
     if (lbl_804735E8.xE1 != 0) {
         HSD_GObjFree(lbl_804D65F0);
+#ifdef TARGET_PC
+        img_idx = lbl_804735E8.xD0;
+#else
         img_idx = (u8*) lbl_804735E8.x40;
+#endif
         i = 0;
         delay = 1;
         for (; i < 10; i++, img_idx++) {
+#ifdef TARGET_PC
+            desc.desc.image = &lbl_804735E8.x40[img_idx[0]];
+            desc.desc.tlut = NULL;
+            desc.image2 = &lbl_804735E8.x88[img_idx[0]];
+#else
             desc.desc.image = &lbl_804735E8.x40[img_idx[0x90]];
             desc.desc.tlut = NULL;
             desc.image2 = &lbl_804735E8.x88[img_idx[0x90]];
+#endif
             sobj = HSD_SObjLib_803A477C(lbl_804735E8.xDC, &desc.desc, 0, 0,
                                         0x80, 1);
             total_tiles = 10;

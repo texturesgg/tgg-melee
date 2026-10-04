@@ -34,6 +34,23 @@ typedef struct grBb_LineIds {
     s32 v[32];
 } grBb_LineIds;
 
+/// Big Blue's per-GObj state union, which starts at the console's 0xC4.
+#define BB_GV(gp) ((gp)->u.bigblue.x0_u)
+
+/**
+ * The car gobj's lanes: the console reaches lane 0 at GObj+0xD4 with a
+ * 0x40 stride. Name the base so the PC's wider pointers move it along,
+ * and keep the walking code shape.
+ */
+#define BB_LANE_STRIDE sizeof(struct grBigBlue_CarLane)
+#ifdef TARGET_PC
+#define BB_LANES_BASE(gp) ((u8*) &BB_GV(gp).car.lanes[0])
+#define BB_LANE_OFF 0
+#else
+#define BB_LANES_BASE(gp) ((u8*) (gp))
+#define BB_LANE_OFF 0xD4
+#endif
+
 typedef struct grBb_TrackEntry {
     s16 jobj_index;
     s16 start_index;
@@ -1603,7 +1620,7 @@ void grBigBlue_801E8D64(Ground_GObj* gobj)
     {
         HSD_GObj* other = Ground_GetMapGObj(32);
         Ground* other_gp = other->user_data;
-        *(s32*) ((u8*) other_gp + 0xCC) = 1;
+        BB_GV(other_gp).manager.event_data[1] = (void*) 1;
     }
 
     y_pos = grBigBlue_801EC58C(&pos, NULL, 500.0f);
@@ -1618,9 +1635,9 @@ void grBigBlue_801E8D64(Ground_GObj* gobj)
 
     HSD_JObjSetTranslateZ(jobj, 0.0F);
 
-    *(f32*) ((u8*) gp + 0xD8) = 0.0F;
-    *(s32*) ((u8*) gp + 0xC8) = (s32) yakumono_param->xD8;
-    *((u8*) gp + 0xC4) = 2;
+    BB_GV(gp).platform.xD8 = 0.0F;
+    BB_GV(gp).platform.xC8_timer = (s32) yakumono_param->xD8;
+    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 2;
 
     grAnime_801C8138(gobj, gp->map_id, 0);
 
@@ -1684,7 +1701,7 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
     u8 pad[4];
     Vec3 check_pos;
     Ground* gp = gobj->user_data;
-    u8* bp = (u8*) gp;
+    u8* bp = BB_LANES_BASE(gp);
     HSD_JObj* jobj = GET_JOBJ(gobj);
     PAD_STACK(56);
 
@@ -1713,7 +1730,7 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
     lbVector_Add(&back, &pos);
 
     {
-        s8 state = (s8) bp[0xC4];
+        s8 state = (s8) BB_GV(gp).x0_s.x0_u.x0_s.x0;
 
         switch (state) {
         case 0:
@@ -1764,10 +1781,10 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                                 1739, 0, "*** Not Set Position!(FFlyer)\n");
                         }
                         HSD_JObjSetTranslate(jobj, &pos);
-                        *(f32*) (bp + 0xD0) = pos.y;
-                        *(f32*) (bp + 0xD8) = yakumono_param->xD0;
+                        *(f32*) &BB_GV(gp).platform.xD0_timer = pos.y;
+                        BB_GV(gp).platform.xD8 = yakumono_param->xD0;
                         HSD_JObjClearFlagsAll(jobj, JOBJ_HIDDEN);
-                        bp[0xC4] = 1;
+                        BB_GV(gp).x0_s.x0_u.x0_s.x0 = 1;
                     }
                 }
             }
@@ -1778,9 +1795,9 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
             switch (state) {
             case 1:
                 if (pos.x > 0.0f) {
-                    *(f32*) (bp + 0xD8) = 0.0f;
-                    *(s32*) (bp + 0xC8) = (s32) yakumono_param->xD8;
-                    bp[0xC4] = 2;
+                    BB_GV(gp).platform.xD8 = 0.0f;
+                    BB_GV(gp).platform.xC8_timer = (s32) yakumono_param->xD8;
+                    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 2;
                 } else {
                     f32 range_scale;
                     f32 range;
@@ -1796,27 +1813,36 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                             &pos, 1, (60.0f * Ground_801C0498()) + 30.0f,
                             next_velocity = 140.0f * Ground_801C0498()) != 0)
                     {
-                        *(f32*) (bp + 0xD8) = 0.0f;
+                        BB_GV(gp).platform.xD8 = 0.0f;
                     } else {
-                        *(f32*) (bp + 0xD8) = yakumono_param->xD0;
+                        BB_GV(gp).platform.xD8 = yakumono_param->xD0;
                     }
                 }
                 break;
             case 2: {
-                s32 timer = *(s32*) (bp + 0xC8);
+                s32 timer = BB_GV(gp).platform.xC8_timer;
                 if (timer <= 0) {
                     s32 idx;
                     u8* p;
                     u8* mgp;
                     s32 ctr = 3;
 
-                    *(f32*) (bp + 0xD8) = yakumono_param->xD0;
-                    bp[0xC4] = 3;
+                    BB_GV(gp).platform.xD8 = yakumono_param->xD0;
+                    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 3;
                     mgp = Ground_GetMapGObj(32)->user_data;
                     idx = 0;
                     p = mgp;
 
                     while (ctr != 0) {
+#ifdef TARGET_PC
+                        struct grBigBlue_GroundData* d =
+                            &BB_GV((Ground*) mgp).x0_s.data[idx];
+                        if ((s8) d->x1 == 0) {
+                            d->x1 = 2;
+                            d->x4 = 0;
+                            break;
+                        }
+#else
                         if ((s8) p[0xE5] == 0) {
                             u8* slot = mgp + (idx * 0x54);
                             slot[0xE5] = 2;
@@ -1824,33 +1850,42 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                             break;
                         }
                         p += 0x54;
+#endif
                         idx++;
                         ctr--;
                     }
                 } else {
-                    *(s32*) (bp + 0xC8) = timer - 1;
+                    BB_GV(gp).platform.xC8_timer = timer - 1;
                 }
                 break;
             }
             case 3:
                 if (pos.x > (50.0f + Stage_GetBlastZoneRightOffset())) {
                     HSD_JObjSetFlagsAll(jobj, JOBJ_HIDDEN);
-                    *(f32*) (bp + 0xD8) = 0.0f;
+                    BB_GV(gp).platform.xD8 = 0.0f;
                     {
                         grBb_GroundStateFlag* manager =
                             Ground_GetMapGObj(32)->user_data;
                         manager->xCC = 0;
                     }
                     {
+#ifdef TARGET_PC
+                        Ground* mgp2 = (Ground*) Ground_GetMapGObj(32)->user_data;
+                        if (jobj != NULL) {
+                            BB_GV(mgp2).manager.event_extra = jobj;
+                        }
+                        BB_GV(mgp2).manager.event_data[0] = (void*) 1;
+#else
                         u8* mgp2 = (u8*) Ground_GetMapGObj(32)->user_data;
                         if (jobj != NULL) {
                             *(HSD_JObj**) (mgp2 + 0xE0) = jobj;
                         }
                         *(s32*) (mgp2 + 0xC8) = 1;
+#endif
                     }
-                    *(f32*) (bp + 0xCC) = 0.0f;
+                    *(f32*) &BB_GV(gp).platform.xCC_timer = 0.0f;
                     HSD_JObjSetRotationZ(jobj, 0.0f);
-                    bp[0xC4] = 0;
+                    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 0;
                 }
                 break;
             }
@@ -1862,16 +1897,16 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                 f32 check_h;
 
                 target_z = euler.z;
-                *(f32*) (bp + 0xCC) = target_z;
-                if (HSD_JObjGetRotationZ(jobj) < *(f32*) (bp + 0xCC)) {
+                *(f32*) &BB_GV(gp).platform.xCC_timer = target_z;
+                if (HSD_JObjGetRotationZ(jobj) < *(f32*) &BB_GV(gp).platform.xCC_timer) {
                     f32 target;
                     f32 delta =
                         0.017453292f *
                         (yakumono_param->xD4 *
-                         (*(f32*) (bp + 0xCC) - HSD_JObjGetRotationZ(jobj)));
+                         (*(f32*) &BB_GV(gp).platform.xCC_timer - HSD_JObjGetRotationZ(jobj)));
                     HSD_JObjAddRotationZ(jobj, delta);
                     if (HSD_JObjGetRotationZ(jobj) >=
-                        (target = *(f32*) (bp + 0xCC)))
+                        (target = *(f32*) &BB_GV(gp).platform.xCC_timer))
                     {
                         HSD_JObjSetRotationZ(jobj, target);
                     }
@@ -1880,10 +1915,10 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                     f32 delta =
                         0.017453292f *
                         (yakumono_param->xD4 *
-                         (*(f32*) (bp + 0xCC) - HSD_JObjGetRotationZ(jobj)));
+                         (*(f32*) &BB_GV(gp).platform.xCC_timer - HSD_JObjGetRotationZ(jobj)));
                     HSD_JObjAddRotationZ(jobj, delta);
                     if (HSD_JObjGetRotationZ(jobj) <=
-                        (target = *(f32*) (bp + 0xCC)))
+                        (target = *(f32*) &BB_GV(gp).platform.xCC_timer))
                     {
                         HSD_JObjSetRotationZ(jobj, target);
                     }
@@ -1901,27 +1936,27 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                 check_h = grBigBlue_801EC58C(&check_pos, NULL, 500.0f);
                 if (bound_y <= check_h) {
                     if (check_h == -3.4028235e38f) {
-                        *(f32*) (bp + 0xD0) = fwd.y;
+                        *(f32*) &BB_GV(gp).platform.xD0_timer = fwd.y;
                     } else {
-                        *(f32*) (bp + 0xD0) = check_h + yakumono_param->xCC;
+                        *(f32*) &BB_GV(gp).platform.xD0_timer = check_h + yakumono_param->xCC;
                     }
                 } else {
-                    *(f32*) (bp + 0xD0) = bound_y + yakumono_param->xCC;
+                    *(f32*) &BB_GV(gp).platform.xD0_timer = bound_y + yakumono_param->xCC;
                 }
 
-                diff_y = pos.y - *(f32*) (bp + 0xD0);
+                diff_y = pos.y - *(f32*) &BB_GV(gp).platform.xD0_timer;
                 if (diff_y < 0.0f) {
                     diff_y = -diff_y;
                 }
                 if (diff_y < 0.5f) {
                     vy = 0.0f;
-                } else if (pos.y < *(f32*) (bp + 0xD0)) {
-                    vy = (*(f32*) (bp + 0xD0) - pos.y) / yakumono_param->xE4;
+                } else if (pos.y < *(f32*) &BB_GV(gp).platform.xD0_timer) {
+                    vy = (*(f32*) &BB_GV(gp).platform.xD0_timer - pos.y) / yakumono_param->xE4;
                     if (vy > yakumono_param->xE8) {
                         vy = yakumono_param->xE8;
                     }
                 } else {
-                    vy = (*(f32*) (bp + 0xD0) - pos.y) / yakumono_param->xEC;
+                    vy = (*(f32*) &BB_GV(gp).platform.xD0_timer - pos.y) / yakumono_param->xEC;
                     if (vy < -yakumono_param->xF0) {
                         vy = -yakumono_param->xF0;
                     }
@@ -1929,7 +1964,7 @@ void grBigBlue_801E93D8(Ground_GObj* gobj)
                 pos.y += vy;
 
                 {
-                    f32 translate_x = *(f32*) (bp + 0xD8);
+                    f32 translate_x = BB_GV(gp).platform.xD8;
                     HSD_JObjAddTranslationX(jobj, translate_x);
                 }
                 {
@@ -1959,8 +1994,8 @@ void grBigBlue_801E9F3C(Ground_GObj* gobj)
 
     HSD_JObjSetScale(jobj, &v);
 
-    ((u8*) gp)[0xC4] = 0;
-    *(s32*) ((u8*) GET_GROUND(Ground_GetMapGObj(32)) + 0xD0) = 0;
+    BB_GV(gp).x0_s.x0_u.x0_s.x0 = 0;
+    BB_GV(GET_GROUND(Ground_GetMapGObj(32))).manager.event_data[2] = NULL;
     grAnime_801C8138(gobj, gp->map_id, 0);
 }
 
@@ -2007,7 +2042,9 @@ void grBigBlue_801EA05C(Ground_GObj* gobj)
 
     switch ((s8) gp->u.bigblue.x0_u.x0_s.x0_u.x0_s.x0) {
     case 0:
-        if (*(s32*) ((u8*) GET_GROUND(Ground_GetMapGObj(32)) + 0xD0) != 0) {
+        if ((intptr_t) BB_GV(GET_GROUND(Ground_GetMapGObj(32)))
+                .manager.event_data[2] != 0)
+        {
             gp->u.bigblue.x0_u.platform.xC8_timer = 0;
             gp->u.bigblue.x0_u.platform.xD0_timer = 0;
             gp->u.bigblue.x0_u.platform.xCC_timer = 0;
@@ -2354,7 +2391,7 @@ s32 grBigBlue_801EACE8(HSD_JObj* exclude, Vec3* point, f32* out_y,
             continue;
         }
 
-        if ((int) ((u8*) gp)[0xE5 + i * 0x54] != 3) {
+        if ((int) BB_GV(gp).x0_s.data[i].x1 != 3) {
             continue;
         }
 
@@ -2752,6 +2789,8 @@ void grBigBlue_801EB4AC(Ground_GObj* gobj)
     mpLib_80058560();
 }
 
+/// Read as a byte or as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 typedef struct grBb_ByteBits {
     u8 b0 : 1;
     u8 b1 : 1;
@@ -2762,6 +2801,7 @@ typedef struct grBb_ByteBits {
     u8 b6 : 1;
     u8 b7 : 1;
 } grBb_ByteBits;
+CONSOLE_ORDER_END
 
 u32 lbl_803E3010[] = {
     0x0006DDD2,
@@ -3219,7 +3259,7 @@ static inline void grBigBlue_FindClosestCar(Ground* gp, s32* found_ten,
     f32 closest_dist = F32_MAX;
     f32 dist;
     s32 car_idx;
-    u8* car_p = (u8*) gp;
+    u8* car_p = BB_LANES_BASE(gp);
     s32 ctr;
     s32 j;
 
@@ -3229,7 +3269,7 @@ static inline void grBigBlue_FindClosestCar(Ground* gp, s32* found_ten,
 
     for (ctr = 0; ctr < 2; ctr++) {
         for (j = 0; j < 2; j++) {
-            u32 state = (car_p[0xD4] >> 2) & 0x3F;
+            u32 state = (car_p[BB_LANE_OFF] >> 2) & 0x3F;
 
             if (state == 10) {
                 *found_ten = 1;
@@ -3250,7 +3290,7 @@ static inline void grBigBlue_FindClosestCar(Ground* gp, s32* found_ten,
                     return;
                 }
             }
-            car_p += 0x40;
+            car_p += BB_LANE_STRIDE;
             car_idx++;
         }
     }
@@ -3319,24 +3359,24 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
 
     /* Count active cars (not in state 1, 7, or 8) */
     {
-        u8* bp = (u8*) gp;
+        u8* bp = BB_LANES_BASE(gp);
         u8* p;
         u32 st;
-        st = (bp[0xD4] >> 2) & 0x3F;
+        st = (bp[BB_LANE_OFF] >> 2) & 0x3F;
         if (st != 1 && st != 7 && st != 8) {
             active_count = 1;
         }
-        p = bp + 0x40;
-        st = (p[0xD4] >> 2) & 0x3F;
+        p = bp + BB_LANE_STRIDE;
+        st = (p[BB_LANE_OFF] >> 2) & 0x3F;
         if (st != 1 && st != 7 && st != 8) {
             active_count++;
         }
-        p += 0x40;
-        st = (p[0xD4] >> 2) & 0x3F;
+        p += BB_LANE_STRIDE;
+        st = (p[BB_LANE_OFF] >> 2) & 0x3F;
         if (st != 1 && st != 7 && st != 8) {
             active_count++;
         }
-        st = (p[0x114] >> 2) & 0x3F;
+        st = (p[BB_LANE_OFF + BB_LANE_STRIDE] >> 2) & 0x3F;
         if (st != 1 && st != 7 && st != 8) {
             active_count++;
         }
@@ -3348,7 +3388,7 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
 
     /* Find closest car */
     {
-        u8* bp = (u8*) gp;
+        u8* bp = BB_LANES_BASE(gp);
         s32 found_ten;
         s32 closest_lane;
 
@@ -3358,78 +3398,78 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
             register s32 st_val;
             register u8 byte;
             u8* p;
-            u8* target_car = bp + (closest_lane << 6);
+            u8* target_car = bp + (closest_lane * BB_LANE_STRIDE);
 
             st_val = 10;
-            byte = target_car[0xD4];
+            byte = target_car[BB_LANE_OFF];
 #ifdef MUST_MATCH
             asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-            target_car[0xD4] = byte;
+            target_car[BB_LANE_OFF] = byte;
 
             st_val = 4;
             {
-                u32 st = (bp[0xD4] >> 2) & 0x3F;
+                u32 st = (bp[BB_LANE_OFF] >> 2) & 0x3F;
                 if ((st == 7 &&
-                     *(f32*) (bp + 0xE0) < *(f32*) (target_car + 0xE0)) ||
+                     *(f32*) (bp + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
                     (st == 8 &&
-                     *(f32*) (bp + 0xE0) > *(f32*) (target_car + 0xE0)))
+                     *(f32*) (bp + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
                 {
-                    byte = bp[0xD4];
+                    byte = bp[BB_LANE_OFF];
 #ifdef MUST_MATCH
                     asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-                    bp[0xD4] = byte;
+                    bp[BB_LANE_OFF] = byte;
                 }
             }
 
-            p = bp + 0x40;
+            p = bp + BB_LANE_STRIDE;
             {
-                u32 st = (p[0xD4] >> 2) & 0x3F;
+                u32 st = (p[BB_LANE_OFF] >> 2) & 0x3F;
                 if ((st == 7 &&
-                     *(f32*) (p + 0xE0) < *(f32*) (target_car + 0xE0)) ||
+                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
                     (st == 8 &&
-                     *(f32*) (p + 0xE0) > *(f32*) (target_car + 0xE0)))
+                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
                 {
-                    byte = p[0xD4];
+                    byte = p[BB_LANE_OFF];
 #ifdef MUST_MATCH
                     asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-                    p[0xD4] = byte;
-                }
-            }
-
-            {
-                u32 st;
-                p += 0x40;
-                st = (p[0xD4] >> 2) & 0x3F;
-                if ((st == 7 &&
-                     *(f32*) (p + 0xE0) < *(f32*) (target_car + 0xE0)) ||
-                    (st == 8 &&
-                     *(f32*) (p + 0xE0) > *(f32*) (target_car + 0xE0)))
-                {
-                    byte = p[0xD4];
-#ifdef MUST_MATCH
-                    asm { rlwimi byte, st_val, 2, 24, 29 }
-#endif
-                    p[0xD4] = byte;
+                    p[BB_LANE_OFF] = byte;
                 }
             }
 
             {
                 u32 st;
-                p += 0x40;
-                st = (p[0xD4] >> 2) & 0x3F;
+                p += BB_LANE_STRIDE;
+                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
                 if ((st == 7 &&
-                     *(f32*) (p + 0xE0) < *(f32*) (target_car + 0xE0)) ||
+                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
                     (st == 8 &&
-                     *(f32*) (p + 0xE0) > *(f32*) (target_car + 0xE0)))
+                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
                 {
-                    byte = p[0xD4];
+                    byte = p[BB_LANE_OFF];
 #ifdef MUST_MATCH
                     asm { rlwimi byte, st_val, 2, 24, 29 }
 #endif
-                    p[0xD4] = byte;
+                    p[BB_LANE_OFF] = byte;
+                }
+            }
+
+            {
+                u32 st;
+                p += BB_LANE_STRIDE;
+                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
+                if ((st == 7 &&
+                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) < *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))) ||
+                    (st == 8 &&
+                     *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) > *(f32*) (target_car + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos))))
+                {
+                    byte = p[BB_LANE_OFF];
+#ifdef MUST_MATCH
+                    asm { rlwimi byte, st_val, 2, 24, 29 }
+#endif
+                    p[BB_LANE_OFF] = byte;
                 }
             }
         }
@@ -3437,25 +3477,25 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
 
     /* Timer-based car spawn */
     {
-        u8* bp = (u8*) gp;
+        u8* bp = BB_LANES_BASE(gp);
         u8* p;
         u32 st;
         s16 timer = gp->u.bigblue.x0_u.car.spawn_timer;
         gp->u.bigblue.x0_u.car.spawn_timer = timer - 1;
         if (timer < 0) {
             active_count = -1;
-            if ((u32) ((bp[0xD4] >> 2) & 0x3F) == 1) {
+            if ((u32) ((bp[BB_LANE_OFF] >> 2) & 0x3F) == 1) {
                 active_count = 0;
             } else {
-                p = bp + 0x40;
-                if ((u32) ((p[0xD4] >> 2) & 0x3F) == 1) {
+                p = bp + BB_LANE_STRIDE;
+                if ((u32) ((p[BB_LANE_OFF] >> 2) & 0x3F) == 1) {
                     active_count = 1;
                 } else {
-                    p += 0x40;
-                    st = (p[0xD4] >> 2) & 0x3F;
+                    p += BB_LANE_STRIDE;
+                    st = (p[BB_LANE_OFF] >> 2) & 0x3F;
                     if (st == 1) {
                         active_count = 2;
-                    } else if ((u32) ((p[0x114] >> 2) & 0x3F) == 1) {
+                    } else if ((u32) ((p[BB_LANE_OFF + BB_LANE_STRIDE] >> 2) & 0x3F) == 1) {
                         active_count = 3;
                     }
                 }
@@ -3466,27 +3506,27 @@ void grBigBlue_801ECB50(Ground_GObj* gobj)
                 s32 left_count = 0;
                 s32 direction;
 
-                st = (bp[0xD4] >> 2) & 0x3F;
+                st = (bp[BB_LANE_OFF] >> 2) & 0x3F;
                 if (st == 7) {
                     right_count = 1;
                 } else if (st == 8) {
                     left_count = 1;
                 }
-                p = bp + 0x40;
-                st = (p[0xD4] >> 2) & 0x3F;
+                p = bp + BB_LANE_STRIDE;
+                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
                 if (st == 7) {
                     right_count++;
                 } else if (st == 8) {
                     left_count++;
                 }
-                p += 0x40;
-                st = (p[0xD4] >> 2) & 0x3F;
+                p += BB_LANE_STRIDE;
+                st = (p[BB_LANE_OFF] >> 2) & 0x3F;
                 if (st == 7) {
                     right_count++;
                 } else if (st == 8) {
                     left_count++;
                 }
-                st = (p[0x114] >> 2) & 0x3F;
+                st = (p[BB_LANE_OFF + BB_LANE_STRIDE] >> 2) & 0x3F;
                 if (st == 7) {
                     right_count++;
                 } else if (st == 8) {
@@ -3654,12 +3694,28 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
         f32 target;
 
         if (state != 7 && state != 8) {
+#ifndef TARGET_PC
             u8* iter;
+#endif
             s32 idx;
 
             active = 0;
             behind = 0;
 
+#ifdef TARGET_PC
+            for (idx = 0; idx < 4; idx++) {
+                u32 st = (*(u8*) &gp->data.lanes[idx].x0 >> 2) & 0x3F;
+                if (st != 1 && st != 7 && st != 8) {
+                    active++;
+                    if (idx != lane &&
+                        gp->data.lanes[idx].pos.x <
+                            gp->data.lanes[lane].pos.x)
+                    {
+                        behind++;
+                    }
+                }
+            }
+#else
             for (idx = 0, iter = gp->raw; idx < 4; idx++, iter += 0x40) {
                 u32 st = (iter[0xD4] >> 2) & 0x3F;
                 if (st != 1 && st != 7 && st != 8) {
@@ -3671,6 +3727,7 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
                     }
                 }
             }
+#endif
 
             /* Compute ranking-based target */
             rank_factor =
@@ -3829,7 +3886,8 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
                 gp2 = (u8*) map_gobj->user_data;
                 HSD_ASSERT(3256, gp2);
                 gp->data.lanes[lane].pos.y +=
-                    *(f32*) (gp2 + 0xCC) - *(f32*) (gp2 + 0xD8);
+                    BB_GV((Ground*) gp2).road.position.y -
+                    BB_GV((Ground*) gp2).road.previous_position.y;
             }
         }
     } else {
@@ -4314,7 +4372,8 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
     offset = index << 6;
     gp = gobj->user_data;
 
-    switch ((*(volatile u8*) (gp->bytes + offset + 0xD4) >> 2) & 0x3F) {
+    switch ((*(volatile u8*) &BB_GV(&gp->ground).car.lanes[index].x0 >> 2) &
+            0x3F) {
     case 1:
         return 0;
 
@@ -4462,6 +4521,16 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
 
     case 5:
     case 6: {
+#ifdef TARGET_PC
+        f32* alpha = (f32*) &gp->typed.cars[index].alpha;
+
+        gp->typed.cars[index].accel = 0.0F;
+        *alpha += (1.0F / 60.0F);
+        if (*alpha > 1.0F) {
+            *alpha = 1.0F;
+        }
+        Ground_801C5630((Ground*) gp, index, *alpha);
+#else
         u8* car = gp->bytes + offset;
         f32* alpha = (f32*) (car + 0xEC);
 
@@ -4471,6 +4540,7 @@ bool grBigBlue_801EEF00(Ground_GObj* gobj, s32 index)
             *alpha = 1.0F;
         }
         Ground_801C5630((Ground*) gp, index, *alpha);
+#endif
         break;
     }
 
@@ -4527,21 +4597,21 @@ void grBigBlue_801EF424(Ground_GObj* gobj)
     while (k < 10 && changed != 0) {
         changed = 0;
 
-        for (i = 0, car_i = (u8*) gp; i < 4; i++, car_i += 0x40) {
-            if ((u32) ((car_i[0xD4] >> 2) & 0x3F) == 1U) {
+        for (i = 0, car_i = (u8*) gp; i < 4; i++, car_i += BB_LANE_STRIDE) {
+            if ((u32) ((car_i[BB_LANE_OFF] >> 2) & 0x3F) == 1U) {
                 continue;
             }
 
-            for (j = 0, car_j = (u8*) gp; j < 4; j++, car_j += 0x40) {
+            for (j = 0, car_j = (u8*) gp; j < 4; j++, car_j += BB_LANE_STRIDE) {
                 if (i == j) {
                     continue;
                 }
 
-                if ((u32) ((car_j[0xD4] >> 2) & 0x3F) == 1U) {
+                if ((u32) ((car_j[BB_LANE_OFF] >> 2) & 0x3F) == 1U) {
                     continue;
                 }
 
-                diff = *(f32*) (car_i + 0xE0) - *(f32*) (car_j + 0xE0);
+                diff = *(f32*) (car_i + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) - *(f32*) (car_j + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos));
 
                 if (diff < zero) {
                     absDiff = -diff;
@@ -4563,10 +4633,10 @@ void grBigBlue_801EF424(Ground_GObj* gobj)
                     changed = 1;
                     diff *= 0.5;
 
-                    *(f32*) (car_i + 0xDC) -= diff;
-                    *(f32*) (car_i + 0xE0) -= diff;
-                    *(f32*) (car_j + 0xDC) += diff;
-                    *(f32*) (car_j + 0xE0) += diff;
+                    *(f32*) (car_i + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, delta)) -= diff;
+                    *(f32*) (car_i + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) -= diff;
+                    *(f32*) (car_j + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, delta)) += diff;
+                    *(f32*) (car_j + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, pos)) += diff;
                 }
             }
         }
@@ -4606,14 +4676,14 @@ void fn_801EF60C(void* user_data, int joint_id, CollData* coll, int coll_x50,
     HSD_ASSERT(0xED9, car_num!=Gr_Fzero_Car_Max);
 
     params = yakumono_param;
-    p = (u8*) gp;
+    p = BB_LANES_BASE(gp);
 
     for (i = 0; i < 4; i++) {
-        hw = *(u16*) (p + 0xD4);
+        hw = *(u16*) (p + BB_LANE_OFF);
         if (((hw >> 4) & 0x1F) == car_num) {
-            *(f32*) (p + 0xF4) = -coll->x50 * params->x44;
+            *(f32*) (p + BB_LANE_OFF + offsetof(struct grBigBlue_CarLane, gravity)) = -coll->x50 * params->x44;
         }
-        p += 0x40;
+        p += BB_LANE_STRIDE;
     }
 }
 

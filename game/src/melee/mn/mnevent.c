@@ -566,7 +566,7 @@ void mnEvent_8024E1B4(HSD_GObj* gobj)
                 HSD_SisLib_803A5CC4(tmp->icons[i]);
                 iter->icons[0] = NULL;
             }
-            iter = (MnEventData*) ((u8*) iter + 4);
+            iter = (MnEventData*) ((u8*) iter + sizeof(HSD_GObj*));
         }
         HSD_GObjFree(gobj);
     }

@@ -330,6 +330,11 @@ pub struct Converter<'a> {
     /// offset they point to in the original data.
     slots: Vec<(u64, u32)>,
     script_slots: Vec<(u64, u32)>,
+    /// Typed objects another object starts inside, by start: each ends
+    /// where the other begins.
+    cut: HashMap<u32, u32>,
+    /// While converting a cut object: where it ends.
+    limit: Option<u32>,
     stats: Stats,
 }
 
@@ -354,6 +359,8 @@ impl<'a> Converter<'a> {
             ends: BTreeMap::new(),
             slots: Vec::new(),
             script_slots: Vec::new(),
+            cut: HashMap::new(),
+            limit: None,
             stats: Stats::default(),
         }
     }
@@ -385,11 +392,13 @@ impl<'a> Converter<'a> {
                         continue;
                     };
                     let src_size = (span.end - span.src) as u64 / count.max(1);
+                    self.limit = self.cut.get(&span.src).copied();
                     for i in 0..count {
                         let src = span.src + (i * src_size) as u32;
                         let dst = span.dst + i * layout.size;
                         self.value(src, die, dst);
                     }
+                    self.limit = None;
                     let size = self.native_size(span);
                     self.ends.entry(span.end).or_insert(span.dst + size);
                     self.stats.typed_bytes += size;
@@ -452,6 +461,12 @@ impl<'a> Converter<'a> {
             if gc.size == 0 {
                 continue;
             }
+            // A union with pointers whose member the walk couldn't choose
+            // isn't known data: laid out as its largest member it could
+            // cover whatever follows it
+            if count == 1 && self.unchosen_union(src, die) {
+                continue;
+            }
             // A union whose member the walk chose spans only that member: the
             // largest one can reach into the next object. A record ending in
             // a DAT_EXTENT array spans the elements the data holds, not the
@@ -494,12 +509,28 @@ impl<'a> Converter<'a> {
             .partition(|s| matches!(s.kind, Kind::Blob));
         let mut spans: Vec<Span> = Vec::new();
         for span in typed {
-            if let Some(last) = spans.last() {
-                if span.end <= last.end {
-                    continue;
-                }
-                if span.src < last.end {
-                    self.stats.overlaps += 1;
+            if let Some(last) = spans.last()
+                && span.src < last.end
+            {
+                // An object starting inside a single typed one, other than
+                // one of its own members, ends it there: the earlier type
+                // overruns its data
+                let cuts = match (last.kind, span.kind) {
+                    (Kind::Typed(outer, 1), Kind::Typed(inner, _)) => {
+                        span.src > last.src
+                            && !self.embeds(last.src, outer, span.src, inner)
+                    }
+                    _ => false,
+                };
+                if cuts {
+                    self.cut.insert(last.src, span.src);
+                    if let Some(last) = spans.last_mut() {
+                        last.end = span.src;
+                    }
+                } else {
+                    if span.end > last.end {
+                        self.stats.overlaps += 1;
+                    }
                     continue;
                 }
             }
@@ -583,6 +614,10 @@ impl<'a> Converter<'a> {
 
     fn native_size(&mut self, span: &Span) -> u64 {
         match span.kind {
+            Kind::Typed(die, 1) if self.cut.contains_key(&span.src) => {
+                let limit = self.cut[&span.src];
+                self.cut_size(span.src, die, limit)
+            }
             Kind::Typed(die, 1) => match self.extent_tail(span.src, die) {
                 Some((_, native)) => native,
                 None => self.native.layout(die).map_or(0, |l| l.size),
@@ -682,6 +717,24 @@ impl<'a> Converter<'a> {
 
     /// Convert one value of type `die` at `src` to `dst`.
     fn value(&mut self, src: u32, die: DieId, dst: u64) {
+        // An object cut short converts only what lies before the cut: whole
+        // scalars, and the elements and members of aggregates that fit
+        if let Some(limit) = self.limit {
+            if src >= limit {
+                return;
+            }
+            let aggregate = self.native.resolve(die).is_some_and(|d| {
+                matches!(
+                    self.graph.types[&d].kind,
+                    TypeKind::Record { .. } | TypeKind::Array { .. }
+                )
+            });
+            let size = self.gamecube.layout(die).map_or(0, |l| l.size);
+            if (!aggregate || self.is_blob(die)) && u64::from(src) + size > u64::from(limit)
+            {
+                return;
+            }
+        }
         self.map.entry(src).or_insert(dst);
         if self.is_blob(die) {
             if let Some(gc) = self.gamecube.layout(die) {
@@ -766,6 +819,11 @@ impl<'a> Converter<'a> {
                         }
                         continue;
                     }
+                    if matches!(gc.members[i], Place::Bits(..))
+                        && self.past_limit(src, gc.members[i], ty)
+                    {
+                        continue;
+                    }
                     match (gc.members[i], native.members[i]) {
                         (Place::Bytes(from), Place::Bytes(to)) => {
                             self.value(src + from as u32, ty, dst + to)
@@ -779,6 +837,152 @@ impl<'a> Converter<'a> {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Whether the object of type `die` at `src` has a member (at any depth)
+    /// of type `inner` starting at `at`.
+    fn embeds(&mut self, src: u32, die: DieId, at: u32, inner: DieId) -> bool {
+        let same = |c: &Self, a: DieId, b: DieId| {
+            let (Some(a), Some(b)) = (c.native.resolve(a), c.native.resolve(b))
+            else {
+                return false;
+            };
+            c.canonical.of(a).is_some() && c.canonical.of(a) == c.canonical.of(b)
+        };
+        if at == src && same(self, die, inner) {
+            return true;
+        }
+        let Some(resolved) = self.native.resolve(die) else {
+            return false;
+        };
+        let graph = self.graph;
+        match &graph.types[&resolved].kind {
+            TypeKind::Array {
+                element: Some(element),
+                ..
+            } => {
+                let size = self.gamecube.layout(*element).map_or(0, |l| l.size);
+                let whole = self.gamecube.layout(resolved).map_or(0, |l| l.size);
+                if size == 0 || at < src || u64::from(at - src) >= whole {
+                    return false;
+                }
+                let start = src + ((u64::from(at - src) / size) * size) as u32;
+                self.embeds(start, *element, at, inner)
+            }
+            TypeKind::Record { members, .. } => {
+                let Some(gc) = self.gamecube.layout(resolved) else {
+                    return false;
+                };
+                members.iter().enumerate().any(|(i, member)| {
+                    let (Some(ty), Place::Bytes(from)) = (member.ty, gc.members[i])
+                    else {
+                        return false;
+                    };
+                    let start = src + from as u32;
+                    let size = self.gamecube.layout(ty).map_or(0, |l| l.size);
+                    at >= start
+                        && u64::from(at - start) < size.max(1)
+                        && self.embeds(start, ty, at, inner)
+                })
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a member at `place` of a record at `src` reaches past the
+    /// object being converted, which another object cut short.
+    fn past_limit(&mut self, src: u32, place: Place, ty: DieId) -> bool {
+        let Some(limit) = self.limit else {
+            return false;
+        };
+        let end = match place {
+            Place::Bytes(from) => {
+                from + self.gamecube.layout(ty).map_or(0, |l| l.size)
+            }
+            Place::Bits(from, width) => (from + width).div_ceil(8),
+        };
+        u64::from(src) + end > u64::from(limit)
+    }
+
+    /// The native size of the part of the object at `src` of type `die` that
+    /// lies before `limit`: what `value` converts when the object is cut
+    /// short there.
+    fn cut_size(&mut self, src: u32, die: DieId, limit: u32) -> u64 {
+        let gc_size = self.gamecube.layout(die).map_or(0, |l| l.size);
+        if u64::from(src) + gc_size <= u64::from(limit) {
+            return self.native.layout(die).map_or(0, |l| l.size);
+        }
+        if src >= limit || self.is_blob(die) {
+            return 0;
+        }
+        let Some(die) = self.native.resolve(die) else {
+            return 0;
+        };
+        let graph = self.graph;
+        match &graph.types[&die].kind {
+            TypeKind::Array {
+                element: Some(element),
+                ..
+            } => {
+                let gc = self.gamecube.layout(*element).map_or(0, |l| l.size);
+                let native = self.native.layout(*element).map_or(0, |l| l.size);
+                if gc == 0 {
+                    return 0;
+                }
+                let whole = u64::from(limit - src) / gc;
+                let next = src + (whole * gc) as u32;
+                whole * native + self.cut_size(next, *element, limit)
+            }
+            // A union is as long as its chosen member
+            TypeKind::Record {
+                union: true,
+                members,
+                ..
+            } => {
+                let chosen = self
+                    .canonical
+                    .of(die)
+                    .and_then(|id| self.walk.choices.get(&(src, id)).copied());
+                match chosen.and_then(|i| members.get(i)).and_then(|m| m.ty) {
+                    Some(ty) => self.cut_size(src, ty, limit),
+                    None => 0,
+                }
+            }
+            TypeKind::Record { members, .. } => {
+                let (Some(gc), Some(native)) =
+                    (self.gamecube.layout(die), self.native.layout(die))
+                else {
+                    return 0;
+                };
+                let mut size = 0;
+                for (i, member) in members.iter().enumerate() {
+                    let Some(ty) = member.ty else { continue };
+                    match (gc.members[i], native.members[i]) {
+                        (Place::Bytes(from), Place::Bytes(to)) => {
+                            let start = src + from as u32;
+                            if start >= limit {
+                                break;
+                            }
+                            let part = self.cut_size(start, ty, limit);
+                            size = size.max(to + part);
+                            let whole = self.gamecube.layout(ty).map_or(0, |l| l.size);
+                            if u64::from(start) + whole > u64::from(limit) {
+                                break;
+                            }
+                        }
+                        (Place::Bits(from, width), Place::Bits(to, _)) => {
+                            if u64::from(src) + (from + width).div_ceil(8) > u64::from(limit) {
+                                break;
+                            }
+                            size = size.max((to + width).div_ceil(8));
+                        }
+                        _ => {}
+                    }
+                }
+                size
+            }
+            _ => 0,
         }
     }
 
@@ -796,6 +1000,24 @@ impl<'a> Converter<'a> {
         let index = *self.walk.choices.get(&(src, self.canonical.of(die)?))?;
         let ty = members.get(index)?.ty?;
         self.gamecube.layout(ty).map(|l| l.size)
+    }
+
+    /// Whether `die` at `src` is a union with pointers that the walk found
+    /// no member for.
+    fn unchosen_union(&self, src: u32, die: DieId) -> bool {
+        let Some(die) = self.native.resolve(die) else {
+            return false;
+        };
+        let union = matches!(
+            self.graph.types[&die].kind,
+            TypeKind::Record { union: true, .. }
+        );
+        union
+            && self.has_pointers(die)
+            && self
+                .canonical
+                .of(die)
+                .is_some_and(|id| !self.walk.choices.contains_key(&(src, id)))
     }
 
     fn union(&mut self, src: u32, die: DieId, members: &[Member], dst: u64) {

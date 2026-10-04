@@ -41,6 +41,8 @@ struct CameraBoxFlags {
     } x0;
 };
 
+/// Read as a word or as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 struct flag32 {
     struct flag32_flags {
         u32 x0 : 1;
@@ -73,6 +75,7 @@ struct flag32 {
         u32 x1F : 1;
     } flags;
 };
+CONSOLE_ORDER_END
 
 struct DynamicBoneTable {
     HSD_JObj* bones[100];

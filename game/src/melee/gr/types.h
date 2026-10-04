@@ -128,24 +128,29 @@ struct StageInfo {
 };
 ASSERT_SIZE(struct StageInfo, 0x748);
 
+/// Written as a word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union StageCallbacks_x10 {
+    /* +10 */ u32 flags;
+    struct StageCallbacks_x10_x0 {
+        /* +10:0 */ u8 flags_b0 : 1;
+        /* +10:1 */ u8 flags_b1 : 1;
+        /* +10:2 */ u8 flags_b2 : 1;
+        /* +10:3 */ u8 flags_b3 : 1;
+        /* +10:4 */ u8 flags_b4 : 1;
+        /* +10:5 */ u8 flags_b5 : 1;
+        /* +10:6 */ u8 flags_b6 : 1;
+        /* +10:7 */ u8 flags_b7 : 1;
+    } x0;
+};
+CONSOLE_ORDER_END
+
 typedef struct StageCallbacks {
     /*  +0 */ HSD_GObjEvent on_init;
     /*  +4 */ HSD_GObjPredicate callback1;
     /*  +8 */ HSD_GObjEvent gobj_proc;
     /*  +C */ void (*callback3)(Ground_GObj*);
-    /* +10 */ union StageCallbacks_x10 {
-        /* +10 */ u32 flags;
-        struct StageCallbacks_x10_x0 {
-            /* +10:0 */ u8 flags_b0 : 1;
-            /* +10:1 */ u8 flags_b1 : 1;
-            /* +10:2 */ u8 flags_b2 : 1;
-            /* +10:3 */ u8 flags_b3 : 1;
-            /* +10:4 */ u8 flags_b4 : 1;
-            /* +10:5 */ u8 flags_b5 : 1;
-            /* +10:6 */ u8 flags_b6 : 1;
-            /* +10:7 */ u8 flags_b7 : 1;
-        } x0;
-    } x10;
+    /* +10 */ union StageCallbacks_x10 x10;
 } StageCallbacks;
 
 struct GrJoint { ///< @todo rename fields
@@ -365,22 +370,34 @@ typedef struct grZakoGenerator_Data {
     /* +0 */ grZakoGenerator_Entry entries[81];
 } grZakoGenerator_Data;
 
+/// Written as a byte or float and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union grCorneria_GroundVars_xC4 {
+    struct grCorneria_GroundVars_xC4_flags {
+        u8 b0 : 1;
+        u8 b1 : 1;
+        u8 b2 : 1;
+    } flags;
+    u8 value;
+};
+union grCorneria_GroundVars_xC6 {
+    struct grCorneria_GroundVars_xC6_flags {
+        u8 b0 : 1;
+    } flags;
+    u8 value;
+};
+union grCorneria_GroundVars_offset_y {
+    f32 val;
+    struct grCorneria_GroundVars_offset_y_flags {
+        u8 b0 : 1;
+    } flags;
+};
+CONSOLE_ORDER_END
+
 struct grCorneria_GroundVars {
-    union grCorneria_GroundVars_xC4 {
-        struct grCorneria_GroundVars_xC4_flags {
-            u8 b0 : 1;
-            u8 b1 : 1;
-            u8 b2 : 1;
-        } flags;
-        u8 value;
-    } xC4;
+    union grCorneria_GroundVars_xC4 xC4;
     u8 xC5;
-    union grCorneria_GroundVars_xC6 {
-        struct grCorneria_GroundVars_xC6_flags {
-            u8 b0 : 1;
-        } flags;
-        u8 value;
-    } xC6;
+    union grCorneria_GroundVars_xC6 xC6;
     u8 xC7;
     grZakoGenerator_Config* xC8;
     grZakoGenerator_Config* xCC;
@@ -388,12 +405,7 @@ struct grCorneria_GroundVars {
     f32 base_x;
     f32 base_y;
     f32 offset_x;
-    union grCorneria_GroundVars_offset_y {
-        f32 val;
-        struct grCorneria_GroundVars_offset_y_flags {
-            u8 b0 : 1;
-        } flags;
-    } offset_y;
+    union grCorneria_GroundVars_offset_y offset_y;
     Vec3 xE4;
     f32 xF0;
     f32 xF4;
@@ -417,14 +429,19 @@ struct grCorneria_GroundVars {
 };
 
 /// Ground vars shared by Corneria and Venom's Arwing stage articles.
+/// Written as a byte or word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union grStarFox_GroundVars_xC4 {
+    struct grStarFox_GroundVars_xC4_flags {
+        u8 b0 : 1;
+    } flags;
+    u8 value;
+    u32 word;
+};
+CONSOLE_ORDER_END
+
 struct grStarFox_GroundVars {
-    /* +0 gp+C4 */ union grStarFox_GroundVars_xC4 {
-        struct grStarFox_GroundVars_xC4_flags {
-            u8 b0 : 1;
-        } flags;
-        u8 value;
-        u32 word;
-    } xC4;
+    /* +0 gp+C4 */ union grStarFox_GroundVars_xC4 xC4;
     /* +4 gp+C8 */ s32 arwing_slot;
     /* +8 gp+CC */ s32 xCC;
     /* +C gp+D0 */ s32 xD0;
@@ -1167,20 +1184,25 @@ struct grGreens_BlockVars {
 };
 ASSERT_SIZE(struct grGreens_BlockVars, 0x20);
 
+/// Written as a word and read as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union grGreens_GroundVars_x0_flags {
+    struct grGreens_GroundVars_x0_flags_x0 {
+        u8 b0 : 1;
+        u8 b1 : 1;
+        u8 b2 : 1;
+        u8 b3 : 1;
+        u8 b4 : 1;
+        u8 b5 : 1;
+        u8 b6 : 1;
+        u8 b7 : 1;
+    } x0;
+    int whole_thing;
+};
+CONSOLE_ORDER_END
+
 struct grGreens_GroundVars {
-    /*  +0 gp+C4 */ union grGreens_GroundVars_x0_flags {
-        struct grGreens_GroundVars_x0_flags_x0 {
-            u8 b0 : 1;
-            u8 b1 : 1;
-            u8 b2 : 1;
-            u8 b3 : 1;
-            u8 b4 : 1;
-            u8 b5 : 1;
-            u8 b6 : 1;
-            u8 b7 : 1;
-        } x0;
-        int whole_thing;
-    } x0_flags;
+    /*  +0 gp+C4 */ union grGreens_GroundVars_x0_flags x0_flags;
     /*  +4 gp+C8 */ Vec* x4;
     /*  +8 gp+CC */ struct grGreens_BlockVars (*x8_blocks)[6];
     /*  +C gp+D0 */ int xC;

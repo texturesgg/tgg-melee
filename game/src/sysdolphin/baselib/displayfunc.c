@@ -418,9 +418,12 @@ void _HSD_ZListSort(void)
     if (zsort_sorting) {
         zlist_texedge_top =
             zlist_sort(zlist_texedge_top, zlist_texedge_nb,
-                       0x3C); /// @todo Create and use an offsetof macro to get
-                              /// ZList sort.texedge and sort.xlu
-        zlist_xlu_top = zlist_sort(zlist_xlu_top, zlist_xlu_nb, 0x40);
+                       offsetof(HSD_ZList, sort) +
+                           offsetof(struct _HSD_ZList_sort, texedge));
+        zlist_xlu_top =
+            zlist_sort(zlist_xlu_top, zlist_xlu_nb,
+                       offsetof(HSD_ZList, sort) +
+                           offsetof(struct _HSD_ZList_sort, xlu));
     }
 }
 

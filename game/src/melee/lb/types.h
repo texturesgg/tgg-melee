@@ -31,6 +31,14 @@ struct HitVictim {
     u32 x4;
 };
 
+/// Read as a pointer or as a bit, so in the console's bit order
+CONSOLE_ORDER_BEGIN
+union HitCapsule_x134 {
+    HSD_GObj* owner;
+    u8 hit_grabbed_victim_only : 1;
+};
+CONSOLE_ORDER_END
+
 struct HitCapsule {
     /*  +0 */ HitCapsuleState state;
     /*  +4 */ u32 x4;
@@ -81,10 +89,7 @@ struct HitCapsule {
     /* +70 */ float coll_distance;
     /* +74 */ HitVictim victims_1[12];
     /* +D4 */ HitVictim victims_2[12];
-    /* +134 */ union HitCapsule_x134 {
-        HSD_GObj* owner;
-        u8 hit_grabbed_victim_only : 1;
-    } x134;
+    /* +134 */ union HitCapsule_x134 x134;
 };
 ASSERT_SIZE(HitCapsule, 0x138);
 

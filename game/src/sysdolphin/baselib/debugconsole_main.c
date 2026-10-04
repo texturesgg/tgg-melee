@@ -50,9 +50,9 @@ struct ParticleScreenState {
     /* 0x18 */ s32 x18;
     /* 0x1C */ s32 x1C;
     /* 0x20 */ s32 x20;
-    /* 0x24 */ s32 x24;
-    /* 0x28 */ u32 x28;
-    /* 0x2C */ s32 x2C;
+    /* 0x24 */ void* x24;
+    /* 0x28 */ void* x28;
+    /* 0x2C */ void* x2C;
     /* 0x30 */ void* x30;
     /* 0x34 */ s32 x34;
     /* 0x38 */ s32 x38;
@@ -640,11 +640,11 @@ void hsd_80394434(void* text)
         default:
             if (mode != 0) {
                 hsd_803922FC(font + (*ptr & 0x7F) * 0x38, x, y, interlace,
-                             (&sp->x24)[sp->x34], sp->x3C, sp->x40, sp->x44,
+                             (s32) (intptr_t) (&sp->x24)[sp->x34], sp->x3C, sp->x40, sp->x44,
                              sp->x50);
             } else {
                 hsd_803921B8(font + (*ptr & 0x7F) * 0x38, x, y,
-                             (&sp->x24)[sp->x34], sp->x3C, sp->x40, sp->x44,
+                             (s32) (intptr_t) (&sp->x24)[sp->x34], sp->x3C, sp->x40, sp->x44,
                              sp->x50);
             }
             x += 11;
@@ -703,10 +703,14 @@ void hsd_80394668(void)
         u32 size;
         struct ParticleScreenBuffer* src;
 
-        if ((u32) (src = (struct ParticleScreenBuffer*) sp->x2C) != 0) {
+        if ((src = (struct ParticleScreenBuffer*) sp->x2C) != 0) {
             /* Copy XFB data with brightness adjustment */
+#ifdef TARGET_PC
+            dst = (struct ParticleScreenBuffer*) (&sp->x24)[sp->x34];
+#else
             dst = (struct ParticleScreenBuffer*) (dst_base =
                                                       (s32*) sp + sp->x34)[9];
+#endif
             size = sp->x48;
 
             for (pos = 0; pos < size; pos += 2) {
@@ -748,11 +752,11 @@ void hsd_80394668(void)
                         if (sp->x0_b7 != 0) {
                             hsd_803922FC(((ParticleFontData*) sp->x4C)->x700,
                                          *x4_ptr, *x8_ptr, interlace,
-                                         (&sp->x24)[sp->x34], sp->x3C,
+                                         (s32) (intptr_t) (&sp->x24)[sp->x34], sp->x3C,
                                          *x40_ptr, sp->x44, *x50_ptr);
                         } else {
                             hsd_803921B8(((ParticleFontData*) sp->x4C)->x700,
-                                         *x4_ptr, *x8_ptr, (&sp->x24)[sp->x34],
+                                         *x4_ptr, *x8_ptr, (s32) (intptr_t) (&sp->x24)[sp->x34],
                                          sp->x3C, *x40_ptr, sp->x44, *x50_ptr);
                         }
                     }
@@ -1086,11 +1090,11 @@ static inline void hsd_80394F48_putc(u8 ch, void* const* color)
     if (hsd_804CF810.x0_b7 != 0) {
         hsd_803922FC((void*) (hsd_804CF810.x4C + ch * 0x38), hsd_804CF810.x4,
                      hsd_804CF810.x8, b6,
-                     (&hsd_804CF810.x24)[hsd_804CF810.x34], hsd_804CF810.x3C,
+                     (s32) (intptr_t) (&hsd_804CF810.x24)[hsd_804CF810.x34], hsd_804CF810.x3C,
                      hsd_804CF810.x40, hsd_804CF810.x44, *color);
     } else {
         hsd_803921B8((void*) (hsd_804CF810.x4C + ch * 0x38), hsd_804CF810.x4,
-                     hsd_804CF810.x8, (&hsd_804CF810.x24)[hsd_804CF810.x34],
+                     hsd_804CF810.x8, (s32) (intptr_t) (&hsd_804CF810.x24)[hsd_804CF810.x34],
                      hsd_804CF810.x3C, hsd_804CF810.x40, hsd_804CF810.x44,
                      *color);
     }
@@ -1343,12 +1347,12 @@ void hsd_803957C0(void* input)
         if (draw_sp->x0_b7) {
             hsd_803922FC((void*) (draw_sp->x4C + (ch & 0x7F) * 0x38),
                          hsd_804CF810.x4, hsd_804CF810.x8, b6,
-                         (&hsd_804CF810.x24)[draw_sp->x34], draw_sp->x3C,
+                         (s32) (intptr_t) (&hsd_804CF810.x24)[draw_sp->x34], draw_sp->x3C,
                          hsd_804CF810.x40, hsd_804CF810.x44, hsd_804CF810.x50);
         } else {
             hsd_803921B8((void*) (draw_sp->x4C + (ch & 0x7F) * 0x38),
                          hsd_804CF810.x4, hsd_804CF810.x8,
-                         (&hsd_804CF810.x24)[draw_sp->x34], draw_sp->x3C,
+                         (s32) (intptr_t) (&hsd_804CF810.x24)[draw_sp->x34], draw_sp->x3C,
                          hsd_804CF810.x40, hsd_804CF810.x44, hsd_804CF810.x50);
         }
     }
@@ -1918,7 +1922,7 @@ static char* lbl_804D62F8 = "| INPUT ADDRESS : 8%07X |";
 static inline void hsd_80396884_draw_char(s8 ch, s32 b6)
 {
     hsd_803922FC(hsd_804CF810.x4C + (ch & 0x7F) * 0x38, hsd_804CF810.x4,
-                 hsd_804CF810.x8, b6, (&hsd_804CF810.x24)[hsd_804CF810.x34],
+                 hsd_804CF810.x8, b6, (s32) (intptr_t) (&hsd_804CF810.x24)[hsd_804CF810.x34],
                  hsd_804CF810.x3C, hsd_804CF810.x40, hsd_804CF810.x44,
                  hsd_804CF810.x50);
 }
@@ -1960,7 +1964,7 @@ void hsd_80396884(void)
     } else {
         u8* bitmap = hsd_804CF810.x4C + (ch & 0x7F) * 0x38;
         s32 x = hsd_804CF810.x4;
-        s32 dst = (&hsd_804CF810.x24)[hsd_804CF810.x34];
+        s32 dst = (s32) (intptr_t) (&hsd_804CF810.x24)[hsd_804CF810.x34];
         hsd_803921B8(bitmap, x, hsd_804CF810.x8, dst, hsd_804CF810.x3C,
                      hsd_804CF810.x40, hsd_804CF810.x44, hsd_804CF810.x50);
     }
@@ -2696,7 +2700,7 @@ void* fn_80397814(void* arg)
 
         hsd_80394544(hsd_804CF810.x18, hsd_804CF810.x14, hsd_804CF810.x20,
                      hsd_804CF810.x1C, 20, hsd_804CF810.x40 - 40,
-                     (&hsd_804CF810.x24)[hsd_804CF810.x34], hsd_804CF810.x3C,
+                     (s32) (intptr_t) (&hsd_804CF810.x24)[hsd_804CF810.x34], hsd_804CF810.x3C,
                      hsd_804CF810.x40, hsd_804CF810.x44,
                      (s32) HSD_DebugFontAtlas, NULL);
 
@@ -2775,7 +2779,7 @@ void* fn_80397814(void* arg)
                 hsd_80394544(
                     hsd_804CF810.x18, hsd_804CF810.x14, hsd_804CF810.x20,
                     hsd_804CF810.x1C, 20, hsd_804CF810.x40 - 40,
-                    (&sp->x24)[hsd_804CF810.x34], hsd_804CF810.x3C,
+                    (s32) (intptr_t) (&sp->x24)[hsd_804CF810.x34], hsd_804CF810.x3C,
                     hsd_804CF810.x40, hsd_804CF810.x44, (s32) lbl_ptr, NULL);
 
                 hsd_804CF810.xC8 = 0;

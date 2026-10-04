@@ -39,3 +39,19 @@ pointers it could not choose a member of (`ambig`), overlapping objects
 (`ovrlp`) and types whose computed GameCube layout differs from the DWARF
 (`layout`). `nix build` only sees files git tracks: `git add` new files
 before rebuilding the DWARF.
+
+## Audio
+
+The game plays sound through its own synth (`.ssm` sample banks, the `.sem`
+effect scripts, `.hps` music streams) on top of the GameCube's AX voice mixer.
+The disc's files are big-endian with 32-bit offsets, so on PC the synth reads a
+bank or stream header with byte swaps and builds native structures from it
+(`synth.c` and `axdriver.c`, under `TARGET_PC`). Sample data goes to ARAM as it
+is, through the same disc and ARAM transfer path the console uses.
+
+`host/sdk/audio.c` implements AX: voices decode DSP-ADPCM and PCM out of ARAM,
+resample, apply the volume envelope, the L/R mix, ITD and the two auxiliary
+buses (the game's standard reverb and delay), and the game's frame callback runs
+every 5 ms of audio. It mixes on the game thread, where the console would take
+the AX interrupt, and plays through SDL. `TGG_AUDIO_DUMP=<path.wav>` writes the
+mix to a 32 kHz stereo WAV instead of opening an audio device.

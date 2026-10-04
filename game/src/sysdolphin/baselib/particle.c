@@ -334,7 +334,7 @@ void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
     }
 
     hsd_804D0948[bank] = (u32*) ref;
-    ((s32*) psFormGroupArray)[bank] = *texBank;
+    psFormGroupArray[bank] = (HSD_PSFormGroup**) (uintptr_t) *texBank;
     psTexGroupArray[bank] = (HSD_PSTexGroup**) (texBank + 1);
 
     if (formBank != NULL) {

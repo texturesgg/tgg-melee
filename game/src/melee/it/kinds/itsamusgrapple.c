@@ -148,10 +148,14 @@ void itSamusGrapple_Logic53_Spawned(Item_GObj* gobj)
     ip->xDD4_itemVar.samusgrapple.unk_10 = NULL;
 }
 
+/// Read as the top bits of a script command's last byte, so in the console's
+/// bit order
+CONSOLE_ORDER_BEGIN
 struct samus_grapple_hitbox_flags {
     u8 : 6;
     u8 hit_grounded : 1;
 };
+CONSOLE_ORDER_END
 
 void it_802B7160(Fighter_GObj* gobj, itSamusGrapple_HitboxData* data)
 {
