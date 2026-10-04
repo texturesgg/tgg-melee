@@ -3,6 +3,9 @@
 #include <Runtime/platform.h>
 
 #include <placeholder.h>
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 
 #include "forward.h"
 #include "gm_unsplit.h"
@@ -926,6 +929,11 @@ void gmMainLib_8015ED80(s8 arg0)
 
 u16* gmMainLib_GetUnlockedCharactersBitmaskPtr(void)
 {
+#ifdef TARGET_PC
+    if (getenv("TGG_UNLOCK_CHARS") != NULL) {
+        gmMainLib_GetCardData()->save_data.unlocked_characters = strtoul(getenv("TGG_UNLOCK_CHARS"), NULL, 16);
+    }
+#endif
     return &gmMainLib_GetCardData()->save_data.unlocked_characters;
 }
 
@@ -936,6 +944,11 @@ struct gmm_retval_ED98* gmMainLib_8015ED98(void)
 
 u16* gmMainLib_8015EDA4(void)
 {
+#ifdef TARGET_PC
+    if (getenv("TGG_UNLOCK_STAGES") != NULL) {
+        gmMainLib_GetCardData()->save_data.x186A = strtoul(getenv("TGG_UNLOCK_STAGES"), NULL, 16);
+    }
+#endif
     return &gmMainLib_GetCardData()->save_data.x186A;
 }
 

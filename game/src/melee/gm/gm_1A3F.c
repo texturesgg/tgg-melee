@@ -1,3 +1,8 @@
+#ifdef TARGET_PC
+#include <stdio.h>
+#include <stdlib.h>
+#include <dolphin/vi.h>
+#endif
 #include "gm_1A3F.h"
 
 #include "gm_1A36.h"
@@ -173,6 +178,12 @@ void gm_801A4014(GameMode* mode)
     }
     info = &state->info;
     kind = info->scene_kind;
+#ifdef TARGET_PC
+    if (getenv("TGG_FRAME_TRACE") != NULL) {
+        fprintf(stderr, "scene kind=%u state=%u frame=%u\n", kind, state->id,
+                (unsigned) VIGetRetraceCount());
+    }
+#endif
     /* The lookup's result has to reach `scene` through an instruction the
      * copy propagator cannot delete, or `scene` loses its own register web and
      * takes the one this function's state pointer needs. `| (zero = 0)` is the
