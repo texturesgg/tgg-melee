@@ -305,6 +305,15 @@ int HSD_SynthSFXLoad(const char* filename, int bankID, void (*cb)(int, int),
 
     entrynum = DVDConvertPathToEntrynum(filename);
 
+#ifdef TARGET_PC
+    // The SFX banks are big-endian sample tables the synth edits in place;
+    // until the PC has a mixer, report each load done without reading it
+    if (cb != NULL) {
+        cb(entrynum, mode);
+    }
+    return entrynum;
+#endif
+
     while (HSD_Synth_804D772C >= 6) {
     }
 

@@ -865,6 +865,13 @@ void AXDriver_8038DA70(const char* path, void (*callback)(void))
         return;
     }
 
+#ifdef TARGET_PC
+    // The sound-effect tables relocate 32-bit pointers in place; until the
+    // PC has a mixer they stay empty, so every sound lookup finds nothing
+    DVDClose(&fileInfo);
+    return;
+#endif
+
     alignedSize = (AXDriver_804D779C + 0x1F) & ~0x1F;
     AXDriver_804D7798 = HSD_AudioMalloc(alignedSize);
     AXDriver_804D77EC = 0;
