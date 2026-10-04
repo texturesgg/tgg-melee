@@ -430,13 +430,12 @@ struct Fighter_804D653C_t {
     /// Script of #lb_80014258: opcodes below 10 are the generic
     /// #Command_Execute commands, 10..20 are #lb_803BA248 and 21..23 the
     /// callback's #ftCo_803C6AD0/#ftCo_803C6ADC entries. The lengths are
-    /// the words each handler advances.
-    ///
-    /// @remarks #lb_804D63C0 (LbRb.dat's @c lbRumbleData) reuses this type
-    /// for the rumble table, whose @c unk is a @c RumbleCommand list.
-    union ColorOverlay_x8_t* unk DAT_SCRIPT(lb_803BA248, 1, 1, 1, 1, 1, 2, 1,
-                                            2, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 2,
-                                            2, 1, 5, 3, 1);
+    /// the words each handler advances; opcode 10 (#lb_80013BB0) ends the
+    /// script.
+    union ColorOverlay_x8_t* unk DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1,
+                                                    1, 1, 1, 1, 2, 2, 2, 1, 1,
+                                                    2, 2, 1, 5, 3, 1)
+        DAT_SCRIPT_END(0, 10);
     u8 unk4;
     u8 unk5;
 };
