@@ -22,8 +22,9 @@
 #endif
 
 /// The pointer refers to @p count elements: an expression of sibling
-/// fields and constants, which may call the functions the tool ports, e.g.
-/// @c GXGetTexBufferSize.
+/// fields, bindings and constants, which may call the functions the tool
+/// ports, e.g. @c GXGetTexBufferSize. On a pointer typedef, it counts every
+/// pointer of that type, such as the elements of a table of pointers.
 #define DAT_COUNT(count) DAT_TAG("count(" #count ")")
 
 /// The pointer refers to elements up to and including a terminator: the

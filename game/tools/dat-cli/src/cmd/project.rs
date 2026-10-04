@@ -8,6 +8,7 @@ use melee_dat::{
     dwarf::{
         DieId, TypeGraph,
         cache::TypesFile,
+        expr::Expr,
         canonical::Canonical,
         render::Renderer,
         roots::{RootName, roots},
@@ -166,6 +167,20 @@ impl Project {
         let mut rooted = false;
         for (name, symbol) in archive.named_publics() {
             let name = String::from_utf8_lossy(name);
+            // `bind:NAME=VALUE`: names the root's data refers to but doesn't
+            // hold, such as the fighter kind of a fighter's archive
+            walker.unbind_roots();
+            if let Some(entry) = self.symbols.lookup(&name, file) {
+                for attr in &entry.other {
+                    if let Some((bound, value)) = attr
+                        .strip_prefix("bind:")
+                        .and_then(|b| b.split_once('='))
+                        && let Some(value) = Expr::parse(value)
+                    {
+                        walker.bind_root(bound, &value);
+                    }
+                }
+            }
             if let Some(&ty) = self.root_types.get(name.as_ref()) {
                 // The loader gives the type; `dat_symbols.txt` may give how
                 // many there are, for a root that is a table
