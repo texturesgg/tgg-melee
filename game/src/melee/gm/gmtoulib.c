@@ -2167,7 +2167,7 @@ char* fn_8018F5F0(void)
 /// it controls various menu jobj states ie animation state, visibility, etc
 u32 fn_8018F62C(HSD_GObj* gobj)
 {
-    return (u32) gobj->user_data;
+    return (u32) (uintptr_t) gobj->user_data;
 }
 
 TmData* gm_GetTournamentData(void)
@@ -2340,7 +2340,7 @@ void fn_8018FA24(void)
 
 void fn_8018FBD8(void* arg0, s32 arg1)
 {
-    ((HSD_GObj*) arg0)->user_data = (void*) arg1;
+    ((HSD_GObj*) arg0)->user_data = (void*) (intptr_t) arg1;
 }
 
 void fn_8018FBE0(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5,
@@ -2421,18 +2421,18 @@ void fn_8019027C(UNK_T lights)
 }
 
 /// Initializes SIS library text rendering for tournament mode.
-void fn_801902F0(int sis_param)
+void fn_801902F0(HSD_GObj* sis_param)
 {
-    s32 value;
+    HSD_GObj* value;
     PAD_STACK(8);
 
     value = sis_param;
     HSD_SisLib_803A5E70();
     if (gm_804771C4.x1C == 0) {
-        value = 0;
+        value = NULL;
     }
     lbl_804D663C =
-        HSD_SisLib_803A611C(0, (HSD_GObj*) value, 9, 0x12, 0, 3, 0, 0x13);
+        HSD_SisLib_803A611C(0, value, 9, 0x12, 0, 3, 0, 0x13);
 }
 
 HSD_GObj* fn_8019035C(bool arg0, DynamicModelDesc* model, int arg2, int arg3,

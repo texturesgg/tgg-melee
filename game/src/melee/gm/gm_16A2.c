@@ -20,8 +20,6 @@ struct gm_8016A22C_header {
     /* 0x0A2 */ u8 xA2[0x124 - 0xA2];
 };
 
-typedef void (*GmEventPlayerInitCallback)(s32 slot, u8 remaining_count);
-
 struct lbl_8046B488_event_player_init_cb_t {
     char pad_0[0x1BC];
     GmEventPlayerInitCallback event_player_init_cb;
@@ -668,7 +666,7 @@ void gm_8016A22C(s8 k0, s8 k1, s8 k2, u8 a3, u8 a4, u8 a5, int mode, int a7,
     fn_80169A84(gp->xE, gp->x124, gp->x20);
 }
 
-void gm_8016A404(s32 arg0)
+void gm_8016A404(void (*arg0)(int))
 {
     *gm_8016A404_event_player_init_cb(&lbl_8046B488) =
         (GmEventPlayerInitCallback) arg0;
