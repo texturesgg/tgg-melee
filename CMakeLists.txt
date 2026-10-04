@@ -17,6 +17,13 @@ include(game/cmake/MeleeConfig.cmake)
 # Stage OnDemoInit callbacks are declared with bool and stored as int
 # (doldecomp/melee#3300 fixes the types); GCC 14+ makes that an error
 target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
+# The decompilation relies on GameCube compiler behavior that GCC treats as
+# undefined: float/int pointer punning, signed wraparound, and locals read
+# before assignment. These keep GCC from exploiting it.
+target_compile_options(melee PRIVATE
+    -fno-strict-aliasing
+    -fwrapv
+    -ftrivial-auto-var-init=zero)
 
 # Port-only SDK entry points the game calls (host/sdk/*). host/dolphin/thp/
 # thp.h forwards to the decomp's own THP header, which aurora has no
