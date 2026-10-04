@@ -62,6 +62,8 @@ pub struct Walked<'a> {
     /// `file`, with `@0xOFFSET` for packed archives after the first.
     pub name: String,
     pub archive: &'a Archive<'a>,
+    /// The archive's bytes as they are on the disc.
+    pub bytes: &'a [u8],
     /// Whether any root was found in it.
     pub rooted: bool,
     pub result: Walk,
@@ -149,10 +151,12 @@ impl Project {
                     _ => format!("{file}@{at:#X}"),
                 };
                 let (rooted, result) = self.walk(&file, archive);
+                let size = archive.header.file_size as usize;
                 each(Walked {
                     file: &file,
                     name,
                     archive,
+                    bytes: &bytes[*at..*at + size],
                     rooted,
                     result,
                 })?;

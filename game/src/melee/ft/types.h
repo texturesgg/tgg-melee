@@ -16,7 +16,9 @@
 #include <melee/ft/ftwaitanim.h>
 #include <melee/ft/kinds/ftCaptain/types.h>
 #include <melee/ft/kinds/ftCommon/types.h>
+#include <melee/ft/kinds/ftCrazyHand/types.h>
 #include <melee/ft/kinds/ftDonkey/types.h>
+#include <melee/ft/kinds/ftDrMario/types.h>
 #include <melee/ft/kinds/ftFox/types.h>
 #include <melee/ft/kinds/ftGameWatch/types.h>
 #include <melee/ft/kinds/ftKirby/types.h>
@@ -29,6 +31,7 @@
 #include <melee/ft/kinds/ftMewtwo/types.h>
 #include <melee/ft/kinds/ftNess/types.h>
 #include <melee/ft/kinds/ftPeach/types.h>
+#include <melee/ft/kinds/ftPichu/types.h>
 #include <melee/ft/kinds/ftPikachu/types.h>
 #include <melee/ft/kinds/ftPopo/types.h>
 #include <melee/ft/kinds/ftPurin/types.h>
@@ -696,7 +699,9 @@ typedef struct ftData_x44_t {
 
 struct ftData_x8_x8 {
     /*  +8 */ u32 x8;
-    /*  +C */ u16** xC;
+    /// Per costume.
+    /*  +C */ u16** xC
+        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes);
 };
 
 /// One costume's and visibility category's parts-visibility lookups: the
@@ -719,7 +724,8 @@ struct FtPartsDesc {
     /*  +0 */ u32 model_num;
     /// Per costume.
     /*  +4 */ struct FtPartsVisLookupRow* vis_table
-        DAT_BIND(FtPartsDesc::model_num, model_num);
+        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes)
+            DAT_BIND(FtPartsDesc::model_num, model_num);
 };
 
 typedef struct ftData_x20 {
@@ -916,6 +922,51 @@ typedef struct ftCo_DatAttrs {
     /* +180 fp+290 */ u8 weight_independent_throws_mask;
 } ftCo_DatAttrs;
 
+/// Each fighter's own attribute block: the gameplay values #PUSH_ATTRS
+/// copies out of #ftData::ext_attr (and #COPY_ATTRS resets), one member per
+/// #FighterKind, chosen by the kind bound at the archive root. Clone kinds
+/// share their base's block (Falco's #ftFx_Init_OnLoadForFalco pushes
+/// #ftFox_DatAttrs, Ganon's #ftCa_Init_OnLoadForGanon #ftCaptain_DatAttrs,
+/// Roy's #ftMs_Init_OnLoadForRoy #MarsAttributes, Young Link Link's,
+/// Giga Koopa Koopa's, Nana Popo's).
+union ftData_Attrs {
+    ftMario_DatAttrs mario DAT_IF(ftData::kind == Ft_Kind_Mario);
+    struct ftFox_DatAttrs fox DAT_IF(ftData::kind == Ft_Kind_Fox);
+    struct ftCaptain_DatAttrs captain DAT_IF(ftData::kind == Ft_Kind_Captain);
+    ftDonkeyAttributes donkey DAT_IF(ftData::kind == Ft_Kind_Donkey);
+    struct ftKb_DatAttrs kirby DAT_IF(ftData::kind == Ft_Kind_Kirby);
+    ftKoopaAttributes koopa DAT_IF(ftData::kind == Ft_Kind_Koopa);
+    struct ftLk_DatAttrs link DAT_IF(ftData::kind == Ft_Kind_Link);
+    ftSeakAttributes seak DAT_IF(ftData::kind == Ft_Kind_Seak);
+    ftNessAttributes ness DAT_IF(ftData::kind == Ft_Kind_Ness);
+    ftPe_DatAttrs peach DAT_IF(ftData::kind == Ft_Kind_Peach);
+    ftIceClimberAttributes popo DAT_IF(ftData::kind == Ft_Kind_Popo);
+    ftIceClimberAttributes nana DAT_IF(ftData::kind == Ft_Kind_Nana);
+    ftPikachuAttributes pikachu DAT_IF(ftData::kind == Ft_Kind_Pikachu);
+    ftSs_DatAttrs samus DAT_IF(ftData::kind == Ft_Kind_Samus);
+    ftYoshiAttributes yoshi DAT_IF(ftData::kind == Ft_Kind_Yoshi);
+    ftPurinAttributes purin DAT_IF(ftData::kind == Ft_Kind_Purin);
+    ftMewtwoAttributes mewtwo DAT_IF(ftData::kind == Ft_Kind_Mewtwo);
+    ftLuigiAttributes luigi DAT_IF(ftData::kind == Ft_Kind_Luigi);
+    MarsAttributes mars DAT_IF(ftData::kind == Ft_Kind_Mars);
+    ftZelda_DatAttrs zelda DAT_IF(ftData::kind == Ft_Kind_Zelda);
+    struct ftLk_DatAttrs clink DAT_IF(ftData::kind == Ft_Kind_CLink);
+    ftDrMarioAttributes drmario DAT_IF(ftData::kind == Ft_Kind_DrMario);
+    struct ftFox_DatAttrs falco DAT_IF(ftData::kind == Ft_Kind_Falco);
+    ftPichuAttributes pichu DAT_IF(ftData::kind == Ft_Kind_Pichu);
+    ftGameWatchAttributes gamewatch DAT_IF(ftData::kind == Ft_Kind_GameWatch);
+    struct ftCaptain_DatAttrs ganon DAT_IF(ftData::kind == Ft_Kind_Ganon);
+    MarsAttributes emblem DAT_IF(ftData::kind == Ft_Kind_Emblem);
+    struct ftMasterHand_SpecialAttrs masterhand
+        DAT_IF(ftData::kind == Ft_Kind_MasterH);
+    ftCrazyHand_DatAttrs crazyhand DAT_IF(ftData::kind == Ft_Kind_CrezyH);
+    ftZakoboyAttributes boy DAT_IF(ftData::kind == Ft_Kind_Boy);
+    /// #ftGl_Init_OnLoad pushes an `s32`.
+    s32 girl DAT_IF(ftData::kind == Ft_Kind_Girl);
+    ftKoopaAttributes gkoopa DAT_IF(ftData::kind == Ft_Kind_GKoops);
+    ftSandbagAttributes sandbag DAT_IF(ftData::kind == Ft_Kind_Sandbag);
+};
+
 typedef struct Fighter_WaitAnimData {
     /// Public symbol of the motion's #FigaTree, passed to
     /// #HSD_ArchiveGetPublicAs by #ftData_80085E50 / #ftData_80085CD8.
@@ -930,7 +981,7 @@ typedef struct Fighter_WaitAnimData {
 
 struct ftData {
     /*  +0 */ ftCo_DatAttrs* x0;
-    /*  +4 */ void* ext_attr;
+    /*  +4 */ union ftData_Attrs* ext_attr;
     /*  +8 */ struct ftData_x8 {
         /*  +0 */ FtPartsDesc x0;
         /*  +8 */ ftData_x8_x8 x8;
@@ -948,6 +999,8 @@ struct ftData {
     /* +18 */ u8 (*x18)[2];
     /* +1C */ ftData_x1C** x1C DAT_EXTENT; ///< Up to one per #Fighter::x8B0
     /* +20 */ ftData_x20* x20;
+    /// @todo #WaitStruct*: the table #ftCo_8008A7A8 walks, terminated by an
+    /// element whose x is -1.
     /* +24 */ UNK_T x24;
     /* +28 */ WaitStruct* x28;
     /* +2C */ struct ftDynamics* x2C;
