@@ -2115,7 +2115,7 @@ struct ftDynamics {
 struct KirbyHatStruct {
     /*  +0 */ HSD_Joint* hat_joint;
     /*  +4 */ FtPartsDesc desc;
-    /*  +C */ ftDynamics* hat_dynamics[5];
+    /*  +C */ ftDynamics* hat_dynamics[7];
 };
 
 /// @name Kirby's copy abilities

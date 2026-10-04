@@ -186,8 +186,13 @@ void ft_80089B08(Fighter_GObj* gobj)
                 guess = 0.5 * guess * (3.0 - guess * guess * line_len);
                 guess = 0.5 * guess * (3.0 - guess * guess * line_len);
                 guess = 0.5 * guess * (3.0 - guess * guess * line_len);
+#ifdef TARGET_PC
+                // Console spills the result to the slot below sp1C
+                line_len = (f32) ((f64) line_len * guess);
+#else
                 ((volatile f32*) &sp1C)[-1] = (f32) ((f64) line_len * guess);
                 line_len = ((volatile f32*) &sp1C)[-1];
+#endif
             }
             if (line_len < 5.0f) {
                 adj_angle = 0.0f;

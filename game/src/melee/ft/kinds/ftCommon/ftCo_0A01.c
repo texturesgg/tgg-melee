@@ -5618,8 +5618,14 @@ void ftCo_800AC5A0(Fighter* fp)
 {
     struct CpuFighter* data;
     bool var_r0;
+#ifdef TARGET_PC
+    // Console reads stale stack bytes when the knockback is nearly zero
+    s8 stick_x = 0;
+    s8 stick_y = 0;
+#else
     s8 stick_x;
     s8 stick_y;
+#endif
 
     data = &fp->cpu;
     if (!fp->x221A_b3) {

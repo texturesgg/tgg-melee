@@ -149,7 +149,12 @@ void ftCo_Damage_CalcKnockback(Fighter* fp)
 bool ftCo_8008DA4C(Fighter_GObj* gobj, HitElement arg1, enum_t arg2)
 {
     Fighter* fp = gobj->user_data;
+#ifdef TARGET_PC
+    // Console returns the link register (nonzero) when there is no temp percent
+    bool result = true;
+#else
     bool result;
+#endif
     if (fp->dmg.x1838_percentTemp) {
         switch (arg1) {
         case HitElement_Fire:
