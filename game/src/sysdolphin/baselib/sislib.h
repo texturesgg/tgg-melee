@@ -23,7 +23,9 @@ typedef u8* SisString DAT_TERMINATED(0);
 /// HSD_SisLib_803A6368).
 struct SisTable {
     TextGlyphTexture* glyphs DAT_EXTENT;
-    TextGlyphMetrics* widths DAT_EXTENT;
+    /// One #TextGlyphMetrics per glyph. Bytes, not records: the table starts
+    /// right after the strings and can be unaligned.
+    u8* widths DAT_EXTENT;
     SisString strings[] DAT_EXTENT;
 };
 
