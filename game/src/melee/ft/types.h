@@ -999,6 +999,8 @@ struct ftData {
     /* +18 */ u8 (*x18)[2];
     /* +1C */ ftData_x1C** x1C DAT_EXTENT; ///< Up to one per #Fighter::x8B0
     /* +20 */ ftData_x20* x20;
+    /// @todo #WaitStruct*: the table #ftCo_8008A7A8 walks, terminated by an
+    /// element whose x is -1.
     /* +24 */ UNK_T x24;
     /* +28 */ WaitStruct* x28;
     /* +2C */ struct ftDynamics* x2C;
