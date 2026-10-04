@@ -2056,10 +2056,12 @@ struct Fighter {
 };
 ASSERT_SIZE(struct Fighter, 0x23EC);
 
+SCRIPT_ORDER_BEGIN
 struct gmScriptEventDefault {
     u32 opcode : 6;
     u32 value1 : 26;
 };
+SCRIPT_ORDER_END
 
 struct ftData_UnkCountStruct {
     void* data;

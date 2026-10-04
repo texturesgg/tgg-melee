@@ -1159,7 +1159,7 @@ void ftAction_80072CD8(Fighter_GObj* gobj, CommandInfo* cmd)
         if (sp64 != -1) {
             _cmd.x8.u = (union CmdUnion*) cmd_words;
             cmd_words[0] = *(u32*) cmd->x8.u;
-            cmd_words[1] = sp64;
+            cmd_words[1] = SCRIPT_U32(sp64);
             cmd_words[2] = *(u32*) ((u8*) cmd->x8.u + 8);
             ftAction_80071B50(gobj, &_cmd);
         }
@@ -1219,13 +1219,13 @@ void ftAction_80072E4C(Fighter_GObj* gobj, CommandInfo* cmd)
     {
         _cmd.x8.u = (union CmdUnion*) cmd_words;
         cmd_words[0] = *(u32*) cmd->x8.u;
-        cmd_words[1] = sp64;
+        cmd_words[1] = SCRIPT_U32(sp64);
         cmd_words[2] = ((u32*) cmd->x8.u)[2];
         ftAction_80071B50(gobj, &_cmd);
     }
 
     if (gfx_id == -1) {
-        gfx_id = ((u16*) cmd->x8.u)[1];
+        gfx_id = SCRIPT_U16(((u16*) cmd->x8.u)[1]);
     }
     offset.z = 0.0f;
     range.z = 0.0f;

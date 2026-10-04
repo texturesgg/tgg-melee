@@ -323,6 +323,7 @@ struct ColorOverlay_UnkInner {
     /* +7B */ u8 x7B;
 };
 
+SCRIPT_ORDER_BEGIN
 union ColorOverlay_x8_t {
     GXColor light_color;
     struct ColorOverlay_x8_t_light_rot1 {
@@ -347,6 +348,7 @@ union ColorOverlay_x8_t {
         u32 timer : 26;
     } unk;
 };
+SCRIPT_ORDER_END
 ASSERT_SIZE(union ColorOverlay_x8_t, 0x4);
 
 struct ColorOverlay {
@@ -540,6 +542,7 @@ struct lbColl_8000A10C_arg0_t {
     Vec3 x14;
 };
 
+SCRIPT_ORDER_BEGIN
 struct Command_00 {
     u32 code : 6;
     u32 value : 26;
@@ -556,10 +559,18 @@ struct Command_04 {
     u32 x;
 };
 struct Command_05 {
+#ifdef TARGET_PC
+    s32 ptr; ///< #SCRIPT_PTR
+#else
     CmdUnion* ptr;
+#endif
 };
 struct Command_07 {
+#ifdef TARGET_PC
+    s32 ptr; ///< #SCRIPT_PTR
+#else
     CmdUnion* ptr;
+#endif
 };
 struct Command_09 {
     u32 id : 6;
@@ -1018,6 +1029,10 @@ union CmdUnion {
     struct wind_fx_2 wind_fx_2;
     struct wind_fx_3 wind_fx_3;
 };
+SCRIPT_ORDER_END
+#ifdef TARGET_PC
+_Static_assert(sizeof(union CmdUnion) == 4, "script commands are words");
+#endif
 
 struct CommandInfo {
     f32 timer;       // 0x00

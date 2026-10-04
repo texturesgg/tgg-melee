@@ -42,6 +42,18 @@ void Command_03(CommandInfo* info)
 /// Execute Loop
 void Command_04(CommandInfo* info)
 {
+#ifdef TARGET_PC
+    // SetLoop left the loop's start and then its count on the stack
+    union CmdUnion** count = &info->event_return[info->loop_count - 1];
+
+    *count = (union CmdUnion*) ((uintptr_t) *count - 1);
+    if (*count != NULL) {
+        info->x8.u = info->event_return[info->loop_count - 2];
+        return;
+    }
+    NEXT_CMD(info);
+    info->loop_count -= 2;
+#else
     u32* ptr = (u32*) info;
     ptr[info->loop_count + 3] -= 1;
 
@@ -51,6 +63,7 @@ void Command_04(CommandInfo* info)
     }
     NEXT_CMD(info);
     info->loop_count -= 2;
+#endif
 }
 
 /// Subroutine
@@ -58,7 +71,7 @@ void Command_05(CommandInfo* info)
 {
     NEXT_CMD(info);
     info->event_return[info->loop_count++] = info->x8.u + 1;
-    info->x8.u = info->x8.u->Command_05.ptr;
+    info->x8.u = SCRIPT_PTR(info->x8.u->Command_05.ptr);
 }
 
 /// Return
@@ -71,7 +84,7 @@ void Command_06(CommandInfo* info)
 void Command_07(CommandInfo* info)
 {
     NEXT_CMD(info);
-    info->x8.u = info->x8.u->Command_07.ptr;
+    info->x8.u = SCRIPT_PTR(info->x8.u->Command_07.ptr);
 }
 
 /// SetTimerAnimation

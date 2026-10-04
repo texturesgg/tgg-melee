@@ -32,12 +32,14 @@ ItCmd it_803F22A8[16] = {
     it_802798D4, it_8027990C, it_80279958, it_802799A8,
 };
 
+SCRIPT_ORDER_BEGIN
 typedef struct itAnimlistCmdUnk {
     u16 x0_b0 : 6;
     u16 opcode : 8;
     u16 x0_b14 : 2;
     u16 x2;
 } itAnimlistCmdUnk;
+SCRIPT_ORDER_END
 
 void it_80278F2C(Item_GObj* item_gobj, CommandInfo* cmd)
 {
@@ -48,20 +50,20 @@ void it_80278F2C(Item_GObj* item_gobj, CommandInfo* cmd)
     s32 arg6;
     PAD_STACK(4);
 
-    arg2 = ((u16*) cmd->x8.u)[0];
+    arg2 = SCRIPT_U16(((u16*) cmd->x8.u)[0]);
     arg2 = arg2 & 0x3FF;
     ++cmd->x8.u;
-    arg6 = (f32) ((u16*) cmd->x8.u)[1];
-    ef_id = ((u16*) cmd->x8.u)[0];
+    arg6 = (f32) SCRIPT_U16(((u16*) cmd->x8.u)[1]);
+    ef_id = SCRIPT_U16(((u16*) cmd->x8.u)[0]);
     ++cmd->x8.u;
-    sp20.x = 0.003906f * ((s16*) cmd->x8.u)[0];
-    sp20.y = 0.003906f * ((s16*) cmd->x8.u)[1];
+    sp20.x = 0.003906f * SCRIPT_S16(((s16*) cmd->x8.u)[0]);
+    sp20.y = 0.003906f * SCRIPT_S16(((s16*) cmd->x8.u)[1]);
     ++cmd->x8.u;
-    sp20.z = 0.003906f * ((s16*) cmd->x8.u)[0];
-    sp14.x = 0.003906f * ((s16*) cmd->x8.u)[1];
+    sp20.z = 0.003906f * SCRIPT_S16(((s16*) cmd->x8.u)[0]);
+    sp14.x = 0.003906f * SCRIPT_S16(((s16*) cmd->x8.u)[1]);
     ++cmd->x8.u;
-    sp14.y = 0.003906f * ((s16*) cmd->x8.u)[0];
-    sp14.z = 0.003906f * ((s16*) cmd->x8.u)[1];
+    sp14.y = 0.003906f * SCRIPT_S16(((s16*) cmd->x8.u)[0]);
+    sp14.z = 0.003906f * SCRIPT_S16(((s16*) cmd->x8.u)[1]);
     ++cmd->x8.u;
     it_80278800(item_gobj, ef_id, arg2, &sp20, &sp14, 0, arg6);
 }
@@ -158,7 +160,7 @@ void it_80279544(Item_GObj* item_gobj, CommandInfo* cmd)
     Item* item = item_gobj->user_data;
     HitCapsule* hit =
         &item->x5D4_hitboxes[cmd->x8.u->set_hitbox_damage.idx].hit;
-    u32 val = ((u16*) cmd->x8.u)[1] & 0x1FFF;
+    u32 val = SCRIPT_U16(((u16*) cmd->x8.u)[1]) & 0x1FFF;
     PAD_STACK(8);
     it_80272460(hit, (u32) (item->xC3C * ((f32) val * item->xC40)), item_gobj);
     ++cmd->x8.u;
@@ -230,7 +232,7 @@ void it_8027978C(Item_GObj* item_gobj, CommandInfo* cmd)
     case 0:
     case 1:
     case 2:
-        arg1 = *(u32*) cmd->x8.u;
+        arg1 = SCRIPT_U32(*(u32*) cmd->x8.u);
         ++cmd->x8.u;
         arg2 = ((u8*) cmd->x8.u)[2];
         arg3 = ((u8*) cmd->x8.u)[3];

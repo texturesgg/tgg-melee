@@ -179,4 +179,32 @@ typedef bool (*Predicate)(void);
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #endif
 
+/// @def SCRIPT_ORDER_BEGIN
+/// @def SCRIPT_ORDER_END
+/// Around the types that view command scripts' words. The PC's archives
+/// keep script words in the console's byte order, and these types read them
+/// big-endian there so their bitfields fall where the console's do.
+/// @def SCRIPT_U16
+/// @def SCRIPT_S16
+/// @def SCRIPT_U32
+/// A halfword or word read from (or written to) a script some other way.
+/// @def SCRIPT_PTR
+/// The command a script's pointer field refers to: on the PC, the field
+/// holds the target's offset from the field.
+#ifdef TARGET_PC
+#define SCRIPT_ORDER_BEGIN _Pragma("scalar_storage_order big-endian")
+#define SCRIPT_ORDER_END _Pragma("scalar_storage_order default")
+#define SCRIPT_U16(x) __builtin_bswap16(x)
+#define SCRIPT_S16(x) ((s16) __builtin_bswap16(x))
+#define SCRIPT_U32(x) __builtin_bswap32(x)
+#define SCRIPT_PTR(field) ((void*) ((u8*) &(field) + (field)))
+#else
+#define SCRIPT_ORDER_BEGIN
+#define SCRIPT_ORDER_END
+#define SCRIPT_U16(x) (x)
+#define SCRIPT_S16(x) (x)
+#define SCRIPT_U32(x) (x)
+#define SCRIPT_PTR(field) (field)
+#endif
+
 #endif

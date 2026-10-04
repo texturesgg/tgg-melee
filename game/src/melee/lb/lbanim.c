@@ -62,7 +62,14 @@ HSD_FObj* fn_8001E60C(FigaTrack* track, s8 frames)
             track++;
         }
     }
+#ifdef TARGET_PC
+    // fobj is unset when the first track is a skipped one
+    if (prev != NULL) {
+        prev->next = NULL;
+    }
+#else
     fobj->next = NULL;
+#endif
     return first;
 }
 
