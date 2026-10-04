@@ -3,8 +3,8 @@
  * OS services aurora doesn't provide: interrupt masking, alarms, reset and
  * mode flags. Adapted from melee-pc's src/pc/os.c (GPL-3.0-or-later).
  *
- * Melee is single-threaded, but aurora delivers GX draw-done and DVD
- * completions on worker threads. The game brackets shared state with
+ * Melee is single-threaded, but aurora delivers GX draw-done on a worker
+ * thread. The game brackets shared state with
  * OSDisableInterrupts/OSRestoreInterrupts, so those take a recursive mutex.
  * Alarms run on the game thread when it re-enables interrupts and once per
  * frame (host_run_alarms), where interrupt handlers would have run.
@@ -134,10 +134,11 @@ void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period,
 
 void host_run_alarms(void)
 {
-    /* ARAM transfers and memory-card calls finish here, as their interrupts
-     * would */
+    /* ARAM transfers, memory-card calls and disc reads finish here, as
+     * their interrupts would */
     aurora_arq_deliver();
     aurora_card_deliver();
+    aurora_dvd_deliver();
 
     OSTime now = OSGetTime();
     BOOL intr = OSDisableInterrupts();
