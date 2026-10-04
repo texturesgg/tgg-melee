@@ -269,7 +269,7 @@ static inline struct WarnCmnData* mnDataDel_GetWarnData(void)
 
 union mnDataDel_AnimateWarning_cursor {
     struct mnDataDel_AnimateWarning_cursor_fields {
-        u8 pad[12];
+        u8 pad[3 * sizeof(HSD_JObj*)];
         HSD_JObj* yes;
         HSD_JObj* no;
     } fields;

@@ -57,7 +57,7 @@ void ftKp_SpecialAirHi_Enter(Fighter_GObj* gobj)
 void ftKp_SpecialHi_Anim(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    fp->mv.co.walk.middle_anim_frame += 1.0f;
+    fp->mv.co.capturekoopa.xC += 1.0f;
     ftKp_SpecialN_80135780(gobj);
     if (!ftAnim_IsFramesRemaining(gobj)) {
         ft_8008A2BC(gobj);
@@ -70,7 +70,7 @@ void ftKp_SpecialAirHi_Anim(Fighter_GObj* gobj)
     ftKoopaAttributes* da = fp->dat_attrs;
     PAD_STACK(8);
 
-    fp->mv.co.walk.middle_anim_frame += 1.0f;
+    fp->mv.co.capturekoopa.xC += 1.0f;
     ftKp_SpecialN_80135780(gobj);
     if (fp->cmd_vars[2] == 2) {
         if (fp->ground_or_air == GA_Air) {
@@ -163,8 +163,8 @@ static inline void ftKp_SpecialAirHi_Coll_inline(Fighter_GObj* gobj,
 {
     ftCommon_8007D7FC(fp);
     da->x70 = da->x70;
-    if ((da->x70 < fp->mv.co.walk.middle_anim_frame) &&
-        (fp->mv.co.walk.middle_anim_frame < da->x70))
+    if ((da->x70 < fp->mv.co.capturekoopa.xC) &&
+        (fp->mv.co.capturekoopa.xC < da->x70))
     {
         Fighter_ChangeMotionState(gobj, 0x167, 0x0C4C5292,
                                   fp->cur_anim_frame - da->x78, 1.0f, 0.0f,
