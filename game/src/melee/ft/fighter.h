@@ -256,8 +256,10 @@ struct ftLoadCommonData {
     /* +3C */ struct Fighter_804D6518_t* x3C;
     /* +40 */ HSD_Joint* x40;
     /* +44 */ UNK_T x44;
-    /* +48 */ u8* x48;
-    /* +4C */ u8* x4C;
+    /// One RGBA colour per #Player_GetUnk45 value (0..4), as ft_0D31.c and
+    /// ftCo_Guard read them (offset << 2).
+    /* +48 */ u8* x48 DAT_COUNT(20);
+    /* +4C */ u8* x4C DAT_COUNT(20);
     /* +50 */ HSD_Joint* x50;
     /* +54 */ CrowdConfig* crowd_config;
     /* +58 */ struct Fighter_804D64FC_t* x58;
