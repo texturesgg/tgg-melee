@@ -2078,11 +2078,19 @@ typedef struct ftData_UnkModelStruct {
 
 struct ftData_80085FD4_ret {
     /* +0 */ const char* x0 DAT_TERMINATED(0);
-    /* +4 */ UNK_T x4;
-    /* +8 */ size_t x8;
+    /* +4 */ s32 x4;
+    /* +8 */ u32 x8;
     /* +C */ UNK_T xC;
+#ifdef TARGET_PC
+    // The top bits of Fighter_WaitAnimData::x10_animCurrFlags, in a
+    // little-endian word
+    /* +10 */ u32 : 30;
+    /* +10:1 */ u32 x10_b1 : 1;
+    /* +10:0 */ u32 x10_b0 : 1;
+#else
     /* +10:0 */ u8 x10_b0 : 1;
     /* +10:1 */ u8 x10_b1 : 1;
+#endif
     /* +14 */ uintptr_t x14;
 };
 
