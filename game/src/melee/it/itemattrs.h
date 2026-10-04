@@ -17,7 +17,7 @@
 #include <melee/it/itYoyo.h>
 
 typedef struct ArwingLaserAttr {
-    /* +0 */ ItemAttr* x0;
+    /* +0 */ ItemAttrHead* x0;
     /* +4 */ f32 x4;
     /* +8 */ f32 x8;
 } ArwingLaserAttr;
@@ -214,7 +214,7 @@ typedef struct itSeakNeedleThrownAttributes {
 } itSeakNeedleThrownAttributes;
 
 typedef struct itZGShell_Attrs {
-    f32 x0;
+    ItemAttrHead* x0;
     f32 x4;
     f32 x8;
     f32 xC;
@@ -268,7 +268,8 @@ union ItemSpecialAttributes {
     // Other layouts and shared views used by item callers.
     ArwingLaserAttr arwing_laser DAT_IF(Article::kind == 234);
     itCerebiAttributes cerebi DAT_IF(Article::kind == 184);
-    struct itChainSegment chain_segment;
+    /// A view of #itSeakChain_Attrs (kind 97) that the chain's segments use.
+    struct itChainSegment chain_segment DAT_IF(0);
     itChicoritaAttr chicorita DAT_IF(Article::kind == 162);
     itChicoritaLeafAttr chicorita_leaf DAT_IF(Article::kind == 191);
     itClimbersBlizzardAttributes climbers_blizzard DAT_IF(Article::kind ==
@@ -306,7 +307,7 @@ union ItemSpecialAttributes {
                                                    Article::kind == 155);
     itGreatFoxLaser_Attrs great_fox_laser DAT_IF(Article::kind == 235);
     itHammerData hammer_data DAT_IF(Article::kind == 28);
-    itHassam_ItemVars hassam DAT_IF(Article::kind == 171);
+    itHassamAttributes hassam DAT_IF(Article::kind == 171);
     itHeihoAttributes heiho DAT_IF(Article::kind == 210);
     itHinoarashiAttributes hinoarashi DAT_IF(Article::kind == 188 ||
                                              Article::kind == 206);
@@ -405,14 +406,16 @@ union ItemSpecialAttributes {
     StarRodAttributes star_rod DAT_IF(Article::kind == 22);
     StarRodStarAttrs star_rod_star DAT_IF(Article::kind == 36);
     itSwordAttributes sword DAT_IF(Article::kind == 12);
-    struct TetherAttributes tether;
+    /// A view of the tether items' attributes (Link's and Samus's).
+    struct TetherAttributes tether DAT_IF(0);
     itThunderPokemonAttributes thunder_pokemon DAT_IF(Article::kind == 168);
     itTincleAttributes tincle DAT_IF(Article::kind == 221);
     itTogepyAttributes togepy DAT_IF(Article::kind == 182);
     itToolsAttributes tools DAT_IF(Article::kind == 230);
     itTosakinto_Attrs tosakinto DAT_IF(Article::kind == 161);
     itUnkAttributes unk1 DAT_IF(Article::kind == 52);
-    it_2728_DatAttrs unk_2728;
+    /// Not data: a field of an item's variables (#it_80272818).
+    it_2728_DatAttrs unk_2728 DAT_IF(0);
     it_2E5A_Attrs unk_2e5a DAT_IF(Article::kind == 158);
     itUnknownAttributes unknown DAT_IF(Article::kind == 172 ||
                                        Article::kind == 199);

@@ -17,6 +17,14 @@
 #include <melee/gm/types.h>
 #include <melee/lb/types.h>
 
+/// The start of an #ItemAttr: what the first word of some items' special
+/// attributes points to, where #itArwinglaser_UnkMotion2_Phys reads the
+/// throw speed multiplier.
+typedef struct ItemAttrHead {
+    /* +0 */ u8 x0[4];
+    /* +4 */ f32 x4_throw_speed_mul;
+} ItemAttrHead;
+
 typedef struct itCapsule_ItemVars {
     /* ip+DD4 */ bool x0;
     /* ip+DD8 */ bool x4;
@@ -51,9 +59,9 @@ typedef struct itSword_UnkBytes {
 } itSword_UnkBytes;
 
 typedef struct itSwordAttributes {
-    /*  +0 */ UNK_T x0;
-    /*  +4 */ UNK_T x4;
-    /*  +8 */ UNK_T x8;
+    /*  +0 */ s32 x0;
+    /*  +4 */ s32 x4;
+    /*  +8 */ s32 x8;
     /*  +C */ float xC;
     /* +10 */ float x10;
     /* +14 */ float x14;
@@ -607,7 +615,7 @@ typedef struct itWhispyApple_ItemVars {
 } itWhispyApple_ItemVars;
 
 typedef struct itWhispyAppleAttributes {
-    u8 x0[0x4];
+    ItemAttrHead* x0;
     s32 x4;
     s32 x8;
     u8 xC[0x8];
@@ -733,7 +741,7 @@ typedef struct itTincle_ItemVars {
 } itTincle_ItemVars;
 
 typedef struct itTincleAttributes {
-    /* 0x00 */ f32 x0;
+    /* 0x00 */ ItemAttrHead* x0;
     /* 0x04 */ s32 x4;
     /* 0x08 */ s32 x8;
     /* 0x0C */ f32 xC;
@@ -1011,6 +1019,18 @@ typedef struct itFFlowerFlame_ItemVars {
     /* +0 */ Vec3 pos;
     /* +C */ f32 unk;
 } itFFlowerFlame_ItemVars;
+
+typedef struct itHassamAttributes {
+    f32 x0;
+    f32 x4;
+    f32 x8;
+    f32 xC;
+    f32 x10;
+    f32 x14;
+    s32 x18;
+    s32 x1C;
+    s32 x20;
+} itHassamAttributes;
 
 typedef struct itHassam_ItemVars {
     f32 x0;
