@@ -32,9 +32,16 @@
 /* 0958FC */ static void ftCo_80095D5C(Fighter* fp, Vec3* arg1);
 /* 095A9C */ static void ftCo_80095EFC(Fighter_GObj* gobj);
 
+/// A view of fp->cmd_vars[0], a word in the machine's byte order: the angle
+/// is its low 12 bits
 typedef struct ftCo_ItemThrowCmd {
+#ifdef TARGET_PC
+    s32 angle : 12;
+    u32 pad : 20;
+#else
     /* +0:0  */ u32 pad : 20;
     /* +0:20 */ s32 angle : 12;
+#endif
 } ftCo_ItemThrowCmd;
 
 bool ftCo_80094E54(Fighter* fp)
