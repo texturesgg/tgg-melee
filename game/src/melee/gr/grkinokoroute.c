@@ -28,10 +28,7 @@
 #include <sysdolphin/baselib/psstructs.h>
 #include <sysdolphin/baselib/random.h>
 
-static struct yakumono_param_t {
-    int x0;
-    grZakoGenerator_SpawnDesc x4;
-}* yakumono_param;
+static struct grKinokoRoute_YakumonoParam* yakumono_param;
 
 typedef struct grNKr_Depths {
     s16 x[51];

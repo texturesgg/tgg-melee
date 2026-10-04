@@ -151,7 +151,12 @@ struct ItemStateDesc {
 
     HSD_ShapeAnimJoint* x8_parameters;
 
-    UNK_T xC_script;
+    /// Script of #it_802799E4: opcodes below 10 are the generic
+    /// #Command_Execute commands, the rest are #it_803F22A8. The lengths
+    /// are the words each command's handler advances.
+    CmdUnion* xC_script DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 5, 6,
+                                           1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1,
+                                           1, 1);
 };
 
 struct ItemStateArray {

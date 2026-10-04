@@ -48,8 +48,11 @@
 
 /// Table in PlCo.dat
 struct FighterPartsTable {
-    u8* joint_to_part;
-    u8* part_to_joint;
+    /// One entry per joint in the fighter's model: the part that joint
+    /// belongs to, or #FTPART_INVALID.
+    u8* joint_to_part DAT_COUNT(parts_num);
+    /// One entry per core part, 0..55: the joint that part uses.
+    u8* part_to_joint DAT_COUNT(56);
     u32 parts_num;
 };
 

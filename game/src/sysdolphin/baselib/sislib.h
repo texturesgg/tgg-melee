@@ -10,6 +10,24 @@
 #include <dolphin/gx/GXStruct.h>
 #include <dolphin/mtx.h>
 #include <sysdolphin/baselib/archive.h>
+#include <sysdolphin/baselib/sislib_font.h>
+
+/// An encoded SIS string: big-endian glyph codes and control opcodes, ended
+/// by a NUL byte (HSD_SisLib_803A8134 leaves its loop on opcode 0).
+typedef u8* SisString DAT_TERMINATED(0);
+
+/// The table an `SIS_*Data` symbol of an `Sd*.dat` names, in the order the
+/// SIS text code reads it: the glyph images (#TextGlyphTexture, read as
+/// sis[0] in HSD_SisLib_803A84BC), the glyph widths (#TextGlyphMetrics, sis[1]
+/// in HSD_SisLib_803A8134), then the encoded strings (sis[i] in
+/// HSD_SisLib_803A6368).
+struct SisTable {
+    TextGlyphTexture* glyphs DAT_EXTENT;
+    /// One #TextGlyphMetrics per glyph. Bytes, not records: the table starts
+    /// right after the strings and can be unaligned.
+    u8* widths DAT_EXTENT;
+    SisString strings[] DAT_EXTENT;
+};
 
 struct SisBlock {
     SisBlock* next;

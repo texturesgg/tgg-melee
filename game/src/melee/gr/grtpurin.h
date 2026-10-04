@@ -10,6 +10,11 @@
 
 #include <dolphin/mtx.h>
 
+/// The touch line grTPurin_802234F8 returns for either collision joint.
+typedef struct grTPrSpecialParams {
+    lbColl_80008D30_arg1* x0;
+} grTPrSpecialParams;
+
 /* 223160 */ void grTPurin_80223160(bool);
 /* 223164 */ void grTPurin_80223164(void);
 /* 2231DC */ void grTpurin_UnkStage0_OnLoad(void);

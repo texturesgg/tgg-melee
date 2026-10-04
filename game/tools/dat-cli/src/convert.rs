@@ -428,8 +428,15 @@ impl<'a> Converter<'a> {
         }
         // Outermost first: at the same start, the longest
         candidates.sort_by_key(|s| (s.src, std::cmp::Reverse(s.end)));
+        // Typed objects and scripts first, then blobs in what they leave:
+        // a blob's extent can be a guess (`DAT_EXTENT` runs to the next
+        // object the walk knew of at the time), and typed data inside one
+        // must still be converted
+        let (blobs, typed): (Vec<Span>, Vec<Span>) = candidates
+            .into_iter()
+            .partition(|s| matches!(s.kind, Kind::Blob));
         let mut spans: Vec<Span> = Vec::new();
-        for span in candidates {
+        for span in typed {
             if let Some(last) = spans.last() {
                 if span.end <= last.end {
                     continue;
@@ -441,6 +448,38 @@ impl<'a> Converter<'a> {
             }
             spans.push(span);
         }
+        let mut pieces: Vec<Span> = Vec::new();
+        for blob in blobs {
+            // The parts of the blob no typed span covers
+            let mut at = blob.src;
+            let first = spans.partition_point(|s| s.end <= blob.src);
+            for s in &spans[first..] {
+                if s.src >= blob.end {
+                    break;
+                }
+                if s.src > at {
+                    pieces.push(Span { src: at, end: s.src, ..blob });
+                }
+                at = at.max(s.end);
+            }
+            if at < blob.end {
+                pieces.push(Span { src: at, end: blob.end, ..blob });
+            }
+        }
+        // Blob pieces among themselves: the first to claim bytes keeps them
+        pieces.sort_by_key(|s| (s.src, std::cmp::Reverse(s.end)));
+        let mut kept: Vec<Span> = Vec::new();
+        for mut piece in pieces {
+            if let Some(last) = kept.last() {
+                if piece.end <= last.end {
+                    continue;
+                }
+                piece.src = piece.src.max(last.end);
+            }
+            kept.push(piece);
+        }
+        spans.extend(kept);
+        spans.sort_by_key(|s| s.src);
         // Whatever lies between is copied raw
         let mut all = Vec::with_capacity(spans.len() * 2);
         let mut at = 0;

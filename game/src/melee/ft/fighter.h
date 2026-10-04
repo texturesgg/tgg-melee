@@ -19,7 +19,9 @@
  *       #Fighter_LoadCommonData, probably all pointers
  */
 extern struct Fighter_804D64FC_t {
-    u8** cmdscripts; ///< +00 per-character command script arrays
+    /// +00 per-character command script arrays; index 0..61, the highest
+    /// value ftCo_800B4880 is called with being 0x3D
+    u8** cmdscripts DAT_COUNT(62);
     /// +04 ground attack tables (per character)
     ftCo_AttackEntryList* x4 DAT_COUNT(Ft_Kind_Sandbag);
     /// +08 air attack tables (per character)
@@ -34,8 +36,11 @@ extern struct Fighter_804D64FC_t {
     ftCo_AttackEntryList* x18 DAT_COUNT(Ft_Kind_Sandbag);
     /// +1C edge guard tables (per character)
     ftCo_AttackEntryList* x1C DAT_COUNT(Ft_Kind_Sandbag);
-    float* x20; ///< +20 distance thresholds (per character)
-    float* x24; ///< +24 weapon reach bonus table
+    /// +20 distance thresholds (per character)
+    float* x20 DAT_COUNT(Ft_Kind_Sandbag);
+    /// +24 weapon reach bonus table, indexed by item kind (harisen, lip
+    /// stick, star rod, sword, bat, parasol)
+    float* x24 DAT_COUNT(6);
 }* Fighter_804D64FC;
 
 struct plAllocInfo;
@@ -177,15 +182,29 @@ struct plAllocInfo;
     float x98;       ///<
 }* Fighter_804D6524; ///< fighter scale modifiers - used in 0x800d105c
 /* 4D6528 */ extern struct Fighter_ShakeTable_t {
-    Vec2* x0;
+    Vec2* x0 DAT_COUNT(x4); ///< x4 shake positions
     int x4;
 }* Fighter_SmashChargeShakeTable; ///< smash-charge shake table
 
 /// Grab-mash shake table
 /* 4D652C */ extern struct Fighter_ShakeTable_t* Fighter_GrabMashShake;
 
-/* 4D6530 */ extern Vec2** Fighter_804D6530;
-/* 4D6534 */ extern UNK_T Fighter_804D6534;
+/// Tracks one of the #Fighter::dmg.x18F8 damage-shift animations.
+struct Fighter_804D6530_t {
+    Vec2* x0 DAT_COUNT(x4); ///< the keyed offsets
+    int x4;                 ///< number of keyed offsets
+};
+
+/// The trophy-platform model and its animation, shown while a fighter
+/// respawns.
+struct Fighter_804D6534_t {
+    HSD_Joint* x0;
+    HSD_AnimJoint* x4;
+};
+
+/* 4D6530 */ extern struct Fighter_804D6530_t*
+    Fighter_804D6530; ///< one per #Fighter::dmg.x18F8
+/* 4D6534 */ extern struct Fighter_804D6534_t* Fighter_804D6534;
 /* 4D6538 */ extern struct Fighter_804D653C_t* Fighter_804D6538;
 /* 4D653C */ extern struct Fighter_804D653C_t* Fighter_804D653C;
 
@@ -202,8 +221,9 @@ typedef struct ftCo_ItemThrowAttrs {
     float x8;
 } ftCo_ItemThrowAttrs;
 
+/// Per-fighter parts of #Fighter_804D6540: which bones each part uses.
 typedef struct Fighter_804D6540_t {
-    Fighter_804D6540_x0_t* x0;
+    Fighter_804D6540_x0_t* x0 DAT_COUNT(x4);
     int x4;
 } Fighter_804D6540_t;
 extern Fighter_804D6540_t** Fighter_804D6540;
@@ -217,15 +237,18 @@ extern Fighter_804D6540_t** Fighter_804D6540;
 /// shares, copied into the globals of the same types.
 struct ftLoadCommonData {
     /* +00 */ ftCommonData* common;
-    /* +04 */ ftCo_ItemThrowAttrs* item_throw;
-    /* +08 */ float (*x8)[5];
-    /* +0C */ float* xC;
-    /* +10 */ FighterPartsTable** parts_table;
-    /* +14 */ struct Fighter_804D6540_t** x14;
-    /* +18 */ struct Fighter_804D653C_t* x18;
-    /* +1C */ struct Fighter_804D653C_t* x1C;
-    /* +20 */ UNK_T x20;
-    /* +24 */ Vec2** x24;
+    /* +04 */ ftCo_ItemThrowAttrs* item_throw
+        DAT_COUNT(ftCo_MS_HeavyThrowLw4 - ftCo_MS_LightThrowF + 1);
+    /* +08 */ float (*x8)[5] DAT_COUNT(6); ///< swing-type damages
+    /* +0C */ float* xC DAT_COUNT(9);      ///< move-staling multipliers
+    /* +10 */ FighterPartsTable** parts_table DAT_COUNT(Ft_Kind_Max + 1);
+    /* +14 */ struct Fighter_804D6540_t** x14 DAT_COUNT(Ft_Kind_Max + 1);
+    /* +18 */ struct Fighter_804D653C_t* x18
+        DAT_COUNT(FtColAnim_SpycloakStart);
+    /* +1C */ struct Fighter_804D653C_t* x1C
+        DAT_COUNT(0x81 - FtColAnim_SpycloakStart);
+    /* +20 */ struct Fighter_804D6534_t* x20;
+    /* +24 */ struct Fighter_804D6530_t* x24 DAT_COUNT(3);
     /* +28 */ struct Fighter_ShakeTable_t* grab_mash_shake;
     /* +2C */ struct Fighter_ShakeTable_t* smash_charge_shake;
     /* +30 */ struct Fighter_804D6524_t* x30;
@@ -234,8 +257,10 @@ struct ftLoadCommonData {
     /* +3C */ struct Fighter_804D6518_t* x3C;
     /* +40 */ HSD_Joint* x40;
     /* +44 */ UNK_T x44;
-    /* +48 */ u8* x48;
-    /* +4C */ u8* x4C;
+    /// One RGBA colour per #Player_GetUnk45 value (0..4), as ft_0D31.c and
+    /// ftCo_Guard read them (offset << 2).
+    /* +48 */ u8* x48 DAT_COUNT(20);
+    /* +4C */ u8* x4C DAT_COUNT(20);
     /* +50 */ HSD_Joint* x50;
     /* +54 */ CrowdConfig* crowd_config;
     /* +58 */ struct Fighter_804D64FC_t* x58;

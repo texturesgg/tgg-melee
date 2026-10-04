@@ -23,11 +23,6 @@
 #include <sysdolphin/baselib/gobjproc.h>
 #include <sysdolphin/baselib/jobj.h>
 
-typedef struct grHeal_UnkData {
-    s32 x0;
-    s32 x4;
-} grHeal_UnkData;
-
 /* 21EF38 */ static void grHeal_8021EF38(bool);
 /* 21EF3C */ static void grHeal_8021EF3C(void);
 /* 21EFBC */ static void grHeal_8021EFBC(void);

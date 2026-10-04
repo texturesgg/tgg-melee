@@ -305,7 +305,8 @@ impl<'a> Walker<'a> {
         for i in 0..count {
             let at = offset + (i * size) as u32;
             self.env = self.roots_env.clone();
-            self.layout(at, element, &format!("{name}[{i}]"), None);
+            // Unresolved, so that typedef tags on the element still apply
+            self.layout(at, raw, &format!("{name}[{i}]"), None);
             while let Some((offset, die, path, env)) = self.queue.pop() {
                 self.env = env;
                 self.object(offset, die, path);
@@ -819,6 +820,62 @@ impl<'a> Walker<'a> {
         record
             .and_then(|(record, base)| self.field_value(record, base, name))
             .or_else(|| lookup(&self.env, name))
+            .or_else(|| self.global(name))
+    }
+
+    /// The value of an element or field of a global of the code, written
+    /// as `table[3].count`, read from the initial data the DWARF build
+    /// holds.
+    fn global(&self, path: &str) -> Option<u64> {
+        let end = path.find(['[', '.']).unwrap_or(path.len());
+        let base = &path[..end];
+        let global = self.graph.globals.get(&self.graph.strings.get(base)?)?;
+        let (mut address, mut die) = (global.address, global.ty?);
+        let mut rest = &path[end..];
+        while !rest.is_empty() {
+            let resolved = self.resolve(Some(die))?;
+            if let Some(inner) = rest.strip_prefix('[') {
+                let close = inner.find(']')?;
+                let index: u64 = inner[..close].parse().ok()?;
+                let TypeKind::Array { element, .. } =
+                    &self.graph.types[&resolved].kind
+                else {
+                    return None;
+                };
+                die = (*element)?;
+                address += index * self.canonical.byte_size(self.graph, die)?;
+                rest = &inner[close + 1..];
+            } else {
+                let field = rest.strip_prefix('.')?;
+                let len = field.find(['[', '.']).unwrap_or(field.len());
+                let TypeKind::Record { members, .. } =
+                    &self.graph.types[&resolved].kind
+                else {
+                    return None;
+                };
+                let member = members.iter().find(|m| {
+                    m.name.map(|n| self.graph.str(n)) == Some(&field[..len])
+                })?;
+                address += member.offset?;
+                die = member.ty?;
+                rest = &field[len..];
+            }
+        }
+        let size = self.canonical.byte_size(self.graph, die)?;
+        let bytes = self.graph.bytes(address, size as usize)?;
+        let value = bytes.iter().fold(0, |v, &b| v << 8 | u64::from(b));
+        let ty = self.resolve(Some(die))?;
+        Some(match self.graph.types[&ty].kind {
+            TypeKind::Base { encoding } if encoding == gimli::DW_ATE_float.0 => {
+                match size {
+                    4 => f32::from_bits(value as u32) as i64 as u64,
+                    8 => f64::from_bits(value) as i64 as u64,
+                    _ => return None,
+                }
+            }
+            TypeKind::Base { .. } | TypeKind::Enum { .. } => value,
+            _ => return None,
+        })
     }
 
     /// A member's `DAT_BIND`s, in order.
@@ -947,12 +1004,21 @@ impl<'a> Walker<'a> {
     }
 
     fn script_tag(&self, member: &Member) -> Option<Script> {
-        member.annotations.iter().find_map(|a| {
-            match DatTag::parse(self.graph.str(a.value?))? {
-                DatTag::Script(script) => Some(script),
-                _ => None,
+        let tags: Vec<_> = member
+            .annotations
+            .iter()
+            .filter_map(|a| DatTag::parse(self.graph.str(a.value?)))
+            .collect();
+        let mut script = tags.iter().find_map(|tag| match tag {
+            DatTag::Script(script) => Some(script.clone()),
+            _ => None,
+        })?;
+        for tag in &tags {
+            if let DatTag::ScriptEnd(ends) = tag {
+                script.ends.extend(ends);
             }
-        })
+        }
+        Some(script)
     }
 
     /// The length in words of a script command, from `DAT_SCRIPT`'s own
@@ -966,7 +1032,7 @@ impl<'a> Walker<'a> {
         let table = self
             .graph
             .globals
-            .get(&self.graph.strings.get(&script.table)?)?;
+            .get(&self.graph.strings.get(script.table.as_deref()?)?)?;
         let size = table
             .ty
             .and_then(|ty| self.canonical.byte_size(self.graph, ty))?;
@@ -1043,7 +1109,12 @@ impl<'a> Walker<'a> {
                         ));
                     }
                 }
-                if opcode == 0 {
+                let ends = if script.ends.is_empty() {
+                    opcode == 0
+                } else {
+                    script.ends.contains(&u64::from(opcode))
+                };
+                if ends {
                     break;
                 }
                 at = end;

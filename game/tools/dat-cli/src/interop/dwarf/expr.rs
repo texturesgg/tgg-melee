@@ -11,7 +11,7 @@ use winnow::{
     ascii::{digit1, hex_digit1, multispace0, oct_digit1},
     combinator::{
         Infix, Prefix, alt, cut_err, delimited, dispatch, expression, fail,
-        opt, peek, preceded, separated,
+        opt, peek, preceded, repeat, separated,
     },
     token::{any, one_of, take_while},
 };
@@ -20,9 +20,20 @@ use winnow::{
 pub enum Expr {
     Int(u64),
     Name(String),
+    /// An element or field of a global of the code, such as
+    /// `table[kind].count`: resolved by name as written, with each index
+    /// evaluated, e.g. `table[3].count`.
+    Element(String, Vec<Access>),
     Call(String, Vec<Expr>),
     Unary(UnaryOp, Box<Expr>),
     Binary(BinaryOp, Box<Expr>, Box<Expr>),
+}
+
+/// One step into a global: an array index or a field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Access {
+    Index(Box<Expr>),
+    Field(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,6 +81,21 @@ impl Expr {
         Some(match self {
             Expr::Int(value) => *value,
             Expr::Name(ident) => name(ident)?,
+            Expr::Element(base, accesses) => {
+                let mut path = base.clone();
+                for access in accesses {
+                    match access {
+                        Access::Index(index) => {
+                            path += &format!("[{}]", index.eval(name)?);
+                        }
+                        Access::Field(field) => {
+                            path.push('.');
+                            path += field;
+                        }
+                    }
+                }
+                name(&path)?
+            }
             Expr::Call(function, args) => {
                 let args = args
                     .iter()
@@ -208,15 +234,19 @@ fn parser<'i>(
     }
 }
 
-/// A parenthesized expression, a name, a call, an integer literal, or
+/// A parenthesized expression, a name, an element or field of a global, a
+/// call, an integer literal, or
 /// `true` or `false`.
 fn operand(input: &mut &str) -> ModalResult<Expr> {
     dispatch! {peek(any);
         '(' => delimited('(', parser(0), cut_err(preceded(multispace0, ')'))),
         '0'..='9' => integer.map(Expr::Int),
-        _ => (identifier, opt(preceded(multispace0, arguments))).map(
-            |(name, args): (&str, _)| match (name, args) {
+        _ => (identifier, opt(preceded(multispace0, arguments)), accesses).map(
+            |(name, args, accesses): (&str, _, Vec<Access>)| match (name, args) {
                 (_, Some(args)) => Expr::Call(name.to_owned(), args),
+                (_, None) if !accesses.is_empty() => {
+                    Expr::Element(name.to_owned(), accesses)
+                }
                 // Keywords as of C23
                 ("true", None) => Expr::Int(1),
                 ("false", None) => Expr::Int(0),
@@ -224,6 +254,23 @@ fn operand(input: &mut &str) -> ModalResult<Expr> {
             },
         ),
     }
+    .parse_next(input)
+}
+
+/// Indices and fields after a name: `[i]`, `.field`.
+fn accesses(input: &mut &str) -> ModalResult<Vec<Access>> {
+    repeat(
+        0..,
+        preceded(
+            multispace0,
+            alt((
+                delimited('[', parser(0), cut_err(preceded(multispace0, ']')))
+                    .map(|i| Access::Index(Box::new(i))),
+                preceded(('.', multispace0), word)
+                    .map(|f: &str| Access::Field(f.to_owned())),
+            )),
+        ),
+    )
     .parse_next(input)
 }
 
@@ -432,5 +479,17 @@ mod tests {
         assert!(Expr::parse("(1").is_none());
         assert!(Expr::parse("1 2").is_none());
         assert!(Expr::parse("1 ? 2 : 3").is_none());
+    }
+
+    #[test]
+    fn elements() {
+        let value = Expr::parse("table[kind + 1].count * 2")
+            .unwrap()
+            .eval(&mut |name| match name {
+                "kind" => Some(2),
+                "table[3].count" => Some(5),
+                _ => None,
+            });
+        assert_eq!(value, Some(10));
     }
 }

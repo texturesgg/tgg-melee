@@ -1,11 +1,42 @@
 #ifndef MELEE_GR_STADIUM_H
 #define MELEE_GR_STADIUM_H
 
+#include <Runtime/platform.h>
+
 #include <melee/gr/forward.h>
 #include <melee/lb/forward.h>
 #include <sysdolphin/baselib/forward.h>
 
 #include <dolphin/mtx.h>
+
+/// Pokemon Stadium's parameters: the ranges grStadium_801D13E0 picks the
+/// display's delays from, its timers in grStadium_801D2528, and the
+/// background's diffuse color in grStadium_801D21E4.
+struct grPStadium_YakumonoParam {
+    int x0;
+    int x4;
+    int x8;
+    int xC;
+    int x10;
+    int x14;
+    int x18;
+    u8 r, g, b;
+    u32 x20;
+    u32 x24;
+    u32 x28;
+    u32 x2C;
+    u32 x30;
+    u32 x34;
+    u32 x38;
+    u32 x3C;
+    u32 x40;
+    u32 x44;
+    s16 x48;
+    s16 x4A;
+    s16 x4C;
+    s16 x4E;
+    s16 x50;
+};
 
 /* 1D1018 */ void grStadium_OnDemoInit(int);
 /* 1D101C */ void grStadium_OnInit(void);

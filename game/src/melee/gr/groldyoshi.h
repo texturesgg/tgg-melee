@@ -1,9 +1,27 @@
 #ifndef GALE01_20E798
 #define GALE01_20E798
 
+#include <Runtime/platform.h>
+
 #include <melee/gr/forward.h>
 
 #include <dolphin/mtx.h>
+
+/// Yoshi's Island (64)'s cloud article parameters: its x bounds and speeds
+/// in grOldYoshi_8020EC10, and its per-state timers and fall speed in
+/// grOldYoshi_8020EFCC and grOldYoshi_8020F088.
+struct grOldYoshi_YakumonoParam {
+    s16 x0;
+    s16 x2;
+    float x4;
+    float x8;
+    float xC;
+    s16 x10;
+    s16 x12;
+    s16 x14;
+    s16 x16;
+    s16 x18;
+};
 
 /* 20E798 */ void grOldYoshi_8020E798(bool);
 /* 20E79C */ void grOldYoshi_8020E79C(void);

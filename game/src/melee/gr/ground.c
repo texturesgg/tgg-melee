@@ -494,7 +494,7 @@ void Ground_801C0800(StageIdPair* pair)
             for (i = 1; stage_info.ald_yaku_all[i] != NULL; i++) {
                 Article* a = it_804D6D38[It_Kind_Misc_End - It_Kind_Item_End];
                 a->xC_itemStates->x0_itemStateDesc[i].xC_script =
-                    stage_info.ald_yaku_all[i];
+                    (CmdUnion*) stage_info.ald_yaku_all[i];
             }
         }
     }
