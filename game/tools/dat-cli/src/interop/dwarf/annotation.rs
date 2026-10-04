@@ -35,15 +35,20 @@ pub enum DatTag {
     Bind(String, Expr),
     /// `DAT_SCRIPT`: the pointer refers to a command script.
     Script(Script),
+    /// `DAT_SCRIPT_END`: the opcodes that end the member's scripts.
+    ScriptEnd(Vec<u64>),
 }
 
 /// How to read a `DAT_SCRIPT` command script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Script {
-    /// The array in the code holding the lengths of the other opcodes.
-    pub table: String,
+    /// The array in the code holding the lengths of the other opcodes, if
+    /// any: some interpreters have none, and every length is listed.
+    pub table: Option<String>,
     /// The lengths in words of the first opcodes.
     pub lengths: Vec<u64>,
+    /// Opcodes that end a script (`DAT_SCRIPT_END`); opcode 0 when empty.
+    pub ends: Vec<u64>,
 }
 
 /// The name argument of an archive loader call.
@@ -64,7 +69,7 @@ impl DatTag {
 }
 
 fn tag(input: &mut &str) -> ModalResult<DatTag> {
-    dispatch! {take_while(1.., |c: char| c.is_ascii_alphabetic());
+    dispatch! {take_while(1.., |c: char| c.is_ascii_alphabetic() || c == '_');
         "count" => args(expr).map(DatTag::Count),
         "terminated" => args(expr).map(DatTag::Terminated),
         "extent" => eof.value(DatTag::Extent),
@@ -74,6 +79,14 @@ fn tag(input: &mut &str) -> ModalResult<DatTag> {
         "root" => root.map(DatTag::Root),
         "bind" => args(bind).map(|(name, value)| DatTag::Bind(name, value)),
         "script" => args(script).map(DatTag::Script),
+        "script_lengths" => args(numbers).map(|lengths| {
+            DatTag::Script(Script {
+                table: None,
+                lengths,
+                ends: Vec::new(),
+            })
+        }),
+        "script_end" => args(numbers).map(DatTag::ScriptEnd),
         _ => fail,
     }
     .parse_next(input)
@@ -92,6 +105,16 @@ fn args<'i, O>(
 }
 
 /// `table, length, length, ...`.
+/// `n, n, ...`.
+fn numbers(input: &mut &str) -> ModalResult<Vec<u64>> {
+    separated(
+        1..,
+        delimited(multispace0, digit1.try_map(str::parse::<u64>), multispace0),
+        ',',
+    )
+    .parse_next(input)
+}
+
 fn script(input: &mut &str) -> ModalResult<Script> {
     let table =
         delimited(multispace0, identifier, multispace0).parse_next(input)?;
@@ -104,8 +127,9 @@ fn script(input: &mut &str) -> ModalResult<Script> {
     )
     .parse_next(input)?;
     Ok(Script {
-        table: table.to_owned(),
+        table: Some(table.to_owned()),
         lengths,
+        ends: Vec::new(),
     })
 }
 
@@ -232,9 +256,22 @@ mod tests {
         assert_eq!(
             DatTag::parse("dat:script(lengths, 1, 2 ,1)"),
             Some(DatTag::Script(Script {
-                table: "lengths".into(),
+                table: Some("lengths".into()),
                 lengths: vec![1, 2, 1],
+                ends: Vec::new(),
             }))
+        );
+        assert_eq!(
+            DatTag::parse("dat:script_lengths(1, 2)"),
+            Some(DatTag::Script(Script {
+                table: None,
+                lengths: vec![1, 2],
+                ends: Vec::new(),
+            }))
+        );
+        assert_eq!(
+            DatTag::parse("dat:script_end(10)"),
+            Some(DatTag::ScriptEnd(vec![10]))
         );
         assert_eq!(DatTag::parse("dat:extent"), Some(DatTag::Extent));
         assert_eq!(DatTag::parse("dat:blob"), Some(DatTag::Blob));
