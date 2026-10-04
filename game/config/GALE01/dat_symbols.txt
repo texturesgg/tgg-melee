@@ -93,29 +93,29 @@ MemSnapIcon_* = LbMcSnap.*; // type:u8[]
 // Kirby's copy abilities (see ft_80459B88_t)
 ftDataKirbyCopyCaptain = PlKbCpCa.*; // type:ftKbCopyHat
 ftDataKirbyCopyGanon = PlKbCpGn.*; // type:ftKbCopyHat
-ftDataKirbyCopyMario = PlKbCpMr.*; // type:ftKbCopyHat_Item
-ftDataKirbyCopySamus = PlKbCpSs.*; // type:ftKbCopyHat_Item
-ftDataKirbyCopyLuigi = PlKbCpLg.*; // type:ftKbCopyHat_Item
-ftDataKirbyCopyDrmario = PlKbCpDr.*; // type:ftKbCopyHat_Item
-ftDataKirbyCopyFox = PlKbCpFx.*; // type:ftKbCopyHat_Items
-ftDataKirbyCopyNess = PlKbCpNs.*; // type:ftKbCopyHat_Items
-ftDataKirbyCopyPeach = PlKbCpPe.*; // type:ftKbCopyHat_Items
-ftDataKirbyCopyLink = PlKbCpLk.*; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopySeak = PlKbCpSk.*; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyPikachu = PlKbCpPk.*; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyClink = PlKbCpCl.*; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyPichu = PlKbCpPc.*; // type:ftKbCopyHat_ItemsDynamics
-ftDataKirbyCopyKoopa = PlKbCpKp.*; // type:ftKbCopyHat_ItemDynamics
-ftDataKirbyCopyPopo = PlKbCpPp.*; // type:ftKbCopyHat_Popo
+ftDataKirbyCopyMario = PlKbCpMr.*; // type:ftKbCopyHat_Item bind:Article::kind=It_Kind_Kirby_MarioFire
+ftDataKirbyCopySamus = PlKbCpSs.*; // type:ftKbCopyHat_Item bind:Article::kind=It_Kind_Kirby_SamusCharge
+ftDataKirbyCopyLuigi = PlKbCpLg.*; // type:ftKbCopyHat_Item bind:Article::kind=It_Kind_Kirby_LuigiFire
+ftDataKirbyCopyDrmario = PlKbCpDr.*; // type:ftKbCopyHat_Item bind:Article::kind=It_Kind_Kirby_DrMarioVitamin
+ftDataKirbyCopyFox = PlKbCpFx.*; // type:ftKbCopyHat_Items bind:ftKbCopy::item0=It_Kind_Kirby_FoxLaser bind:ftKbCopy::item1=It_Kind_Kirby_FoxBlaster
+ftDataKirbyCopyNess = PlKbCpNs.*; // type:ftKbCopyHat_Items bind:ftKbCopy::item0=It_Kind_Kirby_NessPKFlush bind:ftKbCopy::item1=It_Kind_Kirby_NessPKFlush_Explode
+ftDataKirbyCopyPeach = PlKbCpPe.*; // type:ftKbCopyHat_Items bind:ftKbCopy::item0=It_Kind_Kirby_PeachToad bind:ftKbCopy::item1=It_Kind_Kirby_PeachToadSpore
+ftDataKirbyCopyLink = PlKbCpLk.*; // type:ftKbCopyHat_ItemsDynamics bind:ftKbCopy::item0=It_Kind_Kirby_LinkArrow bind:ftKbCopy::item1=It_Kind_Kirby_LinkBow
+ftDataKirbyCopySeak = PlKbCpSk.*; // type:ftKbCopyHat_ItemsDynamics bind:ftKbCopy::item0=It_Kind_Kirby_SeakNeedleThrow bind:ftKbCopy::item1=It_Kind_Kirby_SeakNeedleHeld
+ftDataKirbyCopyPikachu = PlKbCpPk.*; // type:ftKbCopyHat_ItemsDynamics bind:ftKbCopy::item0=It_Kind_Kirby_PikachuTJolt_Ground bind:ftKbCopy::item1=It_Kind_Kirby_PikachuTJolt_Air
+ftDataKirbyCopyClink = PlKbCpCl.*; // type:ftKbCopyHat_ItemsDynamics bind:ftKbCopy::item0=It_Kind_Kirby_CLinkArrow bind:ftKbCopy::item1=It_Kind_Kirby_CLinkBow
+ftDataKirbyCopyPichu = PlKbCpPc.*; // type:ftKbCopyHat_ItemsDynamics bind:ftKbCopy::item0=It_Kind_Kirby_PichuTJolt_Ground bind:ftKbCopy::item1=It_Kind_Kirby_PichuTJolt_Air
+ftDataKirbyCopyKoopa = PlKbCpKp.*; // type:ftKbCopyHat_ItemDynamics bind:Article::kind=It_Kind_Kirby_KoopaFlame
+ftDataKirbyCopyPopo = PlKbCpPp.*; // type:ftKbCopyHat_Popo bind:Article::kind=It_Kind_Kirby_IceClimberIce
 ftDataKirbyCopyZelda = PlKbCpZd.*; // type:ftKbCopyHat_Dynamics
 ftDataKirbyCopyMars = PlKbCpMs.*; // type:ftKbCopyHat_Sword
 ftDataKirbyCopyEmblem = PlKbCpFe.*; // type:ftKbCopyHat_Sword
-ftDataKirbyCopyYoshi = PlKbCpYs.*; // type:ftKbCopyHat_Yoshi
+ftDataKirbyCopyYoshi = PlKbCpYs.*; // type:ftKbCopyHat_Yoshi bind:Article::kind=It_Kind_Kirby_YoshiEggLay
 ftDataKirbyCopyDonkey = PlKbCpDk.*; // type:ftKbCopyParts
 ftDataKirbyCopyPurin = PlKbCpPr.*; // type:ftKbCopyParts_Dynamics
-ftDataKirbyCopyMewtwo = PlKbCpMt.*; // type:ftKbCopyParts_ItemDynamics
-ftDataKirbyCopyFalco = PlKbCpFc.*; // type:ftKbCopyParts_Items
-ftDataKirbyCopyGamewatch = PlKbCpGw.*; // type:ftKbCopyParts_GameWatch
+ftDataKirbyCopyMewtwo = PlKbCpMt.*; // type:ftKbCopyParts_ItemDynamics bind:Article::kind=It_Kind_Kirby_MewtwoShadowBall
+ftDataKirbyCopyFalco = PlKbCpFc.*; // type:ftKbCopyParts_Items bind:ftKbCopy::item0=It_Kind_Kirby_FalcoLaser bind:ftKbCopy::item1=It_Kind_Kirby_FalcoBlaster
+ftDataKirbyCopyGamewatch = PlKbCpGw.*; // type:ftKbCopyParts_GameWatch bind:ftKbCopy::item0=It_Kind_Kirby_GameWatchChef bind:ftKbCopy::item1=It_Kind_Kirby_GameWatchChefPan
 
 // Each fighter archive's ftData root: the fighter kind the archive belongs
 // to, which the data doesn't hold (see ftData_803C1F40 in ftdata.c).

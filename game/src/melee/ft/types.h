@@ -664,7 +664,8 @@ struct ftCommonData {
 
 typedef struct _FtSFXArr {
     int num;
-    s32* sfx_ids;
+    /// One is chosen at random (#ft_800889F4).
+    s32* sfx_ids DAT_COUNT(num);
 } FtSFXArr;
 
 struct FtSFX {
@@ -745,6 +746,173 @@ typedef struct ftData_x34 {
 
 struct ftKbCopyHat;
 
+/** @name Fighter items
+ * Each fighter's OnLoad function registers its articles by item kind with
+ * #it_8026B3F8 instead of a table, and its other functions read the
+ * remaining slots (a joint or a struct) directly. These expressions for
+ * #ftData::x48_items say, for the fighter bound at the archive root
+ * (#ftData::kind) and the slot (`_index`), how many slots the code reads (the
+ * last plus one) and which item kind each article slot is: the
+ * #Article::kind its special attributes are chosen by. A kind that comes from
+ * the fighter's attributes is the constant every costume's archive holds
+ * there. Each term is the kind plus one, so that a slot the code never reads
+ * has none.
+ * @{
+ */
+#define FTDATA_ITEM_COUNT                                                     \
+    ((ftData::kind == Ft_Kind_Mario) * 3 +                                    \
+     (ftData::kind == Ft_Kind_Fox) * 3 +                                      \
+     (ftData::kind == Ft_Kind_Kirby) * 5 +                                    \
+     (ftData::kind == Ft_Kind_Koopa) * 1 +                                    \
+     (ftData::kind == Ft_Kind_Link) * 7 +                                     \
+     (ftData::kind == Ft_Kind_Seak) * 6 +                                     \
+     (ftData::kind == Ft_Kind_Ness) * 11 +                                    \
+     (ftData::kind == Ft_Kind_Peach) * 5 +                                    \
+     (ftData::kind == Ft_Kind_Popo) * 3 +                                     \
+     (ftData::kind == Ft_Kind_Pikachu) * 3 +                                  \
+     (ftData::kind == Ft_Kind_Samus) * 5 +                                    \
+     (ftData::kind == Ft_Kind_Yoshi) * 4 +                                    \
+     (ftData::kind == Ft_Kind_Purin) * 2 +                                    \
+     (ftData::kind == Ft_Kind_Mewtwo) * 2 +                                   \
+     (ftData::kind == Ft_Kind_Luigi) * 1 +                                    \
+     (ftData::kind == Ft_Kind_Zelda) * 2 +                                    \
+     (ftData::kind == Ft_Kind_CLink) * 7 +                                    \
+     (ftData::kind == Ft_Kind_DrMario) * 4 +                                  \
+     (ftData::kind == Ft_Kind_Falco) * 4 +                                    \
+     (ftData::kind == Ft_Kind_Pichu) * 3 +                                    \
+     (ftData::kind == Ft_Kind_GameWatch) * 11 +                               \
+     (ftData::kind == Ft_Kind_MasterH) * 2 +                                  \
+     (ftData::kind == Ft_Kind_CrezyH) * 3 + (ftData::kind == Ft_Kind_GKoops))
+
+#define FTDATA_ITEM_KIND_MARIO                                                \
+    ((_index == 0) * (It_Kind_Mario_Fire + 1) +                               \
+     (_index == 2) * (It_Kind_Mario_Cape + 1))
+#define FTDATA_ITEM_KIND_FOX                                                  \
+    ((_index == 0) * (It_Kind_Fox_Laser + 1) +                                \
+     (_index == 1) * (It_Kind_Fox_Blaster + 1) +                              \
+     (_index == 2) * (It_Kind_Fox_Illusion + 1))
+#define FTDATA_ITEM_KIND_KIRBY                                                \
+    ((_index == 0) * (It_Kind_Kirby_CBeam + 1) +                              \
+     (_index == 1) * (It_Kind_Kirby_Hammer + 1) +                             \
+     (_index == 2) * (It_Kind_Unk1 + 1) + (_index == 3) * (It_Kind_Unk2 + 1))
+#define FTDATA_ITEM_KIND_LINK                                                 \
+    ((_index == 0) * (It_Kind_Link_Bomb + 1) +                                \
+     (_index == 1) * (It_Kind_Link_Boomerang + 1) +                           \
+     (_index == 2) * (It_Kind_Link_HShot + 1) +                               \
+     (_index == 3) * (It_Kind_Link_Arrow + 1) +                               \
+     (_index == 4) * (It_Kind_Link_Bow + 1))
+#define FTDATA_ITEM_KIND_SEAK                                                 \
+    ((_index == 0) * (It_Kind_Seak_NeedleThrow + 1) +                         \
+     (_index == 1) * (It_Kind_Seak_NeedleHeld + 1) +                          \
+     (_index == 2) * (It_Kind_Seak_Vanish + 1) +                              \
+     (_index == 3) * (It_Kind_Seak_Chain + 1))
+#define FTDATA_ITEM_KIND_NESS                                                 \
+    ((_index == 0) * (It_Kind_Ness_PKFire + 1) +                              \
+     (_index == 1) * (It_Kind_Ness_PKFire_Flame + 1) +                        \
+     (_index == 2) * (It_Kind_Ness_PKFlush + 1) +                             \
+     (_index == 3) * (It_Kind_Ness_PKThunder + 1) +                           \
+     (_index == 4) * (It_Kind_Ness_PKThunder1 + 1) +                          \
+     (_index == 5) * (It_Kind_Ness_PKThunder2 + 1) +                          \
+     (_index == 6) * (It_Kind_Ness_PKThunder3 + 1) +                          \
+     (_index == 7) * (It_Kind_Ness_PKThunder4 + 1) +                          \
+     (_index == 8) * (It_Kind_Ness_PKFlush_Explode + 1) +                     \
+     (_index == 9) * (It_Kind_Ness_Bat + 1) +                                 \
+     (_index == 10) * (It_Kind_Ness_Yoyo + 1))
+#define FTDATA_ITEM_KIND_PEACH                                                \
+    ((_index == 0) * (It_Kind_Peach_Explode + 1) +                            \
+     (_index == 1) * (It_Kind_Peach_Turnip + 1) +                             \
+     (_index == 2) * (It_Kind_Peach_Parasol + 1) +                            \
+     (_index == 3) * (It_Kind_Peach_Toad + 1) +                               \
+     (_index == 4) * (It_Kind_Peach_ToadSpore + 1))
+#define FTDATA_ITEM_KIND_POPO                                                 \
+    ((_index == 0) * (It_Kind_IceClimber_Ice + 1) +                           \
+     (_index == 1) * (It_Kind_IceClimber_Blizzard + 1) +                      \
+     (_index == 2) * (It_Kind_IceClimber_GumStrings + 1))
+#define FTDATA_ITEM_KIND_PIKACHU                                              \
+    ((_index == 0) * (It_Kind_Pikachu_Thunder + 1) +                          \
+     (_index == 1) * (It_Kind_Pikachu_TJolt_Ground + 1) +                     \
+     (_index == 2) * (It_Kind_Pikachu_TJolt_Air + 1))
+#define FTDATA_ITEM_KIND_SAMUS                                                \
+    ((_index == 0) * (It_Kind_Samus_Bomb + 1) +                               \
+     (_index == 1) * (It_Kind_Samus_Charge + 1) +                             \
+     (_index == 2) * (It_Kind_Samus_Missile + 1) +                            \
+     (_index == 3) * (It_Kind_Samus_GBeam + 1))
+#define FTDATA_ITEM_KIND_YOSHI                                                \
+    ((_index == 0) * (It_Kind_Yoshi_EggThrow + 1) +                           \
+     (_index == 1) * (It_Kind_Yoshi_Star + 1) +                               \
+     (_index == 2) * (It_Kind_Yoshi_EggLay + 1))
+#define FTDATA_ITEM_KIND_MEWTWO                                               \
+    ((_index == 0) * (It_Kind_Mewtwo_Disable + 1) +                           \
+     (_index == 1) * (It_Kind_Mewtwo_ShadowBall + 1))
+#define FTDATA_ITEM_KIND_ZELDA                                                \
+    ((_index == 0) * (It_Kind_Zelda_DinFire + 1) +                            \
+     (_index == 1) * (It_Kind_Zelda_DinFire_Explode + 1))
+#define FTDATA_ITEM_KIND_CLINK                                                \
+    ((_index == 0) * (It_Kind_CLink_Bomb + 1) +                               \
+     (_index == 1) * (It_Kind_CLink_Boomerang + 1) +                          \
+     (_index == 2) * (It_Kind_CLink_HShot + 1) +                              \
+     (_index == 3) * (It_Kind_CLink_Arrow + 1) +                              \
+     (_index == 4) * (It_Kind_CLink_Bow + 1) +                                \
+     (_index == 5) * (It_Kind_CLink_Milk + 1))
+#define FTDATA_ITEM_KIND_DRMARIO                                              \
+    ((_index == 1) * (It_Kind_DrMario_Vitamin + 1) +                          \
+     (_index == 3) * (It_Kind_DrMario_Sheet + 1))
+#define FTDATA_ITEM_KIND_FALCO                                                \
+    ((_index == 0) * (It_Kind_Falco_Laser + 1) +                              \
+     (_index == 1) * (It_Kind_Falco_Blaster + 1) +                            \
+     (_index == 3) * (It_Kind_Falco_Phantasm + 1))
+#define FTDATA_ITEM_KIND_PICHU                                                \
+    ((_index == 0) * (It_Kind_Pichu_Thunder + 1) +                            \
+     (_index == 1) * (It_Kind_Pichu_TJolt_Ground + 1) +                       \
+     (_index == 2) * (It_Kind_Pichu_TJolt_Air + 1))
+#define FTDATA_ITEM_KIND_GAMEWATCH                                            \
+    ((_index == 0) * (It_Kind_GameWatch_Greenhouse + 1) +                     \
+     (_index == 1) * (It_Kind_GameWatch_Manhole + 1) +                        \
+     (_index == 2) * (It_Kind_GameWatch_Fire + 1) +                           \
+     (_index == 3) * (It_Kind_GameWatch_Parachute + 1) +                      \
+     (_index == 4) * (It_Kind_GameWatch_Turtle + 1) +                         \
+     (_index == 5) * (It_Kind_GameWatch_Breath + 1) +                         \
+     (_index == 6) * (It_Kind_GameWatch_Judge + 1) +                          \
+     (_index == 7) * (It_Kind_GameWatch_Panic + 1) +                          \
+     (_index == 8) * (It_Kind_GameWatch_Chef + 1) +                           \
+     (_index == 9) * (It_Kind_GameWatch_Rescue + 1))
+#define FTDATA_ITEM_KIND_MASTERH                                              \
+    ((_index == 0) * (It_Kind_MasterHand_Laser + 1) +                         \
+     (_index == 1) * (It_Kind_MasterHand_Bullet + 1))
+#define FTDATA_ITEM_KIND_CRAZYH                                               \
+    ((_index == 0) * (It_Kind_CrazyHand_Laser + 1) +                          \
+     (_index == 1) * (It_Kind_CrazyHand_Bullet + 1) +                         \
+     (_index == 2) * (It_Kind_CrazyHand_Bomb + 1))
+#define FTDATA_ITEM_KIND_KOOPA ((_index == 0) * (It_Kind_Koopa_Flame + 1))
+#define FTDATA_ITEM_KIND_LUIGI ((_index == 0) * (It_Kind_Luigi_Fire + 1))
+
+/// The article kind of the slot, or -1: Koopa and Giga Koopa share it.
+#define FTDATA_ITEM_KIND                                                      \
+    ((ftData::kind == Ft_Kind_Mario) * FTDATA_ITEM_KIND_MARIO +               \
+     (ftData::kind == Ft_Kind_Fox) * FTDATA_ITEM_KIND_FOX +                   \
+     (ftData::kind == Ft_Kind_Kirby) * FTDATA_ITEM_KIND_KIRBY +               \
+     (ftData::kind == Ft_Kind_Link) * FTDATA_ITEM_KIND_LINK +                 \
+     (ftData::kind == Ft_Kind_Seak) * FTDATA_ITEM_KIND_SEAK +                 \
+     (ftData::kind == Ft_Kind_Ness) * FTDATA_ITEM_KIND_NESS +                 \
+     (ftData::kind == Ft_Kind_Peach) * FTDATA_ITEM_KIND_PEACH +               \
+     (ftData::kind == Ft_Kind_Popo) * FTDATA_ITEM_KIND_POPO +                 \
+     (ftData::kind == Ft_Kind_Pikachu) * FTDATA_ITEM_KIND_PIKACHU +           \
+     (ftData::kind == Ft_Kind_Samus) * FTDATA_ITEM_KIND_SAMUS +               \
+     (ftData::kind == Ft_Kind_Yoshi) * FTDATA_ITEM_KIND_YOSHI +               \
+     (ftData::kind == Ft_Kind_Mewtwo) * FTDATA_ITEM_KIND_MEWTWO +             \
+     (ftData::kind == Ft_Kind_Zelda) * FTDATA_ITEM_KIND_ZELDA +               \
+     (ftData::kind == Ft_Kind_CLink) * FTDATA_ITEM_KIND_CLINK +               \
+     (ftData::kind == Ft_Kind_DrMario) * FTDATA_ITEM_KIND_DRMARIO +           \
+     (ftData::kind == Ft_Kind_Falco) * FTDATA_ITEM_KIND_FALCO +               \
+     (ftData::kind == Ft_Kind_Pichu) * FTDATA_ITEM_KIND_PICHU +               \
+     (ftData::kind == Ft_Kind_GameWatch) * FTDATA_ITEM_KIND_GAMEWATCH +       \
+     (ftData::kind == Ft_Kind_MasterH) * FTDATA_ITEM_KIND_MASTERH +           \
+     (ftData::kind == Ft_Kind_CrezyH) * FTDATA_ITEM_KIND_CRAZYH +             \
+     ((ftData::kind == Ft_Kind_Koopa || ftData::kind == Ft_Kind_GKoops) *     \
+      FTDATA_ITEM_KIND_KOOPA) +                                               \
+     (ftData::kind == Ft_Kind_Luigi) * FTDATA_ITEM_KIND_LUIGI - 1)
+/// @}
+
 /// One entry of #ftData::x48_items, chosen by the fighter (#ftData::kind,
 /// bound at the archive root) and the slot (#ftData::slot, its index):
 /// usually an #Article, but some fighters keep a joint or their own struct
@@ -777,7 +945,7 @@ typedef union ftData_Item {
                              ftData::slot == 6) ||
                             (ftData::kind == Ft_Kind_Yoshi &&
                              ftData::slot == 3));
-    /// Every other slot.
+    /// Every other slot: an article, of the kind #ftData::x48_items binds.
     Article* article DAT_IF(1);
 } ftData_Item;
 
@@ -932,8 +1100,8 @@ typedef struct ftCo_DatAttrs {
 /// #FighterKind, chosen by the kind bound at the archive root. Clone kinds
 /// share their base's block (Falco's #ftFx_Init_OnLoadForFalco pushes
 /// #ftFox_DatAttrs, Ganon's #ftCa_Init_OnLoadForGanon #ftCaptain_DatAttrs,
-/// Roy's #ftMs_Init_OnLoadForRoy #MarsAttributes, Young Link Link's,
-/// Giga Koopa Koopa's, Nana Popo's).
+/// Roy's #ftMs_Init_OnLoadForRoy #MarsAttributes, Dr. Mario Mario's, Pichu
+/// Pikachu's, Young Link Link's, Giga Koopa Koopa's, Nana Popo's).
 union ftData_Attrs {
     ftMario_DatAttrs mario DAT_IF(ftData::kind == Ft_Kind_Mario);
     struct ftFox_DatAttrs fox DAT_IF(ftData::kind == Ft_Kind_Fox);
@@ -956,9 +1124,11 @@ union ftData_Attrs {
     MarsAttributes mars DAT_IF(ftData::kind == Ft_Kind_Mars);
     ftZelda_DatAttrs zelda DAT_IF(ftData::kind == Ft_Kind_Zelda);
     struct ftLk_DatAttrs clink DAT_IF(ftData::kind == Ft_Kind_CLink);
-    ftDrMarioAttributes drmario DAT_IF(ftData::kind == Ft_Kind_DrMario);
+    /// #ftMr_Init_OnLoadForDrMario pushes #ftMario_DatAttrs.
+    ftMario_DatAttrs drmario DAT_IF(ftData::kind == Ft_Kind_DrMario);
     struct ftFox_DatAttrs falco DAT_IF(ftData::kind == Ft_Kind_Falco);
-    ftPichuAttributes pichu DAT_IF(ftData::kind == Ft_Kind_Pichu);
+    /// #ftPk_Init_OnLoadForPichu pushes #ftPikachuAttributes.
+    ftPikachuAttributes pichu DAT_IF(ftData::kind == Ft_Kind_Pichu);
     ftGameWatchAttributes gamewatch DAT_IF(ftData::kind == Ft_Kind_GameWatch);
     struct ftCaptain_DatAttrs ganon DAT_IF(ftData::kind == Ft_Kind_Ganon);
     MarsAttributes emblem DAT_IF(ftData::kind == Ft_Kind_Emblem);
@@ -998,10 +1168,15 @@ struct ftData {
     }* x8;
     /*  +C */ Fighter_WaitAnimData* xC
         DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
-    /* +10 */ u8 (*x10)[2];
+    /// Blend data of each #xC element: #ftCo_8008A6D8 indexes it with the
+    /// same `anim_id` as `Fighter::x24`, which #ftData_80085CD8 bounds by
+    /// `Fighter::x58C`.
+    /* +10 */ u8 (*x10)[2] DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
     /* +14 */ Fighter_WaitAnimData* x14
         DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
-    /* +18 */ u8 (*x18)[2];
+    /// Blend data of each #x14 element (#ftDemo_CreateFighter sets
+    /// `Fighter::x28` to it beside `x24 = x14`).
+    /* +18 */ u8 (*x18)[2] DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
     /* +1C */ ftData_x1C** x1C DAT_EXTENT; ///< Up to one per #Fighter::x8B0
     /* +20 */ ftData_x20* x20;
     /// The tables #ftCo_8008A7A8 walks, each ended by an element whose x is
@@ -1016,10 +1191,11 @@ struct ftData {
     /* +40 */ struct itPickup* x40;
     /* +44 */ ftData_x44_t* x44;
     /// The fighter's own items, by a per-fighter index (bound as
-    /// #ftData::slot for #ftData_Item's conditions).
-    /// @todo Count differs per fighter.
-    /* +48 */ ftData_Item* x48_items DAT_EXTENT
-        DAT_BIND(ftData::slot, _index);
+    /// #ftData::slot for #ftData_Item's conditions), as many as the code
+    /// reads, of the item kinds it registers them as (#FTDATA_ITEM_COUNT,
+    /// #FTDATA_ITEM_KIND).
+    /* +48 */ ftData_Item* x48_items DAT_COUNT(FTDATA_ITEM_COUNT)
+        DAT_BIND(ftData::slot, _index) DAT_BIND(Article::kind, FTDATA_ITEM_KIND);
     /* +4C */ FtSFX* x4C_sfx;
     /* +50 */ Vec2* x50;
     /* +54 */ int* x54 DAT_COUNT(5); ///< Bones #ftCo_8009F834 cycles through
@@ -2100,6 +2276,11 @@ struct ftData_80085FD4_ret {
     /* +14 */ uintptr_t x14;
 };
 
+/// One animation's dynamic bone set: a value (0x100 for none) per dynamic
+/// bone: #ftCo_8009E4A8 and #ftCo_8009E7B4 loop `Fighter::dynamics_num`
+/// times, which #ftCo_8009CF84 sets to `ftDynamics::x0.dynamicsNum`.
+typedef s32* ftDynamics_BoneSet DAT_COUNT(ftDynamics::dynamicsNum);
+
 struct ftDynamics {
     /// @todo Very similar to #ItemDynamics.
     struct ftDynamics_x0 {
@@ -2108,8 +2289,10 @@ struct ftDynamics {
     } x0;
     /*  +8 */ int x4;
     /*  +C */ AbsorbDesc* x8 DAT_COUNT(x4);
-    /// Per animation, the set of each dynamic bone (0x100 for none).
-    /* +10 */ s32** x10;
+    /// Per animation, indexed by the second byte of #ftData::x10's pair.
+    /// @todo Count: the code only indexes it with that byte.
+    /* +10 */ ftDynamics_BoneSet* x10 DAT_EXTENT
+        DAT_BIND(ftDynamics::dynamicsNum, x0.dynamicsNum);
 };
 
 struct KirbyHatStruct {
@@ -2122,7 +2305,16 @@ struct KirbyHatStruct {
 /// The data of `ftDataKirbyCopy*`, one per fighter he can copy. Most give
 /// him a hat (#ftKbCopyHat), the rest parts added to his own model
 /// (#ftKbCopyParts). What follows depends on the fighter.
+///
+/// The articles are of the kinds #ftKb_SpecialN_800F16D0 registers them as
+/// with #it_8026B3F8, which `dat_symbols.txt` binds for each archive's root:
+/// `Article::kind` for the one article, `ftKbCopy::item0` and `item1` for a
+/// pair.
 /// @{
+
+/// The kind of the article at `_index` of a pair.
+#define FTKBCOPY_ITEM_KIND                                                    \
+    ((_index == 0) * ftKbCopy::item0 + (_index == 1) * ftKbCopy::item1)
 
 /// Captain Falcon, Ganondorf.
 typedef struct ftKbCopyHat {
@@ -2139,13 +2331,13 @@ typedef struct ftKbCopyHat_Item {
 /// Fox, Ness, Peach.
 typedef struct ftKbCopyHat_Items {
     /* +0 */ ftKbCopyHat hat;
-    /* +C */ Article* items[2];
+    /* +C */ Article* items[2] DAT_BIND(Article::kind, FTKBCOPY_ITEM_KIND);
 } ftKbCopyHat_Items;
 
 /// Link, Sheik, Pikachu, Young Link, Pichu.
 typedef struct ftKbCopyHat_ItemsDynamics {
     /*  +0 */ ftKbCopyHat hat;
-    /*  +C */ Article* items[2];
+    /*  +C */ Article* items[2] DAT_BIND(Article::kind, FTKBCOPY_ITEM_KIND);
     /* +14 */ ftDynamics* dynamics;
 } ftKbCopyHat_ItemsDynamics;
 
@@ -2179,7 +2371,9 @@ typedef struct ftKbCopyHat_Sword {
 /// Yoshi.
 typedef struct ftKbCopyHat_Yoshi {
     /*  +0 */ ftKbCopyHat hat;
-    /*  +C */ ftDynamics* dynamics;
+    /// The egg accessory: #ftKb_SpecialNYs_801093A0 returns it (declared as
+    /// #ftDynamics) for #ftCommon_SetAccessory in #ftKb_SpecialNYs_8010AC78.
+    /*  +C */ HSD_Joint* egg_joint;
     /* +10 */ HSD_AnimJoint* anims[4];
     /* +20 */ Article* egg;
 } ftKbCopyHat_Yoshi;
@@ -2208,15 +2402,29 @@ typedef struct ftKbCopyParts_ItemDynamics {
 /// Falco.
 typedef struct ftKbCopyParts_Items {
     /*  +0 */ ftKbCopyParts parts;
-    /* +18 */ Article* items[2];
+    /* +18 */ Article* items[2] DAT_BIND(Article::kind, FTKBCOPY_ITEM_KIND);
 } ftKbCopyParts_Items;
+
+/// The colors of Kirby's Mr. Game & Watch copy. Beside its own
+/// #ftGameWatchAttributes, #ftKb_SpecialN_800F14B4 and #ftLib_GetGameWatchColor
+/// read only these.
+typedef struct ftKbCopy_GameWatchColors {
+    /* +0 */ u8 pad_0[4];
+    /// The diffuse color of the hat's objects (#ftKb_SpecialN_800F1420).
+    /* +4 */ GXColor diffuse;
+    /// #Fighter::x610_color_rgba[1] (#ftKb_SpecialN_800F14B4).
+    /* +8 */ GXColor outline;
+} ftKbCopy_GameWatchColors;
 
 /// Mr. Game & Watch.
 typedef struct ftKbCopyParts_GameWatch {
     /*  +0 */ ftKbCopyParts parts;
     /* +18 */ FtPartsVisLookup* vis;
-    /* +1C */ ftDynamics* dynamics;
-    /* +20 */ Article* items[2];
+    /// Read through #KirbyHatStruct::hat_dynamics, as a #ftDynamics by
+    /// #ftKb_Init_800EEB00 and #ftKb_Init_800EEB1C, which only copy its words
+    /// at +4 and +8.
+    /* +1C */ ftKbCopy_GameWatchColors* colors;
+    /* +20 */ Article* items[2] DAT_BIND(Article::kind, FTKBCOPY_ITEM_KIND);
 } ftKbCopyParts_GameWatch;
 
 /// @}
