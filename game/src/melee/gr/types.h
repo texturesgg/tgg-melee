@@ -1130,7 +1130,7 @@ struct grRCruise_GroundVars {
     /* +38 gp+FC */ s32 x38;
     /* +3C gp+100 */ struct grRCruise_SubEntry x3C[3];
     /* +6C gp+130 */ struct grRCruise_Entry* entries;
-    /* +70 gp+134 */ struct Map_VanishDesc* vanish;
+    /* +70 gp+134 */ struct Map_VanishEntry* vanish;
     /* +74 gp+138 */ u8 pad_74[0xC];
 };
 
