@@ -8,6 +8,10 @@
 #include <dolphin/gx/GXPixel.h>
 #include <dolphin/mtx.h>
 
+#ifdef TARGET_PC
+#include <sdk/sdk.h>
+#endif
+
 static void FogInfoInit(void);
 static void FogAdjInfoInit(void);
 

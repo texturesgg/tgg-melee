@@ -5,6 +5,10 @@
 #include <dolphin/gx.h>
 #include <dolphin/vi.h>
 
+#ifdef TARGET_PC
+#include <sdk/sdk.h>
+#endif
+
 HSD_VIInfo HSD_VIData;
 static u8 garbage[HSD_ANTIALIAS_GARBAGE_SIZE] ATTRIBUTE_ALIGN(32);
 
@@ -243,7 +247,11 @@ void HSD_VICopyEFB2XFBPtr(HSD_VIStatus* vi, void* buffer, HSD_RenderPass rpass)
         GXSetDispCopySrc(0, HSD_ANTIALIAS_OVERLAP, rmode->fbWidth, lines);
         offset = (VIPadFrameBufferWidth(rmode->fbWidth) * lines *
                   (u32) VI_DISPLAY_PIX_SZ);
+#ifdef TARGET_PC
+        GXCopyDisp((u8*) buffer + offset, GX_TRUE);
+#else
         GXCopyDisp((void*) ((u32) buffer + offset), GX_TRUE);
+#endif
         GXSetDispCopySrc(0, 0, rmode->fbWidth, HSD_ANTIALIAS_OVERLAP);
         GXSetCopyClamp((GXFBClamp) (GX_CLAMP_TOP | GX_CLAMP_BOTTOM));
         GXCopyDisp((void*) garbage, GX_TRUE);

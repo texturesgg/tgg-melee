@@ -35,17 +35,17 @@ typedef void (*LbCardOnFinishedCallback)(int);
 /* 01B760 */ int lbCardNew_CompleteAllTasks(int result);
 /* 01B7E0 */ u32 lb_8001B7E0(int chan, char* filename, void* file_entries,
                              void* save_data, int* status_out);
-/* 01B8C8 */ bool lb_8001B8C8(int chan);
+/* 01B8C8 */ int lb_8001B8C8(int chan);
 /* 01B99C */ int lbCardNew_DeleteSnap(int chan, const char* filename,
                                       UNK_T status_out);
-/* 01BA44 */ bool lb_8001BA44(int chan, const char* filename,
+/* 01BA44 */ int lb_8001BA44(int chan, const char* filename,
                               UNK_T status_out);
 /* 01BB48 */ int lb_8001BB48(int chan, char* filename, void* file_entries,
                              void* save_data, char* comment, void* banner,
                              void* icons, UNK_T status_out);
 /* 01BC18 */ int lb_8001BC18(int chan, char* filename, void** file_entries,
                              void* save_data, char* comment, void* banner,
-                             void* icons, bool* status_out);
+                             void* icons, UNK_T status_out);
 /* 01BD34 */ enum_t lb_8001BD34(int chan, const char* filename,
                                 UNK_T file_entries, UNK_T status_out);
 /* 01BE30 */ int lb_8001BE30(int chan, const char* filename,

@@ -11,6 +11,10 @@
 #include <dolphin/pad.h>
 #include <dolphin/vi.h>
 
+#ifdef TARGET_PC
+#include <sdk/sdk.h>
+#endif
+
 #ifdef MWERKS_GEKKO
 #include <MetroTRK/ppc_reg.h>
 #endif
@@ -764,6 +768,10 @@ void hsd_80394668(void)
 
 void hsd_80394950(OSContext* ctx)
 {
+#ifdef TARGET_PC
+    /* The PC has no PowerPC register file to report. */
+    (void) ctx;
+#else
     OSContext tmp;
     int i;
     int j;
@@ -804,6 +812,7 @@ void hsd_80394950(OSContext* ctx)
     OSClearContext(&tmp);
     OSSetCurrentContext(saved);
     OSRestoreInterrupts(irq);
+#endif
 }
 
 /// @todo unused function to force data ordering for these report strings
@@ -821,6 +830,11 @@ static void unused(OSContext* ctx)
 
 void Exception_ReportStackTrace(OSContext* ctx, int max_depth)
 {
+#ifdef TARGET_PC
+    /* The PC has no PowerPC register file to walk. */
+    (void) ctx;
+    (void) max_depth;
+#else
     u32 i;
     StackFrame* frame;
 
@@ -842,10 +856,20 @@ void Exception_ReportStackTrace(OSContext* ctx, int max_depth)
                  frame->saved_lr);
         frame = frame->back_chain;
     }
+#endif
 }
 
 void Exception_ReportCodeline(u16 error, int dsisr, int dar, OSContext* ctx)
 {
+#ifdef TARGET_PC
+    /* The PC has no PowerPC exception state or SRR registers, so report the
+     * error number only. */
+    (void) dsisr;
+    (void) dar;
+    (void) ctx;
+    OSReport("- UNHANDLED EXCEPTION -------------------------------\n");
+    OSReport("ERROR %d\n", error);
+#else
     char* exception_type;
     char* around_or_at;
     int srr1;
@@ -954,6 +978,7 @@ void Exception_ReportCodeline(u16 error, int dsisr, int dar, OSContext* ctx)
         OSReport("(UNKNOWN)\n");
         break;
     }
+#endif
 }
 
 void fn_80394DF4(void* node_ptr)
@@ -1525,6 +1550,9 @@ static inline void ps_clear_nodes(struct ParticleScreenState* sp)
 
 static inline void hsd_80395D88_dump_gpr(OSContext* ctx)
 {
+#ifdef TARGET_PC
+    (void) ctx;
+#else
     int i;
 
     OSReport("- GPR -----------------------------------------------\n");
@@ -1535,6 +1563,7 @@ static inline void hsd_80395D88_dump_gpr(OSContext* ctx)
                  ctx->gpr[i + 0x10]);
         i++;
     } while (i < 0x10);
+#endif
 }
 
 static inline void hsd_80395D88_dump_misc(OSContext* ctx)
