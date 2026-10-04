@@ -690,7 +690,9 @@ void Ground_OnLoad(StageIdPair* pair)
     stage_datas[pair->grkind]->on_load();
 }
 
-struct Ground_801C0FB8_cur {
+/// A callback #Ground_801C10B8 queues for #Ground_801C0FB8. `unk4` is the
+/// stage gobj, a pointer, so it has to be read as one.
+struct Ground_801C10B8_temp_r3 {
     void* unk0;
     HSD_GObj* unk4;
     HSD_GObjEvent unk8;
@@ -698,7 +700,7 @@ struct Ground_801C0FB8_cur {
 
 void Ground_801C0FB8(StageIdPair* pair)
 {
-    struct Ground_801C0FB8_cur* cur;
+    struct Ground_801C10B8_temp_r3* cur;
     void* next;
     stage_datas[pair->grkind]->on_start();
     for (cur = stage_info.x6A4; cur != NULL; cur = next) {
@@ -715,12 +717,6 @@ void Ground_DemoInit(StageIdPair* pair, s32 arg1)
 {
     stage_datas[pair->grkind]->on_demo_init(arg1);
 }
-
-struct Ground_801C10B8_temp_r3 {
-    void* unk0;
-    HSD_GObj* unk4;
-    HSD_GObjEvent unk8;
-};
 
 void Ground_801C10B8(HSD_GObj* arg0, HSD_GObjEvent arg1)
 {

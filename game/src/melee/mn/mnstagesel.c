@@ -5,6 +5,9 @@
 #include "forward.h"
 #include "inlines.h"
 #include "mnmain.h"
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 #include <melee/gm/gm_unsplit.h>
 #include <melee/gm/gmmain_lib.h>
 #include <melee/lb/lb_00B0.h>
@@ -826,6 +829,12 @@ static inline HSD_PadStatus* get_pad(u8 i)
 /// OnFrame
 void mnStageSel_Scene_OnFrame(void)
 {
+#ifdef TARGET_PC
+    // TGG_FORCE_STAGE=<GrKind> skips the stage select (off-screen runs).
+    if (sss_data->force_stage_id < 0 && getenv("TGG_FORCE_STAGE") != NULL) {
+        sss_data->force_stage_id = atoi(getenv("TGG_FORCE_STAGE"));
+    }
+#endif
     if (sss_data->force_stage_id >= 0) {
         mnStageSel_804D6CAF = 2;
         sss_data->vs.start.rules.stkind = sss_data->force_stage_id;

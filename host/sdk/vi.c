@@ -70,6 +70,7 @@ void VIWaitForRetrace(void)
     }
     retrace_count++;
     host_input_script_frame(retrace_count);
+    host_run_controls_frame(retrace_count);
     if (pre_retrace != NULL) {
         pre_retrace(retrace_count);
     }

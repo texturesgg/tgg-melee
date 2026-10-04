@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "host.h"
 
@@ -124,5 +125,58 @@ void host_input_script_frame(unsigned frame)
                     steps[next_step].mark);
         }
         next_step++;
+    }
+}
+
+/*
+ * Off-screen run controls, all read once from the environment:
+ *
+ *   TGG_EXIT_FRAME=<n>        exit cleanly when the retrace count reaches n
+ *   TGG_SHOT_FRAMES=<a,b,..>  run $TGG_SHOT_CMD (a printf format taking the
+ *                             frame as %u) at each listed frame, after
+ *                             giving the frame time to reach the screen
+ *   TGG_FRAME_TRACE=1         log the retrace count every 300 frames
+ */
+void host_run_controls_frame(unsigned frame)
+{
+    static int initialized;
+    static unsigned exit_frame;
+    static unsigned shots[64];
+    static int shot_count;
+    static int next_shot;
+    static const char* shot_cmd;
+    static int trace;
+
+    if (!initialized) {
+        initialized = 1;
+        const char* value = getenv("TGG_EXIT_FRAME");
+        exit_frame = value != NULL ? (unsigned) strtoul(value, NULL, 10) : 0;
+        shot_cmd = getenv("TGG_SHOT_CMD");
+        value = getenv("TGG_SHOT_FRAMES");
+        while (value != NULL && *value != '\0' && shot_count < 64) {
+            char* end;
+            shots[shot_count++] = (unsigned) strtoul(value, &end, 10);
+            value = *end == ',' ? end + 1 : end;
+        }
+        trace = getenv("TGG_FRAME_TRACE") != NULL;
+    }
+    if (trace && frame % 300 == 0) {
+        fprintf(stderr, "frame %u\n", frame);
+    }
+    if (next_shot < shot_count && frame >= shots[next_shot] &&
+        shot_cmd != NULL)
+    {
+        char command[1024];
+        snprintf(command, sizeof(command), shot_cmd, shots[next_shot]);
+        usleep(400000);
+        if (system(command) != 0) {
+            fprintf(stderr, "screenshot command failed\n");
+        }
+        next_shot++;
+    }
+    if (exit_frame != 0 && frame >= exit_frame) {
+        fprintf(stderr, "exit at frame %u\n", frame);
+        fflush(stderr);
+        _exit(0);
     }
 }

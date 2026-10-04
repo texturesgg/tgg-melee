@@ -6,6 +6,9 @@
 #include <melee/lb/lbcardnew.h>
 #include <melee/lb/lblanguage.h>
 #include <melee/ty/toy.h>
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 
 /* 1BF948 */ static void bootOnLoad(GameModeState*);
 /* 1BF9A8 */ static void bootOnLeave(GameModeState*);
@@ -51,6 +54,12 @@ void bootOnLoad(GameModeState* scene)
     struct loadData* scene_data = gm_GetGameModeStateEnterData(scene);
     scene_data->x4 = 0;
     scene_data->x0 = 0;
+#ifdef TARGET_PC
+    // TGG_SKIP_INTRO skips the opening movie (off-screen runs).
+    if (getenv("TGG_SKIP_INTRO") != NULL) {
+        gmMainLib_8046B0F0.skip_intro = true;
+    }
+#endif
     if (gmMainLib_8046B0F0.skip_intro == true) {
         scene_data->mode_id = GM_TITLE;
     } else {
