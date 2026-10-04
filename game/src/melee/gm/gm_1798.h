@@ -25,6 +25,14 @@
 /* 17A9B4 */ void fn_8017A9B4(int);
 /* 17AA78 */ void fn_8017AA78(const u8*);
 
+#ifdef TARGET_PC
+/* gm_1798.c addresses lbl_8046E1B0 through lbl_8046E3AC as one
+ * ResultsDisplayLayout. They're consecutive only in the GameCube's data
+ * layout, so on PC they're views into one block. */
+extern ResultsDisplayLayout lbl_8046E1B0_block;
+#define lbl_8046E3AC (lbl_8046E1B0_block.state)
+#else
 extern lbl_8046E3AC_t lbl_8046E3AC;
+#endif
 
 #endif

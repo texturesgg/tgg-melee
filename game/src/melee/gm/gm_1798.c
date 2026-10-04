@@ -39,10 +39,18 @@
 
 extern ResultsData lbl_8046DBE8;
 
+#ifdef TARGET_PC
+// One block (see gm_1798.h)
+ResultsDisplayLayout lbl_8046E1B0_block;
+#define lbl_8046E1B0 (*(ResultsDisplayData*) &lbl_8046E1B0_block)
+#define lbl_8046E38C (lbl_8046E1B0_block.gobjs)
+#define lbl_8046E39C (lbl_8046E1B0_block.jobjs)
+#else
 ResultsDisplayData lbl_8046E1B0;
 HSD_GObj* lbl_8046E38C[4];
 HSD_JObj* lbl_8046E39C[4];
 lbl_8046E3AC_t lbl_8046E3AC;
+#endif
 
 static U32Pair lbl_804D3FD0 ATTRIBUTE_ALIGN(8) = { 0x00500050, 0x00460034 };
 static U32Pair lbl_804D3FD8 = { 0x006E0072, 0x0064004A };
@@ -367,7 +375,18 @@ HSD_GObj* fn_8017A318(s32 arg0)
 {
     static Scissor const scissor_init = { 270, 370, 124, 276 };
     u32* config = (u32*) &lbl_803B7B68;
+#ifdef TARGET_PC
+    // These tables follow gmResultPlayerColors only in the GameCube's data
+    // layout
+    struct {
+        CameraKindParams* kind;
+        f32 (*slot_off)[3][4];
+    } pc_data = { (CameraKindParams*) gmResultCharacterScaleData,
+                  gmResultCharacterData.slot_off },
+      *data = &pc_data;
+#else
     CameraKindData* data = (CameraKindData*) gmResultPlayerColors;
+#endif
     ResultsDisplayLayout* disp = (ResultsDisplayLayout*) &lbl_8046E1B0;
     MatchEnd* match_end = &disp->state.match_end;
     s32 _pad[2];
@@ -400,7 +419,11 @@ HSD_GObj* fn_8017A318(s32 arg0)
     }
 
     gobj = GObj_Create(0x13, 0x14, 0);
+#ifdef TARGET_PC
+    cobj = HSD_CObjLoadDesc((HSD_CObjDesc*) &gmResultCameraDesc);
+#else
     cobj = HSD_CObjLoadDesc(&data->cobj_desc);
+#endif
     HSD_GObjObject_80390A70(gobj, HSD_GObj_CameraKind, cobj);
 
     {

@@ -1768,7 +1768,15 @@ void fn_8018E618(int arg0, f32 farg0, int arg1)
     gobj = GObj_Create(9, 20, 1);
     {
         HSD_CObj* cobj = HSD_CObjLoadDesc((HSD_CObjDesc*) &cam);
+#ifdef TARGET_PC
+        // lbl_803D9DD0 follows lbl_803D9DAC only in the GameCube's data
+        // layout
+        struct {
+            struct lbl_803D9DD0_t cobj_data;
+        }* cobj_data = (void*) &lbl_803D9DD0;
+#else
         CObjData* cobj_data = (CObjData*) &lbl_803D9DAC;
+#endif
         cobj_data->cobj_data.cobj = cobj;
         {
             HSD_CObj** cobj_ptr = &cobj_data->cobj_data.cobj;
@@ -2348,6 +2356,23 @@ void fn_8018FBE0(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5,
 {
     s32 i;
 
+#ifdef TARGET_PC
+    // gm_804771C4 follows lbl_80473AB8 and lbl_804771B8 only in the
+    // GameCube's data layout
+    TmData* tm = &gm_804771C4;
+
+    tm->cur_option = arg0;
+    tm->x1C = arg1;
+    tm->x20 = arg2;
+
+    for (i = 0; 64 > i; i++) {
+        tm->x37[i].x2 = (u8) arg3;
+        tm->x37[i].x1 = (u8) arg4;
+        tm->x37[i].xD = (u8) i;
+        tm->x37[i].x9 = (u16) arg5;
+        tm->x37[i].x0 = (u8) arg6;
+    }
+#else
     ((TmData*) &((BracketData*) lbl_80473AB8)->srcs[3])->cur_option = arg0;
     ((TmData*) &((BracketData*) lbl_80473AB8)->srcs[3])->x1C = arg1;
     ((TmData*) &((BracketData*) lbl_80473AB8)->srcs[3])->x20 = arg2;
@@ -2364,6 +2389,7 @@ void fn_8018FBE0(s32 arg0, s32 arg1, s32 arg2, s32 arg3, s32 arg4, s32 arg5,
         ((TmData*) &((BracketData*) lbl_80473AB8)->srcs[3])->x37[i].x0 =
             (u8) arg6;
     }
+#endif
 }
 
 void fn_8018FDC4(HSD_JObj* jobj, float x, float y, float z)
