@@ -419,7 +419,9 @@ static void fn_803B376C(u8* arg0)
 }
 
 typedef struct JpegEncodeTables {
+#ifndef TARGET_PC // starts at lbl_80430C80 on PC (see hsd_803B3CD8)
     u8 quant_luma[0x40];
+#endif
     u8 quant_chroma[0x40];
     u16 ac_code_luma[0xA2];
     u8 ac_length_luma[0xA2];
@@ -477,7 +479,13 @@ static inline void writeBits(s32 value, s32 length)
 void hsd_803B3CD8(s32 component)
 {
     JpegWork* work = &hsd_804D2648;
+#ifdef TARGET_PC
+    // lbl_80430C80 follows lbl_80430C40 only in the GameCube's data layout;
+    // on PC the tables start at it
+    JpegEncodeTables* tables = (JpegEncodeTables*) lbl_80430C80;
+#else
     JpegEncodeTables* tables = (JpegEncodeTables*) lbl_80430C40;
+#endif
     u16* dc_code;
     u8* dc_length;
     u16* ac_code;
@@ -985,7 +993,13 @@ hsd_803B51C8_inline(intptr_t image, s32 image_height, s32 image_width,
                 s32* work_r5_4;
                 s32* work_r4_4;
                 s32 work_r3_2;
+#ifdef TARGET_PC
+                // lbl_80430C80 follows lbl_80430C40 only in the GameCube's
+                // data layout
+                u8* chroma_quant_table = lbl_80430C80;
+#else
                 u8* chroma_quant_table = state.quant_table + 0x40;
+#endif
                 fn_803B376C(state.base + 0x518);
                 work_r5_4 = work_r26_2 = (s32*) (state.base + 0x718);
                 quant_scale = lbl_804D6398;
@@ -1002,7 +1016,13 @@ hsd_803B51C8_inline(intptr_t image, s32 image_height, s32 image_width,
                 hsd_803B3CD8(1);
             }
             {
+#ifdef TARGET_PC
+                // lbl_80430C80 follows lbl_80430C40 only in the GameCube's
+                // data layout
+                u8* chroma_quant_table = lbl_80430C80;
+#else
                 u8* chroma_quant_table = state.quant_table + 0x40;
+#endif
                 u8* scratch_r5;
                 s32* work_r4_5;
                 s32 work_r3_3;

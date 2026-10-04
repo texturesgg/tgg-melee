@@ -3042,7 +3042,16 @@ typedef struct {
 
 void hsd_8039D0A0(HSD_Generator* gen)
 {
+#ifdef TARGET_PC
+    // hsd_804D0908 and hsd_804D0F60 follow psPointJObj only in the
+    // GameCube's data layout
+    struct {
+        HSD_JObj** jobj;
+        HSD_Particle** particle;
+    } pc_data = { psPointJObj, hsd_804D0908 }, *data = &pc_data;
+#else
     ParticleData* data = (ParticleData*) psPointJObj;
+#endif
     HSD_Particle* prev;
     HSD_Particle* prt;
     HSD_Particle* next;
@@ -3085,7 +3094,11 @@ void hsd_8039D0A0(HSD_Generator* gen)
                 }
             }
 
+#ifdef TARGET_PC
+            HSD_ObjFree(&hsd_804D0F60.alloc_data, prt);
+#else
             HSD_ObjFree(&data->alloc_data, prt);
+#endif
             hsd_804D78E2--;
         } else {
             prev = prt;

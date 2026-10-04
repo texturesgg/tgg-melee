@@ -7,6 +7,11 @@
 
 typedef struct JpegWork {
     jmp_buf buf;
+#ifdef TARGET_PC
+    // The code also addresses the fields below at their GameCube offsets,
+    // where jmp_buf is 0x118 bytes
+    u8 pad_buf[0x118 - sizeof(jmp_buf)];
+#endif
     s32 x118[0x100];
     s32 x518[0x40];
     s32 x618[0x40];

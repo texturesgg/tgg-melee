@@ -2,8 +2,10 @@
 
 #include "hsd_3B34.h"
 
+#ifndef TARGET_PC
 jmp_buf hsd_804D2E70;
 u8 hsd_804D2F68[0x70C];
+#endif
 
 typedef struct JpegWorkData {
     s32 luma[0x100];
@@ -15,8 +17,22 @@ typedef struct JpegWorkData {
 
 typedef struct JpegState {
     jmp_buf jmp;
+#ifdef TARGET_PC
+    // The code also addresses work at its GameCube offset, where jmp_buf is
+    // 0x118 bytes
+    u8 pad_jmp[0x118 - sizeof(jmp_buf)];
+#endif
     JpegWorkData work;
 } JpegState;
+
+#ifdef TARGET_PC
+// hsd_804D2F68 follows hsd_804D2E70 only in the GameCube's data layout, and
+// the decoder reaches it through hsd_804D2E70 as one JpegState; one block
+// holds both
+static JpegState hsd_804D2E70_block;
+#define hsd_804D2E70 (hsd_804D2E70_block.jmp)
+#define hsd_804D2F68 ((u8*) &hsd_804D2E70_block.work)
+#endif
 
 typedef struct JpegQuantTables {
     u8 luma[0x40];
