@@ -178,3 +178,17 @@ MemSnapIconData = LbMcSnap.dat; // type:u8*[3]
 tournament_box2_array = TmBox.dat; // count:218
 tournament_box3_array = TmBox.dat; // count:41
 tournament_box4_array = TmBox.dat; // count:243
+
+// Trophy metadata tables. Toy_803102D0 and loadTrophyMetadata load them into
+// ToyModelFile*, TrophyData*, ToyNameData*, s16* and TyDspEntry* pointers,
+// so the loaders type only the first element; each table runs to the next
+// symbol.
+tyModelFileTbl = TyDataf.dat; // count:*
+tyModelFileUsTbl = TyDataf.dat; // count:*
+tyInitModelTbl = TyDatai.dat; // count:*
+tyInitModelDTbl = TyDatai.dat; // count:*
+tyNoGetUsTbl = TyDatai.dat; // count:*
+tyExpDifferentTbl = TyDatai.dat; // count:*
+tyModelSortTbl = TyDatai.dat; // count:*
+tyDisplayModelTbl = TyDatai.dat; // count:*
+tyDisplayModelUsTbl = TyDatai.dat; // count:*
