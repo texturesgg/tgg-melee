@@ -120,6 +120,10 @@ pub struct Walk {
     pub laid: Vec<(u32, DieId, u64)>,
     /// `DAT_SCRIPT` scripts: each command's offset and length in words.
     pub commands: BTreeMap<u32, u32>,
+    /// Raw bytes the walk reached through a byte type (`u8`, `char`):
+    /// from each start, the furthest end. Known to be bytes, unlike data
+    /// nothing reaches.
+    pub bytes: BTreeMap<u32, u32>,
 }
 
 /// Names a `DAT_BIND` gives values to, for everything reached through the
@@ -1080,6 +1084,14 @@ impl<'a> Walker<'a> {
     /// they are raw bytes.
     fn typed_extent(&mut self, offset: u32, die: DieId, count: u64) {
         if self.is_raw(die) {
+            if let Some(size) = self
+                .resolve(Some(die))
+                .and_then(|die| self.canonical.byte_size(self.graph, die))
+            {
+                let end = offset + (size * count) as u32;
+                let furthest = self.walk.bytes.entry(offset).or_insert(end);
+                *furthest = end.max(*furthest);
+            }
             return;
         }
         let Some(size) = self
