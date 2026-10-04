@@ -125,3 +125,9 @@ lbBgFlashColAnimData = LbBf.dat; // count:*
 // read [0].ptr and [1].ptr). The loader casts its destination to void**,
 // so it records no root type.
 MemSnapIconData = LbMcSnap.dat; // type:u8*[3]
+
+// Tournament bracket seed tables, one BracketSrcEntry per symbol extent
+// (gmtoulib.c steps through them; the count it consumes is per match count).
+tournament_box2_array = TmBox.dat; // count:218
+tournament_box3_array = TmBox.dat; // count:41
+tournament_box4_array = TmBox.dat; // count:243
