@@ -2356,6 +2356,7 @@ void lbColl_80009DD4(Vec3* v0, Vec3* v1, GXColor* clr)
 
     GXPosition3f32(x0, y1, z0);
     GXColor4u8(r, g, b, a);
+    GXEnd();
 
     HSD_StateInvalidate(-1);
     HSD_StateInitTev();

@@ -6267,6 +6267,7 @@ void _Toy_80312050(HSD_GObj* gobj, intptr_t code)
         PSVECAdd(&scaled, &interest, &endpoint);
         GXPosition3f32(endpoint.x, endpoint.y, endpoint.z);
         GXColor4u8(color_00, color_00, color_ff, color_ff);
+        GXEnd();
     }
 }
 
