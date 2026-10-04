@@ -374,7 +374,11 @@ void it_8026CF04(void)
         for (; i < 4; i++, idx++) {
             it_804A0E60.x4[i] = It_Kind_Monster_Start + i;
             it_804A0E60.xC[idx] = cumulative;
+#ifdef MUST_MATCH
             (void) it_804A0E60.xC[(u32) (p = &item_common->x128[idx])];
+#else
+            p = &item_common->x128[idx];
+#endif
             cumulative += *p;
         }
     }
