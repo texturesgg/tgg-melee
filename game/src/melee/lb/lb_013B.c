@@ -13,7 +13,19 @@ typedef bool (*lb_803BA248_fn)(ColorOverlay*);
 /* 013FF0 */ static bool lb_80013FF0(ColorOverlay* arg);
 /* 014234 */ static bool lb_80014234(ColorOverlay* arg);
 
-static struct Fighter_804D653C_t* lb_804D63C0;
+/// @brief One entry of @c LbRb.dat's @c lbRumbleData: a rumble script and its
+/// priority, as #lb_80014574 passes them to #HSD_PadRumbleAdd.
+///
+/// The script is a list of 16-bit commands (#HSD_PadRumbleInterpret1), which
+/// #DAT_SCRIPT cannot describe; it has no count and no terminator, so
+/// #DAT_EXTENT takes it as far as the data does.
+struct lb_804D63C0_t {
+    union HSD_Rumble* unk DAT_EXTENT;
+    u8 unk4;
+    u8 unk5;
+};
+
+static struct lb_804D63C0_t* lb_804D63C0;
 
 bool lb_80013BB0(ColorOverlay* arg)
 {
