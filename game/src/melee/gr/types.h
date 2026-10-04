@@ -1184,10 +1184,6 @@ struct grGreens_GroundVars {
     /*  +4 gp+C8 */ Vec* x4;
     /*  +8 gp+CC */ struct grGreens_BlockVars (*x8_blocks)[6];
     /*  +C gp+D0 */ int xC;
-    /* +10 gp+D4 */ int x10;
-    /* +14 gp+D8 */ int x14;
-    /* +18 gp+DC */ int x18;
-    /* +1C gp+E0 */ int x1C;
 };
 
 struct grGreens_GroundVars2 {
