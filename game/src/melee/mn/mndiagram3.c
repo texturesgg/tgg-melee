@@ -743,7 +743,7 @@ void mnDiagram3_Init(void* arg0)
         flow->hovered_selection = 0;
     }
 
-    mnDiagram3_Create((int) arg0);
+    mnDiagram3_Create((intptr_t) arg0);
 
     gobj = mnDiagram3_804D6C20;
     archive = &MenMainCursorB3_Top;

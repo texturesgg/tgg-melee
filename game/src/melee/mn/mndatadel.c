@@ -124,7 +124,7 @@ void mnDataDel_8024E940(void)
     f32 tmp2;
     f32 temp_f31;
     s32* data;
-    s32 temp_ret;
+    HSD_JObj* temp_ret;
     struct MnDataDelGObjUserData* temp_r31;
     int i;
     s32 var_r30;
@@ -180,7 +180,7 @@ void mnDataDel_8024EA6C(void)
     u32* data;
     enum_t lang;
     int i;
-    s32 temp_ret;
+    intptr_t temp_ret;
     u8 pad[0x8];
     HSD_JObj* sp18;
     PAD_STACK(0x10);
@@ -191,7 +191,7 @@ void mnDataDel_8024EA6C(void)
     data = &mnDataDel_803EF8AC[i];
 
     do {
-        temp_ret = mn_80231634(
+        temp_ret = (intptr_t) mn_80231634(
             (struct mn_80231634_t*) ((struct MnDataDelGObjUserData*)
                                          mnDataDel_804D6C68->user_data)
                 ->x10[*data]);
@@ -454,7 +454,7 @@ void fn_8024F318(HSD_GObj* gobj)
     HSD_Text* text;
     f32 tmp2;
     f32 frame;
-    s32 temp_ret;
+    HSD_JObj* temp_ret;
     s32 sis_id;
     u32 buttons;
     u8 cursor;
@@ -761,10 +761,10 @@ void fn_8024FBA4(HSD_GObj* gobj)
     }
 }
 
-static inline HSD_JObj* fn_8024FC48_inline(int arg0);
-static inline HSD_JObj* fn_8024FC48_inline(int arg0)
+static inline HSD_JObj* fn_8024FC48_inline(HSD_JObj* arg0);
+static inline HSD_JObj* fn_8024FC48_inline(HSD_JObj* arg0)
 {
-    return (HSD_JObj*) arg0;
+    return arg0;
 }
 
 void fn_8024FC48(HSD_GObj* gobj)

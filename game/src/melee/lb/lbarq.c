@@ -43,7 +43,7 @@ static lbArqState lbArq_80014ABC(lbArqNode* arg0)
 
 static void lbArq_80014AC4(ARQRequest* request)
 {
-    lbArqNode* node = (lbArqNode*) request->owner;
+    lbArqNode* node = (lbArqNode*) (uintptr_t) request->owner;
     lbArqNode** prev;
     lbArqNode** tail;
     BOOL intr;

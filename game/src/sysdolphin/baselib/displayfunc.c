@@ -485,13 +485,14 @@ void HSD_JObjDisp(HSD_JObj* jobj, MtxPtr vmtx, HSD_TrspMask trsp_mask,
         } else if (union_type_ptcl(jobj) && sptcl_callback != NULL) {
             HSD_SList* sp;
             for (sp = jobj->u.ptcl; sp != NULL; sp = sp->next) {
-                if ((((u32) sp->data) & 0x80000000) != 0) {
-                    u32 bank = JOBJ_PTCL_BANK_MASK & ((u32) sp->data);
-                    u32 offset = (((u32) sp->data) >> JOBJ_PTCL_OFFSET_SHIFT) &
-                                 JOBJ_PTCL_OFFSET_MASK;
+                if ((((uintptr_t) sp->data) & 0x80000000) != 0) {
+                    u32 bank = JOBJ_PTCL_BANK_MASK & ((uintptr_t) sp->data);
+                    u32 offset =
+                        (((uintptr_t) sp->data) >> JOBJ_PTCL_OFFSET_SHIFT) &
+                        JOBJ_PTCL_OFFSET_MASK;
                     (*sptcl_callback)(0, bank, offset, jobj);
                 }
-                sp->data = (void*) ((u32) sp->data & JOBJ_PTCL_ACTIVE);
+                sp->data = (void*) ((uintptr_t) sp->data & JOBJ_PTCL_ACTIVE);
             }
         }
     }

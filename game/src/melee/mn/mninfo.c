@@ -511,7 +511,7 @@ static inline void initUserData(HSD_GObj* gobj, MnInfoData* data)
     GObj_InitUserData(gobj, 0, HSD_Free, data);
 }
 
-s32 mnInfo_80252758(void)
+HSD_GObjProc* mnInfo_80252758(void)
 {
     MnInfoData* user_data;
     HSD_GObjProc* proc;
@@ -567,5 +567,5 @@ s32 mnInfo_80252758(void)
     proc = HSD_GObj_SetupProc(GObj_Create(0, 1, 0x80),
                               (HSD_GObjEvent) fn_80251FE4, 0);
     proc->flags_3 = (u16) HSD_GObj_804D783C;
-    return (s32) proc;
+    return proc;
 }

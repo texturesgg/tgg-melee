@@ -992,13 +992,13 @@ struct grZebes_GroundVars4 {
     /* +08 gp+CC */ f32 xCC;
     /* +0C gp+D0 */ f32 xD0;
     /* +10 gp+D4 */ f32 xD4;
-    /* +14 gp+D8 */ u32 xD8;
-    /* +18 gp+DC */ u32 xDC;
-    /* +1C gp+E0 */ u32 xE0;
+    /* +14 gp+D8 */ HSD_JObj* xD8;
+    /* +18 gp+DC */ void* xDC;
+    /* +1C gp+E0 */ Item_GObj* xE0;
     /* +20 gp+E4 */ s16 xE4;
     /* +22 gp+E6 */ s16 xE6;
     /* +24 gp+E8 */ s32 xE8;
-    /* +28 gp+EC */ u32 xEC;
+    /* +28 gp+EC */ grZakoGenerator_Config* xEC;
 };
 
 struct grZebes_GroundVars5 {
@@ -1015,12 +1015,12 @@ struct grZebes_GroundVars5 {
     /* +24 gp+E8 */ s16 xE8;
     /* +26 gp+EA */ s16 xEA;
     /* +28 gp+EC */ u32 xEC;
-    /* +2C gp+F0 */ u32 xF0;
+    /* +2C gp+F0 */ HSD_GObj* xF0;
     /* +30 gp+F4 */ s16 xF4;
     /* +32 gp+F6 */ s16 xF6;
     /* +34 gp+F8 */ u32 xF8;
-    /* +38 gp+FC */ u32 xFC;
-    /* +3C gp+100 */ u32 x100;
+    /* +38 gp+FC */ grZakoGenerator_Config* xFC;
+    /* +3C gp+100 */ Item_GObj* x100;
 };
 
 struct grRCruise_Entry {
@@ -1330,7 +1330,7 @@ struct grBigBlue_GroundData {
     /* gp+118 gp+16C gp+1C0 */ s32 x34;
     /* gp+11C gp+170 gp+1C4 */ Vec3 x38;
     /* gp+128 gp+17C gp+1D0 */ Vec3 x44;
-    /* gp+134 gp+188 gp+1DC */ s32 x50;
+    /* gp+134 gp+188 gp+1DC */ HSD_GObj* x50;
 };
 ASSERT_SIZE(struct grBigBlue_GroundData, 0x54);
 
@@ -1533,7 +1533,7 @@ struct grCastle_GroundVars7 {
     /* +00 gp+C4 */ s16 xC4;
     /* +02 gp+C6 */ u8 pad_xC6[0xA];
     /* +0C gp+D0 */ HSD_GObj* xD0;
-    /* +10 gp+D4 */ u32 xD4;
+    /* +10 gp+D4 */ HSD_JObj* xD4;
     /* +14 gp+D8 */ s32 xD8;
 };
 
@@ -1557,7 +1557,7 @@ struct grCastle_GroundVars10 {
     /* +0C gp+D0 */ HSD_JObj* jobjs[5];
     /* +20 gp+E4 */ HSD_JObj* effect_a[5];
     /* +34 gp+F8 */ HSD_JObj* effect_b[5];
-    /* +48 gp+10C */ u32 x10C[5];
+    /* +48 gp+10C */ Item_GObj* x10C[5];
     /* +5C gp+120 */ s32 x120[5];
     /* +70 gp+134 */ u8 state[5];
     /* +75 gp+139 */ u8 idx[5];
@@ -1579,10 +1579,20 @@ struct grCastle_GroundVars11 {
     /* +01 gp+C5 */ u8 pad_01[3];
     /* +04 gp+C8 */ s16 xC8;
     /* +06 gp+CA */ s16 xCA;
-    /* +08 gp+CC */ u32 xCC;
-    /* +0C gp+D0 */ u32 xD0;
-    /* +10 gp+D4 */ u32 xD4;
-    /* +14 gp+D8 */ u32 xD8;
+    /* +08 gp+CC */ HSD_GObj* xCC;
+    /* +0C gp+D0 */ HSD_GObj* xD0;
+    /* +10 gp+D4 */ void* xD4;
+    /* +14 gp+D8 */ void* xD8;
+};
+
+/// Arwing-like camera/generator slots used by Castle's maps.
+struct grCastle_GroundVars_arwing {
+    /* +00 gp+C4 */ Item_GObj* xC4;
+    /* +04 gp+C8 */ CmSubject* xC8;
+    /* +08 gp+CC */ s32 xCC;
+    /* +0C gp+D0 */ Item_GObj* xD0;
+    /* +10 gp+D4 */ s32 xD4;
+    /* +14 gp+D8 */ CmSubject* xD8;
 };
 
 struct grPura_GroundVars {
@@ -1619,9 +1629,9 @@ struct grShrineroute_GroundVars {
     /*  +6 gp+CA */ u16 xCA;
     /*  +8 gp+CC */ u16 xCC;
     /*  +A gp+CE */ u16 xCE;
-    /*  +C gp+D0 */ u16 xD0;
+    /* +0C gp+D0 */ u16 xD0;
     u8 _pad[0xD4 - 0xD2];
-    /* +10 gp+D4 */ u32 xD4;
+    /* +10 gp+D4 */ HSD_GObj* xD4;
     /* +14 gp+D8 */ struct grShrineroute_GroundVars_platforms {
         /* +0 */ Vec3 offset;
         /* +C */ HSD_JObj* jobj;
@@ -1715,6 +1725,18 @@ struct grHomeRun_GroundVars2 {
     /* +04 gp+C8 */ int xC8;
     /* +08 gp+CC */ int xCC;
     /* +0C gp+D0 */ float xD0;
+};
+
+/// Per-target text/jobj slots used by the Home-Run Contest side maps.
+struct grHomeRun_GroundVars3 {
+    /* +00 gp+C4 */ int xC4;
+    /* +04 gp+C8 */ void* xC8;
+    /* +08 gp+CC */ void* xCC;
+    /* +0C gp+D0 */ HSD_JObj* xD0;
+    /* +10 gp+D4 */ HSD_GObj* text_gobj;
+    /* +14 gp+D8 */ int xD8;
+    /* +18 gp+DC */ int xDC;
+    /* +1C gp+E0 */ int xE0;
 };
 
 struct Map_Chikuwa {
@@ -1834,6 +1856,7 @@ struct Ground {
         struct grCastle_GroundVars8 castle8;
         struct grCastle_GroundVars10 castle10;
         struct grCastle_GroundVars11 castle11;
+        struct grCastle_GroundVars_arwing castle_arwing;
         struct grCorneria_GroundVars corneria;
         struct grCorneria_GroundVars2 corneria2;
         struct grGreatBay_GroundVars greatbay;
@@ -1903,6 +1926,7 @@ struct Ground {
         struct GroundVars_unk unk;
         struct grHomeRun_GroundVars homerun;
         struct grHomeRun_GroundVars2 homerun2;
+        struct grHomeRun_GroundVars3 homerun3;
         struct grVenom_Platform_GroundVars venom_platform;
         struct grVenom_GroundVars venom;
         struct grVenom_GroundVars2 venom2;

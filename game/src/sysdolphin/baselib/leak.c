@@ -1,18 +1,20 @@
 #include "leak.h"
 
+#include <Runtime/platform.h>
+
 #include <dolphin/os.h>
 
 #define HEAP_MAGIC 0x01234567
 
 typedef struct HSD_LeakChecker {
-    u32* table;   /* 0x00 */
-    u32 x04;      /* 0x04 */
-    u32 used;     /* 0x08 */
-    u32 capacity; /* 0x0C */
-    u32 x10;      /* 0x10 */
-    u32 x14;      /* 0x14 */
-    u32 peak;     /* 0x18 */
-    s32 x1C;      /* 0x1C */
+    uintptr_t* table; /* 0x00 */
+    u32 x04;          /* 0x04 */
+    u32 used;         /* 0x08 */
+    u32 capacity;     /* 0x0C */
+    u32 x10;          /* 0x10 */
+    u32 x14;          /* 0x14 */
+    u32 peak;         /* 0x18 */
+    s32 x1C;          /* 0x1C */
 } HSD_LeakChecker;
 
 /// @todo Cannot access melee/lb from here
@@ -51,22 +53,23 @@ static inline void HSD_LeakReportSpaces(u32 count)
 
 int HSD_Leak_80387DF8(int indent)
 {
-    u32 val;
+    uintptr_t val;
     HSD_LeakChecker* lc;
-    u32* scan;
-    u32* heap_start_phys;
+    uintptr_t* scan;
+    uintptr_t* heap_start_phys;
     u32* cap_ptr;
-    u32 heap_start_align;
+    uintptr_t heap_start_align;
     int leak_count;
     u32 i;
     u32 j;
     u32 ofs;
 
-    scan = (u32*) lbCommand_803B9840;
+    scan = (uintptr_t*) lbCommand_803B9840;
     lc = &HSD_Leak_80407B58;
 
-    heap_start_phys = (u32*) (OSGetConsoleSimulatedMemSize() + 0x80000000);
-    heap_start_align = ((u32) scan + 32) & 0x0FFFFFE0;
+    heap_start_phys =
+        (uintptr_t*) (uintptr_t) (OSGetConsoleSimulatedMemSize() + 0x80000000);
+    heap_start_align = ((uintptr_t) scan + 32) & 0x0FFFFFE0;
     val = OSGetPhysicalMemSize();
 
     leak_count = 0;
@@ -87,9 +90,10 @@ int HSD_Leak_80387DF8(int indent)
 
     /* Scan memory for heap references */
     {
-        s32 ctr = (s32) (((u32) heap_start_phys + 3 - (u32) scan) >> 2);
+        s32 ctr =
+            (s32) (((uintptr_t) heap_start_phys + 3 - (uintptr_t) scan) >> 2);
         for (; scan < heap_start_phys; ctr--) {
-            u32 word = *scan;
+            uintptr_t word = *scan;
             if ((word & 3) == 0) {
                 u32 top = word >> 28;
                 if (top == 8 || top == 0xC) {
@@ -103,8 +107,9 @@ int HSD_Leak_80387DF8(int indent)
                             if ((u32) (reg_idx + 0x10000) != 0xFFFF &&
                                 reg_idx < *cap_ptr)
                             {
-                                u32 entry = lc->table[reg_idx];
-                                if (hdr == (u32*) (entry & ~1u)) {
+                                uintptr_t entry = lc->table[reg_idx];
+                                if ((uintptr_t) hdr ==
+                                    (entry & ~(uintptr_t) 1)) {
                                     lc->table[reg_idx] = entry | 1;
                                 }
                             }
@@ -119,29 +124,30 @@ int HSD_Leak_80387DF8(int indent)
     i = indent;
     i += 2;
     scan = lc->table;
-    val = (u32) (scan + *cap_ptr);
+    val = (uintptr_t) (scan + *cap_ptr);
     for (ofs = 0; ofs < *cap_ptr; ofs++) {
-        u32* ep = &lc->table[ofs];
-        heap_start_phys = (u32*) *ep;
-        if ((u32) heap_start_phys & 1) {
-            *ep = (u32) heap_start_phys & ~1u;
-        } else if (scan <= heap_start_phys && heap_start_phys < (u32*) val) {
+        uintptr_t* ep = &lc->table[ofs];
+        heap_start_phys = (uintptr_t*) *ep;
+        if ((uintptr_t) heap_start_phys & 1) {
+            *ep = (uintptr_t) heap_start_phys & ~(uintptr_t) 1;
+        } else if (scan <= heap_start_phys &&
+                   heap_start_phys < (uintptr_t*) val) {
         } else if (heap_start_phys != NULL) {
-            u32* block = heap_start_phys;
+            u32* block = (u32*) heap_start_phys;
             if (block[0] == HEAP_MAGIC && block[1] + 0x10000 != 0xFFFF &&
                 block[1] < *cap_ptr &&
-                (u32) heap_start_phys == lc->table[block[1]])
+                (uintptr_t) heap_start_phys == lc->table[block[1]])
             {
                 HSD_LeakReportSpaces(i);
                 OSReport("leak detected (%p) nb_reg (%d) mark (%08x)\n",
-                         (u32*) ((u32) heap_start_phys + 0x20), block[2],
+                         (u32*) ((uintptr_t) heap_start_phys + 0x20), block[2],
                          block[3]);
             } else {
                 for (j = 0; j < i; j++) {
                     OSReport(" ");
                 }
                 OSReport("leak detected (%p) [destroyed header]\n",
-                         (u32*) ((u32) heap_start_phys + 0x20));
+                         (u32*) ((uintptr_t) heap_start_phys + 0x20));
             }
             leak_count++;
         }

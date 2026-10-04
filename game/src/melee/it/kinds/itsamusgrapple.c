@@ -1687,7 +1687,7 @@ void it_802BABB8(Item_GObj* gobj)
     PAD_STACK(24);
     Item_80268E5C(gobj, 8, ITEM_ANIM_UPDATE);
     it_802A2428(gobj);
-    fp->mv.ss.grapple.x4 = (f32) (s32) da->xD0;
+    fp->mv.ss.grapple.x4 = (f32) (s32) (intptr_t) da->xD0;
 }
 
 void it_802BAC3C(Fighter_GObj* gobj)

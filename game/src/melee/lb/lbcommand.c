@@ -35,7 +35,7 @@ void Command_03(CommandInfo* info)
 {
     info->event_return[info->loop_count++] = info->x8.u + 1;
     info->event_return[info->loop_count++] =
-        (union CmdUnion*) info->x8.u->Command_03.value;
+        (union CmdUnion*) (uintptr_t) info->x8.u->Command_03.value;
     NEXT_CMD(info);
 }
 
@@ -45,7 +45,7 @@ void Command_04(CommandInfo* info)
     u32* ptr = (u32*) info;
     ptr[info->loop_count + 3] -= 1;
 
-    if ((s32) info->event_return[info->loop_count - 1]) {
+    if ((intptr_t) info->event_return[info->loop_count - 1] != 0) {
         info->x8.ptr[0] = &info->x8.ptr[info->loop_count][0];
         return;
     }

@@ -386,7 +386,7 @@ int lbSnap_8001DE8C(void* arg0)
 
 static inline int lbSnap_GetSaveDataOffset(struct Unk80433380_0* snap)
 {
-    return snap->xC + ((int) &snap->x38 - (int) snap);
+    return snap->xC + ((intptr_t) &snap->x38 - (intptr_t) snap);
 }
 
 int lbSnap_8001DF20(void)

@@ -604,7 +604,7 @@ void mnName_MainInput(HSD_GObj* arg0)
                 mnName_80238A04((HSD_GObj*) gobj2, 0x18U, 1U);
                 HSD_SisLib_803A5CC4(gobj2->text2);
                 count = mnName_CountValid();
-                mnNameNew_EnterFromMnName((void*) (s32) count);
+                mnNameNew_EnterFromMnName((s32) count);
                 return;
             }
             lbAudioAx_80024030(3);
@@ -1673,7 +1673,7 @@ static inline void mnName_InitNameDisplayOrder(void)
     HSD_GObj_80390CD4(mnName_8023A59C(1U));
 }
 
-s32 mnName_8023AC40(void)
+HSD_GObjProc* mnName_8023AC40(void)
 {
     HSD_Archive* archive = mn_804D6BB8;
     HSD_GObjProc* proc;
@@ -1726,7 +1726,7 @@ s32 mnName_8023AC40(void)
     mnName_InitNameDisplayOrder();
     proc = HSD_GObj_SetupProc(GObj_Create(0U, 1U, 0x80U), fn_80238540, 0U);
     proc->flags_3 = (u16) HSD_GObj_804D783C;
-    return (s32) proc;
+    return proc;
 }
 
 extern char mnNameNew_NullCharacter;
