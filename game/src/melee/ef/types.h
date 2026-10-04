@@ -100,8 +100,9 @@ ASSERT_SIZE(EF_DAT_Entry, 0xC);
 /// The effect data table named by an #EF_DAT_Entry, as stored in its
 /// archive.
 typedef struct EffectDataTable {
-    /* 0x0 */ int* cmd_bank;
-    /* 0x4 */ int* tex_bank;
+    /// Particle banks, in the console's byte order: see #psInitDataBankLoad.
+    /* 0x0 */ void* cmd_bank;
+    /* 0x4 */ void* tex_bank;
     /// Indexed by @c gfx_id % 1000 (#efLib_Create, through
     /// #EF_DAT_Entry::data).
     /// @todo The count is only implied by the effect IDs.

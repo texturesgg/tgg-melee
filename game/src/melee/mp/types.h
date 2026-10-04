@@ -117,7 +117,6 @@ struct MapCollData {
     /* +10 */ struct MapLineRange ranges[MapLineGroup_Count];
     /* +24 */ MapJoint* joints DAT_COUNT(joint_count);
     /* +28 */ int joint_count;
-    /* +2C */ int x2C; /* inferred */
 };
 
 struct mpCollisionBox {
