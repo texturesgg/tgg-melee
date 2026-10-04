@@ -29,6 +29,7 @@ bool host_dol_load(void);
 /* Reads $TGG_INPUT_SCRIPT, if set, and drives port 1 from it each frame. */
 void host_input_script_open(void);
 void host_input_script_frame(unsigned frame);
+void host_run_controls_frame(unsigned frame);
 
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
