@@ -60,6 +60,23 @@ yakumono_param = GrZe.dat; // type:grZe_YakumonoParam
 // Demo motions: packed archives the game relocates itself, like Pl??AJ
 ftDemo*MotionFile* = *; // type:u8[]
 
+// Scene lights: null-terminated LightList* arrays (Toy_LoadLObjList loops
+// while (*list != NULL)). The loaders record only the element type, and the
+// arrays aren't followed by a pointer target, so give each root its count.
+// These must come before the `*_scene_lights` entry below, which matches
+// every one of them.
+ScMenDisplay_scene_lights = *; // type:LightList*[2] count:2
+ScMenFigure_scene_lights = *; // type:LightList*[3] count:3
+ScMenMain_scene_lights = *; // type:LightList*[3] count:3
+ScTitle_scene_lights = *; // type:LightList*[2] count:2
+ScToyLightMaster0_scene_lights = *; // type:LightList*[4] count:4
+ScToyLightMaster1_scene_lights = *; // type:LightList*[4] count:4
+ScToyLightMaster2_scene_lights = *; // type:LightList*[2] count:2
+ScToyLightMaster3_scene_lights = *; // type:LightList*[4] count:4
+ScToyLightMaster4_scene_lights = *; // type:LightList*[4] count:4
+ScToyLightMaster5_scene_lights = *; // type:LightList*[3] count:3
+ScToyLightMaster6_scene_lights = *; // type:LightList*[4] count:4
+
 // Scenes whose loaders aren't typed or decompiled
 *_scene_data = *; // type:SceneDesc
 *_scene_lights = *; // type:LightList*[]
@@ -140,10 +157,6 @@ ftDataSandbag = PlSb.dat; // bind:ftData::kind=Ft_Kind_Sandbag
 // next object.
 map_plit = *; // count:*
 itemdata = *; // count:*
-ScMenMain_scene_lights = *; // count:*
-ScMenFigure_scene_lights = *; // count:*
-ScMenDisplay_scene_lights = *; // count:*
-ScTitle_scene_lights = *; // count:*
 ScInfCnt_scene_models = *; // count:*
 Stc_scemdls = *; // count:*
 MemCardIconData = *; // count:*
