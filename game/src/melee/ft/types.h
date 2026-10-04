@@ -696,9 +696,27 @@ struct ftData_x8_x8 {
     /*  +C */ u16** xC;
 };
 
+/// One costume's and visibility category's parts-visibility lookups: the
+/// pointer #FtPartsDesc::vis_table holds points at one per model, up to
+/// #FtPartsDesc::model_num (`ftParts_8007487C` walks them for
+/// `i < vis->model_num`).
+typedef FtPartsVisLookup* FtPartsVisLookupList
+    DAT_COUNT(FtPartsDesc::model_num);
+
+/// One costume's parts-visibility lookups: the four pointer #FtPartsDesc
+/// reads out of its `vis_table`, one per visibility category.
+struct FtPartsVisLookupRow {
+    FtPartsVisLookupList x0;
+    FtPartsVisLookupList x1;
+    FtPartsVisLookupList x2;
+    FtPartsVisLookupList x3;
+};
+
 struct FtPartsDesc {
     /*  +0 */ u32 model_num;
-    /*  +4 */ FtPartsVisLookup* (*vis_table)[4];
+    /// Per costume.
+    /*  +4 */ struct FtPartsVisLookupRow* vis_table
+        DAT_BIND(FtPartsDesc::model_num, model_num);
 };
 
 typedef struct ftData_x20 {
