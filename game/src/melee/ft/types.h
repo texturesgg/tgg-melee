@@ -699,7 +699,9 @@ typedef struct ftData_x44_t {
 
 struct ftData_x8_x8 {
     /*  +8 */ u32 x8;
-    /*  +C */ u16** xC;
+    /// Per costume.
+    /*  +C */ u16** xC
+        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes);
 };
 
 /// One costume's and visibility category's parts-visibility lookups: the
@@ -722,7 +724,8 @@ struct FtPartsDesc {
     /*  +0 */ u32 model_num;
     /// Per costume.
     /*  +4 */ struct FtPartsVisLookupRow* vis_table
-        DAT_BIND(FtPartsDesc::model_num, model_num);
+        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes)
+            DAT_BIND(FtPartsDesc::model_num, model_num);
 };
 
 typedef struct ftData_x20 {
