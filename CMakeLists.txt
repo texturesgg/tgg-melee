@@ -21,11 +21,14 @@ target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
 target_include_directories(melee BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/host/compat)
 # The decompilation relies on GameCube compiler behavior that GCC treats as
 # undefined: float/int pointer punning, signed wraparound, and locals read
-# before assignment. These keep GCC from exploiting it.
+# before assignment. These keep GCC from exploiting it, and the game's
+# float math stays unfused so peers on different CPUs compute the same frames.
 target_compile_options(melee PRIVATE
     -fno-strict-aliasing
     -fwrapv
-    -ftrivial-auto-var-init=zero)
+    -ftrivial-auto-var-init=zero
+    -ffp-contract=off
+    -fno-fast-math)
 
 # Port-only SDK entry points the game calls (host/sdk/*). host/dolphin/thp/
 # thp.h forwards to the decomp's own THP header, which aurora has no
