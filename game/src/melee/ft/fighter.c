@@ -92,6 +92,10 @@
 #include <sysdolphin/baselib/mtx.h>
 #include <sysdolphin/baselib/random.h>
 
+#ifdef TARGET_PC
+#include <tgg/emit.h>
+#endif
+
 extern MotionState* ftData_CharacterStateTables[Ft_Kind_Max];
 
 /// ==== fighter.c variables ====
@@ -560,6 +564,9 @@ void Fighter_Spawn(Fighter_GObj* gobj)
     efAsync_QueueClear(&fp->x60C);
     ft_8007C17C(gobj);
     ft_8007C630(gobj);
+#ifdef TARGET_PC
+    tgg_emit_fighter_spawn(gobj);
+#endif
 }
 
 void Fighter_UnkUpdateCostumeJoint_800686E4(Fighter_GObj* gobj)
@@ -2435,6 +2442,9 @@ void Fighter_procUpdate(Fighter_GObj* gobj)
                          "fighter procUpdate pos error.\tpos.x=%f\tpos.y=%f\n",
                          fp->cur_pos.x, fp->cur_pos.y);
     }
+#ifdef TARGET_PC
+    tgg_emit_fighter_update(gobj);
+#endif
 }
 
 void Fighter_UnkApplyTransformation_8006C0F0(Fighter_GObj* gobj)
@@ -2639,15 +2649,32 @@ void Fighter_procAttackColl(Fighter_GObj* gobj)
     }
 }
 
+#ifdef TARGET_PC
+/* The object whose hit is being applied, for the fighter_damage event; set
+ * only while a hit's damage goes through Fighter_TakeDamage_8006CC7C. */
+static HSD_GObj* pc_damage_source;
+#endif
+
 void Fighter_UnkTakeDamage_8006CC30(Fighter* fp, float arg0)
 {
+#ifdef TARGET_PC
+    pc_damage_source = fp->dmg.x1868_source;
+#endif
     Fighter_TakeDamage_8006CC7C(fp, arg0);
+#ifdef TARGET_PC
+    pc_damage_source = NULL;
+#endif
     ftCommon_8007EA90(fp, arg0);
 }
 
 void Fighter_TakeDamage_8006CC7C(Fighter* fp, float damage_amount)
 {
     if (!fp->x2226_b4 || fp->x2226_b3) {
+#ifdef TARGET_PC
+        tgg_damage dmg = { damage_amount, pc_damage_source };
+        tgg_emit_fighter_damage(fp->gobj, &dmg);
+        damage_amount = dmg.amount;
+#endif
         fp->dmg.x1830_percent += damage_amount;
         if (fp->metal_timer != 0) {
             fp->metal_health -= damage_amount;
@@ -2665,6 +2692,9 @@ void Fighter_TakeDamage_8006CC7C(Fighter* fp, float damage_amount)
         pl_8003EC9C(fp->player_idx, fp->is_sub_fighter, fp->dmg.x1830_percent,
                     damage_amount);
         ftCo_800C8C84(fp->gobj);
+#ifdef TARGET_PC
+        tgg_emit_fighter_damaged(fp->gobj, &dmg);
+#endif
     }
 }
 

@@ -31,7 +31,8 @@ where the loaded copy is found after.
 | 7 | game symbol | a game symbol | the pointer the loader fills with its address |
 | 8 | target | the target triple, as in the SDK | none |
 | 9 | state | the variable's name, at most 111 bytes; see below | the variable |
-| 10-12 | event subscription, content, setting | not used by this build | |
+| 10 | event subscription | the event's name, from `tgg/events.h` | the subscriber |
+| 11, 12 | content, setting | not used by this build | |
 | 13 | init function | empty | the function |
 | 14 | API version | `major.minor` | none |
 
@@ -52,8 +53,9 @@ conflict.
 
 The loader refuses a library without a layout id, target and API version, one
 whose layout id or target differs from the game's, one built against another
-API major or a newer minor, one with more than one init function, and one with
-a record kind it doesn't know.
+API major or a newer minor, one with more than one init function, one
+subscribing to an event the game doesn't have, and one with a record kind it
+doesn't know.
 
 ## Game layout id
 

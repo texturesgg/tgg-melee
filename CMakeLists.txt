@@ -66,6 +66,14 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/pobj.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/sislib_font.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/video.c")
+# The console's own math (MSL), which the game computes with on PC too, as
+# melee_sinf and the rest (host/compat/melee_math.h): the same functions,
+# and the same bits, on every platform
+target_sources(melee PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/math.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/math_1.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/math_data.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c")
 
 # The converter (host/convert, a Rust staticlib over game/tools/dat-cli).
 # A custom target runs cargo, which decides what to rebuild; it needs no
@@ -159,6 +167,11 @@ add_custom_target(dwarf
     COMMENT "Building the DWARF build of game/ (nix only sees files git tracks)"
     USES_TERMINAL)
 
+# The bounds of the game's data and bss: each a one-object library, linked
+# just before and just after the game's objects (host/game_begin.c)
+add_library(tgg_game_begin STATIC host/game_begin.c)
+add_library(tgg_game_end STATIC host/game_end.c)
+
 add_executable(tgg-melee
     host/archives.c
     host/disc.c
@@ -168,6 +181,7 @@ add_executable(tgg-melee
     host/mods.c
     host/parallel.c
     host/paths.c
+    host/synctest.c
     host/sdk/audio.c
     host/sdk/clock.cpp
     host/sdk/gx.cpp
@@ -179,7 +193,7 @@ add_executable(tgg-melee
     host/sdk/vtxarray.c)
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 target_link_libraries(tgg-melee PRIVATE
-    -Wl,--whole-archive melee -Wl,--no-whole-archive
+    -Wl,--whole-archive tgg_game_begin melee tgg_game_end -Wl,--no-whole-archive
     melee_game_headers
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
@@ -199,7 +213,7 @@ add_subdirectory(mods)
 tgg_mod_game(melee tgg-melee NAME tgg-melee)
 
 # The example mods build against the SDK as their own projects would.
-foreach(example lcancel-trainer landing-lag-x2)
+foreach(example damage-log lcancel-trainer landing-lag-x2)
     add_test(NAME example-${example}
         COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
             "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"

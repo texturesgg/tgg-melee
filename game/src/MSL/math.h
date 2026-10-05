@@ -3,6 +3,11 @@
 
 #include <Runtime/platform.h>
 
+#ifdef TARGET_PC
+// Renamed melee_* on PC, away from the C library's (host/compat)
+#include <melee_math.h>
+#endif
+
 #ifdef MWERKS_GEKKO
 #include <math_ppc.h>
 
@@ -79,7 +84,9 @@ float fabsf__Ff(float);
 float logf(float);
 float sin__Ff(float x);
 float sinf(float);
+#ifndef TARGET_PC
 float sqrt(double);
+#endif
 float sqrtf(float);
 void __sinit_trigf_c(void);
 

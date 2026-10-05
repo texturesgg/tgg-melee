@@ -22,6 +22,11 @@
 #include <sysdolphin/baselib/perf.h>
 #include <sysdolphin/baselib/sobjlib.h>
 
+#ifdef TARGET_PC
+#include <host.h>
+#include <tgg/emit.h>
+#endif
+
 /* 479D30 */ static HSD_GObjLibInitDataType gobj_init_data;
 /* 479D58 */ static struct gm_80479D58_t gm_80479D58;
 /* 4D672C */ HSD_GObj* gm_804D672C;
@@ -268,6 +273,19 @@ static inline u64 maybe_gm_801A48A4(u8 i)
     }
 }
 
+#ifdef TARGET_PC
+/* One logic frame of the simulation, after the frame's input is read: the
+ * host runs it, and runs it twice under TGG_SYNCTEST (host/synctest.c). */
+static void pc_sim_step(void)
+{
+    if (gm_80479D58.unk_10.pre_gobj_proc != NULL) {
+        gm_80479D58.unk_10.pre_gobj_proc();
+    }
+    tgg_emit_tick();
+    HSD_GObj_RunProcs();
+}
+#endif
+
 void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
 {
     int pad_queue_count;
@@ -341,10 +359,14 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
                 db_CheckScreenshot();
             }
             lbAudioAx_80027DF8();
+#ifdef TARGET_PC
+            host_sim_step(pc_sim_step);
+#else
             if (temp_r25->unk_10.pre_gobj_proc != NULL) {
                 temp_r25->unk_10.pre_gobj_proc();
             }
             HSD_GObj_RunProcs();
+#endif
             if (temp_r25->unk_0 != -2) {
                 temp_r25->unk_0++;
             }

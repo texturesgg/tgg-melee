@@ -34,6 +34,8 @@ function(tgg_mod_game game exe)
     set(bin "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${arg_NAME}-mods")
 
     target_compile_options(${game} PRIVATE ${hook_flags})
+    # The game emits events (tgg/emit.h).
+    target_include_directories(${game} PRIVATE "${mods_include}")
     set_target_properties(${game} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
     tgg_target_triple(target)

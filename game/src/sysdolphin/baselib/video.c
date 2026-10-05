@@ -6,6 +6,7 @@
 #include <dolphin/vi.h>
 
 #ifdef TARGET_PC
+#include <host.h>
 #include <sdk/sdk.h>
 #endif
 
@@ -145,11 +146,23 @@ static void HSD_VIPostRetraceCB(u32 retraceCount)
 
 static void HSD_VIGXDrawDoneCB(void)
 {
+#ifdef TARGET_PC
+    // An interrupt on the console; aurora calls it from its FIFO thread, so
+    // it runs with interrupts disabled, and waits while they're held
+    bool intr = OSDisableInterrupts();
+    if (host_interrupt_deferred(HSD_VIGXDrawDoneCB)) {
+        OSRestoreInterrupts(intr);
+        return;
+    }
+#endif
     _p->drawdone.waiting = 0;
 
     if (_p->drawdone.cb) {
         _p->drawdone.cb(_p->drawdone.arg);
     }
+#ifdef TARGET_PC
+    OSRestoreInterrupts(intr);
+#endif
 }
 
 #ifdef MUST_MATCH

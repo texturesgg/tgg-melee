@@ -83,7 +83,9 @@ enum tgg_decl_kind {
     TGG_KIND_TARGET = 8,
     /* Game state the mod keeps in its own variable; a tgg_state_decl. */
     TGG_KIND_STATE = 9,
-    /* 10-12 are event subscriptions, content and settings. */
+    /* An event subscription (tgg/events.h); symbol is the event's name. */
+    TGG_KIND_EVENT = 10,
+    /* 11 and 12 are content and settings. */
     /* The function TGG_INIT names. */
     TGG_KIND_INIT = 13,
     /* The API version the mod was built against, "major.minor". */

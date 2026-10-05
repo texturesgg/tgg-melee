@@ -10,6 +10,8 @@ This directory is the mod runtime and its SDK:
 
 ```text
 include/tgg/mod.h     the API a mod is written against
+include/tgg/events.h  the events mods subscribe to
+include/tgg/emit.h    how the port's own code emits them (not in the SDK)
 src/                  the loader, the hook table and the x86-64 dispatcher
 cmake/                how the port's build marks the game and writes the SDK
 tools/tgg_symbols.c   the game's symbol list and export list, from its objects
@@ -104,6 +106,37 @@ name is refused. The SDK's `symbols.txt` lists every name a mod can use. The
 executable keeps its symbol table, which the loader reads the first time a mod
 names a static.
 
+### Events
+
+An event is a point in the game where it calls into mods (`tgg/events.h`).
+A mod subscribes with a record, type-checked against the event:
+
+```c
+#include "tgg/events.h"
+
+static void on_damaged(Fighter_GObj* gobj, const tgg_damage* dmg) { /* ... */ }
+TGG_ON(fighter_damaged, on_damaged);
+```
+
+| Event | Phase | When |
+|---|---|---|
+| `tick` | sim | each logic frame, before the game's objects run, in every scene |
+| `frame` | present | once per displayed frame |
+| `match_start` | sim | a match of any mode is set up |
+| `match_end` | sim | a match scene is leaving |
+| `fighter_spawn` | sim | a fighter appears (match start, after a KO) |
+| `fighter_update` | sim | after each fighter's update |
+| `fighter_damage` | sim | before damage is added to a fighter's percent; adjustable |
+| `fighter_damaged` | sim | after it was added |
+
+Subscribers run in load order, and the lists are fixed when the mods load. A
+`const` pointer is for reading; a pointer to a `tgg_*` struct may be changed,
+and each subscriber sees the previous one's change. A mod subscribing to an
+event it may change (`fighter_damage`) counts as gameplay. SIM events run
+again when frames are re-run after a rollback; PRESENT events don't. An event
+nobody subscribes to costs the game a check of a count. `tgg_in_match()` is
+nonzero from `match_start` to `match_end`.
+
 ### Mods that build on each other
 
 A core mod declares its API once, in a header it ships under `include/`:
@@ -174,15 +207,20 @@ cmake --build build      # the mod is in build/mods/<id>/
 the layout id and API version. `tgg/mod.h` fails to compile if `bool` isn't 4
 bytes. Any other build tool can read the SDK's `tgg-game-sdk.json` instead.
 
-The game defines some of its own math (`powf`, `expf`, `acosf`, `asinf`,
-`atan2f`), and the SDK's `math.h` (the port's `host/compat/math.h`) maps
-those names to the game's functions (`melee_powf` and so on), so a gameplay
-mod computes with the same math as the game.
+The game computes with its own math: the console's `sinf`, `cosf`, `tanf`,
+`logf`, and the game's `atanf`, `atan2f`, `acosf`, `asinf`, `powf`, `expf`. The
+SDK's `math.h` (the port's `host/compat/math.h`) maps those names to the
+game's functions (`melee_sinf` and so on), so a gameplay mod computes with the
+same math as the game, and gets the same bits on every platform. `sqrtf`,
+`sqrt` and `fmodf` stay the C library's: IEEE makes them exact everywhere.
 
 A compiled mod fits only the game layout it was built against: any change to a
 game header gives a new layout id, and mods are rebuilt for it.
 
-`examples/` holds two mods:
+`examples/` holds three mods:
+
+- `damage-log` is cosmetic. It logs each match and every hit's damage, from
+  three events, with a hit count in `TGG_STATE`.
 
 - `lcancel-trainer` is cosmetic. It logs whether each aerial landing was
   L-canceled.
@@ -228,6 +266,23 @@ The `mods` test loads eleven mods into a stand-in game marked by the same
 - an accepted mod's declared state is listed, and a mod of files alone loads.
 
 The `example-*` tests build each example against the SDK the build wrote.
+
+## Synctest (unfinished)
+
+`TGG_SYNCTEST=1` runs each logic frame of a match twice, from a saved state,
+and compares checksums (`host/synctest.c`). It saves the game's `.data` and
+`.bss` (between `host/game_begin.c` and `host/game_end.c`), MEM1, the
+converted archives, the host's sound voices and every `TGG_STATE` variable,
+and holds interrupts while a frame runs: alarms wait for the frame
+boundary and the GX draw-done callback for the end of the hold.
+
+It doesn't get through a match yet. Holding alarms deadlocks a frame that
+waits for an ARAM transfer (a fighter's entry animation loading motion data,
+`lbArq_80014BD0`), since the transfer completes as an alarm. The next step
+is to let alarms run and skip a frame in which anything was delivered, which
+needs `aurora_arq_deliver`, `aurora_dvd_deliver` and `aurora_card_deliver`
+to report whether they delivered anything. A frame that waits for the display
+is already skipped.
 
 ## Limits
 

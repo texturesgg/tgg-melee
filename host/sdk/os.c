@@ -33,10 +33,49 @@ void host_os_init(void)
     is_game_thread = 1;
 }
 
+/* Set while synctest runs a frame it may run again, so nothing outside the
+ * frame changes game state in it: alarms wait for the frame boundary, and
+ * interrupt callbacks from other threads (GX draw done) wait for the hold
+ * to end */
+static int held;
+#define DEFERRED_MAX 64
+static void (*deferred[DEFERRED_MAX])(void);
+static int deferred_count;
+
+static void deliver_alarms(void);
+
+void host_hold_interrupts(bool hold)
+{
+    BOOL intr = OSDisableInterrupts();
+    held = hold;
+    if (!hold) {
+        for (int i = 0; i < deferred_count; i++) {
+            deferred[i]();
+        }
+        deferred_count = 0;
+    }
+    OSRestoreInterrupts(intr);
+}
+
+bool host_interrupt_deferred(void (*callback)(void))
+{
+    BOOL intr = OSDisableInterrupts();
+    bool defer = held != 0;
+    if (defer) {
+        if (deferred_count == DEFERRED_MAX) {
+            OSPanic(__FILE__, __LINE__, "more than %d interrupts held",
+                    DEFERRED_MAX);
+        }
+        deferred[deferred_count++] = callback;
+    }
+    OSRestoreInterrupts(intr);
+    return defer;
+}
+
 static void deliver_alarms(void)
 {
     static __thread int delivering;
-    if (is_game_thread && !delivering) {
+    if (is_game_thread && !delivering && !held) {
         delivering = 1;
         host_run_alarms();
         delivering = 0;

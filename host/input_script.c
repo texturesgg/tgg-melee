@@ -179,6 +179,7 @@ void host_run_controls_frame(unsigned frame)
     }
     if (exit_frame != 0 && frame >= exit_frame) {
         host_frame_stats_report();
+        host_synctest_report();
         fprintf(stderr, "exit at frame %u\n", frame);
         fflush(stderr);
         _exit(0);

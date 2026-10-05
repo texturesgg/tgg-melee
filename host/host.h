@@ -14,11 +14,25 @@ void host_clock_init(void);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);
+/* While held, nothing outside the game thread's own work changes game
+ * state: re-enabling interrupts runs no alarms (the frame boundary still
+ * does), and interrupt callbacks from other threads are queued until the
+ * hold ends. For synctest, which runs frames twice. */
+void host_hold_interrupts(bool hold);
+/* For an interrupt callback another thread calls, with interrupts
+ * disabled: true when interrupts are held, and the callback is queued to
+ * run when the hold ends. */
+bool host_interrupt_deferred(void (*callback)(void));
 
 /* sdk/audio.c */
 /* Mixes the audio frames due and runs the game's AX callback after each;
  * called with interrupts masked, where the AX interrupt would have run. */
 void host_audio_pump(void);
+/* Calls fn for each piece of the voices' state, which the game's sound
+ * code keeps in step with its own, so rollback saves and restores them
+ * with the game. */
+void host_audio_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
+                           void* user);
 
 /* paths.c */
 /* Where the port keeps things. Each returns a string that stays valid. */
@@ -68,6 +82,10 @@ HostPackStatus host_archives_check(const TggConvert* ctx, const char* path);
 /* Converts every archive on the disc into a pack at `path`, in parallel,
  * printing progress. */
 bool host_archives_build(const TggConvert* ctx, const char* path);
+/* Calls fn for each converted copy the game has loaded, which it writes
+ * into, so rollback saves and restores them. */
+void host_archives_each(void (*fn)(uint8_t* copy, size_t size, void* user),
+                        void* user);
 
 /* mods.c */
 /* Loads the mods: reads their manifests and records, converts their
@@ -75,6 +93,14 @@ bool host_archives_build(const TggConvert* ctx, const char* path);
  * libraries and patches their hooks, registers their files with the disc
  * and runs their init functions. Must run before the game reads the disc. */
 void host_mods_load(const TggConvert* ctx);
+
+/* synctest.c */
+/* Runs one logic frame of the simulation. Under TGG_SYNCTEST=1, in a
+ * match, it saves the game's state, runs the frame, restores the state,
+ * runs it again as a re-run frame, and compares the two. */
+void host_sim_step(void (*step)(void));
+/* Prints the synctest summary, if it ran. */
+void host_synctest_report(void);
 
 /* dol.c */
 /* Copies what the game keeps in its executable (the fonts) from the disc's
