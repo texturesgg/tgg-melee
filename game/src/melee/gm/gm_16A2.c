@@ -302,10 +302,17 @@ void fn_80169A84(u8 arg0, s8* arg1, s8* arg2)
         do {
             s8* q;
             u8 tmp;
+#ifdef TARGET_PC
+            q = lbl_8046B488.x1C0 + HSD_Randi(0x1B);
+            tmp = *q;
+            i += 1;
+            *q = (u8) *p;
+#else
             q = &lbl_8046B488.x0 + HSD_Randi(0x1B);
             tmp = q[0x1C0];
             i += 1;
             q[0x1C0] = (u8) *p;
+#endif
             *p = tmp;
             p += 1;
         } while (i < CKind_Playable_Count);
@@ -333,7 +340,11 @@ void fn_80169A84(u8 arg0, s8* arg1, s8* arg2)
             p = arg1;
             arg1 = arg2;
             while (*arg1 != -2) {
+#ifdef TARGET_PC
+                while ((result = (q = lbl_8046B488.x1C0 + idx)[0]) == -1) {
+#else
                 while ((result = (q = &lbl_8046B488.x0 + idx)[0x1C0]) == -1) {
+#endif
                     idx = (idx + 1) % 27;
                 }
                 result = Player_800325C8(result, 0);
