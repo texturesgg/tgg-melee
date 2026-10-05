@@ -6,7 +6,8 @@ Logs each match, and every hit's damage. It shows:
 - state that rolls back: a hit count declared with `TGG_STATE`
 - why `tgg_log` needs no rollback checks: it drops lines while frames are re-run
 
-It's cosmetic. It only reads what the events give it.
+It only reads what the events give it, but like every mod with code it counts toward the
+mod-set id.
 
 ## Build and run
 
@@ -26,7 +27,7 @@ TGG_MODS_DIR=$PWD/build/mods ~/tgg-melee/build/tgg-melee ~/melee.iso
 Play a VS match. The log shows:
 
 ```text
-mods: tgg.damage-log 0.2.0 (cosmetic)
+mods: tgg.damage-log 0.2.0 (counted: code)
 ...
 tgg.damage-log: match start
 tgg.damage-log: P2 took 7.0%, now at 7.0% (hit 1)

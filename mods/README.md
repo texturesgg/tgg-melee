@@ -29,8 +29,8 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
 2. Each mods folder's manifest is read, and its library's records are read from the file
    without loading it. A mod built for another game layout or API, or naming a game
    symbol the game doesn't have, is refused here, before any of its code runs.
-3. Each mod's files are converted to the native layout (cached). A mod whose gameplay file
-   or own archive doesn't convert is refused.
+3. Each mod's files are converted to the native layout (cached). A mod whose own archive,
+   or any file but a menu or trophy one, doesn't convert is refused.
 4. The load order is fixed: mods by id, bytewise, except that a mod loads after every mod
    it depends on, and built-in modules come first. A mod whose dependency is missing,
    refused or out of range is refused, and so is one that replaces a function an earlier
@@ -41,7 +41,9 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
    The function's own code is never touched, so it stays callable as the original.
 6. The accepted mods' files are served through aurora's disc overlay; for a path more than
    one replaces, the later mod in load order wins.
-7. Each mod's `TGG_INIT` runs, in load order, and the mod-set id is computed.
+7. Each mod's `TGG_INIT` runs, in load order, and the mod-set id is computed from the
+   counted mods (every mod with code, and a mod of files alone only when one of its
+   files can affect play) and their files.
 
 Refusal is per mod and the log says why. A refused mod's library is never loaded.
 
@@ -54,14 +56,16 @@ conflicting with one, and a mod folder named by a built-in module's id is refuse
 module is on unless its environment variable is `0`, `off`, `no` or `false`, and one that's
 off isn't loaded at all.
 
-| Module | Turn it off | What it does | Class |
-|---|---|---|---|
-| `tgg.ucf` 0.84.0 | `TGG_UCF=0` | UCF as Slippi's build of 0.84 has it: the eight codes (UCF Dashback, DBOOC SquatRv Fix, Pad Buffer + 1.0 Cardinals, SDI, Shield Drop, Shield Drop Extended, Shield SDI, Tumble) with their thresholds, frame windows and order against the game's own code. Not the CSS indicator text | gameplay |
-| `tgg.unlocks` 1.0.0 | `TGG_UNLOCK_ALL=0` | a new save starts with every character, stage, unlockable and trophy unlocked | cosmetic |
+| Module | Turn it off | What it does |
+|---|---|---|
+| `tgg.ucf` 0.84.0 | `TGG_UCF=0` | UCF as Slippi's build of 0.84 has it: the eight codes (UCF Dashback, DBOOC SquatRv Fix, Pad Buffer + 1.0 Cardinals, SDI, Shield Drop, Shield Drop Extended, Shield SDI, Tumble) with their thresholds, frame windows and order against the game's own code. Not the CSS indicator text |
+| `tgg.unlocks` 1.0.0 | `TGG_UNLOCK_ALL=0` | a new save starts with every character, stage, unlockable and trophy unlocked |
 
 A module is one source file that defines `TGG_BUILTIN_MODULE` (a C identifier naming its
 section of records) before including `tgg/builtin.h`, and has one
-`TGG_BUILTIN(id, version, TGG_GAMEPLAY or TGG_COSMETIC, env)` record. The build picks up
+`TGG_BUILTIN(id, version, env)` record. Like any mod with code, a module counts toward the
+mod-set id, `tgg.unlocks` too: it only writes save data, but nothing proves a save can't
+reach a match. The build picks up
 every `builtin/*.c`. A module uses only the public API: if one needs something the API
 doesn't have, the API gets it.
 

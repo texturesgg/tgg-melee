@@ -10,7 +10,7 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Hooks](hooks.md): before, after and replace; statics; what can't be hooked
 - [State and rollback](state-and-rollback.md): `TGG_STATE`, the rules for simulation code, synctest
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
-- [Manifest and packaging](manifest.md): ids, versions, dependencies, cosmetic or gameplay
+- [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
 - [Package format](package-format.md): the bytes behind it all, for tools
 

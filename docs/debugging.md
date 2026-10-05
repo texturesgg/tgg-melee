@@ -13,20 +13,22 @@ At startup the loader says what it did:
 ```text
 mods: loading from /home/you/.local/share/tgg-melee/mods
 mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794
-mods: tgg.ucf 0.84.0 (built in, gameplay)
-mods: tgg.unlocks 1.0.0 (built in, cosmetic)
-mods: tgg.lcancel-trainer 0.2.0 (cosmetic)
+mods: tgg.ucf 0.84.0 (built in, counted: code)
+mods: tgg.unlocks 1.0.0 (built in, counted: code)
+mods: tgg.lcancel-trainer 0.2.0 (counted: code)
 mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
 mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
 mods: gmMainLib_8015F600: 0 before, 1 after
 mods: ftCo_LandingAir_IASA: 0 before, 1 after
 mods: 3 of 4 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 tgg.lcancel-trainer: online
-mods: mod-set id 46e25aff03b790c6, from tgg.ucf and 0 gameplay files
+mods: mod-set id cf45eac75ea15782, from tgg.ucf, tgg.unlocks, tgg.lcancel-trainer and 0 counted files
 ```
 
 - One line per refused mod, saying why.
-- One line per loaded mod, in load order, with its version and netplay class.
+- One line per loaded mod, in load order, with its version and its class: whether it counts
+  toward the mod-set id, and why (`counted: code`, `counted: files that can affect play`,
+  `counted: a dependency of <id>`, or `free: data only`).
 - One line per hooked function: how many before and after hooks, and who replaces it.
 - A count of mods and files, then each mod's `TGG_INIT` output, then the mod-set id.
 
@@ -58,7 +60,8 @@ other mod, carries on. What the messages mean:
 | `an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'` | Fix the `id` in `manifest.json`. |
 | `its manifest.json is not valid JSON` | Check for a trailing comma. |
 | `its manifest needs a version, such as "1.0.0"` | Add `"version"`. |
-| `X/files/Y didn't convert: ...` | A fighter, stage or item file, or an archive in `assets/`, isn't a valid archive ([files and assets](files-and-assets.md#what-gets-refused)). |
+| `its manifest has a "netplay" field, which this game no longer reads` | Remove the field. The game works out what counts toward the mod-set id itself ([manifest](manifest.md#what-counts-for-netplay)). |
+| `X/files/Y didn't convert: ...` | A file that can affect play (anything but a menu or trophy file, so a costume too), or an archive in `assets/`, isn't a valid archive ([files and assets](files-and-assets.md#what-gets-refused)). |
 
 A folder without a `manifest.json` is skipped (`no manifest.json; skipped`), and a folder
 whose name starts with a dot is skipped silently.

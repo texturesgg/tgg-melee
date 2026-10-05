@@ -126,8 +126,9 @@ Installers read it to tell which packages fit a build.
 ## Manifest
 
 `manifest.json` sits beside the library in the installed folder and in the
-package zip. The loader reads `api`, `id`, `version`, `entry`, `netplay` and
-`depends`, and ignores any other field.
+package zip. The loader reads `api`, `id`, `version`, `entry` and
+`depends`. A manifest with a `netplay` field is refused: the loader works out
+what counts toward the mod-set id itself. It ignores any other field.
 
 | Field | Written by | Meaning |
 |---|---|---|
@@ -136,7 +137,6 @@ package zip. The loader reads `api`, `id`, `version`, `entry`, `netplay` and
 | `name` | author | shown to players |
 | `version` | author | a [semantic version](https://semver.org); enters the mod-set id as written |
 | `entry` | author | the library's file name; default `mod.so` when that file exists. A mod without a library ships files alone |
-| `netplay` | author | `gameplay` or `cosmetic`; missing means gameplay |
 | `depends` | author | `{ "mod-id": "range" }` for every mod this one needs, imports included |
 | `description`, `license` | author | optional |
 | `game_abi`, `target` | packer | the library's layout id and target triple |
@@ -150,10 +150,14 @@ leftmost non-zero part, at least 1.2), `~1.2` (the same minor, at least 1.2),
 `>=1.2`, or `*`. Versions compare by major, minor and patch; a pre-release or
 build suffix is ignored.
 
-A mod counts as gameplay when its manifest says so, when it replaces a game
-function, or when it replaces a fighter, stage or item file (`Pl??.dat`,
-`PlCo.dat`, `Pl??AJ.dat`, `Gr*`, `It*`). A mod a gameplay mod depends on
-counts as gameplay too.
+A mod is counted, which puts it in the mod-set id, when it has code (a library; a
+built-in module always does), or when one of its files can affect play. Every
+file does except the menu and trophy archives in the disc's root (`Mn*.dat`,
+`Mn*.usd`, `Ty*.dat`, `Ty*.usd`), so a costume (`PlMrNr.dat`) counts: its
+skeleton places the bones that hit and hurt boxes are measured from. A mod a
+counted mod depends on is counted too. The log gives each mod's class and why,
+as `counted: code`, `counted: files that can affect play`, `counted: a
+dependency of <id>` or `free: data only`.
 
 ## Installed layout
 
@@ -176,10 +180,11 @@ Before and after hooks on one function stack.
 
 ## Mod-set id
 
-The loader hashes each loaded gameplay mod in load order: its id, a NUL, its
+The loader hashes each counted mod in load order: its id, a NUL, its
 version, a NUL and the SHA-256 of its library (32 zero bytes for a mod without
-one); then each fighter, stage or item file the overlay serves, in byte order
-of their disc paths: the path, a NUL and the file's SHA-256. The first 16 hex
+one); then each file the overlay serves that counts (a file that can affect play,
+and every file of a counted mod), in byte order of their disc paths: the path, a
+NUL and the file's SHA-256. The first 16 hex
 digits of the SHA-256 over that are the mod-set id, empty when there is
 nothing to hash. It is what netplay peers compare.
 

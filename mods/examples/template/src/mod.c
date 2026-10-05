@@ -1,7 +1,7 @@
 /* A starting point for a mod. Give it your own id in manifest.json, then
  * swap what's below for your own code. docs/writing-mods.md covers the rest.
  *
- * Cosmetic: it only logs.
+ * It only logs.
  */
 #include "tgg/events.h"
 

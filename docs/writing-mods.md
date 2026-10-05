@@ -84,17 +84,16 @@ The decomp is the documentation. A few places to start:
 Many functions still have address names like `ftCo_80099794`. They work the same as named
 ones.
 
-## Netplay class: cosmetic or gameplay
+## Netplay
 
-Every mod is one or the other. A gameplay mod changes how a match plays, so players can
-only play each other with the same gameplay mods; a cosmetic one doesn't, and doesn't have
-to match. You say which in the manifest, and the game checks it: a mod that replaces a
-function, subscribes to an event it can change, replaces a fighter, stage or item file, or
-is depended on by a gameplay mod counts as gameplay whatever its manifest says. The log
-shows which each mod is. [Manifest and packaging](manifest.md) has the details.
-
-The game can't tell what a before or after hook does, though. If one changes anything the
-match uses (a fighter's position, a timer, the RNG), set `"netplay": "gameplay"` yourself.
+Every mod with code counts toward the mod-set id, which players compare before they play
+each other, so they have to run the same code mods. That goes for a mod that only displays
+things too: it can still give one player information the other doesn't have, like an
+opponent's missed L-cancels. You don't declare anything, and a manifest with a `netplay`
+field is refused. The log says how each mod counted. [Manifest and
+packaging](manifest.md#what-counts-for-netplay) has the details, and [synctest's per-mod
+check](state-and-rollback.md#checking-a-mod-with-synctest) tells you which of your mods
+changes the game.
 
 ## Building
 
@@ -129,7 +128,7 @@ They load first, show up in the log as `built in`, and conflict with mods the sa
 conflict with each other. They're worth reading:
 
 - [`unlocks.c`](../mods/builtin/unlocks.c) is a single after hook.
-- [`ucf.c`](../mods/builtin/ucf.c) is a full gameplay mod: three events (`fighter_input`,
+- [`ucf.c`](../mods/builtin/ucf.c) is a full-size mod: three events (`fighter_input`,
   `fighter_turn`, `fighter_check`), two replacements, and per-controller state in
   `TGG_STATE`.
 

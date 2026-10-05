@@ -4,7 +4,7 @@ The smallest useful mod, to copy and start from. It logs a line when the game st
 one each time a fighter appears.
 
 ```text
-manifest.json    the mod's id, name, version and netplay class
+manifest.json    the mod's id, name and version
 CMakeLists.txt   builds src/ against tgg-melee's SDK
 src/mod.c        the code
 ```

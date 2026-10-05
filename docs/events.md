@@ -28,9 +28,6 @@ parameters, and the `tgg_*` structs.
 - **Sim or present.** Sim events run inside the game's logic frame and again whenever
   frames are re-run after a rollback. Present events run once per displayed frame and never
   during a re-run. See [state and rollback](state-and-rollback.md).
-- **Adjusting is gameplay.** A mod that subscribes to an event it can change
-  (`fighter_input`, `fighter_turn`, `fighter_check`, `fighter_damage`) counts as gameplay,
-  whatever its manifest says.
 - **Free when unused.** An event nobody subscribes to costs the game a check of a count.
 
 ## Every event

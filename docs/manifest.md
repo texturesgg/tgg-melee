@@ -8,7 +8,6 @@ Every mod has a `manifest.json` in its folder:
   "id": "me.combo-counter",
   "name": "Combo counter",
   "version": "1.2.0",
-  "netplay": "cosmetic",
   "depends": { "me.combo-core": "^1.0" },
   "description": "Counts combos.",
   "license": "MIT"
@@ -21,13 +20,13 @@ Every mod has a `manifest.json` in its folder:
 | `id` | the mod's id: 1 to 64 of `a-z`, `0-9`, `.`, `-` and `_` |
 | `name` | the name players see |
 | `version` | a [semantic version](https://semver.org), like `1.2.0` |
-| `netplay` | `gameplay` or `cosmetic`; missing means gameplay |
 | `depends` | the mods this one needs, each with a version range |
 | `entry` | the library's file name, when it isn't `mod.so`. Leave it out |
 | `description`, `license` | optional |
 
-The game reads `api`, `id`, `version`, `entry`, `netplay` and `depends`, and ignores any
-other field.
+The game reads `api`, `id`, `version`, `entry` and `depends`, and ignores any other
+field, except `netplay`: that field is gone, and a manifest that still has it is refused
+(see [below](#what-counts-for-netplay)).
 
 ## Ids
 
@@ -39,45 +38,58 @@ Mods load in the order of their ids, compared byte by byte, except that a mod al
 after the mods it depends on. Load order decides the order hooks and event subscribers run
 in, which mod's `TGG_INIT` runs first, and which mod wins a file two of them replace.
 
-## Cosmetic or gameplay
+## What counts for netplay
 
-A **gameplay** mod changes how a match plays. Players can only play each other with the
-same gameplay mods, at the same versions and builds. A **cosmetic** mod doesn't change the
-match, so it doesn't need to match: a costume, a trainer that only logs, a HUD.
+Two players can only play each other when they run the same game, so the game works out
+what has to match. You don't say anything in the manifest, and the game doesn't take your
+word for it: a manifest with a `netplay` field is refused, with a message that says to
+remove it.
 
-Set `netplay` to what the mod is. The game counts a mod as gameplay, whatever its manifest
-says, if it:
+**Every mod with code counts.** Native code can do anything, and even a mod that only
+displays things can give one player an edge, like showing an opponent's missed L-cancels.
+So players have to run the same code mods, at the same versions and builds. The modules
+built into the port count the same way, `tgg.unlocks` too: it only writes save data, but
+nothing proves a save can't reach a match.
 
-- replaces a game function (`TGG_REPLACE`),
-- subscribes to an event it can change (`fighter_input`, `fighter_turn`, `fighter_check`,
-  `fighter_damage`),
-- replaces a fighter, stage or item file ([files and assets](files-and-assets.md)), or
-- is something a gameplay mod depends on.
+**A mod of files alone doesn't count, unless one of its files can affect play.** The files
+that can differ between players are the menu and trophy archives (`Mn*.dat`, `Mn*.usd`,
+`Ty*.dat`, `Ty*.usd`, in the disc's root). Only menu code loads them, outside a match, and
+what the menus pick reaches a match as fighter, stage and costume numbers. Every other file
+counts, and so does the mod that replaces it. That includes costumes: a costume file holds
+the fighter's skeleton, and the bones are where hit and hurt boxes are measured from, so a
+different one can change what hits what. See [files and assets](files-and-assets.md#files-and-netplay).
 
-The game can't see what a before or after hook does, so it trusts the manifest there. If a
-hook changes anything the match uses, say `gameplay`.
+**A mod that a counted mod depends on counts too**, since its code may read what it
+provides.
 
-The log lists each mod with its class:
+The log says which each mod is and why:
 
 ```text
-mods: tgg.ucf 0.84.0 (built in, gameplay)
-mods: tgg.damage-log 0.2.0 (cosmetic)
-mods: tgg.landing-lag-x2 0.1.0 (gameplay)
+mods: tgg.ucf 0.84.0 (built in, counted: code)
+mods: tgg.unlocks 1.0.0 (built in, counted: code)
+mods: tgg.damage-log 0.2.0 (counted: code)
+mods: me.menu-art 1.0.0 (free: data only)
+mods: me.stage-skin 1.0.0 (counted: files that can affect play)
+mods: me.combo-art 1.0.0 (counted: a dependency of me.combo-counter)
 ```
 
 ## The mod-set id
 
-From the gameplay mods, the game computes a mod-set id: a hash of each gameplay mod's id,
-version and library, in load order, plus every fighter, stage and item file a mod replaces.
-It's what two players compare to know they're running the same game. Cosmetic mods aren't
-in it. The log prints it after loading:
+From the counted mods, the game computes a mod-set id: a hash of each one's id, version
+and library, in load order, plus every file that counts (and every file of a counted mod).
+It's what two players compare to know they're running the same game. Free mods aren't in
+it. The log prints it after loading:
 
 ```text
-mods: mod-set id 7ce87f6b0cc15a83, from tgg.ucf, tgg.landing-lag-x2 and 0 gameplay files
+mods: mod-set id f4e09d0aaee168b4, from tgg.ucf, tgg.unlocks, tgg.damage-log, tgg.landing-lag-x2, tgg.lcancel-trainer and 0 counted files
 ```
 
-UCF is in it, so players with UCF on and off don't match. Rebuilding a gameplay mod changes
-its library, and so the id, even if the code is the same.
+UCF and unlocks are in it, so players with either on and off don't match. Rebuilding a
+counted mod changes its library, and so the id, even if the code is the same.
+
+To see which of your mods changes the game while it runs, use the per-mod check in
+[synctest](state-and-rollback.md#checking-a-mod-with-synctest). It's a tool for you, not a
+rule: every code mod counts either way.
 
 ## Dependencies
 
