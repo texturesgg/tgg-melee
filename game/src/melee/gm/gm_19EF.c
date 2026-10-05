@@ -576,8 +576,13 @@ void fn_8019F9C4(u32 arg0)
     {
         s32 j;
 
+#ifdef TARGET_PC
+        j = 10;
+        ptr = &lbl_80479A98.x4_u.x0.x28.jobj_slots[j];
+#else
         ptr = &((HSD_JObj**) &lbl_80479A98)[j = 10];
         ptr += 10;
+#endif
 
         for (; j > 0; j--, ptr--) {
             if (j > lbl_80479A98.x70) {

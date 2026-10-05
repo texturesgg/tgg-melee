@@ -170,6 +170,14 @@ typedef struct grZe_BubbleState {
 // one grZe_BubbleState. They're consecutive only in the GameCube's data
 // layout, so on PC they're views into one block.
 static grZe_BubbleState grZe_Bubbles;
+
+#ifdef TARGET_PC
+/// Retail hands the bubble code the stage GObj as its #Ground, so the pop
+/// sound handle lands in the GObj's x20 word: its upper `gxlink_prios` half
+/// there, but the lower half on PC, which selects the GX links the GObj draws
+/// on. The bubble code gets this stand-in instead.
+static Ground grZe_SoundCarrier;
+#endif
 #define grZe_8049F140 (grZe_Bubbles.positions)
 #define grZe_8049F158 (grZe_Bubbles.positions + 2)
 #define grZe_8049F170 (grZe_Bubbles.bubbles)
@@ -761,6 +769,9 @@ void grZebes_801D93D8(Ground_GObj* arg) {}
 
 static void stageGObj5_OnInit(Ground_GObj* gobj)
 {
+#ifdef TARGET_PC
+    grZe_SoundCarrier.x20[0] = 0;
+#endif
     Ground_StartMapAnim(gobj);
 }
 
@@ -1817,7 +1828,11 @@ s32 grZebes_801DB3CC(HSD_GObj* gobj)
     int i;
     for (i = 0; i < 20; i++) {
         if (base[i].x00_active != 0 &&
+#ifdef TARGET_PC
+            grZebes_801DB088(&grZe_SoundCarrier, i) != 0)
+#else
             grZebes_801DB088((Ground*) gobj, i) != 0)
+#endif
         {
             popped = 1;
         }

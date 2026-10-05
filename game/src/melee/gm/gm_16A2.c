@@ -20,11 +20,17 @@ struct gm_8016A22C_header {
     /* 0x0A2 */ u8 xA2[0x124 - 0xA2];
 };
 
+#ifdef TARGET_PC
+/// The console keeps this at lbl_8046B488+0x1BC, which on PC is the upper half
+/// of the 8-byte #lbl_8046B488_t::x1B8.
+static GmEventPlayerInitCallback gm_event_player_init_cb;
+#else
 struct lbl_8046B488_event_player_init_cb_t {
     char pad_0[0x1BC];
     GmEventPlayerInitCallback event_player_init_cb;
 };
 ASSERT_SIZE(struct lbl_8046B488_event_player_init_cb_t, 0x1C0);
+#endif
 
 struct lbl_8046B488_t* gm_1601_GetUnkData(void)
 {
@@ -296,10 +302,17 @@ void fn_80169A84(u8 arg0, s8* arg1, s8* arg2)
         do {
             s8* q;
             u8 tmp;
+#ifdef TARGET_PC
+            q = lbl_8046B488.x1C0 + HSD_Randi(0x1B);
+            tmp = *q;
+            i += 1;
+            *q = (u8) *p;
+#else
             q = &lbl_8046B488.x0 + HSD_Randi(0x1B);
             tmp = q[0x1C0];
             i += 1;
             q[0x1C0] = (u8) *p;
+#endif
             *p = tmp;
             p += 1;
         } while (i < CKind_Playable_Count);
@@ -327,7 +340,11 @@ void fn_80169A84(u8 arg0, s8* arg1, s8* arg2)
             p = arg1;
             arg1 = arg2;
             while (*arg1 != -2) {
+#ifdef TARGET_PC
+                while ((result = (q = lbl_8046B488.x1C0 + idx)[0]) == -1) {
+#else
                 while ((result = (q = &lbl_8046B488.x0 + idx)[0x1C0]) == -1) {
+#endif
                     idx = (idx + 1) % 27;
                 }
                 result = Player_800325C8(result, 0);
@@ -574,9 +591,13 @@ void gm_8016A21C(StartMeleeRules* arg0)
 static inline GmEventPlayerInitCallback*
 gm_8016A404_event_player_init_cb(struct lbl_8046B488_t* gp)
 {
+#ifdef TARGET_PC
+    return &gm_event_player_init_cb;
+#else
     struct lbl_8046B488_event_player_init_cb_t* state =
         (struct lbl_8046B488_event_player_init_cb_t*) gp;
     return &state->event_player_init_cb;
+#endif
 }
 
 static inline struct gm_8016A22C_header*
@@ -606,6 +627,9 @@ void gm_8016A22C(s8 k0, s8 k1, s8 k2, u8 a3, u8 a4, u8 a5, int mode, int a7,
     u8 x7_tmp;
 
     memzero(gp, 0x1C0);
+#ifdef TARGET_PC
+    gm_event_player_init_cb = NULL;
+#endif
 
     lbl_8046B488.x0 = k0;
     lbl_8046B488.x1 = k1;
@@ -851,12 +875,18 @@ void fn_8016A4C8(void)
                     Player_SetUnk4D(spawn_slot, tmp);
                     Player_SetFlagsAEBit1(spawn_slot, 1);
                 }
+#ifdef TARGET_PC
+                if (gm_event_player_init_cb != NULL) {
+                    gm_event_player_init_cb(spawn_slot, lbl_8046B488.x7);
+                }
+#else
                 if (((struct lbl_8046B488_event_player_init_cb_t*) gp)
                         ->event_player_init_cb != NULL)
                 {
                     ((struct lbl_8046B488_event_player_init_cb_t*) gp)
                         ->event_player_init_cb(spawn_slot, lbl_8046B488.x7);
                 }
+#endif
                 Player_SetStructFunc(spawn_slot, fn_8016A488);
                 Player_80031AD0(spawn_slot);
                 ifStatus_802F6508(spawn_slot);

@@ -910,7 +910,7 @@ void mnDiagram2_Think(HSD_GObj* gobj)
             HSD_GObjProc_RemoveProc(HSD_GObj_CurrentInvokedProc);
             proc = HSD_GObj_SetupProc(gobj, mnDiagram2_OnAnimComplete, 0);
             proc->flags_3 = HSD_GObj_804D783C;
-            HSD_JObjSetFlagsAll(((HSD_JObj**) data)[4], JOBJ_HIDDEN);
+            HSD_JObjSetFlagsAll(data->x10, JOBJ_HIDDEN);
             if (data->header_text != NULL) {
                 HSD_SisLib_803A5CC4(data->header_text);
                 data->header_text = NULL;
@@ -990,12 +990,22 @@ void mnDiagram2_Create(int arg0)
                       user_data);
 
     i = (offset = 0);
+#ifdef TARGET_PC
+    // x8 through right_arrow are 15 consecutive pointers
+    cursor = &user_data->x8;
+    do {
+        lb_80011E24(jobj, cursor, i, -1);
+        i++;
+        cursor++;
+    } while (i < 15);
+#else
     cursor = (HSD_JObj**) user_data + i;
     do {
         lb_80011E24(jobj, cursor + 2, i, -1);
         i++;
         cursor++;
     } while (i < 15);
+#endif
 
     HSD_GObj_SetupProc(gobj, mnDiagram2_Think, 0);
 

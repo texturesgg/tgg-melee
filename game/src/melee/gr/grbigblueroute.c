@@ -42,8 +42,13 @@ struct grBigBlueRoute_YakumonoParam {
     f32 x4C;
 };
 
+/// An #HSD_JObj seen through its next pointer.
 struct grBigBlueRoute_8020DA9C_t {
+#ifdef TARGET_PC
+    char pad_0[offsetof(HSD_JObj, next)];
+#else
     /* +0 */ char pad_0[0x8];
+#endif
     /* +8 */ HSD_JObj* x8;
 };
 
