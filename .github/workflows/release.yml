@@ -37,7 +37,8 @@ jobs:
       - name: Run the released executable on this runner's glibc
         run: |
           mkdir -p /tmp/unpacked
-          tar -xzf dist/tgg-melee-*-x86_64-linux.tar.gz -C /tmp/unpacked
+          # [0-9]: the game archive, not tgg-melee-sdk-*
+          tar -xzf dist/tgg-melee-[0-9]*-x86_64-linux.tar.gz -C /tmp/unpacked
           for exe in /tmp/unpacked/tgg-melee-*/tgg-melee; do "$exe" --version; done
 
       - name: Attach to a draft release
