@@ -26,6 +26,28 @@
 #include <sysdolphin/baselib/quatlib.h>
 #include <sysdolphin/baselib/tobj.h>
 
+#ifdef TARGET_PC
+#include <melee/ft/types.h>
+#include <melee/it/types.h>
+
+/// A collider as #Fighter_x1670_t and Item::xB6C_vars hold it. The HSD_JObj*
+/// at 0x10 is 8 bytes on PC, which moves the position and the stride.
+struct lb_Collider {
+    char pad_00[0x0C];
+    f32 radius;
+    char pad_10[offsetof(Fighter_x1670_t, x18) - 0x10];
+    Vec3 position;
+    char pad_tail[sizeof(Fighter_x1670_t) - offsetof(Fighter_x1670_t, x18) -
+                  sizeof(Vec3)];
+};
+
+STATIC_ASSERT(sizeof(struct lb_Collider) == sizeof(Fighter_x1670_t));
+STATIC_ASSERT(sizeof(struct lb_Collider) == sizeof(struct xB6C_t));
+STATIC_ASSERT(offsetof(struct lb_Collider, radius) ==
+              offsetof(Fighter_x1670_t, v2));
+STATIC_ASSERT(offsetof(struct lb_Collider, position) ==
+              offsetof(struct xB6C_t, xB84));
+#else
 struct lb_Collider {
     /* 0x00 */ char pad_00[0x0C];
     /* 0x0C */ f32 radius;
@@ -33,6 +55,7 @@ struct lb_Collider {
     /* 0x18 */ Vec3 position;
     /* 0x24 */ char pad_24[0x04];
 };
+#endif
 
 const struct lb_803B7280_t {
     Vec3 v0;
