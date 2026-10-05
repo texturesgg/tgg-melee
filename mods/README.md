@@ -98,9 +98,9 @@ reaches the entry pad. The loader refuses a hook on a static the compiler also c
 inlined call sites aren't flagged.
 
 `tgg_mod_game` also writes the SDK to `<build>/tgg-melee-sdk` on every build, rewriting only
-what changed (`cmake/TggSdk.cmake`): the game's headers, the mod API, `layout.h`,
-`tgg-game-sdk.json`, `symbols.txt` and `TggMod.cmake`. The layout id hashes every game
-header the SDK ships and the game's compile options, so any change to one gives a new id
+what changed (`cmake/TggSdk.cmake`): the game's headers, the game's source in `game/`, the mod
+API, `layout.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`, `TggMod.cmake`
+and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
 and mods are rebuilt. The port's own headers (`host/`) aren't shipped and don't count.
 
 ## Testing

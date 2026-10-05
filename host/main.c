@@ -14,6 +14,12 @@
 /* gmmain.c: the game's main(), renamed on the PC */
 int melee_main(void);
 
+/* Written by the build (mods/cmake/TggSdk.cmake) */
+extern const char tgg_game_version[];
+extern const char tgg_game_abi[];
+extern const char tgg_game_api_version[];
+extern const char tgg_game_target[];
+
 static void log_message(AuroraLogLevel level, const char* module,
                         const char* message, unsigned int len)
 {
@@ -64,10 +70,15 @@ int main(int argc, char* argv[])
     setvbuf(stdout, NULL, _IOLBF, 0);
 
     /* --build-pack: make the pack of converted archives and exit. A pack
-     * that is current is made again. */
+     * that is current is made again. --version: say which build this is. */
     bool build_only = false;
     const char* iso = getenv("TGG_MELEE_ISO");
     for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--version") == 0) {
+            printf("tgg-melee %s (game layout %s, mod API %s, %s)\n", tgg_game_version,
+                   tgg_game_abi, tgg_game_api_version, tgg_game_target);
+            return 0;
+        }
         if (strcmp(argv[i], "--build-pack") == 0) {
             build_only = true;
         } else if (argv[i][0] != '-') {
@@ -76,7 +87,8 @@ int main(int argc, char* argv[])
     }
     if (iso == NULL) {
         fprintf(stderr,
-                "usage: tgg-melee [--build-pack] <Melee NTSC 1.02 disc image>\n");
+                "usage: tgg-melee [--build-pack] <Melee NTSC 1.02 disc image>\n"
+                "       tgg-melee --version\n");
         return 1;
     }
 

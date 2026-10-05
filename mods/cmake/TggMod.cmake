@@ -13,9 +13,18 @@
 #   Builds a mod into ${TGG_MODS_DIR}/<id>/, ready to copy into the game's
 #   mods folder: mod.so, the manifest, and the mod's files/, assets/ and
 #   include/ folders when it has them. The defaults follow a mod repository's
-#   layout: every src/**/*.c, sorted, and manifest.json.
+#   layout: every src/**/*.c, sorted, and manifest.json. After each build it
+#   checks the library (TggCheck.cmake): a mod linking against something the
+#   game doesn't export, or needing a newer glibc than the game runs on,
+#   fails to build.
+#
+# TGG_MOD_DEBUG=ON builds mods with -O0 -g instead of -O2, for gdb.
 
 set(TGG_MODS_DIR "${CMAKE_BINARY_DIR}/mods" CACHE PATH "Where mod packages are built")
+option(TGG_MOD_DEBUG "Build mods with -O0 -g, for debugging" OFF)
+# compile_commands.json in the build folder, for clangd (the template's .clangd
+# points it there).
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # The C compiler's target triple, without the vendor field when it says
 # nothing (unknown, pc): x86_64-linux-gnu.
@@ -59,7 +68,13 @@ function(tgg_use_sdk dir)
         message(FATAL_ERROR "tgg_use_sdk: ${name} was built with ${compiler} for "
             "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours}")
     endif()
-    foreach(field include_dirs definitions options)
+    # The SDK's options (-ftrivial-auto-var-init) need GCC 12. The layout
+    # doesn't depend on the GCC version: the x86-64 ABI fixes it.
+    if(CMAKE_C_COMPILER_VERSION VERSION_LESS 12)
+        message(FATAL_ERROR "tgg_use_sdk: mods build with GCC 12 or later; this is GCC "
+            "${CMAKE_C_COMPILER_VERSION}")
+    endif()
+    foreach(field include_dirs definitions options force_includes libraries)
         set(${field})
         string(JSON n LENGTH "${json}" ${field})
         if(n GREATER 0)
@@ -71,9 +86,16 @@ function(tgg_use_sdk dir)
         endif()
     endforeach()
     list(TRANSFORM include_dirs PREPEND "${dir}/")
+    list(TRANSFORM force_includes PREPEND "${dir}/")
+    string(JSON glibc GET "${json}" glibc)
+    string(JSON symbols GET "${json}" symbols)
     set(TGG_SDK_INCLUDES "${include_dirs}" PARENT_SCOPE)
     set(TGG_SDK_DEFINITIONS "${definitions}" PARENT_SCOPE)
     set(TGG_SDK_OPTIONS "${options}" PARENT_SCOPE)
+    set(TGG_SDK_FORCE_INCLUDES "${force_includes}" PARENT_SCOPE)
+    set(TGG_SDK_LIBRARIES "${libraries}" PARENT_SCOPE)
+    set(TGG_SDK_GLIBC "${glibc}" PARENT_SCOPE)
+    set(TGG_SDK_SYMBOLS "${dir}/${symbols}" PARENT_SCOPE)
     set(TGG_SDK_TARGET "" PARENT_SCOPE)
 endfunction()
 
@@ -115,14 +137,29 @@ function(tgg_add_mod name)
     # A provider's own TGG_API declarations become exports (tgg/mod.h).
     string(MAKE_C_IDENTIFIER "${id}" self)
     target_compile_definitions(${target} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
-    # -O2 whatever the build type, as the registry builds mods.
-    target_compile_options(${target} PRIVATE ${TGG_SDK_OPTIONS} -O2)
+    # -O2 whatever the build type, as the registry builds mods, unless this
+    # is a build for debugging.
+    if(TGG_MOD_DEBUG)
+        set(opt -O0 -g)
+    else()
+        set(opt -O2)
+    endif()
+    target_compile_options(${target} PRIVATE ${TGG_SDK_OPTIONS} ${opt})
+    foreach(file IN LISTS TGG_SDK_FORCE_INCLUDES)
+        target_compile_options(${target} PRIVATE "SHELL:-include \"${file}\"")
+    endforeach()
+    target_link_libraries(${target} PRIVATE ${TGG_SDK_LIBRARIES})
     if(TGG_SDK_TARGET)
         add_dependencies(${target} ${TGG_SDK_TARGET})
     endif()
 
     # The copy runs after a link, so a manifest edit has to relink the mod.
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
+            -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=${TGG_SDK_GLIBC}"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggCheck.cmake"
+        VERBATIM)
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
         VERBATIM)

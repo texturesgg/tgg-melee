@@ -10,6 +10,9 @@ typedef void (*jmp_t)(void);
 typedef jmp_t jtbl_t[];
 
 #ifndef MWERKS_GEKKO
+/* math.h first: glibc before 2.40 declares its own __fabs there, which the
+ * macro below would turn into a second fabsf. */
+#include <math.h>
 /* Reciprocal sqrt estimate; callers Newton-refine it as 1/sqrt. */
 #define __frsqrte(x) (1.0 / sqrt(x))
 #define sqrtf__Ff(x) sqrtf(x)

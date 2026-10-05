@@ -6,8 +6,9 @@
  *               [--exclude <lib.so>]... [--export <name>]...
  *
  * symbols.txt goes in the SDK: every function and variable of the game a
- * mod can name, statics as "file.c:name", so a mod's build can check its
- * names. exports.list is the linker's dynamic list for the executable: the
+ * mod can name, statics as "file.c:name", and the mod runtime's functions
+ * (each --export name), so a mod's build can check the names it hooks and
+ * the symbols it links against. exports.list is the linker's dynamic list for the executable: the
  * game's global functions and variables, which mods link against, and each
  * --export name. Names a library given with --exclude defines (libc and
  * libm) stay unexported, so libraries the game loads keep calling their
@@ -284,7 +285,8 @@ int main(int argc, char** argv)
         "# \"file.c:name\". \"copied\" marks a static function the compiler also\n"
         "# copied for some of its callers, which can't be hooked. \"local\" marks\n"
         "# a global the game doesn't export (a libc name), which mods can't\n"
-        "# link against.\n");
+        "# link against. \"runtime\" marks a function of the mod runtime, which\n"
+        "# mods call and can't hook.\n");
     for (size_t i = 0; i < g_n_syms; i++) {
         const sym* s = &g_syms[i];
         if (i > 0 && strcmp(s->name, g_syms[i - 1].name) == 0) {
@@ -294,6 +296,10 @@ int main(int argc, char** argv)
                                              sizeof *g_excluded, by_string) != NULL;
         fprintf(f, "%s %s%s%s\n", s->func ? "func" : "data", s->name, s->copied ? " copied" : "",
             local ? " local" : "");
+    }
+    qsort(extra, n_extra, sizeof *extra, by_string);
+    for (size_t i = 0; i < n_extra; i++) {
+        fprintf(f, "func %s runtime\n", extra[i]);
     }
     fclose(f);
 

@@ -7,6 +7,7 @@ one each time a fighter appears.
 manifest.json    the mod's id, name and version
 CMakeLists.txt   builds src/ against tgg-melee's SDK
 src/mod.c        the code
+.clangd          points clangd at the build's compile_commands.json
 ```
 
 ## Make it yours
@@ -33,3 +34,6 @@ TGG_MODS_DIR=$PWD/build/mods ~/tgg-melee/build/tgg-melee ~/melee.iso
 The log shows `my-mod: hello` at startup and `my-mod: P1 spawned` when a match starts.
 
 Add `.c` files under `src/` as the mod grows: every `src/**/*.c` is built in.
+
+Editors that use clangd (VS Code with the clangd extension, Zed, Neovim) get completion and
+go-to-definition across the mod and the game after the first build.

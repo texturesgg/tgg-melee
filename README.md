@@ -44,6 +44,33 @@ pack and exits. Saves are in `~/.local/share/tgg-melee/USA/`.
 Controllers go through SDL, the official GameCube adapter included. The game's log goes
 to the terminal.
 
+## Releases
+
+A release is a build for Linux x86-64 that runs without Nix. `scripts/release.sh` makes one
+in `dist/` (run it in `nix develop`), and CI makes one for every `v*` tag and attaches it to
+a draft GitHub release (`.github/workflows/release.yml`):
+
+- `tgg-melee-<version>-x86_64-linux.tar.gz`: the game. Unpack it anywhere and run
+  `tgg-melee <disc image>`. It needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora
+  35 and newer) and what any desktop has: X11 or Wayland, a Vulkan driver, PulseAudio or
+  ALSA, and udev. zlib and zstd come with it, in `lib/`.
+- `tgg-melee-sdk-<version>-x86_64-linux.tar.gz`: the SDK for that build, with the game's
+  source in `game/`. Mods build against it with `-DTGG_SDK=<the unpacked folder>`.
+- `tgg-melee-<version>-x86_64-linux-debug.tar.gz`: the debug info, `tgg-melee.debug`.
+  Unpack it over the game and gdb finds it.
+- `release.json` (the version, layout id, the GCC and nixpkgs revision it was built with,
+  and each archive's size and SHA-256) and `SHA256SUMS`.
+
+Versions are the tags, `v0.x.y`. A release that changes the layout id is a new minor
+version, and a patch release keeps it, so mods built for 0.3.0 load on 0.3.2.
+`tgg-melee --version` prints the version and layout id.
+
+A release is the same Nix build with `-DTGG_PORTABLE=ON`: the C++ runtime is linked in,
+calls to glibc functions newer than 2.34 go to their older versions
+(`host/glibc_compat.c`), and the script points the executable at the system's
+`/lib64/ld-linux-x86-64.so.2` and its own `lib/`. It refuses a build that needs a newer
+glibc or names the Nix store. Mods are held to the same glibc by the SDK.
+
 ## Settings
 
 Until there's a settings screen, these are environment variables:

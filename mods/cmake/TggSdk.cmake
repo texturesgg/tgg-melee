@@ -6,16 +6,22 @@
 # The SDK is a folder that can move anywhere, its paths relative to it:
 #   tgg-game-sdk.json     what a mod is compiled with (docs/package-format.md)
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
+#   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
+#   examples/             the example mods, the template among them
 #   symbols.txt           the game's symbols (written by tgg-symbols)
-#   include/tgg/          the mod API, and layout.h with the layout id
-#   include/game/<n>/     every header of the game's n-th include directory
+#   include/tgg/          the mod API, layout.h with the layout id, and
+#                         glibc.h, which every mod source is compiled with
+#   compile_flags.txt     the flags, for clangd and other editors reading the SDK
+#   game/                 the game's source directory, whole: headers and code
+#   include/game/<n>/     every header of the game's other include directories
 #
 # The layout id is the first 16 hex digits of a SHA-256 over every header the
 # SDK ships, which is every header on the game's include path but the port's
-# own private directories (by its path in the SDK and its contents), the
-# game's definitions and options, the compiler family, the target processor,
-# the pointer size and the target triple. Any change to a game header gives a
-# new id, and mods are rebuilt for it.
+# own private directories (by its directory's place on the include path, its
+# path within it and its contents), the game's definitions and options, the
+# compiler family, the target processor, the pointer size and the target
+# triple. Any change to a game header gives a new id, and mods are rebuilt
+# for it.
 include("${inputs}")
 
 function(write_if_changed path content)
@@ -50,7 +56,10 @@ foreach(opt IN LISTS opts)
     endif()
 endforeach()
 
-# The game's headers, copied; copies of headers the game no longer has go.
+# The game's headers, copied; copies of files the game no longer has go.
+# The game's source directory is copied whole, .c files too, to game/: the
+# game's code to read, under the names this build has. Only its headers count
+# toward the layout id.
 set(layout "")
 set(include_dirs)
 set(kept)
@@ -72,21 +81,30 @@ foreach(dir IN LISTS includes)
     if(is_private)
         continue()
     endif()
-    file(GLOB_RECURSE headers RELATIVE "${dir}" "${dir}/*.h")
-    list(SORT headers)
-    foreach(header IN LISTS headers)
-        set(copy "${sdk}/include/game/${n}/${header}")
+    cmake_path(COMPARE "${dir}" EQUAL "${source}" is_source)
+    if(is_source)
+        set(place "game")
+        file(GLOB_RECURSE files RELATIVE "${dir}" "${dir}/*")
+    else()
+        set(place "include/game/${n}")
+        file(GLOB_RECURSE files RELATIVE "${dir}" "${dir}/*.h")
+    endif()
+    list(SORT files)
+    foreach(file IN LISTS files)
+        set(copy "${sdk}/${place}/${file}")
         get_filename_component(sub "${copy}" DIRECTORY)
         file(MAKE_DIRECTORY "${sub}")
-        file(COPY_FILE "${dir}/${header}" "${copy}" ONLY_IF_DIFFERENT)
-        file(SHA256 "${copy}" digest)
-        string(APPEND layout "${n}/${header} ${digest}\n")
+        file(COPY_FILE "${dir}/${file}" "${copy}" ONLY_IF_DIFFERENT)
         list(APPEND kept "${copy}")
+        if(file MATCHES "\\.h$")
+            file(SHA256 "${copy}" digest)
+            string(APPEND layout "${n}/${file} ${digest}\n")
+        endif()
     endforeach()
-    list(APPEND include_dirs "include/game/${n}")
+    list(APPEND include_dirs "${place}")
     math(EXPR n "${n} + 1")
 endforeach()
-file(GLOB_RECURSE present "${sdk}/include/game/*")
+file(GLOB_RECURSE present "${sdk}/include/game/*" "${sdk}/game/*")
 list(REMOVE_ITEM present ${kept})
 if(present)
     file(REMOVE ${present})
@@ -105,11 +123,28 @@ string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
 set(api_version "${api_major}.${CMAKE_MATCH_1}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
-foreach(header mod.h events.h)
+foreach(header mod.h events.h glibc.h)
     file(COPY_FILE "${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}"
         ONLY_IF_DIFFERENT)
 endforeach()
 file(COPY_FILE "${mod_cmake}" "${sdk}/TggMod.cmake" ONLY_IF_DIFFERENT)
+file(COPY_FILE "${check_cmake}" "${sdk}/TggCheck.cmake" ONLY_IF_DIFFERENT)
+
+# The example mods, the template among them, to start from without the
+# repository. Only what the examples have: copies of removed files go.
+file(GLOB_RECURSE example_files RELATIVE "${examples}" "${examples}/*")
+set(kept_examples)
+foreach(file IN LISTS example_files)
+    get_filename_component(sub "${sdk}/examples/${file}" DIRECTORY)
+    file(MAKE_DIRECTORY "${sub}")
+    file(COPY_FILE "${examples}/${file}" "${sdk}/examples/${file}" ONLY_IF_DIFFERENT)
+    list(APPEND kept_examples "${sdk}/examples/${file}")
+endforeach()
+file(GLOB_RECURSE present "${sdk}/examples/*")
+list(REMOVE_ITEM present ${kept_examples})
+if(present)
+    file(REMOVE ${present})
+endif()
 write_if_changed("${sdk}/include/tgg/layout.h"
 "/* Written by the ${name} build: the game layout and target mods are built for. */
 #ifndef TGG_LAYOUT_H
@@ -119,6 +154,22 @@ write_if_changed("${sdk}/include/tgg/layout.h"
 #endif
 ")
 
+# clangd reads compile_flags.txt for every file below it, with relative paths
+# from its folder, so the game's code in game/ can be browsed with
+# go-to-definition wherever the SDK is. clang doesn't know GCC's
+# scalar_storage_order attribute.
+set(flags "-xc")
+foreach(opt IN LISTS options)
+    string(APPEND flags "\n${opt}")
+endforeach()
+foreach(def IN LISTS defs)
+    string(APPEND flags "\n-D${def}")
+endforeach()
+foreach(dir IN LISTS include_dirs)
+    string(APPEND flags "\n-I${dir}")
+endforeach()
+write_if_changed("${sdk}/compile_flags.txt" "${flags}\n-Wno-unknown-attributes\n")
+
 json_list(include_dirs ${include_dirs})
 json_list(definitions ${defs})
 json_list(options ${options})
@@ -127,13 +178,18 @@ write_if_changed("${sdk}/tgg-game-sdk.json"
   \"api\": \"tgg-melee/${api_major}\",
   \"api_version\": \"${api_version}\",
   \"name\": \"${name}\",
+  \"version\": \"${version}\",
   \"game_abi\": \"${abi}\",
   \"compiler\": \"${compiler}\",
+  \"compiler_version\": \"${compiler_version}\",
   \"processor\": \"${processor}\",
   \"target\": \"${target}\",
   \"include_dirs\": ${include_dirs},
   \"definitions\": ${definitions},
   \"options\": ${options},
+  \"force_includes\": [\"include/tgg/glibc.h\"],
+  \"libraries\": [\"m\"],
+  \"glibc\": \"${glibc}\",
   \"symbols\": \"symbols.txt\"
 }
 ")
@@ -142,9 +198,11 @@ write_if_changed("${bin}/game_info.c"
 "/* Written by the ${name} build: what the mod loader checks mods against. */
 const char tgg_game_abi[] = \"${abi}\";
 const char tgg_game_target[] = \"${target}\";
+const char tgg_game_version[] = \"${version}\";
+const char tgg_game_api_version[] = \"${api_version}\";
 
 /* Read from the executable by installers: the manifest API, the layout id,
- * the game's name and the target, each NUL-terminated. */
+ * the game's name, the target and the game's version, each NUL-terminated. */
 __attribute__((used, retain, section(\"tgg_port\"))) static const char tgg_port_info[] =
-    \"tgg-melee/${api_major}\\0${abi}\\0${name}\\0${target}\";
+    \"tgg-melee/${api_major}\\0${abi}\\0${name}\\0${target}\\0${version}\";
 ")

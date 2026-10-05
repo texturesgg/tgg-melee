@@ -45,7 +45,7 @@ other mod, carries on. What the messages mean:
 | `built for game layout X, this game is Y; rebuild it` | The port changed since you built the mod. Rebuild the mod against the current `build/tgg-melee-sdk`. |
 | `built against mod API X, this game has Y` | The same: rebuild against the current SDK. |
 | `its library wasn't built against this game's SDK` | Build with `tgg_add_mod` from the SDK, or include `tgg/mod.h` in at least one source file. |
-| `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't export, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. |
+| `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't export, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. `tgg_add_mod` catches this when it builds the mod. |
 | `can't hook X: it is not a symbol of the game` | A misspelled `_NAMED` string, or a function the port doesn't build. Check `symbols.txt`. |
 | `can't hook X: it is static in more than one file; name it file.c:symbol` | Use `"file.c:X"`. |
 | `can't hook X: it has no entry pad (it isn't game code, or isn't a function)` | Only the game's own functions can be hooked ([hooks](hooks.md#what-cant-be-hooked)). |
@@ -71,17 +71,18 @@ whose name starts with a dot is skipped silently.
 - Check the hook lines in the log. If your function isn't listed, the mod didn't load, or
   the hook is in a source file that wasn't built.
 - The game may not call that function where you think it does. Read the caller in
-  `game/src` and hook further up.
+  the game's source (the SDK's `game/` folder) and hook further up.
 - The compiler may have inlined the call ([hooks](hooks.md#what-cant-be-hooked)).
 - A plain `_NAMED` string can mean a different function than you expect. Use `file.c:name`.
 
 ## gdb
 
-The port builds with debug info. Build your mod with it too, and run the game under gdb
-(`nix shell nixpkgs#gdb` if you don't have it):
+The port builds with debug info. Build your mod with it too (`TGG_MOD_DEBUG=ON` builds it
+with `-O0 -g` instead of `-O2`), and run the game under gdb (`nix shell nixpkgs#gdb` if you
+don't have it):
 
 ```sh
-cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk -DCMAKE_C_FLAGS=-g
+cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk -DTGG_MOD_DEBUG=ON
 cmake --build build
 gdb --args ~/tgg-melee/build/tgg-melee ~/melee.iso
 ```

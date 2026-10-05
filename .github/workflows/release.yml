@@ -1,0 +1,45 @@
+# Builds a release for each version tag (v0.3.1) and attaches it to a draft
+# GitHub release, which is published by hand. scripts/release.sh does the
+# work; it needs no game files: the DWARF build of game/ and the converter's
+# types come from the source alone.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions:
+  contents: write
+
+jobs:
+  linux-x86_64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          # git describe reads the tag
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        run: nix develop --command scripts/release.sh
+
+      - name: Run the released executable on this runner's glibc
+        run: |
+          mkdir -p /tmp/unpacked
+          tar -xzf dist/tgg-melee-*-x86_64-linux.tar.gz -C /tmp/unpacked
+          /tmp/unpacked/tgg-melee-*/tgg-melee --version
+
+      - name: Attach to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "tgg-melee ${GITHUB_REF_NAME#v}" \
+            --notes "Game layout $(python3 -c 'import json; print(json.load(open("dist/release.json"))["game_abi"])')" \
+            dist/*.tar.gz dist/release.json dist/SHA256SUMS

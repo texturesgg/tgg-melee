@@ -94,14 +94,15 @@ exported function or variable of that name, or else the one static with that nam
 names repeat across files (most stage files have their own `stageGObj0_OnInit`), and a mod
 naming one of those plainly is refused. Some names are both: there's an exported `doEnter`
 and several static ones, and plain `doEnter` means the exported one. Use `file.c:name`
-whenever you mean a static. `build/tgg-melee-sdk/symbols.txt` lists every name a mod can
+whenever you mean a static. The SDK's `symbols.txt` lists every name a mod can
 use, one per line.
 
 ## What can't be hooked
 
 - **Anything that isn't the game's own code.** The C library, the GameCube SDK functions
   the port provides (`OS*`, `GX*`, `PAD*`), and the port's own host code have no entry pad.
-  If it's not a `func` line in `symbols.txt`, it can't be hooked.
+  If it's not a `func` line in `symbols.txt`, or it's marked `runtime` (the mod API's own
+  functions), it can't be hooked.
 - **Statics the compiler copied.** GCC sometimes makes a private copy of a static function
   for some of its callers, and calls to the copy would skip your hook. `symbols.txt` marks
   those `copied`, and a mod hooking one is refused.

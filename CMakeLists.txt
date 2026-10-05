@@ -211,12 +211,34 @@ target_link_libraries(tgg-melee PRIVATE
 target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
 add_dependencies(tgg-melee tgg_data)
 
+# The release's version, shown by --version and written to the SDK. Release
+# builds (scripts/release.sh) set it from the tag.
+set(TGG_VERSION "dev" CACHE STRING "The version this build reports")
+
+# An executable for other Linux distributions (scripts/release.sh): it needs
+# glibc 2.34 or later and libgcc_s from the system, and nothing else: the C++
+# runtime is linked in. Calls to glibc functions newer than 2.34 go
+# to their older versions (host/glibc_compat.c).
+option(TGG_PORTABLE "Build an executable that runs on other Linux distributions" OFF)
+if(TGG_PORTABLE)
+    target_sources(tgg-melee PRIVATE host/glibc_compat.c)
+    set(TGG_GLIBC_WRAPPED
+        acosf acoshf asinf atan2f atanhf coshf log10f sinhf cosh sinh
+        __isoc23_strtol __isoc23_strtoll __isoc23_strtoul __isoc23_strtoull
+        __isoc23_wcstol __isoc23_sscanf __isoc23_fscanf __isoc23_vsscanf
+        strlcpy strlcat wcslcpy wcslcat arc4random pidfd_spawnp pidfd_getpid)
+    list(TRANSFORM TGG_GLIBC_WRAPPED PREPEND "-Wl,--wrap=")
+    target_link_options(tgg-melee PRIVATE ${TGG_GLIBC_WRAPPED}
+        -static-libstdc++)
+endif()
+
 # Mods (mods/): the game is compiled so mods can hook it, the executable
 # loads them and exports what they link against, and the build writes the
 # SDK they build against to tgg-melee-sdk/.
 add_subdirectory(mods)
 file(GLOB TGG_BUILTIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/builtin/*.c")
-tgg_mod_game(melee tgg-melee NAME tgg-melee
+tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
+    SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES})
 

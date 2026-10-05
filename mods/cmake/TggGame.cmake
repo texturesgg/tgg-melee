@@ -1,11 +1,15 @@
 # Making a game hookable and writing its SDK.
 #
-# tgg_mod_game(<game library> <executable> NAME <name>
-#              [BUILTIN <sources>...] [PRIVATE_INCLUDES <dirs>...])
+# tgg_mod_game(<game library> <executable> NAME <name> [VERSION <version>]
+#              [SOURCE <dir>] [BUILTIN <sources>...] [PRIVATE_INCLUDES <dirs>...])
 #   Compiles the game library so mods can hook it, links the mod runtime
 #   into the executable with the game's symbols exported, and writes the SDK
 #   mods build against to <build dir>/<name>-sdk/ on every build. Mods built
 #   in the same directory (tgg_add_mod) use the game's headers in place.
+#   VERSION is the game's own version (default "dev"), which the SDK and the
+#   executable's tgg_port section carry.
+#   SOURCE is the game's source directory, one of its include directories:
+#   the SDK carries it whole, code included, for mod makers to read.
 #   BUILTIN sources are modules built into the executable (tgg/builtin.h),
 #   compiled as the game is and loaded as mods are. PRIVATE_INCLUDES are
 #   include directories only the port's own code uses: the SDK doesn't ship
@@ -21,7 +25,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME" "BUILTIN;PRIVATE_INCLUDES")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE" "BUILTIN;PRIVATE_INCLUDES")
     set(hook_flags
         -fPIC
         -fpatchable-function-entry=5,0
@@ -32,6 +36,9 @@ function(tgg_mod_game game exe)
         -fno-inline-small-functions)
     if(NOT arg_NAME)
         message(FATAL_ERROR "tgg_mod_game(${game} ${exe}): NAME is required")
+    endif()
+    if(NOT arg_VERSION)
+        set(arg_VERSION dev)
     endif()
     set(here "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
     cmake_path(SET mods_include NORMALIZE "${here}/../include")
@@ -52,14 +59,23 @@ function(tgg_mod_game game exe)
     string(REPLACE ";" "|" hook_regex "${hook_regex}")
     string(REPLACE "," "$<COMMA>" hook_regex "${hook_regex}")
     set(opts "-std=gnu17;$<FILTER:$<TARGET_PROPERTY:${game},COMPILE_OPTIONS>,EXCLUDE,${hook_regex}>")
+    # The oldest glibc release builds run on (TGG_PORTABLE), and so the newest
+    # symbol version a mod may ask glibc for.
+    set(glibc 2.34)
     file(GENERATE OUTPUT "${bin}/sdk-inputs.cmake" CONTENT
 "set(sdk [==[${sdk}]==])
 set(bin [==[${bin}]==])
 set(name [==[${arg_NAME}]==])
+set(version [==[${arg_VERSION}]==])
+set(source [==[${arg_SOURCE}]==])
+set(glibc [==[${glibc}]==])
 set(mods_include [==[${mods_include}]==])
 set(private_includes [==[${arg_PRIVATE_INCLUDES}]==])
 set(mod_cmake [==[${here}/TggMod.cmake]==])
+set(check_cmake [==[${here}/TggCheck.cmake]==])
 set(compiler [==[${CMAKE_C_COMPILER_ID}]==])
+set(compiler_version [==[${CMAKE_C_COMPILER_VERSION}]==])
+set(examples [==[${here}/../examples]==])
 set(processor [==[${CMAKE_SYSTEM_PROCESSOR}]==])
 set(pointer [==[${CMAKE_SIZEOF_VOID_P}]==])
 set(target [==[${target}]==])
@@ -99,6 +115,9 @@ set(opts [==[${opts}]==])
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)
     add_custom_target(${arg_NAME}-symbols ALL DEPENDS "${sdk}/symbols.txt" "${bin}/exports.list")
+    # The SDK is whole once its symbols are written: mods built here check
+    # their libraries against them.
+    add_dependencies(${arg_NAME}-sdk ${arg_NAME}-symbols)
 
     # Built-in modules: compiled as the game is, linked into the executable.
     if(arg_BUILTIN)
@@ -125,6 +144,10 @@ set(opts [==[${opts}]==])
     set(TGG_SDK_INCLUDES "${includes};${sdk}/include" PARENT_SCOPE)
     set(TGG_SDK_DEFINITIONS "${defs}" PARENT_SCOPE)
     set(TGG_SDK_OPTIONS "${opts}" PARENT_SCOPE)
+    set(TGG_SDK_FORCE_INCLUDES "${mods_include}/tgg/glibc.h" PARENT_SCOPE)
+    set(TGG_SDK_LIBRARIES m PARENT_SCOPE)
+    set(TGG_SDK_GLIBC ${glibc} PARENT_SCOPE)
+    set(TGG_SDK_SYMBOLS "${sdk}/symbols.txt" PARENT_SCOPE)
     set(TGG_SDK_TARGET ${arg_NAME}-sdk PARENT_SCOPE)
     message(STATUS "${arg_NAME}: mod SDK in ${sdk}")
 endfunction()

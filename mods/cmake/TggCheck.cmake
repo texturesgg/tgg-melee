@@ -1,0 +1,61 @@
+# Checks a mod's library for what the game would refuse at load, so the build
+# fails instead of the game; tgg_add_mod runs it after each build:
+#
+#   cmake -D library=<mod.so> -D nm=<nm> -D symbols=<symbols.txt>
+#         -D glibc=<oldest glibc> -P TggCheck.cmake
+#
+# - Every symbol the library takes from the game must be one the game
+#   exports: a line of symbols.txt without "file.c:" and not marked "local".
+#   The GameCube SDK functions the game calls (OSReport, VIGetRetraceCount)
+#   are the port's own, and mods can't link against them.
+# - No glibc symbol version may be newer than the oldest glibc the game runs
+#   on, or the mod would load where it was built and be refused on older
+#   systems.
+#
+# A library that fails is deleted, so it can't be installed by mistake.
+foreach(var library nm symbols glibc)
+    if(NOT DEFINED ${var})
+        message(FATAL_ERROR "TggCheck.cmake: -D ${var}=... is required")
+    endif()
+endforeach()
+
+execute_process(COMMAND "${nm}" -D --undefined-only "${library}"
+    OUTPUT_VARIABLE undefined RESULT_VARIABLE failed ERROR_VARIABLE error)
+if(failed)
+    message(FATAL_ERROR "TggCheck.cmake: ${nm} failed on ${library}: ${error}")
+endif()
+file(READ "${symbols}" exported)
+
+set(problems)
+string(REPLACE "\n" ";" lines "${undefined}")
+foreach(line IN LISTS lines)
+    if(NOT line MATCHES "^ *[Uw] +([^@ ]+)(@+([^ ]+))?$")
+        continue()
+    endif()
+    set(name "${CMAKE_MATCH_1}")
+    set(version "${CMAKE_MATCH_3}")
+    if(version MATCHES "^GLIBC_([0-9.]+)$")
+        # Weak references too: the dynamic linker checks their versions as well.
+        if(CMAKE_MATCH_1 VERSION_GREATER glibc)
+            list(APPEND problems
+                "${name} needs glibc ${CMAKE_MATCH_1}, and the game runs on glibc ${glibc} and later")
+        endif()
+    elseif(NOT version AND NOT name MATCHES "^(__gmon_start__|_ITM_.*)$")
+        # A weak one (the GameCube SDK headers declare some weak) would be
+        # NULL, and calling it would crash.
+        string(FIND "${exported}" "\nfunc ${name}\n" func)
+        string(FIND "${exported}" "\ndata ${name}\n" data)
+        string(FIND "${exported}" "\nfunc ${name} runtime\n" runtime)
+        if(func EQUAL -1 AND data EQUAL -1 AND runtime EQUAL -1)
+            list(APPEND problems "${name} isn't something the game exports (symbols.txt)")
+        endif()
+    endif()
+endforeach()
+
+if(problems)
+    file(REMOVE "${library}")
+    list(JOIN problems "\n  " problems)
+    message(FATAL_ERROR "${library} wouldn't load:\n  ${problems}\n"
+        "Mods can use the game's own functions and variables and the C library. "
+        "The GameCube SDK functions the game calls (OS*, VI*, GX*, PAD*) are the port's.")
+endif()
