@@ -31,16 +31,17 @@ code run over a directory.
 The port needs two files beside the executable, which the build installs:
 
 - `types.bin`, the decomp's types in the compact form `melee-dat types export`
-  writes, made from the DWARF build (`nix build ./game#melee-dwarf`). Pass the
-  ELF with `-DMELEE_DWARF_ELF=<path>/melee.elf` (or `$MELEE_DWARF_ELF`) and
-  CMake builds `melee-dat` and exports it; `-DTGG_TYPES_FILE=<types.bin>`
-  uses an export you have.
+  writes, made from this tree's DWARF build of `game/` (`ninja -C build
+  dwarf`, which runs `nix build ./game#melee-dwarf`). CMake builds `melee-dat`
+  and exports again whenever the DWARF build changes. Rebuild the DWARF after
+  changing types or `DAT_*` annotations; the build warns when a game header is
+  newer than it. `-DMELEE_DWARF_ELF=<path>/melee.elf` (or `$MELEE_DWARF_ELF`)
+  uses another ELF, and `-DTGG_TYPES_FILE=<types.bin>` an export you have.
 - `dat_symbols.txt`, copied from `game/config/GALE01`.
 
 ```sh
 nix develop --command bash -c \
-  'cmake -S . -B build -G Ninja -DMELEE_DWARF_ELF=$PWD/game/build/melee-dwarf/melee.elf &&
-   ninja -C build tgg-melee'
+  'cmake -S . -B build -G Ninja && ninja -C build dwarf && ninja -C build'
 ```
 
 CMake builds the converter with a custom target that runs `cargo` (the
