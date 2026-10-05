@@ -2782,22 +2782,24 @@ bool ftCo_800A5944(Item* ip)
     }
     return false;
 }
-bool ftCo_800A5980_dontinline(Fighter* fp);
-bool ftCo_800A5980_dontinline(Fighter* fp)
+bool ftCo_800A5980_dontinline(Item* ip);
+bool ftCo_800A5980_dontinline(Item* ip)
 {
-    return ftCo_800A5980(fp);
+    return ftCo_800A5980(ip);
 }
 
-bool ftCo_800A5980(Fighter* fp)
+/// Retail only calls this with items and reads the field at 0x10, which is
+/// #Item::kind there (and #Fighter::motion_id in a fighter), so the kind is
+/// compared with these motion ids.
+bool ftCo_800A5980(Item* ip)
 {
-    if (fp->motion_id >= ftCo_MS_LandingFallSpecial &&
-        fp->motion_id < ftCo_MS_Attack100Start)
+    if (ip->kind >= ftCo_MS_LandingFallSpecial &&
+        ip->kind < ftCo_MS_Attack100Start)
     {
         return true;
     }
-    if (fp->motion_id == ftCo_MS_Furafura || fp->motion_id == ftCo_MS_Catch ||
-        fp->motion_id == ftCo_MS_CatchPull ||
-        fp->motion_id == ftCo_MS_CatchAttack)
+    if (ip->kind == ftCo_MS_Furafura || ip->kind == ftCo_MS_Catch ||
+        ip->kind == ftCo_MS_CatchPull || ip->kind == ftCo_MS_CatchAttack)
     {
         return true;
     }
@@ -6041,7 +6043,7 @@ void ftCo_800ADC28(Fighter* fp)
 
 static inline bool ftCo_ItemCheck(Item* ip)
 {
-    return ftCo_800A5980((Fighter*) ip);
+    return ftCo_800A5980(ip);
 }
 
 static inline f32 ftCo_800ADE48_inline0(f32 y)

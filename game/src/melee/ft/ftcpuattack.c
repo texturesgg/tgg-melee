@@ -2682,7 +2682,7 @@ int ftCo_800BB220(Fighter* fp, Item* ip, Vec3* arg2, f32 arg3)
         result = true;
         break;
     default:
-        result = ftCo_800A5980((Fighter*) ip);
+        result = ftCo_800A5980(ip);
         break;
     }
     if (result) {
