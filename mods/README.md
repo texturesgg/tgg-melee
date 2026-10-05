@@ -94,8 +94,13 @@ the loader reads the first time a mod names a static.
 
 GCC's early inliner still inlines trivial functions, and a call the compiler inlined never
 reaches the entry pad. The loader refuses a hook on a static the compiler also copied
-(`.constprop`, `.isra`, `.part`), and `symbols.txt` marks those `copied`. Functions with
-inlined call sites aren't flagged.
+(`.constprop`, `.isra`, `.part`), and `symbols.txt` marks those `copied`. `tgg-symbols` also
+reads the objects' DWARF (libdw) and marks functions that return a struct through a hidden
+pointer `sret`, and functions with inlined call sites `inlined sites=N`. It writes the same
+facts into `hookinfo.c`, which the executable links, so the loader can check a hook without
+the SDK: it refuses a before or after hook on an `sret` function, and warns about an `inlined`
+one (the hook only misses the inlined calls, which is no netplay risk). A function inlined at
+every call site has no symbol, and the loader says so instead of "not a symbol of the game".
 
 `tgg_mod_game` also writes the SDK to `<build>/tgg-melee-sdk` on every build, rewriting only
 what changed (`cmake/TggSdk.cmake`): the game's headers, the game's source in `game/`, the mod
@@ -152,7 +157,7 @@ The cost is about 5.5 million instructions a frame, mostly copying MEM1 twice
 - Linux x86-64 only. Windows and macOS need their own loader and dispatcher.
 - Hooks see at most eight stack arguments, variadic functions included. Long-double
   returns are not carried.
-- A function that returns a struct larger than 16 bytes takes a hidden pointer as its first
-  argument. Its before and after hooks see that pointer first and every argument one place
-  later; a replacement has the real signature and is unaffected.
+- A function that returns a struct in memory (larger than 16 bytes, or with a packed or
+  long double field) takes a hidden pointer as its first argument, so before and after hooks
+  on it are refused; a replacement has the real signature and is unaffected.
 - There's no sandbox: mods are native code.

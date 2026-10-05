@@ -43,7 +43,13 @@ foreach(line IN LISTS lines)
     elseif(NOT version AND NOT name MATCHES "^(__gmon_start__|_ITM_.*)$")
         # A weak one (the GameCube SDK headers declare some weak) would be
         # NULL, and calling it would crash.
+        # A function line may carry flags (sret, inlined, sites=N) before "local".
         string(FIND "${exported}" "\nfunc ${name}\n" func)
+        if(func EQUAL -1 AND name MATCHES "^[A-Za-z0-9_]+$")
+            if("${exported}" MATCHES "\nfunc ${name}( (sret|inlined|sites=[0-9]+))+\n")
+                set(func 0)
+            endif()
+        endif()
         string(FIND "${exported}" "\ndata ${name}\n" data)
         string(FIND "${exported}" "\nfunc ${name} runtime\n" runtime)
         if(func EQUAL -1 AND data EQUAL -1 AND runtime EQUAL -1)

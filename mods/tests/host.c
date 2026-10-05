@@ -103,6 +103,35 @@ int main(int argc, char** argv)
         refused_netplay += strcmp(tgg_mods_id(i), "test.r-netplay") == 0 && tgg_mods_refused(i);
     }
     expect(refused_netplay == 1, "a manifest with the removed netplay field is refused");
+    int sret_mod = -1;
+    for (int i = 0; i < tgg_mods_count(); i++) {
+        if (strcmp(tgg_mods_id(i), "test.s-sret") == 0) {
+            sret_mod = i;
+        }
+    }
+    expect(sret_mod >= 0 && tgg_mods_refused(sret_mod) && loaded("test.s-sret") < 0 &&
+               strstr(tgg_mods_refusal(sret_mod), "make_big") != NULL &&
+               strstr(tgg_mods_refusal(sret_mod), "hidden pointer") != NULL &&
+               strstr(tgg_mods_refusal(sret_mod), "TGG_REPLACE") != NULL,
+        "an after hook on a function returning a struct through a hidden pointer is refused, "
+        "naming the function and TGG_REPLACE");
+    expect(loaded("test.t-sretrep") >= 0, "a replacement of such a function loads");
+    const int inlined_mod = index_of("test.u-inlined");
+    expect(inlined_mod >= 0 && tgg_mods_warning(inlined_mod) != NULL &&
+               strstr(tgg_mods_warning(inlined_mod), "game.c:bump has 1 call site") != NULL,
+        "a hook on a function with an inlined call site loads, with a warning that counts them");
+    expect(tgg_mods_warning(index_of("test.a-stack")) == NULL,
+        "a hook on a function nothing inlined gets no warning");
+    int gone_mod = -1;
+    for (int i = 0; i < tgg_mods_count(); i++) {
+        if (strcmp(tgg_mods_id(i), "test.v-gone") == 0) {
+            gone_mod = i;
+        }
+    }
+    expect(gone_mod >= 0 && tgg_mods_refused(gone_mod) &&
+               strstr(tgg_mods_refusal(gone_mod), "game.c:twice") != NULL &&
+               strstr(tgg_mods_refusal(gone_mod), "no out-of-line body") != NULL,
+        "a hook on a function the compiler inlined everywhere is refused, with the reason");
     g_trace[0] = '\0';
 
     long (*volatile through_pointer)(long, long, long, long, long, long, long, long, long, long) =
@@ -127,6 +156,12 @@ int main(int argc, char** argv)
     expect(call_static(5) == 15 && strcmp(g_trace, "scaled:15;g.after:5;") == 0,
         "a static function is hooked and static data written, by file:name");
     expect(game2_level() == 7, "a static named in another file is left alone");
+
+    g_trace[0] = '\0';
+    expect(make_big(7).v[0] == 0 && make_big(7).v[4] == 0,
+        "the replacement of a struct-returning function runs");
+    expect(call_bump(5) == 12 && strcmp(g_trace, "u.before:5;") == 0,
+        "a hook on a partly inlined function sees the calls that reach it, not the inlined one");
 
     expect(strlen(tgg_mods_set_id()) == 16, "the counted mods give a mod-set id");
 

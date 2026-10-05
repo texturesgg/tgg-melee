@@ -84,6 +84,10 @@ TGG_HIDDEN const void* tgg_game_symbol(const char* symbol, const char** why);
  * (name.constprop.0, name.isra.0, name.part.0 in the same file), or NULL when
  * it has none. A .cold part is not a copy: callers still enter by the name. */
 TGG_HIDDEN const char* tgg_game_symbol_clone(const char* symbol);
+/* What the build found in the game's DWARF about a function: whether it
+ * returns a struct through a hidden pointer, and how many call sites the
+ * compiler inlined (symtab.c). */
+TGG_HIDDEN void tgg_game_hookinfo(const char* symbol, bool* sret, unsigned* sites);
 
 /* Events (events.c). */
 /* The id of the event named name, or -1. */

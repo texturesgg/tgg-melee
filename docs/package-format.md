@@ -157,7 +157,12 @@ or `data`, then the name a record uses (`file.c:name` for a static), then
 flags: `copied` for a static function the compiler also copied, which can't
 be hooked, `local` for a global the game doesn't export (a name libc
 defines), which mods can't link against, and `runtime` for a function of the
-mod runtime (`tgg_log_`), which mods call and can't hook.
+mod runtime (`tgg_log_`), which mods call and can't hook. Two flags come from the
+game's debug info: `sret` for a function that returns a struct through a hidden pointer
+(a before or after hook on it is refused), and `inlined` for a function with call sites the
+compiler inlined, followed by `sites=N` with their count (a hook on it loads with a
+warning). The flags come in the order `copied`, `sret`, `inlined sites=N`, `local`. A
+function the compiler inlined at every call has no line at all.
 
 ## Port section
 

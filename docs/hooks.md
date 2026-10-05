@@ -109,12 +109,17 @@ use, one per line.
 - **Calls the compiler inlined.** A call GCC inlined into its caller never reaches the
   function, so it never reaches your hook. The game is built to avoid this, but GCC still
   inlines very small functions, and `static inline` helpers in headers are usually inlined.
-  If your hook doesn't fire when you expect it to, look for that, and hook the caller
-  instead. `symbols.txt` doesn't flag these.
+  `symbols.txt` marks a function with inlined call sites `inlined`, with their count
+  (`sites=N`). A hook on one still loads, and the log warns with the count; the hook runs
+  for the calls that reach the function and misses the inlined ones. Hook the callers
+  instead if you need every call. A function the compiler inlined at every call has no body
+  and no symbol, so a hook on it is refused (`has no out-of-line body`); hook its callers.
 - **Functions with more than eight arguments on the stack**, or that return a `long double`.
-- **Struct returns larger than 16 bytes.** Such a function takes a hidden pointer as its
-  first argument. Its before and after hooks see that pointer first and every real argument
-  one place later. A replacement has the real signature and isn't affected.
+- **Before and after hooks on struct returns larger than 16 bytes.** Such a function takes
+  a hidden pointer as its first argument, so a before or after hook would see that pointer
+  first and every real argument one place later. `symbols.txt` marks these `sret`, and a
+  mod using `TGG_BEFORE` or `TGG_AFTER` on one is refused. Use `TGG_REPLACE`: it has the
+  real signature and isn't affected.
 
 ## Hooks and rollback
 

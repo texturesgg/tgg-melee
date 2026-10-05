@@ -51,6 +51,7 @@ typedef struct mod {
     bool builtin;      /* compiled into the executable: no library, no folder */
     const char* self;  /* a built-in module's address for tgg_log */
     char* refused; /* why, or NULL */
+    char* warning; /* the last thing the mod's records got a warning for, or NULL */
     dep* deps;
     int n_deps;
     /* The records as the file holds them; pointers are not relocated. */
@@ -531,6 +532,18 @@ static void refuse(mod* m, const char* fmt, ...)
     tgg_mods_log("%s: refused, %s", m->id, why);
 }
 
+static void warn(mod* m, const char* fmt, ...)
+{
+    char what[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(what, sizeof what, fmt, ap);
+    va_end(ap);
+    free(m->warning);
+    m->warning = xstrdup(what);
+    tgg_mods_log("%s: warning, %s", m->id, what);
+}
+
 /* Puts a mod in the mod-set id, keeping the first reason. */
 static void count(mod* m, const char* why)
 {
@@ -633,6 +646,23 @@ static void check_records(mod* m)
             if (m->pads[i] == NULL) {
                 refuse(m, "can't hook %s: it %s", d->symbol, why);
                 break;
+            }
+            {
+                bool sret;
+                unsigned sites;
+                tgg_game_hookinfo(d->symbol, &sret, &sites);
+                if (sret && d->kind != TGG_KIND_REPLACE) {
+                    refuse(m,
+                        "can't hook %s with %s: it returns a struct through a hidden pointer, "
+                        "which shifts its arguments; use TGG_REPLACE",
+                        d->symbol, d->kind == TGG_KIND_BEFORE ? "TGG_BEFORE" : "TGG_AFTER");
+                    break;
+                }
+                if (sites > 0) {
+                    warn(m, "%s has %u call site%s the compiler inlined; the hook doesn't run "
+                            "for %s",
+                        d->symbol, sites, sites == 1 ? "" : "s", sites == 1 ? "it" : "them");
+                }
             }
             if (d->kind == TGG_KIND_REPLACE) {
                 for (int e = 0; e < i; e++) {
@@ -877,14 +907,24 @@ const char* tgg_mods_path(int i)
     return g_mods[i].path;
 }
 
-bool tgg_mods_builtin(int i)
+int tgg_mods_builtin(int i)
 {
     return g_mods[i].builtin;
 }
 
-bool tgg_mods_refused(int i)
+int tgg_mods_refused(int i)
 {
     return g_mods[i].refused != NULL;
+}
+
+const char* tgg_mods_refusal(int i)
+{
+    return g_mods[i].refused;
+}
+
+const char* tgg_mods_warning(int i)
+{
+    return g_mods[i].warning;
 }
 
 void tgg_mods_refuse(int i, const char* why)
@@ -909,12 +949,12 @@ void tgg_mods_note_free(int i, const char* what)
     }
 }
 
-bool tgg_mods_counted(int i)
+int tgg_mods_counted(int i)
 {
     return g_mods[i].counted;
 }
 
-bool tgg_mods_has_code(int i)
+int tgg_mods_has_code(int i)
 {
     return g_mods[i].builtin || g_mods[i].lib != NULL;
 }

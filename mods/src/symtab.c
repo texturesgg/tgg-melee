@@ -15,6 +15,7 @@
 #include <dlfcn.h>
 #include <elf.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -186,6 +187,8 @@ const char* tgg_game_symbol_clone(const char* symbol)
     return NULL;
 }
 
+static const char* inlined_everywhere(const char* symbol);
+
 const void* tgg_game_symbol(const char* symbol, const char** why)
 {
     const char* colon = strchr(symbol, ':');
@@ -214,7 +217,8 @@ const void* tgg_game_symbol(const char* symbol, const char** why)
                             ? find_static(symbol, (size_t) (colon - symbol), colon + 1, &matches)
                             : find_static(NULL, 0, symbol, &matches);
     if (matches == 0) {
-        *why = "is not a symbol of the game";
+        const char* gone = inlined_everywhere(symbol);
+        *why = gone != NULL ? gone : "is not a symbol of the game";
         return NULL;
     }
     if (matches > 1) {
@@ -223,4 +227,88 @@ const void* tgg_game_symbol(const char* symbol, const char** why)
         return NULL;
     }
     return found;
+}
+
+/* ---- What the build knows about a function --------------------------------- */
+
+/* tgg-symbols writes the table into the executable (hookinfo.c): every
+ * function that returns a struct through a hidden pointer or has inlined call
+ * sites, sorted by its symbols.txt name. */
+typedef struct {
+    const char* name;
+    int sret;
+    unsigned sites;
+} hookinfo;
+
+extern const hookinfo tgg_hookinfo_table[];
+extern const unsigned long tgg_hookinfo_count;
+/* Functions the compiler inlined at every call site, by plain name. */
+extern const hookinfo tgg_hookinfo_inlined[];
+extern const unsigned long tgg_hookinfo_inlined_count;
+
+static const hookinfo* hookinfo_find(const hookinfo* table, unsigned long count, const char* key)
+{
+    unsigned long lo = 0;
+    unsigned long hi = count;
+    while (lo < hi) {
+        const unsigned long mid = lo + (hi - lo) / 2;
+        const int c = strcmp(table[mid].name, key);
+        if (c == 0) {
+            return &table[mid];
+        }
+        if (c < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return NULL;
+}
+
+void tgg_game_hookinfo(const char* symbol, bool* sret, unsigned* sites)
+{
+    *sret = false;
+    *sites = 0;
+    const hookinfo* h = hookinfo_find(tgg_hookinfo_table, tgg_hookinfo_count, symbol);
+    if (h == NULL && strchr(symbol, ':') == NULL && dlsym(RTLD_DEFAULT, symbol) == NULL) {
+        /* A plain name that is the one static with it: the table names it
+         * after its file. */
+        if (!g_symtab.loaded) {
+            load_symtab();
+        }
+        const char* current = "";
+        for (size_t i = 0; g_symtab.ok && i < g_symtab.n_syms; i++) {
+            const Elf64_Sym* s = &g_symtab.syms[i];
+            if (ELF64_ST_TYPE(s->st_info) == STT_FILE) {
+                current = base_name(sym_name(s));
+            } else if (ELF64_ST_TYPE(s->st_info) == STT_FUNC &&
+                       ELF64_ST_BIND(s->st_info) == STB_LOCAL && s->st_shndx != SHN_UNDEF &&
+                       strcmp(sym_name(s), symbol) == 0) {
+                char key[512];
+                snprintf(key, sizeof key, "%s:%s", current, symbol);
+                h = hookinfo_find(tgg_hookinfo_table, tgg_hookinfo_count, key);
+                break;
+            }
+        }
+    }
+    if (h != NULL) {
+        *sret = h->sret != 0;
+        *sites = h->sites;
+    }
+}
+
+/* Why a name that is no symbol is not one: the compiler inlined every call to
+ * it, so there is no body to hook. NULL when that isn't the reason. */
+static const char* inlined_everywhere(const char* symbol)
+{
+    const char* colon = strchr(symbol, ':');
+    const hookinfo* h = hookinfo_find(
+        tgg_hookinfo_inlined, tgg_hookinfo_inlined_count, colon != NULL ? colon + 1 : symbol);
+    if (h == NULL) {
+        return NULL;
+    }
+    static char msg[160];
+    snprintf(msg, sizeof msg,
+        "has no out-of-line body: the compiler inlined all %u of its call sites", h->sites);
+    return msg;
 }

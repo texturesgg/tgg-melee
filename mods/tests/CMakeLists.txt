@@ -19,9 +19,17 @@
 #   k-events:    doubles fighter_damage, counts frames
 #   l-noevent:   subscribes to an event the game doesn't have -> refused
 #   m-answer:    replaces what a built-in module replaces -> refused whole
+#   s-sret:      after hook on a function returning a struct through a hidden
+#                pointer -> refused whole
+#   t-sretrep:   replaces that function -> loads
+#   u-inlined:   before hook on a static GCC inlined at one call site -> loads,
+#                with a warning
+#   v-gone:      before hook on a static GCC inlined at every call site -> refused whole
 # and two built-in modules: test.builtin (builtin_core.c) loads before them, and
 # test.off (builtin_off.c) is turned off by its environment variable.
 add_library(test-game STATIC game.c game2.c)
+# The DWARF says which functions return structs in memory or have inlined calls.
+target_compile_options(test-game PRIVATE -g)
 target_include_directories(test-game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The game's bool, as the port has it (tgg/mod.h checks it).
 target_include_directories(test-game BEFORE PUBLIC ${PROJECT_SOURCE_DIR}/host/compat)
@@ -37,7 +45,7 @@ set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 set(depends_k-events "\"test.p-art\": \"*\"")
 foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
-        i-dependent k-events l-noevent m-answer)
+        i-dependent k-events l-noevent m-answer s-sret t-sretrep u-inlined v-gone)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.
