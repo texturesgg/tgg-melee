@@ -14,6 +14,7 @@
 #include <dolphin/mtx.h>
 #include <melee/ft/types.h>
 #include <melee/gm/types.h>
+#include <melee/it/itCommonItems.h>
 #include <melee/lb/types.h>
 #include <sysdolphin/baselib/jobj.h>
 
@@ -146,21 +147,21 @@ typedef struct {
                        // ____but not yet invisible)
                        // 0: when xDD8 <= 0 or xDD8 >= 5
                        // 1: when cmd_var3 = 1 (when gun shooting sfx starts)
-    /* xC */ bool xDE0;    // false when not shot yet; true after shot (in this
-                           // spawn instance of the blaster - not put away)
+    /* xC */ bool xDE0; // false when not shot yet; true after shot (in this
+                        // spawn instance of the blaster - not put away)
     /* x10 */ void* xDE4[6]; // group 1; gets set to 0 in func (it_802ADF10)
-                           // that sets item joint locations from
-                           // corresponding fighter joint locations
-    /* x28 */ s32 xDFC[6]; // group 2; gets set to 0 in func (it_802ADF10)
-                           // that sets item joint locations from
-                           // corresponding fighter joint locations
-    /* x40 */ Vec3 xE14[6]; // group 3; gets set as the vector from fighter's
-                            // current position to the joint holding the
-                            // blaster on the frame blaster its shot
-    /* x88 */ f32 angle[6]; // xE5C group 4; angle[0] gets set to an angle
-                            // value in func (it_802ADF10) that sets item
-                            // joint locations from corresponding fighter
-                            // joint locations
+                             // that sets item joint locations from
+                             // corresponding fighter joint locations
+    /* x28 */ s32 xDFC[6];   // group 2; gets set to 0 in func (it_802ADF10)
+                             // that sets item joint locations from
+                             // corresponding fighter joint locations
+    /* x40 */ Vec3 xE14[6];  // group 3; gets set as the vector from fighter's
+                             // current position to the joint holding the
+                             // blaster on the frame blaster its shot
+    /* x88 */ f32 angle[6];  // xE5C group 4; angle[0] gets set to an angle
+                             // value in func (it_802ADF10) that sets item
+                             // joint locations from corresponding fighter
+                             // joint locations
     /* x100 */ bool gfx_spawn_var; // xE74 Signals to spawn shoot gfx from
                                    // blaster when set to true, which is done
                                    // from subaction funcs on frame of shot
@@ -200,8 +201,8 @@ typedef struct {
 } itFoxBlaster_ItemVars;
 
 typedef struct {
-    /* 0x00 */ int xDD4;
-    /* 0x00 */ Item_GObj* xDD8;
+    /* 0x00 ip+DD4 */ itGamewatchDrawBones* attr;
+    /* 0x04 ip+DD8 */ Item_GObj* xDD8;
 } itGamewatchrescue_ItemVars;
 
 typedef struct itLeadead_ItemVars {
@@ -840,7 +841,7 @@ typedef struct itUnk4_ItemVars {
 } itUnk4_ItemVars;
 
 typedef struct itGamewatchchef_ItemVars {
-    /* +0 ip+DD4 */ s32 x0;
+    /* +0 ip+DD4 */ itGamewatchDrawBones* attr;
     /* +4 ip+DD8 */ s32 x4;
 } itGamewatchchef_ItemVars;
 
@@ -853,7 +854,7 @@ typedef struct itGamewatchchefAttrEntry {
 } itGamewatchchefAttrEntry;
 
 typedef struct itGamewatchchefAttributes {
-    /* +0 */ void* x0;
+    /* +0 */ itGamewatchDrawBones* x0;
     /* +4 */ f32 x4;
     /* +8 */ f32 x8;
     /* +C */ f32 xC;
@@ -861,7 +862,7 @@ typedef struct itGamewatchchefAttributes {
 } itGamewatchchefAttributes;
 
 typedef struct itGamewatchAttributes {
-    /* +0 */ void* x0;
+    /* +0 */ itGamewatchDrawBones* x0;
 } itGamewatchAttributes;
 
 typedef struct itHinoarashi_ItemVars {

@@ -1430,8 +1430,17 @@ typedef struct itZako_DatAttrs {
     f32 scale;
 } itZako_DatAttrs;
 
+/// Two lists of bone indices the Game & Watch items' draw hides and shows
+/// around the render pass (#it_8026EECC): a count and its indices, twice.
+typedef struct itGamewatchDrawBones {
+    /* +0 */ u16 x0;
+    /* +4 */ u8* x4 DAT_COUNT(x0);
+    /* +8 */ u16 x8;
+    /* +C */ u8* xC DAT_COUNT(x8);
+} itGamewatchDrawBones;
+
 typedef struct itGamewatch_ItemVars {
-    /* ip+DD4 */ void* attr;
+    /* ip+DD4 */ itGamewatchDrawBones* attr;
 } itGamewatch_ItemVars;
 
 typedef struct itYoshiEggLay_ItemVars {
