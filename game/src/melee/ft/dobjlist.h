@@ -42,6 +42,12 @@ struct FtPartsVis {
     /* fp+5AC */ u32 model_num;
     /* fp+5B0 */ u8 cleared[5];
     /* fp+5B8 */ FtPartsVisLookup* xC[5];
+#ifdef TARGET_PC
+    /// How many models `xC[4]` has lookups for: `model_num`, except for Kirby
+    /// wearing Game & Watch's hat, whose lookup has the hat's one. The
+    /// console read past it into the data behind; a 64-bit build can't.
+    u32 xC4_model_num;
+#endif
 };
 
 #endif

@@ -2441,9 +2441,9 @@ typedef struct ftKbCopy_GameWatchColors {
 typedef struct ftKbCopyParts_GameWatch {
     /*  +0 */ ftKbCopyParts parts;
     /* +18 */ FtPartsVisLookup* vis;
-    /// Read through #KirbyHatStruct::hat_dynamics, as a #ftDynamics by
-    /// #ftKb_Init_800EEB00 and #ftKb_Init_800EEB1C, which only copy its words
-    /// at +4 and +8.
+    /// The matching build reads it through #KirbyHatStruct::hat_dynamics, as a
+    /// #ftDynamics, which a 64-bit build can't (#ftKb_Init_800EEB00 and
+    /// #ftKb_Init_800EEB1C read the colors by name).
     /* +1C */ ftKbCopy_GameWatchColors* colors;
     /* +20 */ Article* items[2] DAT_BIND(Article::kind, FTKBCOPY_ITEM_KIND);
 } ftKbCopyParts_GameWatch;

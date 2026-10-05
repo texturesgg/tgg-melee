@@ -2686,14 +2686,27 @@ void ftKb_Init_LoadSpecialAttrs(HSD_GObj* gobj)
 
 void ftKb_Init_800EEB00(Fighter_GObj* gobj, BoneDynamicsTemplate** arg1)
 {
+#ifdef TARGET_PC
+    // The color is a GXColor, read from the copy data's own layout
+    *(GXColor*) arg1 =
+        ((ftKbCopyParts_GameWatch*) ft_80459B88.copies[Ft_Kind_GameWatch])
+            ->colors->diffuse;
+#else
     *arg1 = ft_80459B88.copies[Ft_Kind_GameWatch]
                 ->hat_dynamics[4]
                 ->x0.ftDynamicBones;
+#endif
 }
 
 void ftKb_Init_800EEB1C(Fighter_GObj* gobj, s32* arg1)
 {
+#ifdef TARGET_PC
+    *(GXColor*) arg1 =
+        ((ftKbCopyParts_GameWatch*) ft_80459B88.copies[Ft_Kind_GameWatch])
+            ->colors->outline;
+#else
     *arg1 = ft_80459B88.copies[Ft_Kind_GameWatch]->hat_dynamics[4]->x4;
+#endif
 }
 
 void ftKb_Init_OnKnockbackEnter(HSD_GObj* gobj)
@@ -3718,11 +3731,23 @@ void ftKb_SpecialN_800F14B4(Fighter_GObj* gobj)
         lookup = (FtPartsVisLookup*) hat->hat_dynamics[3];
         fp->u.kb.hat.x24.xC[4] = lookup;
         fp->x5AC.xC[4] = lookup;
+#ifdef TARGET_PC
+        fp->x5AC.xC4_model_num = fp->u.kb.hat.x24.model_num;
+#endif
         ftParts_80074D7C(&fp->u.kb.hat.x24, 4, &fp->u.kb.hat.x14);
+#ifdef TARGET_PC
+        {
+            ftKbCopy_GameWatchColors* colors =
+                ((ftKbCopyParts_GameWatch*) hat)->colors;
+            ftKb_SpecialN_800F1420(gobj, (u32*) &colors->diffuse);
+            *(GXColor*) &fp->x610_color_rgba[1] = colors->outline;
+        }
+#else
         ftKb_SpecialN_800F1420(gobj,
                                (u32*) &hat->hat_dynamics[4]->x0.ftDynamicBones);
         *(u32*) &fp->x610_color_rgba[1] =
             *(u32*) &hat->hat_dynamics[4]->x4;
+#endif
         Fighter_UpdateModelScale(gobj);
     }
 }
