@@ -13,9 +13,7 @@ struct HSD_RumbleData {
     HSD_PadRumbleListData* listdatap;
 };
 
-/// One command of a rumble script. The archive keeps its words in the
-/// console's byte order.
-CONSOLE_ORDER_BEGIN
+/// One command of a rumble script.
 struct RumbleCommand {
     u16 op : 3;
     u16 frame : 13;
@@ -25,7 +23,6 @@ union HSD_Rumble {
     u16 def;
     RumbleCommand command;
 };
-CONSOLE_ORDER_END
 
 struct RumbleInfo {
     u16 max_list;
