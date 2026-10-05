@@ -2,6 +2,8 @@ pub mod config;
 pub mod convert;
 pub mod coverage;
 mod interop;
+pub mod pack;
+pub mod project;
 pub mod samples;
 pub mod symbols;
 pub mod walk;

@@ -705,8 +705,8 @@ typedef u16* ftData_CostumeTObjs DAT_COUNT(ftData_x8_x8::x8);
 struct ftData_x8_x8 {
     /*  +8 */ u32 x8;
     /// Per costume.
-    /*  +C */ ftData_CostumeTObjs* xC
-        DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes)
+    /*  +C */ ftData_CostumeTObjs*
+        xC DAT_COUNT(CostumeListsForeachCharacter[ftData::kind].numCostumes)
             DAT_BIND(ftData_x8_x8::x8, x8);
 };
 
@@ -714,8 +714,8 @@ struct ftData_x8_x8 {
 /// pointer #FtPartsDesc::vis_table holds points at one per model, up to
 /// #FtPartsDesc::model_num (`ftParts_8007487C` walks them for
 /// `i < vis->model_num`).
-typedef FtPartsVisLookup* FtPartsVisLookupList
-    DAT_COUNT(FtPartsDesc::model_num);
+typedef FtPartsVisLookup*
+    FtPartsVisLookupList DAT_COUNT(FtPartsDesc::model_num);
 
 /// One costume's parts-visibility lookups: the four pointer #FtPartsDesc
 /// reads out of its `vis_table`, one per visibility category.
@@ -926,8 +926,8 @@ typedef union ftData_Item {
                               (ftData::slot == 4 || ftData::slot == 5));
     /// Samus 4: the throw-grapple beam bundle
     /// (`ftSs_Init_CreateThrowGrappleBeam`).
-    struct UNK_SAMUS_S1* samus_grapple
-        DAT_IF(ftData::kind == Ft_Kind_Samus && ftData::slot == 4);
+    struct UNK_SAMUS_S1* samus_grapple DAT_IF(ftData::kind == Ft_Kind_Samus &&
+                                              ftData::slot == 4);
     /// Purin 1: a hat joint followed by an #FtPartsDesc
     /// (`ftPr_...` passes `(FtPartsDesc*) &item[1]` to
     /// #ftParts_8007487C).
@@ -935,19 +935,17 @@ typedef union ftData_Item {
                                          ftData::slot == 1);
     /// Game & Watch 10: the visibility lookups `ftGw_...` copies into
     /// `fp->x5AC.xC[4]`, one per model (Game & Watch has 11).
-    FtPartsVisLookupGw gamewatch_vis
-        DAT_IF(ftData::kind == Ft_Kind_GameWatch && ftData::slot == 10);
+    FtPartsVisLookupGw gamewatch_vis DAT_IF(ftData::kind ==
+                                                Ft_Kind_GameWatch &&
+                                            ftData::slot == 10);
     /// Kirby 4 (#ftKb_SpecialN_800F5898), Link and CLink 6
     /// (#ftParts_800753D4) and Yoshi 3 (#ftYs_SpecialN_8012CDD4): an
     /// accessory joint.
-    HSD_Joint* joint DAT_IF((ftData::kind == Ft_Kind_Kirby &&
-                             ftData::slot == 4) ||
-                            (ftData::kind == Ft_Kind_Link &&
-                             ftData::slot == 6) ||
-                            (ftData::kind == Ft_Kind_CLink &&
-                             ftData::slot == 6) ||
-                            (ftData::kind == Ft_Kind_Yoshi &&
-                             ftData::slot == 3));
+    HSD_Joint*
+        joint DAT_IF((ftData::kind == Ft_Kind_Kirby && ftData::slot == 4) ||
+                     (ftData::kind == Ft_Kind_Link && ftData::slot == 6) ||
+                     (ftData::kind == Ft_Kind_CLink && ftData::slot == 6) ||
+                     (ftData::kind == Ft_Kind_Yoshi && ftData::slot == 3));
     /// Every other slot: an article, of the kind #ftData::x48_items binds.
     Article* article DAT_IF(1);
 } ftData_Item;
@@ -1135,8 +1133,8 @@ union ftData_Attrs {
     ftGameWatchAttributes gamewatch DAT_IF(ftData::kind == Ft_Kind_GameWatch);
     struct ftCaptain_DatAttrs ganon DAT_IF(ftData::kind == Ft_Kind_Ganon);
     MarsAttributes emblem DAT_IF(ftData::kind == Ft_Kind_Emblem);
-    struct ftMasterHand_SpecialAttrs masterhand
-        DAT_IF(ftData::kind == Ft_Kind_MasterH);
+    struct ftMasterHand_SpecialAttrs masterhand DAT_IF(ftData::kind ==
+                                                       Ft_Kind_MasterH);
     ftCrazyHand_DatAttrs crazyhand DAT_IF(ftData::kind == Ft_Kind_CrezyH);
     ftZakoboyAttributes boy DAT_IF(ftData::kind == Ft_Kind_Boy);
     /// #ftGl_Init_OnLoad pushes an `s32`.
@@ -1169,14 +1167,14 @@ struct ftData {
         /* +13 */ u8 x13;
         /* +14 */ u8 x14;
     }* x8;
-    /*  +C */ Fighter_WaitAnimData* xC
-        DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
+    /*  +C */ Fighter_WaitAnimData*
+        xC DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
     /// Blend data of each #xC element: #ftCo_8008A6D8 indexes it with the
     /// same `anim_id` as `Fighter::x24`, which #ftData_80085CD8 bounds by
     /// `Fighter::x58C`.
     /* +10 */ u8 (*x10)[2] DAT_COUNT(ftData_Table_Unk0[ftData::kind].count);
-    /* +14 */ Fighter_WaitAnimData* x14
-        DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
+    /* +14 */ Fighter_WaitAnimData*
+        x14 DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
     /// Blend data of each #x14 element (#ftDemo_CreateFighter sets
     /// `Fighter::x28` to it beside `x24 = x14`).
     /* +18 */ u8 (*x18)[2] DAT_COUNT(ftData_UnkIntPairs[ftData::kind].count);
@@ -1189,7 +1187,7 @@ struct ftData {
     /* +2C */ struct ftDynamics* x2C;
     /* +30 */ ftData_x30* x30;
     /* +34 */ ftData_x34* x34;
-    /* +38 */ AbsorbDesc* x38 DAT_COUNT(2);
+    /* +38 */ AbsorbDesc* x38 DAT_COUNT(2); ///< Per Fighter::x1614 element
     /* +3C */ struct UnkFloat6_Camera* x3C;
     /* +40 */ struct itPickup* x40;
     /* +44 */ ftData_x44_t* x44;
@@ -1198,7 +1196,8 @@ struct ftData {
     /// reads, of the item kinds it registers them as (#FTDATA_ITEM_COUNT,
     /// #FTDATA_ITEM_KIND).
     /* +48 */ ftData_Item* x48_items DAT_COUNT(FTDATA_ITEM_COUNT)
-        DAT_BIND(ftData::slot, _index) DAT_BIND(Article::kind, FTDATA_ITEM_KIND);
+        DAT_BIND(ftData::slot, _index)
+            DAT_BIND(Article::kind, FTDATA_ITEM_KIND);
     /* +4C */ FtSFX* x4C_sfx;
     /* +50 */ Vec2* x50;
     /* +54 */ int* x54 DAT_COUNT(5); ///< Bones #ftCo_8009F834 cycles through
@@ -2313,8 +2312,8 @@ struct ftDynamics {
     /*  +C */ AbsorbDesc* x8 DAT_COUNT(x4);
     /// Per animation, indexed by the second byte of #ftData::x10's pair.
     /// @todo Count: the code only indexes it with that byte.
-    /* +10 */ ftDynamics_BoneSet* x10 DAT_EXTENT
-        DAT_BIND(ftDynamics::dynamicsNum, x0.dynamicsNum);
+    /* +10 */ ftDynamics_BoneSet*
+        x10 DAT_EXTENT DAT_BIND(ftDynamics::dynamicsNum, x0.dynamicsNum);
 };
 
 struct KirbyHatStruct {
@@ -2428,8 +2427,8 @@ typedef struct ftKbCopyParts_Items {
 } ftKbCopyParts_Items;
 
 /// The colors of Kirby's Mr. Game & Watch copy. Beside its own
-/// #ftGameWatchAttributes, #ftKb_SpecialN_800F14B4 and #ftLib_GetGameWatchColor
-/// read only these.
+/// #ftGameWatchAttributes, #ftKb_SpecialN_800F14B4 and
+/// #ftLib_GetGameWatchColor read only these.
 typedef struct ftKbCopy_GameWatchColors {
     /* +0 */ u8 pad_0[4];
     /// The diffuse color of the hat's objects (#ftKb_SpecialN_800F1420).

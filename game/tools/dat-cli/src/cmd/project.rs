@@ -6,22 +6,17 @@ use globset::GlobSet;
 use melee_dat::{
     config::{gather_files, get_config},
     dwarf::{
-        DieId, TypeGraph,
+        TypeGraph,
         cache::TypesFile,
-        expr::Expr,
         canonical::Canonical,
-        render::Renderer,
         roots::{RootName, roots},
     },
-    hsd::Archive,
-    symbols::{Count, SymbolFile, TypeSpec},
-    walk::{Walk, Walker, macros},
+    pack,
+    walk::macros,
 };
-use std::{
-    collections::{BTreeMap, HashMap},
-    fs,
-    path::PathBuf,
-};
+use std::{collections::BTreeMap, fs, ops::Deref, path::PathBuf};
+
+pub use melee_dat::project::Walked;
 
 #[derive(clap::Args)]
 pub struct Check {
@@ -41,47 +36,33 @@ pub struct Check {
     pub files: Option<PathBuf>,
 }
 
-/// Everything a walk needs, loaded once.
+/// The types and symbols, and where the archives are.
 pub struct Project {
     pub base: PathBuf,
     pub include: Vec<String>,
-    pub graph: TypeGraph,
-    pub canonical: Canonical,
-    pub macros: HashMap<String, String>,
-    /// Types of the root names loaders record; one type per name.
-    pub root_types: BTreeMap<String, DieId>,
-    /// `dat_symbols.txt`, for names no loader records.
-    pub symbols: SymbolFile,
-    pub symbol_types: BTreeMap<String, DieId>,
+    project: melee_dat::project::Project,
 }
 
-/// One archive's walk: a whole file, or one of a packed file's archives.
-pub struct Walked<'a> {
-    /// The file relative to the base, e.g. `PlMr.dat`.
-    pub file: &'a str,
-    /// `file`, with `@0xOFFSET` for packed archives after the first.
-    pub name: String,
-    pub archive: &'a Archive<'a>,
-    /// The archive's bytes as they are on the disc.
-    pub bytes: &'a [u8],
-    /// Whether any root was found in it.
-    pub rooted: bool,
-    pub result: Walk,
+impl Deref for Project {
+    type Target = melee_dat::project::Project;
+
+    fn deref(&self) -> &Self::Target {
+        &self.project
+    }
 }
 
 impl Project {
     pub fn load(args: &Check) -> Result<Self> {
         let config = get_config(args.proj_path.as_ref(), &args.cfg_path)?;
         let proj = args.proj_path.clone().unwrap_or_default();
-        let (graph, macros, root_types) = match &args.types {
-            Some(path) => {
-                let types = TypesFile::load(path)?;
-                (types.graph, types.macros, types.roots)
-            }
+        let symbols_path = proj.join(config.symbols.as_str());
+        let symbols = fs::read_to_string(&symbols_path)
+            .with_context(|| format!("{}", symbols_path.display()))?;
+        let types = match &args.types {
+            Some(path) => TypesFile::load(path)?,
             None => {
                 let graph = TypeGraph::load(dwarf_path(args.dwarf.clone())?)?;
                 let canonical = Canonical::new(&graph);
-                let macros = macros(&graph);
                 let mut root_types = BTreeMap::new();
                 for root in roots(&graph, &canonical) {
                     if let (RootName::Literal(name), Some(ty)) =
@@ -90,39 +71,45 @@ impl Project {
                         root_types.entry(name).or_insert(ty);
                     }
                 }
-                (graph, macros, root_types)
+                let macros = macros(&graph);
+                TypesFile {
+                    graph,
+                    macros,
+                    roots: root_types,
+                }
             }
         };
-        let canonical = Canonical::new(&graph);
-        let symbols_path = proj.join(config.symbols.as_str());
-        let symbols =
-            SymbolFile::parse(&fs::read_to_string(&symbols_path)?)
-                .with_context(|| format!("{}", symbols_path.display()))?;
-        let mut symbol_types = BTreeMap::new();
-        for entry in &symbols.entries {
-            let Some(spec) = &entry.ty else { continue };
-            let die = canonical
-                .lookup(&graph, &spec.name)
-                .first()
-                .copied()
-                .with_context(|| {
-                    format!("{entry}: no type `{}`", spec.name)
-                })?;
-            symbol_types.insert(spec.name.clone(), die);
-        }
+        let project = melee_dat::project::Project::new(
+            types.graph,
+            types.macros,
+            types.roots,
+            &symbols,
+        )
+        .with_context(|| format!("{}", symbols_path.display()))?;
         Ok(Project {
             base: args
                 .files
                 .clone()
                 .unwrap_or_else(|| proj.join(config.base.as_str())),
             include: config.include,
-            graph,
-            canonical,
-            macros,
-            root_types,
-            symbols,
-            symbol_types,
+            project,
         })
+    }
+
+    /// Which types and symbols these are (`pack::fingerprint`): the same
+    /// whether the types came from the DWARF or from the types file exported
+    /// from it.
+    pub fn fingerprint(args: &Check) -> Result<u64> {
+        let config = get_config(args.proj_path.as_ref(), &args.cfg_path)?;
+        let proj = args.proj_path.clone().unwrap_or_default();
+        let symbols_path = proj.join(config.symbols.as_str());
+        let symbols = fs::read_to_string(&symbols_path)
+            .with_context(|| format!("{}", symbols_path.display()))?;
+        let source = match &args.types {
+            Some(path) => TypesFile::load(path)?.graph.source_hash,
+            None => TypeGraph::load(dwarf_path(args.dwarf.clone())?)?.source_hash,
+        };
+        Ok(pack::fingerprint(source, symbols.as_bytes()))
     }
 
     /// Walk every archive whose file matches `only` (all if empty), in
@@ -143,122 +130,9 @@ impl Project {
                 continue;
             }
             let bytes = fs::read(&path)?;
-            let archives = Archive::parse_packed(&bytes)
+            self.walk_file(&file, &bytes, &mut each)
                 .with_context(|| format!("{}", path.display()))?;
-            for (at, archive) in &archives {
-                let name = match at {
-                    0 => file.clone(),
-                    _ => format!("{file}@{at:#X}"),
-                };
-                let (rooted, result) = self.walk(&file, archive);
-                let size = archive.header.file_size as usize;
-                each(Walked {
-                    file: &file,
-                    name,
-                    archive,
-                    bytes: &bytes[*at..*at + size],
-                    rooted,
-                    result,
-                })?;
-                // `packed`: a root whose data is more archives, which the
-                // game copies out and loads one at a time
-                for (public, symbol) in archive.named_publics() {
-                    let public = String::from_utf8_lossy(public);
-                    let packed = self
-                        .symbols
-                        .lookup(&public, &file)
-                        .is_some_and(|e| e.other.iter().any(|a| a == "packed"));
-                    let Some(data) = archive.data.get(symbol.offset as usize..)
-                    else {
-                        continue;
-                    };
-                    if !packed {
-                        continue;
-                    }
-                    for (inner_at, inner) in Archive::parse_run(data) {
-                        let (rooted, result) = self.walk(&file, &inner);
-                        let size = inner.header.file_size as usize;
-                        each(Walked {
-                            file: &file,
-                            name: format!("{file}:{public}@{inner_at:#X}"),
-                            archive: &inner,
-                            bytes: &data[inner_at..inner_at + size],
-                            rooted,
-                            result,
-                        })?;
-                    }
-                }
-            }
         }
         Ok(())
-    }
-
-    pub fn walk(&self, file: &str, archive: &Archive) -> (bool, Walk) {
-        let mut walker =
-            Walker::new(&self.graph, &self.canonical, &self.macros, archive);
-        let mut rooted = false;
-        for (name, symbol) in archive.named_publics() {
-            let name = String::from_utf8_lossy(name);
-            // `bind:NAME=VALUE`: names the root's data refers to but doesn't
-            // hold, such as the fighter kind of a fighter's archive
-            walker.unbind_roots();
-            if let Some(entry) = self.symbols.lookup(&name, file) {
-                for attr in &entry.other {
-                    if let Some((bound, value)) = attr
-                        .strip_prefix("bind:")
-                        .and_then(|b| b.split_once('='))
-                        && let Some(value) = Expr::parse(value)
-                    {
-                        walker.bind_root(bound, &value);
-                    }
-                }
-            }
-            if let Some(&ty) = self.root_types.get(name.as_ref()) {
-                // The loader gives the type; `dat_symbols.txt` may give how
-                // many there are, for a root that is a table
-                let count =
-                    self.symbols.lookup(&name, file).and_then(|e| e.count);
-                match count {
-                    None | Some(Count::One) => {
-                        walker.root(symbol.offset, ty, &name)
-                    }
-                    Some(Count::Exactly(n)) => {
-                        walker.root_array(symbol.offset, ty, Some(n), &name)
-                    }
-                    Some(Count::Unbounded) => {
-                        walker.root_array(symbol.offset, ty, None, &name)
-                    }
-                }
-                rooted = true;
-            } else if let Some(TypeSpec { name: ty, count }) =
-                self.symbols.lookup(&name, file).and_then(|e| e.ty.as_ref())
-            {
-                let ty = self.symbol_types[ty];
-                let offset = symbol.offset;
-                match *count {
-                    Count::One => walker.root(offset, ty, &name),
-                    Count::Exactly(n) => {
-                        walker.root_array(offset, ty, Some(n), &name)
-                    }
-                    Count::Unbounded => {
-                        walker.root_array(offset, ty, None, &name)
-                    }
-                }
-                rooted = true;
-            }
-        }
-        (rooted, walker.finish())
-    }
-
-    /// The type of the object at `offset`, for display.
-    pub fn object_type(&self, walk: &Walk, offset: u32) -> String {
-        let renderer = Renderer::new(&self.graph, &self.canonical);
-        walk.objects
-            .get(&offset)
-            .and_then(|types| types.first())
-            .map_or_else(
-                || "?".to_owned(),
-                |&id| renderer.declare(Some(self.canonical.get(id).rep), ""),
-            )
     }
 }

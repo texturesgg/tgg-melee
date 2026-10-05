@@ -220,6 +220,14 @@ int lbArchiveRelocate(HSD_Archive* archive, u8* src, size_t file_size,
 {
     size_t file_offset;
 
+#ifdef TARGET_PC
+    // The copy at src is the archive as the disc holds it, since parsing
+    // works on a native copy kept elsewhere. Parse that again for the new
+    // location rather than relocating bytes in place.
+    (void) base_addr;
+    return HSD_ArchiveParse(archive, src, file_size);
+#endif
+
     if (archive == NULL) {
         return -1;
     }

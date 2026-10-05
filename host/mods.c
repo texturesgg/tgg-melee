@@ -1,0 +1,540 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Mods. Each folder of the mods directory is a mod, and its name is its id:
+ *
+ *   <mods>/<id>/files/<disc path>   replaces that disc file
+ *   <mods>/<id>/assets/<path>       a new file, at /mods/<id>/<path> on the disc
+ *
+ * Mods load in the bytewise order of their ids; for a file more than one
+ * replaces, the later mod wins. The files are registered with aurora's disc
+ * overlay, so every way the game reads a file sees them. The archives in
+ * them are converted to the native layout here, through the converter
+ * library, and kept in the cache by the SHA-256 of the file. A mod whose
+ * fighter, stage or item file, or own archive, doesn't convert is refused
+ * whole; a costume or other cosmetic file that doesn't keeps the disc's.
+ */
+#define _GNU_SOURCE
+#include <aurora/dvd.h>
+
+#include <dirent.h>
+#include <fnmatch.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "host.h"
+#include "convert/tgg_convert.h"
+
+typedef struct Entry {
+    char* disc_path;    /* where the game sees it */
+    char* host_path;
+    char* convert_name; /* the name the converter is given */
+    char* label;        /* <mod>/files/<rel>, for messages */
+    size_t mod;
+    size_t order; /* position in the scan, to break ties */
+    size_t size;
+    bool asset;
+    /* Conversion */
+    bool convertible;
+    bool ok;
+    char* cache_path;
+    char error[512];
+    char warning[512];
+} Entry;
+
+typedef struct Scan {
+    char** mods;
+    size_t mod_count;
+    Entry* entries;
+    size_t count;
+    size_t capacity;
+} Scan;
+
+/* Disc files the simulation reads: fighters' data and animations, stages,
+ * items. A mod overriding one plays differently, even if it says it's
+ * cosmetic. */
+static bool is_gameplay_path(const char* disc_path)
+{
+    static const char* const patterns[] = {
+        "PlCo.dat", "Pl??.dat", "Pl??AJ.dat", "Gr*.dat",
+        "Gr*.usd",  "It*.dat",  "It*.usd",
+    };
+    const char* name = strrchr(disc_path, '/');
+    name = name != NULL ? name + 1 : disc_path;
+    for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
+        if (fnmatch(patterns[i], name, FNM_CASEFOLD) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static char* join(const char* a, const char* b, const char* c)
+{
+    size_t size = strlen(a) + strlen(b) + (c != NULL ? strlen(c) : 0) + 3;
+    char* out = malloc(size);
+    if (out == NULL) {
+        abort();
+    }
+    snprintf(out, size, "%s%s%s%s%s", a, b[0] != '\0' ? "/" : "", b,
+             c != NULL ? "/" : "", c != NULL ? c : "");
+    return out;
+}
+
+static int by_bytes(const struct dirent** a, const struct dirent** b)
+{
+    return strcmp((*a)->d_name, (*b)->d_name);
+}
+
+static int visible(const struct dirent* e)
+{
+    return e->d_name[0] != '.';
+}
+
+static bool is_dir(const char* path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static Entry* add_entry(Scan* scan)
+{
+    if (scan->count == scan->capacity) {
+        scan->capacity = scan->capacity != 0 ? scan->capacity * 2 : 256;
+        scan->entries =
+            realloc(scan->entries, scan->capacity * sizeof(*scan->entries));
+        if (scan->entries == NULL) {
+            abort();
+        }
+    }
+    Entry* e = &scan->entries[scan->count];
+    memset(e, 0, sizeof(*e));
+    e->order = scan->count++;
+    return e;
+}
+
+/* Every regular file under `dir`; `rel` is the path so far, from the
+ * mod's files/ or assets/ folder */
+static void scan_tree(Scan* scan, size_t mod, bool asset, const char* dir,
+                      const char* rel)
+{
+    struct dirent** names = NULL;
+    int n = scandir(dir, &names, visible, by_bytes);
+    for (int i = 0; i < n; i++) {
+        char* path = join(dir, names[i]->d_name, NULL);
+        char* sub = rel[0] != '\0' ? join(rel, names[i]->d_name, NULL)
+                                   : strdup(names[i]->d_name);
+        struct stat st;
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            scan_tree(scan, mod, asset, path, sub);
+        } else if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+            Entry* e = add_entry(scan);
+            e->mod = mod;
+            e->asset = asset;
+            e->host_path = path;
+            e->size = (size_t) st.st_size;
+            e->label = join(scan->mods[mod], asset ? "assets" : "files", sub);
+            e->convert_name = sub;
+            path = NULL;
+            sub = NULL;
+        }
+        free(path);
+        free(sub);
+        free(names[i]);
+    }
+    free(names);
+}
+
+static int by_disc_name(const void* a, const void* b)
+{
+    return strcasecmp(((const HostDiscFile*) a)->path,
+                      ((const HostDiscFile*) b)->path);
+}
+
+static int by_winner(const void* a, const void* b)
+{
+    const Entry* x = a;
+    const Entry* y = b;
+    int c = strcmp(x->disc_path, y->disc_path);
+    if (c != 0) {
+        return c;
+    }
+    if (x->mod != y->mod) {
+        return x->mod < y->mod ? -1 : 1;
+    }
+    return x->order < y->order ? -1 : x->order > y->order;
+}
+
+/* Conversion */
+
+typedef struct Job {
+    const TggConvert* ctx;
+    Entry* entries;
+    size_t* index;
+    const char* cache_dir;
+    const char* suffix;
+} Job;
+
+typedef struct Collect {
+    TggPack* pack;
+    TggQuality quality;
+} Collect;
+
+static void collect(void* user, const char* name, uint64_t hash,
+                    uint32_t disc_size, const uint8_t* native,
+                    size_t native_size, const TggQuality* q)
+{
+    Collect* c = user;
+    tgg_pack_add(c->pack, name, hash, disc_size, native, native_size);
+    c->quality.raw_relocs += q->raw_relocs;
+    c->quality.interior += q->interior;
+    c->quality.unrelocated += q->unrelocated;
+    c->quality.ambiguous_unions += q->ambiguous_unions;
+    c->quality.overlaps += q->overlaps;
+    c->quality.untyped_bytes += q->untyped_bytes;
+}
+
+static uint64_t problems(const TggQuality* q)
+{
+    return q->raw_relocs + q->interior + q->unrelocated +
+           q->ambiguous_unions + q->overlaps;
+}
+
+static uint8_t* read_host_file(const char* path, size_t size)
+{
+    FILE* f = fopen(path, "rb");
+    if (f == NULL) {
+        return NULL;
+    }
+    uint8_t* bytes = malloc(size != 0 ? size : 1);
+    if (bytes != NULL && fread(bytes, 1, size, f) != size) {
+        free(bytes);
+        bytes = NULL;
+    }
+    fclose(f);
+    return bytes;
+}
+
+static void convert_entry(size_t k, void* user)
+{
+    Job* job = user;
+    Entry* e = &job->entries[job->index[k]];
+    uint8_t* bytes = read_host_file(e->host_path, e->size);
+    if (bytes == NULL) {
+        snprintf(e->error, sizeof(e->error), "can't read the file");
+        return;
+    }
+    char sha[65];
+    tgg_sha256_hex(bytes, e->size, sha);
+    size_t size = strlen(job->cache_dir) + strlen(job->suffix) + 80;
+    e->cache_path = malloc(size);
+    snprintf(e->cache_path, size, "%s/%s%s", job->cache_dir, sha, job->suffix);
+
+    if (host_archives_check(job->ctx, e->cache_path) == HOST_PACK_OK) {
+        e->ok = true;
+        free(bytes);
+        return;
+    }
+    Collect mine = { .pack = tgg_pack_new() };
+    char err[sizeof(e->error)];
+    int64_t n = tgg_convert_file(job->ctx, e->convert_name, bytes, e->size,
+                                 collect, &mine, err, sizeof(err));
+    free(bytes);
+    if (n < 0) {
+        snprintf(e->error, sizeof(e->error), "%s", err);
+    } else if (!host_mkdirs(job->cache_dir) ||
+               !tgg_pack_write(mine.pack, job->ctx, e->cache_path, err,
+                               sizeof(err)))
+    {
+        snprintf(e->error, sizeof(e->error), "can't cache the conversion: %s",
+                 err);
+    } else {
+        e->ok = true;
+        if (n == 0) {
+            snprintf(e->warning, sizeof(e->warning),
+                     "no archives in it that the converter knows how to read");
+        } else if (!e->asset) {
+            /* A file that converts worse than the one it replaces */
+            size_t vanilla_size;
+            uint8_t* vanilla = host_disc_read(e->disc_path, &vanilla_size);
+            if (vanilla != NULL) {
+                Collect theirs = { .pack = tgg_pack_new() };
+                if (tgg_convert_file(job->ctx, e->convert_name, vanilla,
+                                     vanilla_size, collect, &theirs, err,
+                                     sizeof(err)) >= 0 &&
+                    problems(&mine.quality) > problems(&theirs.quality))
+                {
+                    snprintf(e->warning, sizeof(e->warning),
+                             "converts worse than the disc's file: %llu "
+                             "unconverted places (rawrel %llu, inter %llu, "
+                             "unrel %llu, ambig %llu, ovrlp %llu) against "
+                             "%llu",
+                             (unsigned long long) problems(&mine.quality),
+                             (unsigned long long) mine.quality.raw_relocs,
+                             (unsigned long long) mine.quality.interior,
+                             (unsigned long long) mine.quality.unrelocated,
+                             (unsigned long long) mine.quality.ambiguous_unions,
+                             (unsigned long long) mine.quality.overlaps,
+                             (unsigned long long) problems(&theirs.quality));
+                }
+                tgg_pack_free(theirs.pack);
+                free(vanilla);
+            }
+        }
+    }
+    tgg_pack_free(mine.pack);
+}
+
+/* The overlay */
+
+static void* overlay_open(void* userdata)
+{
+    return fopen(userdata, "rb");
+}
+
+static void overlay_close(void* handle)
+{
+    fclose(handle);
+}
+
+static int64_t overlay_read(void* handle, uint8_t* buf, size_t len)
+{
+    size_t n = fread(buf, 1, len, handle);
+    return n < len && ferror(handle) ? -1 : (int64_t) n;
+}
+
+static int64_t overlay_seek(void* handle, int64_t offset, int32_t whence)
+{
+    if (fseeko(handle, offset, whence) != 0) {
+        return -1;
+    }
+    return ftello(handle);
+}
+
+static double elapsed(const struct timespec* start)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double) (now.tv_sec - start->tv_sec) +
+           (double) (now.tv_nsec - start->tv_nsec) / 1e9;
+}
+
+/* Cache files made by another converter or other types */
+static void prune_cache(const char* dir, const char* suffix)
+{
+    DIR* d = opendir(dir);
+    if (d == NULL) {
+        return;
+    }
+    size_t keep = strlen(suffix);
+    for (struct dirent* e; (e = readdir(d)) != NULL;) {
+        size_t n = strlen(e->d_name);
+        if (n > 5 && strcmp(e->d_name + n - 5, ".pack") == 0 &&
+            (n < keep || strcmp(e->d_name + n - keep, suffix) != 0))
+        {
+            char* path = join(dir, e->d_name, NULL);
+            unlink(path);
+            free(path);
+        }
+    }
+    closedir(d);
+}
+
+void host_mods_load(const TggConvert* ctx)
+{
+    const char* root = host_mods_dir();
+    if (!is_dir(root)) {
+        return;
+    }
+    struct timespec start;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+
+    Scan scan = { 0 };
+    struct dirent** names = NULL;
+    int n = scandir(root, &names, visible, by_bytes);
+    HostDiscFile* disc;
+    size_t disc_count;
+    if (!host_disc_list(&disc, &disc_count)) {
+        fprintf(stderr, "mods: can't list the disc's files\n");
+        return;
+    }
+    qsort(disc, disc_count, sizeof(*disc), by_disc_name);
+
+    for (int i = 0; i < n; i++) {
+        char* dir = join(root, names[i]->d_name, NULL);
+        if (is_dir(dir)) {
+            size_t mod = scan.mod_count++;
+            scan.mods = realloc(scan.mods, scan.mod_count * sizeof(char*));
+            scan.mods[mod] = strdup(names[i]->d_name);
+            char* files = join(dir, "files", NULL);
+            char* assets = join(dir, "assets", NULL);
+            if (!is_dir(files) && !is_dir(assets)) {
+                printf("mods: %s: no files/ or assets/ folder, skipped\n",
+                       scan.mods[mod]);
+            }
+            size_t first = scan.count;
+            scan_tree(&scan, mod, false, files, "");
+            size_t overrides_end = scan.count;
+            scan_tree(&scan, mod, true, assets, "");
+            for (size_t k = first; k < scan.count; k++) {
+                Entry* e = &scan.entries[k];
+                if (k < overrides_end) {
+                    /* The disc's own spelling of the path, compared
+                     * without case */
+                    size_t size = strlen(e->convert_name) + 2;
+                    char* slashed = malloc(size);
+                    snprintf(slashed, size, "/%s", e->convert_name);
+                    HostDiscFile key = { .path = slashed };
+                    HostDiscFile* hit = bsearch(&key, disc, disc_count,
+                                                sizeof(*disc), by_disc_name);
+                    free(slashed);
+                    if (hit != NULL) {
+                        e->disc_path = strdup(hit->path);
+                        /* named as the disc spells it, which the
+                         * symbols are matched against */
+                        free(e->convert_name);
+                        e->convert_name = strdup(hit->path + 1);
+                    }
+                } else {
+                    char* mount = join("/mods", scan.mods[mod], e->convert_name);
+                    e->disc_path = mount;
+                }
+            }
+        }
+        free(dir);
+        free(names[i]);
+    }
+    free(names);
+    printf("mods: %zu mods in %s\n", scan.mod_count, root);
+
+    /* Refuse files the disc doesn't have; the later mod wins the rest */
+    size_t kept = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (e->disc_path == NULL) {
+            printf("mods: %s: not a file on the disc, refused (new files go in "
+                   "assets/)\n", e->label);
+            continue;
+        }
+        scan.entries[kept++] = *e;
+    }
+    scan.count = kept;
+
+    /* Convert what holds archives, in parallel, before choosing which mod
+     * wins a path: a mod refused for a broken file mustn't knock out
+     * another mod's working one */
+    char suffix[64];
+    snprintf(suffix, sizeof(suffix), "-%016llx-v%u.pack",
+             (unsigned long long) tgg_convert_fingerprint(ctx),
+             tgg_convert_version());
+    char* cache_dir = join(host_cache_dir(), "mods", NULL);
+    size_t* index = malloc((scan.count + 1) * sizeof(size_t));
+    size_t jobs = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        e->convertible = tgg_convert_is_archive_name(e->convert_name);
+        if (e->convertible) {
+            index[jobs++] = i;
+        } else {
+            e->ok = true;
+        }
+    }
+    Job job = { ctx, scan.entries, index, cache_dir, suffix };
+    host_parallel(jobs, convert_entry, &job);
+
+    /* A mod whose gameplay file or own archive didn't convert can't run as
+     * made, so it's refused whole; a cosmetic override that didn't convert
+     * leaves the disc's file in its place */
+    bool* refused = calloc(scan.mod_count + 1, sizeof(bool));
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (!e->ok && (e->asset || is_gameplay_path(e->disc_path)) &&
+            !refused[e->mod])
+        {
+            refused[e->mod] = true;
+            printf("mods: %s: refused, %s didn't convert: %s\n",
+                   scan.mods[e->mod], e->label, e->error);
+        }
+    }
+    kept = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        if (!refused[scan.entries[i].mod]) {
+            scan.entries[kept++] = scan.entries[i];
+        }
+    }
+    scan.count = kept;
+    free(refused);
+
+    /* The later mod wins a path */
+    qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
+    kept = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (i + 1 < scan.count &&
+            strcmp(e->disc_path, scan.entries[i + 1].disc_path) == 0)
+        {
+            printf("mods: %s: %s lost to %s\n", e->disc_path, e->label,
+                   scan.entries[i + 1].label);
+            continue;
+        }
+        scan.entries[kept++] = *e;
+    }
+    scan.count = kept;
+
+    size_t converted = 0, failed = 0;
+    AuroraOverlayFile* files = calloc(scan.count + 1, sizeof(*files));
+    size_t registered = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (e->ok && e->cache_path != NULL &&
+            host_archives_map(ctx, e->cache_path) != HOST_PACK_OK)
+        {
+            snprintf(e->error, sizeof(e->error),
+                     "can't read the converted archives");
+            e->ok = false;
+        }
+        if (e->warning[0] != '\0') {
+            printf("mods: %s: %s\n", e->label, e->warning);
+        }
+        if (!e->ok) {
+            /* The disc's file stays in its place */
+            printf("mods: %s: %s; left out\n", e->label, e->error);
+            failed++;
+            continue;
+        }
+        files[registered++] = (AuroraOverlayFile) {
+            .fileName = e->disc_path,
+            .userData = e->host_path,
+            .size = e->size,
+        };
+        if (e->convertible) {
+            converted++;
+        }
+    }
+    if (registered != 0) {
+        const AuroraOverlayCallbacks callbacks = {
+            .open = overlay_open,
+            .close = overlay_close,
+            .read = overlay_read,
+            .seek = overlay_seek,
+        };
+        aurora_dvd_overlay_callbacks(&callbacks);
+        aurora_dvd_overlay_files(files, registered, NULL);
+    }
+    prune_cache(cache_dir, suffix);
+    printf("mods: %zu files in use (%zu with archives), %zu left out, %.2f s\n",
+           registered, converted, failed, elapsed(&start));
+    free(files);
+    free(index);
+    free(cache_dir);
+    for (size_t i = 0; i < disc_count; i++) {
+        free(disc[i].path);
+    }
+    free(disc);
+    /* The entries stay allocated: the overlay's open callback reads
+     * their host paths for as long as the game runs */
+}

@@ -2,25 +2,33 @@
 /*
  * Converted archives. The game reads its archives from the disc as they
  * are and parses them in place; on this build HSD_ArchiveParse asks for the
- * native copy instead (HSD_ArchiveNative). Those come from a pack that
- * `melee-dat convert --pack` writes from the disc's files, keyed by a hash
- * of each archive's disc bytes, so an archive is found wherever it was
- * loaded from: a whole file, a slice of a packed file, or a mod's file.
+ * native copy instead (HSD_ArchiveNative). Those live in packs (the format
+ * is in game/tools/dat-cli/src/pack.rs), keyed by a hash of each archive's
+ * disc bytes, so an archive is found wherever it was loaded from: a whole
+ * file, a slice of a packed file, or a mod's file.
+ *
+ * The vanilla pack is built from the player's disc the first time, and
+ * again when the converter or its types change. Mods' converted files are
+ * packs of their own, looked in first.
  */
 #include <sysdolphin/baselib/archive.h>
 
 #include <dolphin/os.h>
 
 #include <fcntl.h>
+#include <pthread.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "host.h"
+#include "convert/tgg_convert.h"
 
 typedef struct PackEntry {
     uint64_t hash;
@@ -30,40 +38,98 @@ typedef struct PackEntry {
     uint64_t native_size;
 } PackEntry;
 
-static const uint8_t* pack;
-static const PackEntry* entries;
-static uint32_t entry_count;
+#define PACK_FORMAT 2
+#define PACK_HEADER 32
 
-bool host_archives_open(const char* path)
+typedef struct Pack {
+    const uint8_t* base;
+    const PackEntry* entries;
+    uint32_t count;
+} Pack;
+
+static Pack* packs;
+static size_t pack_count;
+
+static HostPackStatus open_pack(const TggConvert* ctx, const char* path,
+                                const uint8_t** base, size_t* size)
 {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     struct stat st;
-    if (fd < 0 || fstat(fd, &st) != 0) {
-        if (fd >= 0) {
-            close(fd);
-        }
-        return false;
+    if (fd < 0) {
+        return HOST_PACK_MISSING;
+    }
+    if (fstat(fd, &st) != 0 || st.st_size < PACK_HEADER) {
+        close(fd);
+        return HOST_PACK_BAD;
     }
     void* map = mmap(NULL, (size_t) st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
     close(fd);
-    if (map == MAP_FAILED || st.st_size < 16 || memcmp(map, "TGGP", 4) != 0) {
-        return false;
+    if (map == MAP_FAILED) {
+        return HOST_PACK_BAD;
     }
-    pack = map;
-    uint32_t version, count;
-    memcpy(&version, pack + 4, 4);
-    memcpy(&count, pack + 8, 4);
-    if (version != 1 || 16 + (uint64_t) count * sizeof(PackEntry) >
-                            (uint64_t) st.st_size)
+    const uint8_t* bytes = map;
+    uint32_t format, count, converter;
+    uint64_t fingerprint;
+    memcpy(&format, bytes + 4, 4);
+    memcpy(&count, bytes + 8, 4);
+    memcpy(&converter, bytes + 12, 4);
+    memcpy(&fingerprint, bytes + 16, 8);
+    HostPackStatus status = HOST_PACK_OK;
+    if (memcmp(bytes, "TGGP", 4) != 0 ||
+        PACK_HEADER + (uint64_t) count * sizeof(PackEntry) >
+            (uint64_t) st.st_size)
     {
-        return false;
+        status = HOST_PACK_BAD;
+    } else if (format != PACK_FORMAT || converter != tgg_convert_version() ||
+               fingerprint != tgg_convert_fingerprint(ctx))
+    {
+        status = HOST_PACK_STALE;
     }
-    entries = (const PackEntry*) (pack + 16);
-    entry_count = count;
-    return true;
+    *base = bytes;
+    *size = (size_t) st.st_size;
+    return status;
 }
 
-/* 64-bit FNV-1a, as the pack is keyed */
+HostPackStatus host_archives_check(const TggConvert* ctx, const char* path)
+{
+    const uint8_t* base;
+    size_t size;
+    HostPackStatus status = open_pack(ctx, path, &base, &size);
+    if (status != HOST_PACK_MISSING) {
+        munmap((void*) base, size);
+    }
+    return status;
+}
+
+HostPackStatus host_archives_map(const TggConvert* ctx, const char* path)
+{
+    const uint8_t* base;
+    size_t size;
+    HostPackStatus status = open_pack(ctx, path, &base, &size);
+    if (status == HOST_PACK_MISSING) {
+        return status;
+    }
+    if (status != HOST_PACK_OK) {
+        munmap((void*) base, size);
+        return status;
+    }
+    Pack* grown = realloc(packs, (pack_count + 1) * sizeof(*packs));
+    if (grown == NULL) {
+        munmap((void*) base, size);
+        return HOST_PACK_BAD;
+    }
+    packs = grown;
+    uint32_t count;
+    memcpy(&count, base + 8, 4);
+    packs[pack_count++] = (Pack) {
+        .base = base,
+        .entries = (const PackEntry*) (base + PACK_HEADER),
+        .count = count,
+    };
+    return HOST_PACK_OK;
+}
+
+/* 64-bit FNV-1a, as the packs are keyed */
 static uint64_t hash(const uint8_t* bytes, size_t size)
 {
     uint64_t h = 0xcbf29ce484222325ull;
@@ -74,20 +140,20 @@ static uint64_t hash(const uint8_t* bytes, size_t size)
     return h;
 }
 
-static const PackEntry* find(uint64_t key, uint32_t size)
+static const PackEntry* find_in(const Pack* pack, uint64_t key, uint32_t size)
 {
-    uint32_t lo = 0, hi = entry_count;
+    uint32_t lo = 0, hi = pack->count;
     while (lo < hi) {
         uint32_t mid = lo + (hi - lo) / 2;
-        if (entries[mid].hash < key) {
+        if (pack->entries[mid].hash < key) {
             lo = mid + 1;
         } else {
             hi = mid;
         }
     }
-    for (; lo < entry_count && entries[lo].hash == key; lo++) {
-        if (entries[lo].size == size) {
-            return &entries[lo];
+    for (; lo < pack->count && pack->entries[lo].hash == key; lo++) {
+        if (pack->entries[lo].size == size) {
+            return &pack->entries[lo];
         }
     }
     return NULL;
@@ -119,11 +185,18 @@ static void remember(const uint8_t* src, uint8_t* copy)
 
 u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
 {
-    const PackEntry* entry = find(hash(src, size), (uint32_t) size);
+    uint64_t key = hash(src, size);
+    const Pack* pack = NULL;
+    const PackEntry* entry = NULL;
+    /* Packs mapped last are looked in first: mods before the disc */
+    for (size_t i = pack_count; i > 0 && entry == NULL; i--) {
+        pack = &packs[i - 1];
+        entry = find_in(pack, key, (uint32_t) size);
+    }
     if (entry == NULL) {
         OSReport("archives: no native copy of a %zu-byte archive (hash "
                  "%016llx, header %08x %08x %08x %08x)\n",
-                 size, (unsigned long long) hash(src, size),
+                 size, (unsigned long long) key,
                  __builtin_bswap32(((const u32*) src)[0]),
                  __builtin_bswap32(((const u32*) src)[1]),
                  __builtin_bswap32(((const u32*) src)[2]),
@@ -136,8 +209,116 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
     if (copy == NULL) {
         return NULL;
     }
-    memcpy(copy, pack + entry->offset, bytes);
+    memcpy(copy, pack->base + entry->offset, bytes);
     remember(src, copy);
     *native_size = bytes;
     return copy;
+}
+
+/* Building the vanilla pack */
+
+typedef struct Build {
+    const TggConvert* ctx;
+    HostDiscFile* files;
+    size_t count;
+    TggPack* pack;
+    atomic_size_t done;
+    atomic_size_t failed;
+    size_t total;
+    struct timespec start;
+} Build;
+
+static double elapsed(const struct timespec* start)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double) (now.tv_sec - start->tv_sec) +
+           (double) (now.tv_nsec - start->tv_nsec) / 1e9;
+}
+
+static void add_archive(void* user, const char* name, uint64_t key,
+                        uint32_t disc_size, const uint8_t* native,
+                        size_t native_size, const TggQuality* quality)
+{
+    (void) quality;
+    tgg_pack_add(user, name, key, disc_size, native, native_size);
+}
+
+static void convert_disc_file(size_t index, void* user)
+{
+    Build* build = user;
+    const char* path = build->files[index].path;
+    size_t size = 0;
+    uint8_t* bytes = host_disc_read(path, &size);
+    char err[512];
+    if (bytes == NULL) {
+        fprintf(stderr, "archives: can't read %s from the disc\n", path);
+        atomic_fetch_add(&build->failed, 1);
+    } else {
+        int64_t n = tgg_convert_file(build->ctx, path, bytes, size, add_archive,
+                                     build->pack, err, sizeof(err));
+        if (n < 0) {
+            fprintf(stderr, "archives: %s\n", err);
+            atomic_fetch_add(&build->failed, 1);
+        }
+        free(bytes);
+    }
+    size_t done = atomic_fetch_add(&build->done, 1) + 1;
+    if (done % 100 == 0 || done == build->total) {
+        printf("archives: converted %zu of %zu files (%.0f s)\n", done,
+               build->total, elapsed(&build->start));
+        fflush(stdout);
+    }
+}
+
+bool host_archives_build(const TggConvert* ctx, const char* path)
+{
+    Build build = { .ctx = ctx };
+    HostDiscFile* files;
+    size_t count;
+    if (!host_disc_list(&files, &count)) {
+        fprintf(stderr, "archives: can't list the disc's files\n");
+        return false;
+    }
+    /* Only the files that hold archives; audio and video are most of the
+     * disc */
+    build.files = files;
+    size_t kept = 0;
+    for (size_t i = 0; i < count; i++) {
+        if (tgg_convert_is_archive_name(files[i].path)) {
+            files[kept++] = files[i];
+        } else {
+            free(files[i].path);
+        }
+    }
+    build.count = build.total = kept;
+    build.pack = tgg_pack_new();
+    atomic_init(&build.done, 0);
+    atomic_init(&build.failed, 0);
+    clock_gettime(CLOCK_MONOTONIC, &build.start);
+    printf("archives: converting %zu files from the disc into %s\n", kept, path);
+    fflush(stdout);
+
+    host_parallel(kept, convert_disc_file, &build);
+
+    bool ok = atomic_load(&build.failed) == 0;
+    char err[512];
+    if (!ok) {
+        fprintf(stderr, "archives: %zu files failed; is this the NTSC 1.02 "
+                        "disc?\n", (size_t) atomic_load(&build.failed));
+    } else if (!host_mkdirs_for(path) ||
+               !tgg_pack_write(build.pack, ctx, path, err, sizeof(err)))
+    {
+        fprintf(stderr, "archives: can't write the pack: %s\n", err);
+        ok = false;
+    } else {
+        printf("archives: wrote %zu archives to %s in %.1f s\n",
+               tgg_pack_count(build.pack), path, elapsed(&build.start));
+    }
+    tgg_pack_free(build.pack);
+    for (size_t i = 0; i < kept; i++) {
+        free(files[i].path);
+    }
+    free(files);
+    return ok;
 }
