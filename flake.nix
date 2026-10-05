@@ -47,6 +47,8 @@
             binutils
             python3
             pkg-config
+            # scripts/release.sh
+            patchelf
             # aurora builds SDL3 and fetches prebuilt Dawn
             wayland-scanner
             wayland-protocols
