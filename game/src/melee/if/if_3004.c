@@ -658,6 +658,9 @@ bool un_80300758(enum soundtest_callback_arg0 arg0)
     if (arg0 == 1) {
         un_802FFCD0(4, un_803FA258.x10);
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_80300790(enum soundtest_callback_arg0 arg0)
@@ -665,6 +668,9 @@ bool un_80300790(enum soundtest_callback_arg0 arg0)
     if (arg0 == 1) {
         un_802FFCD0(4, un_803FA258.x24);
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_803007C8(enum soundtest_callback_arg0 arg0)
@@ -891,6 +897,9 @@ bool fn_80300CC8(enum soundtest_callback_arg0 arg0)
     default:
         break;
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_80300D78(enum soundtest_callback_arg0 arg0)
@@ -925,6 +934,9 @@ bool fn_80300DE0(enum soundtest_callback_arg0 arg0)
     default:
         break;
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_80300E74(enum soundtest_callback_arg0 arg0)
@@ -953,6 +965,9 @@ bool fn_80300ED0(enum soundtest_callback_arg0 arg0)
     default:
         break;
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_80300F3C(enum soundtest_callback_arg0 arg0)
@@ -1083,6 +1098,9 @@ bool fn_803011EC(enum soundtest_callback_arg0 arg0)
     default:
         break;
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_80301280(enum soundtest_callback_arg0 arg0)
@@ -1508,6 +1526,9 @@ bool un_80301CE0(enum soundtest_callback_arg0 arg0)
     default:
         break;
     }
+#ifdef TARGET_PC
+    return 0; /* the console leaves whatever r3 held */
+#endif
 }
 
 bool un_80301D40(enum soundtest_callback_arg0 update_scene)
