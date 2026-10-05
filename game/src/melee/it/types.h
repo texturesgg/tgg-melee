@@ -41,6 +41,8 @@ struct CameraBoxFlags {
     } x0;
 };
 
+/// Read as a word or as bits, so in the console's bit order
+CONSOLE_ORDER_BEGIN
 struct flag32 {
     struct flag32_flags {
         u32 x0 : 1;
@@ -73,6 +75,7 @@ struct flag32 {
         u32 x1F : 1;
     } flags;
 };
+CONSOLE_ORDER_END
 
 struct DynamicBoneTable {
     HSD_JObj* bones[100];
@@ -161,9 +164,12 @@ struct ItemStateDesc {
     /// Script of #it_802799E4: opcodes below 10 are the generic
     /// #Command_Execute commands, the rest are #it_803F22A8. The lengths
     /// are the words each command's handler advances.
+    /// Opcode 16 (#it_8027978C) is 3 words for sub-commands 0, 1, 2, 10 and
+    /// 11 and 2 words for the others.
     CmdUnion* xC_script DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 5, 6,
-                                           1, 1, 1, 1, 1, 1, 1, 1, 3, 1, 1, 1,
-                                           1, 1);
+                                           1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1,
+                                           1, 1)
+        DAT_SCRIPT_SUBLENGTH(16, 18, 255, 3, 0, 1, 2, 10, 11);
 };
 
 struct ItemStateArray {
