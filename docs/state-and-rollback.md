@@ -1,0 +1,128 @@
+# State and rollback
+
+Rollback netplay saves the game's state, and when a remote input turns out different from
+the guess, it restores the state and runs those frames again. That only works if running
+the same frames from the same state gives exactly the same result, on every machine. Mods
+are part of the game while they run, so they follow the same rules.
+
+Most mods only need two things: declare the variables they keep with `TGG_STATE`, and use
+the game's RNG and math in simulation code. The rest of this page is the detail.
+
+## Simulation and presentation
+
+The **simulation** is everything the game's logic frame runs: scene logic, every fighter,
+item and stage object, your hooks on any of that, and sim events (all of them but
+`frame`). It's saved, restored and re-run.
+
+**Presentation** is everything else: drawing, sound, the `frame` event. It runs once per
+displayed frame and never during a re-run.
+
+The rule between them: presentation can read the simulation, but the simulation never reads
+anything presentation wrote.
+
+## What rolls back
+
+The port saves the game's own memory: its globals, its heaps, every fighter, item and
+object, and the game files it has loaded. A mod that writes to any of that (a fighter's
+fields, a value in the game's tables, data reached through `TGG_GAME_SYMBOL`) rolls back
+with it and needs nothing more.
+
+A mod's own variables are outside that memory. If simulation code reads one that an earlier
+frame wrote, declare it:
+
+```c
+static struct {
+    int combo[4];
+    float meter[4];
+} state;
+TGG_STATE(state);
+```
+
+The port saves and restores its bytes along with the game's memory. Declare every such
+variable, one `TGG_STATE` each.
+
+Keep plain values in it: counts, frames, floats, indexes. Its bytes are part of the
+checksum that tells whether a re-run matched, and an address isn't the same on another
+machine. Store a player index rather than a `Fighter*`.
+
+Constants, lookup tables you fill once in `TGG_INIT` and never change, and variables only
+presentation code uses don't need declaring.
+
+## Rules for simulation code
+
+Do:
+
+- Keep state in game memory or `TGG_STATE` variables.
+- Use the game's RNG for anything random: `HSD_Randi(n)` and `HSD_Randf()`, from
+  `sysdolphin/baselib/random.h`. It's part of the game's state, so it rolls back. Calling it
+  changes the game's own sequence of rolls, which makes the mod gameplay.
+- Use the game's math. The SDK's `math.h` maps `sinf`, `cosf`, `tanf`, `atanf`, `atan2f`,
+  `acosf`, `asinf`, `powf`, `expf`, `logf` and `frexp` to the game's own versions, so your
+  mod gets the same results as the game on every machine. `sqrtf`, `fabsf`, `fmaf`,
+  `floorf` and the like come from the C library, and IEEE arithmetic makes them exact
+  everywhere.
+- Build with the SDK's flags (`tgg_add_mod` does). They keep GCC from fusing or reordering
+  float math in ways another machine wouldn't.
+
+Don't:
+
+- Read the clock, files, the network, environment variables, or anything else from outside
+  the game.
+- Use `rand()`, threads, or memory from `malloc` for anything that lasts across frames.
+  Allocations aren't saved.
+- Use double-precision math functions (`sin`, `pow`, `exp`, ...). They come from the C
+  library, which isn't guaranteed to give the same bits on another machine.
+- Sort or hash by pointer value.
+- Read anything presentation code wrote.
+
+Presentation code (the `frame` event, logging, anything that only reports) can do whatever
+it likes.
+
+## Re-runs
+
+During a re-run, sim events and hooks run again, and that's how they stay correct. Present
+events don't run.
+
+- `tgg_resim()` is nonzero during a re-run. Use it to skip effects outside the game that
+  already happened, like writing a file.
+- `tgg_log` drops lines during a re-run on its own, so logging from a hook or sim event
+  prints each line once.
+
+## Checking a mod with synctest
+
+`TGG_SYNCTEST=1` re-runs each logic frame of a match: it saves the state, runs the frame,
+restores it, runs the frame again, and compares a checksum of the two results. The checksum
+covers the frame counter, the RNG, every fighter's position, velocity, percent, state and
+animation frame, every item, and every `TGG_STATE` variable.
+
+Run a match with your mod and synctest on. `TGG_EXIT_FRAME` ends the run at a frame and
+prints the report:
+
+```sh
+TGG_SYNCTEST=1 TGG_EXIT_FRAME=4000 build/tgg-melee ~/melee.iso
+```
+
+```text
+synctest: on; game data 346848 bytes, bss 770928 bytes, MEM1 25165824 bytes
+...
+synctest: 2661 frames re-run, 0 mismatched, 208 skipped (0 waited for the display, 208 moved disc, ARAM, card or alarm state)
+exit at frame 4000
+```
+
+A mismatch names what differed:
+
+```text
+synctest: frame 1834: fighters differ after the re-run
+```
+
+`mod state` means one of your `TGG_STATE` variables came out different the second time.
+`fighters`, `items` or `rng` with your mod loaded, and not without it, usually means
+simulation code read something that wasn't restored: a variable you didn't declare, the
+clock, or `rand()`.
+
+Frames that load files, or otherwise touch the disc, memory card or timers, aren't re-run.
+That's the "skipped" count, mostly fighter and item loads.
+
+Mismatches print as they happen, and the summary prints when `TGG_EXIT_FRAME` ends the run
+(it counts displayed frames from startup). Play the match by hand, or script it
+([running without a controller](debugging.md#running-without-a-controller)).

@@ -1,8 +1,11 @@
 /* Landing lag x2: a plain landing can't be acted out of until twice the
- * fighter's normal landing lag has passed. Shows a replacement that keeps
- * the game's own logic by calling the original.
+ * fighter's normal landing lag has passed.
  *
- * Gameplay: it changes the match, so it enters the mod-set id.
+ * Shows a replacement that keeps the game's own logic: it returns early
+ * while the landing should still lock the fighter, and otherwise calls the
+ * game's function through TGG_ORIGINAL.
+ *
+ * Gameplay: it changes how matches play, so it's part of the mod-set id.
  */
 #include "tgg/mod.h"
 
@@ -10,6 +13,9 @@
 #include <melee/ft/kinds/ftCommon/ftCo_Landing.h>
 #include <melee/ft/types.h>
 
+/* The plain landing state's interrupt check, run every frame of the
+ * landing. Returning without calling the original means "nothing can
+ * interrupt the landing this frame". */
 static void landing_iasa(Fighter_GObj* gobj)
 {
     const Fighter* fp = GET_FIGHTER(gobj);

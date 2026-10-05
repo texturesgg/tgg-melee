@@ -196,7 +196,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * symbol, or the one static with that name. These skip the compile-time
  * checks the identifier forms make:
  *
- *     TGG_AFTER_NAMED("mncharsel.c:css_pal_header", after_pal_header);
+ *     TGG_BEFORE_NAMED("ftCo_Attack1.c:checkAttack11", before_jab_check);
  *
  *     static CSSIcon (*icons)[26];
  *     TGG_GAME_SYMBOL(icons, "mncharsel.c:icons");

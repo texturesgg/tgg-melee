@@ -82,11 +82,11 @@ relative to the folder, so the folder can move. A build tool reads
   "api": "tgg-melee/0",
   "api_version": "0.1",
   "name": "tgg-melee",
-  "game_abi": "88a68714e9b93353",
+  "game_abi": "9a90bcd78a9a2256",
   "compiler": "GNU",
   "processor": "x86_64",
   "target": "x86_64-linux-gnu",
-  "include_dirs": ["include/game/0", "include/game/1", "include/game/2", "include/game/3", "include/game/4", "include"],
+  "include_dirs": ["include/game/0", "include/game/1", "include/game/2", "include/game/3", "include"],
   "definitions": ["TARGET_PC", "bool=int"],
   "options": ["-std=gnu17", "-Wno-error=incompatible-pointer-types", "-fno-strict-aliasing", "-fwrapv", "-ftrivial-auto-var-init=zero", "-ffp-contract=off", "-fno-fast-math"],
   "symbols": "symbols.txt"
