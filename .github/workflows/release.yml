@@ -1,5 +1,7 @@
 # Builds a release for each version tag (v0.3.1) and attaches it to a draft
-# GitHub release, which is published by hand. scripts/release.sh does the
+# GitHub release, which is published by hand. Publishing it mirrors the
+# files to dl.textures.gg (the R2 bucket tgg-melee-releases), where `tgg port
+# install` and `tgg sdk install` read them. scripts/release.sh does the
 # work; it needs no game files: the DWARF build of game/ and the converter's
 # types come from the source alone.
 name: Release
@@ -7,12 +9,15 @@ name: Release
 on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 jobs:
   linux-x86_64:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -33,7 +38,7 @@ jobs:
         run: |
           mkdir -p /tmp/unpacked
           tar -xzf dist/tgg-melee-*-x86_64-linux.tar.gz -C /tmp/unpacked
-          /tmp/unpacked/tgg-melee-*/tgg-melee --version
+          for exe in /tmp/unpacked/tgg-melee-*/tgg-melee; do "$exe" --version; done
 
       - name: Attach to a draft release
         env:
@@ -43,3 +48,38 @@ jobs:
             --title "tgg-melee ${GITHUB_REF_NAME#v}" \
             --notes "Game layout $(python3 -c 'import json; print(json.load(open("dist/release.json"))["game_abi"])')" \
             dist/*.tar.gz dist/release.json dist/SHA256SUMS
+
+  # tgg-melee/<version>/<file> for each file, then tgg-melee/latest.json last
+  # (not for prereleases), so a client never sees a version whose files
+  # aren't there yet. A version's files never change.
+  mirror:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - name: Download the release's files
+        run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist
+
+      - name: Upload to tgg-melee-releases
+        run: |
+          set -eu
+          v=${TAG#v}
+          put() {
+            npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/tgg-melee/$1" \
+              --file "$2" --content-type "$3" --cache-control "$4" --remote
+          }
+          for f in dist/*.tar.gz; do
+            put "$v/$(basename "$f")" "$f" application/gzip "public, max-age=31536000, immutable"
+          done
+          put "$v/release.json" dist/release.json application/json "public, max-age=31536000, immutable"
+          put "$v/SHA256SUMS" dist/SHA256SUMS text/plain "public, max-age=31536000, immutable"
+          if [ "$PRERELEASE" != true ]; then
+            printf '{"version": "%s"}\n' "$v" > latest.json
+            put latest.json latest.json application/json "public, max-age=300"
+          fi

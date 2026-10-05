@@ -248,7 +248,9 @@ const char tgg_game_version[] = \"${version}\";
 const char tgg_game_api_version[] = \"${api_version}\";
 
 /* Read from the executable by installers: the manifest API, the layout id,
- * the game's name, the target and the game's version, each NUL-terminated. */
+ * the game's name, the target and the game's version, each NUL-terminated.
+ * Each NUL ends its own literal: \"\\0\" followed by a digit would read as an
+ * octal escape. */
 __attribute__((used, retain, section(\"tgg_port\"))) static const char tgg_port_info[] =
-    \"tgg-melee/${api_major}\\0${abi}\\0${name}\\0${target}\\0${version}\";
+    \"tgg-melee/${api_major}\\0\" \"${abi}\\0\" \"${name}\\0\" \"${target}\\0\" \"${version}\";
 ")
