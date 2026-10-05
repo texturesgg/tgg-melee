@@ -1,0 +1,108 @@
+# Making a game hookable and writing its SDK.
+#
+# tgg_mod_game(<game library> <executable> NAME <name>)
+#   Compiles the game library so mods can hook it, links the mod runtime
+#   into the executable with the game's symbols exported, and writes the SDK
+#   mods build against to <build dir>/<name>-sdk/ on every build. Mods built
+#   in the same directory (tgg_add_mod) use the game's headers in place.
+#
+# The flags: every game function gets a five-byte entry pad for the runtime
+# to patch. -fPIC keeps exported functions from being inlined into their
+# callers, since GCC treats them as interposable, and the -fno-* flags keep
+# GCC from making private copies of statics or inlining small functions and
+# functions called once, so hooks see the calls. GCC's early inliner still
+# inlines trivial functions; symbols.txt can't tell which yet.
+
+include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
+
+function(tgg_mod_game game exe)
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME" "")
+    set(hook_flags
+        -fPIC
+        -fpatchable-function-entry=5,0
+        -fno-ipa-sra
+        -fno-ipa-cp-clone
+        -fno-partial-inlining
+        -fno-inline-functions-called-once
+        -fno-inline-small-functions)
+    if(NOT arg_NAME)
+        message(FATAL_ERROR "tgg_mod_game(${game} ${exe}): NAME is required")
+    endif()
+    set(here "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+    cmake_path(SET mods_include NORMALIZE "${here}/../include")
+    set(sdk "${CMAKE_CURRENT_BINARY_DIR}/${arg_NAME}-sdk")
+    set(bin "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${arg_NAME}-mods")
+
+    target_compile_options(${game} PRIVATE ${hook_flags})
+    set_target_properties(${game} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
+
+    tgg_target_triple(target)
+    # The game's include path, definitions and options as the compiler sees
+    # them, usage requirements included, without the hook flags.
+    set(includes "$<TARGET_PROPERTY:${game},INCLUDE_DIRECTORIES>")
+    set(defs "$<TARGET_PROPERTY:${game},COMPILE_DEFINITIONS>")
+    set(hook_regex "^(${hook_flags})$")
+    string(REPLACE ";" "|" hook_regex "${hook_regex}")
+    string(REPLACE "," "$<COMMA>" hook_regex "${hook_regex}")
+    set(opts "-std=gnu17;$<FILTER:$<TARGET_PROPERTY:${game},COMPILE_OPTIONS>,EXCLUDE,${hook_regex}>")
+    file(GENERATE OUTPUT "${bin}/sdk-inputs.cmake" CONTENT
+"set(sdk [==[${sdk}]==])
+set(bin [==[${bin}]==])
+set(name [==[${arg_NAME}]==])
+set(mods_include [==[${mods_include}]==])
+set(mod_cmake [==[${here}/TggMod.cmake]==])
+set(compiler [==[${CMAKE_C_COMPILER_ID}]==])
+set(processor [==[${CMAKE_SYSTEM_PROCESSOR}]==])
+set(pointer [==[${CMAKE_SIZEOF_VOID_P}]==])
+set(target [==[${target}]==])
+set(includes [==[${includes}]==])
+set(defs [==[${defs}]==])
+set(opts [==[${opts}]==])
+")
+    # Cheap enough (well under a second) to run on every build; it rewrites
+    # only what changed, so nothing rebuilds unless the layout did.
+    add_custom_target(${arg_NAME}-sdk ALL
+        COMMAND ${CMAKE_COMMAND} -D "inputs=${bin}/sdk-inputs.cmake" -P "${here}/TggSdk.cmake"
+        BYPRODUCTS "${bin}/game_info.c" "${sdk}/include/tgg/layout.h" "${sdk}/tgg-game-sdk.json"
+        COMMENT "Writing the ${arg_NAME} SDK"
+        VERBATIM)
+
+    # symbols.txt for the SDK, and the executable's export list: the game's
+    # globals, less what libc and libm define, so libraries the game loads
+    # (Vulkan drivers, libstdc++) keep calling their own powf and __assert.
+    if(NOT TARGET tgg-symbols)
+        add_executable(tgg-symbols "${here}/../tools/tgg_symbols.c")
+    endif()
+    set(exclude)
+    foreach(lib libc.so.6 libm.so.6)
+        execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-file-name=${lib}
+            OUTPUT_VARIABLE path OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(IS_ABSOLUTE "${path}")
+            list(APPEND exclude --exclude "${path}")
+        endif()
+    endforeach()
+    add_custom_command(
+        OUTPUT "${sdk}/symbols.txt" "${bin}/exports.list"
+        COMMAND tgg-symbols "$<TARGET_FILE:${game}>"
+            --symbols "${sdk}/symbols.txt" --exports "${bin}/exports.list"
+            ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
+        DEPENDS ${game} tgg-symbols
+        COMMENT "Listing the ${arg_NAME} symbols"
+        VERBATIM)
+    add_custom_target(${arg_NAME}-symbols ALL DEPENDS "${sdk}/symbols.txt" "${bin}/exports.list")
+
+    target_sources(${exe} PRIVATE "${bin}/game_info.c")
+    target_link_libraries(${exe} PRIVATE tgg_mods)
+    # The executable keeps its symbol table (statics are found by name) and
+    # exports the game's globals, which mods link against.
+    target_link_options(${exe} PRIVATE "-Wl,--dynamic-list=${bin}/exports.list")
+    set_property(TARGET ${exe} APPEND PROPERTY LINK_DEPENDS "${bin}/exports.list")
+    add_dependencies(${exe} ${arg_NAME}-sdk ${arg_NAME}-symbols)
+
+    # Mods built here (tgg_add_mod) use the game's headers in place.
+    set(TGG_SDK_INCLUDES "${includes};${sdk}/include" PARENT_SCOPE)
+    set(TGG_SDK_DEFINITIONS "${defs}" PARENT_SCOPE)
+    set(TGG_SDK_OPTIONS "${opts}" PARENT_SCOPE)
+    set(TGG_SDK_TARGET ${arg_NAME}-sdk PARENT_SCOPE)
+    message(STATUS "${arg_NAME}: mod SDK in ${sdk}")
+endfunction()
