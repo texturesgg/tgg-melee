@@ -3,6 +3,5 @@
   "id": "tgg.landing-lag-x2",
   "name": "Landing lag x2",
   "version": "0.1.0",
-  "entry": "mod.so",
   "license": "GPL-3.0-or-later"
 }

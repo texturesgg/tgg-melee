@@ -10,9 +10,13 @@ include/tgg/emit.h      how the port's own code emits events (not in the SDK)
 include/tgg/check.h     TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
 include/tgg/builtin.h   how a module is built into the executable (not in the SDK)
 builtin/                the modules built into the executable (UCF, unlocks)
-src/                    the loader, the hook table, events and the x86-64 dispatcher
+src/                    the core: loader, hook table, events and symbols, the same on every platform
+src/platform.h          what the core needs from a platform
+src/linux/              the Linux backend: ELF files, dlopen, mprotect, the System V dispatcher
+src/windows/            the Windows backend: PE and COFF files, LoadLibrary, VirtualProtect, the Microsoft x64 dispatcher
+src/arch/               what the processor decides: how a function's entry pad becomes a jump
 cmake/                  how the port's build marks the game and writes the SDK
-tools/tgg_symbols.c     the game's symbol list and export list, from its objects
+tools/tgg_symbols.c     the game's symbol list, the table the loader hands mods, and the mods' header, from its objects
 tests/                  the runtime's tests, against a stand-in game
 examples/               example mods, each laid out as its own repository
 ```
@@ -36,8 +40,8 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
    refused or out of range is refused, and so is one that replaces a function an earlier
    mod replaces or imports something its provider doesn't export.
 5. The accepted libraries load (`dlopen`) in that order, their imports and game symbols are
-   filled, and each hooked function's entry pad becomes a jump to the dispatcher
-   (`src/x86_64.S`). Every call reaches the hooks, direct or through a function pointer.
+   filled (below), and each hooked function's entry pad becomes a jump to the dispatcher
+   (the backend's assembly, `src/linux/sysv_x86_64.S`). Every call reaches the hooks, direct or through a function pointer.
    The function's own code is never touched, so it stays callable as the original.
 6. The accepted mods' files are served through aurora's disc overlay; for a path more than
    one replaces, the later mod in load order wins.
@@ -47,7 +51,47 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
 
 Refusal is per mod and the log says why. A refused mod's library is never loaded.
 
+## Core and backends
+
+Every rule lives in the core, which has no operating system calls of its own: manifests,
+versions, ordering, conflicts, records and their checks, the hook table and what runs around
+a hook, events, state, the mod-set id, logging, and how a name becomes a symbol
+(`src/loader.c`, `hooks.c`, `events.c`, `symtab.c`). `src/platform.h` is the whole
+interface a platform answers:
+
+| Area | What the backend does |
+|---|---|
+| File formats | copies the records out of a library's file before it is loaded; lists the executable's static symbols with their source files |
+| Loading | loads and unloads a library, says where its image starts, says which image holds an address |
+| The executable | where it starts, and where its built-in modules' records are |
+| Memory | page size, memory within jump range of the game, page protection |
+| Directories | lists a folder, tells folders from files |
+| The dispatcher | `tgg_dispatch` and `tgg_call` in assembly for the platform's calling convention, and `abi.h` with the register block both fill |
+
+`src/arch/x86_64.c` is the processor's part: it finds the entry pad, writes a stub that loads
+the hook into r11 (free at a function's entry in both x86-64 conventions) and jumps to the
+dispatcher, and turns the pad into a jump. The Linux backend is `src/linux/`: `elf.c` reads
+the records and the symbol table, `os.c` does the rest, `sysv_x86_64.S` is the dispatcher.
+The Windows backend is `src/windows/`: `pe.c` reads the records from a DLL's `tggdecls`
+section (its virtual size, since the file pads it) and the static symbols from the COFF
+symbol table of the running executable (a symbol's value is relative to its section),
+`os.c` loads with `LoadLibraryEx` and allocates stubs with `VirtualAlloc` at addresses near the
+game, and `win64_x86_64.S` is the dispatcher: four integer and four floating-point argument
+registers, the 32 bytes of shadow space, and unwind directives so the crash handler can walk
+through it. `CMakeLists.txt` picks the backend directory for the platform.
+
+The built-in modules need to find their records. Linux's linker defines `__start_` and
+`__stop_` symbols for a section named by a C identifier. PE has none, so each module brackets
+its records with two padding records (magic 0, which readers skip) in `.tggd$<module>$a` and
+`$z`, with the records in `$m`: the linker sorts input sections named with a `$` by what
+follows it and joins them into one. The list of modules is bracketed the same way in `.tggb`.
+Every marker is `aligned(8)`, since the compiler gives larger objects more alignment than
+that, which would leave gaps the readers' stride doesn't expect.
+
+The tests (`tests/`) use only `tgg_mods.h`, so they run against whatever backend is built.
+
 ## Built-in modules
+
 
 The port's own features use the same records and the same loader as mods, as modules
 compiled into the executable (`builtin/`, one source file each). They're checked, ordered
@@ -88,9 +132,52 @@ doesn't have is refused.
 inlined into their callers, and `-fno-ipa-sra -fno-ipa-cp-clone -fno-partial-inlining
 -fno-inline-functions-called-once -fno-inline-small-functions` so GCC doesn't make private
 copies of statics or inline small functions into their callers. It links the runtime into
-the executable and exports the game's global functions and variables (less the names libc
-and libm define), which mods link against. The executable keeps its symbol table, which
-the loader reads the first time a mod names a static.
+the executable with a table of the game's global functions and variables (less the names libc
+and libm define), which the loader fills mods' slots from; the executable exports nothing for
+mods to link against. It keeps its symbol table, which the loader reads the first time a mod
+names a static.
+
+On Windows (MinGW GCC) there is no interposition, since every global binds to its own
+definition, so `-fPIC` does nothing and exported functions could be inlined into their callers.
+`-fno-inline-functions -fno-early-inlining` go with the flags above to keep them out of line.
+`symbols.txt` still marks what the compiler inlined, from the objects' DWARF, and the
+loader still warns about it. The executable keeps its COFF symbol table (a stripped one
+has no statics to find).
+
+`tgg-symbols` runs on the machine that builds, so a cross build compiles it with the host's
+compiler. It reads COFF objects as well as ELF: the symbols come from the COFF symbol table,
+and the DWARF goes into an ELF file made in memory with the debug sections (libdw reads ELF
+only). It takes `--abi win64` for what returns through a hidden pointer there (a struct that
+isn't 1, 2, 4 or 8 bytes).
+
+## How a mod reaches the game
+
+A mod doesn't link against the game, and no operating system loader looks anything up in the
+executable: the loader hands over every address, the same way on every platform. Every mod
+source is compiled with `game_imports.h` (written by `tgg-symbols` into the SDK, described in
+`include/tgg/import.h`) first:
+
+- A game function keeps its name in the source and gets `tgg_fn_<name>` in the object file
+  (`#pragma redefine_extname`). The mod's import object defines that as one jump through a
+  slot, so calls and function pointers, static initializers included, work as written. The
+  cost of a call is that jump.
+- A game variable some header declares becomes a pointer in a slot, `tgg_gd_<name>`, with a
+  macro that dereferences it where the variable was. Reading, writing, taking the address and
+  arrays work as written; a static initializer holding the variable's address doesn't, since
+  that address isn't known until load. A name a header also uses as a field or parameter, or
+  that no header declares, gets no macro (`tgg-symbols` checks the headers), and a mod
+  reaches it with `TGG_GAME_SYMBOL`.
+
+`tgg_add_mod` compiles the sources to objects, reads the undefined `tgg_fn_` and `tgg_gd_`
+names from them (`cmake/TggImports.cmake`), writes the import object (one `TGG_IMPORT_FN` or
+`TGG_IMPORT_DATA` line each) and links it in. Each line becomes a slot and a kind 7 record,
+so the loader's check before loading (every symbol the game has) is the same one it makes for
+`TGG_GAME_SYMBOL`, and it fills the slot from the table after loading, before any mod code
+runs. The loader finds a symbol by name in that table (a binary search), or in the executable's
+symbol table for a static.
+
+A function's address in a mod is its jump, not the game's function, so comparing a mod's
+`foo` with a function pointer the game stored doesn't match. Calling it does.
 
 GCC's early inliner still inlines trivial functions, and a call the compiler inlined never
 reaches the entry pad. The loader refuses a hook on a static the compiler also copied
@@ -104,8 +191,8 @@ every call site has no symbol, and the loader says so instead of "not a symbol o
 
 `tgg_mod_game` also writes the SDK to `<build>/tgg-melee-sdk` on every build, rewriting only
 what changed (`cmake/TggSdk.cmake`): the game's headers, the game's source in `game/`, the mod
-API, `layout.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`, `TggMod.cmake`
-and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
+API, `layout.h`, `game_imports.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`,
+`TggMod.cmake`, `TggImports.cmake` and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
 and mods are rebuilt. The port's own headers (`host/`) aren't shipped and don't count.
 
 ## Testing
@@ -154,10 +241,15 @@ The cost is about 5.5 million instructions a frame, mostly copying MEM1 twice
 
 ## Limits
 
-- Linux x86-64 only. Windows and macOS need their own loader and dispatcher.
+- Linux and Windows on x86-64. Another platform needs its own backend (above); macOS needs a
+  Mach-O reader, `dlopen`, `mach_vm_protect` and `MAP_JIT` or the entitlement for patching text,
+  and an AArch64 dispatcher, entry pads and stub writer in `src/arch/`.
 - Hooks see at most eight stack arguments, variadic functions included. Long-double
   returns are not carried.
-- A function that returns a struct in memory (larger than 16 bytes, or with a packed or
-  long double field) takes a hidden pointer as its first argument, so before and after hooks
-  on it are refused; a replacement has the real signature and is unaffected.
+- A function that returns a struct in memory (on Linux larger than 16 bytes, or with a packed
+  or long double field; on Windows any struct that isn't 1, 2, 4 or 8 bytes) takes a hidden
+  pointer as its first argument, so before and after hooks on it are refused; a replacement
+  has the real signature and is unaffected.
+- On Windows `long` is 32 bits, so a hook's arguments are laid out as the game's code has them
+  there, and a mod's code is MinGW GCC like the game's.
 - There's no sandbox: mods are native code.

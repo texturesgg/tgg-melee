@@ -61,11 +61,18 @@ which is usually what you want ([landing-lag-x2](../mods/examples/landing-lag-x2
 this). You can call it from anywhere, not only from the replacement.
 
 Everything else in the game you use directly: include the header and call the function,
-or read the global. That works for the game's own exported functions and variables, the
-lines in `symbols.txt` without a `file.c:` in front and not marked `local`. The GameCube
-SDK functions the game calls (`OS*`, `VI*`, `GX*`, `PAD*`) are the port's, and mods can't
-link against them: a mod calling one compiles, but the game refuses it at load with
-`undefined symbol`.
+or read the global. That works for the game's own functions and variables, the lines in
+`symbols.txt` without a `file.c:` in front and not marked `local`. The GameCube SDK
+functions the game calls (`OS*`, `VI*`, `GX*`, `PAD*`) are the port's, and mods can't use
+them: a mod calling one compiles, but fails the build's check (and the game refuses it at
+load with `undefined symbol`).
+
+Two things differ from plain C. A function's address in your mod is a small jump to the game's
+function: calling it through a pointer works, passing it to the game as a callback works,
+but comparing it with a function pointer the game stored doesn't match. And a game variable
+can't be named in a static initializer (`static int* p = &game_variable;`): set a pointer in
+`TGG_INIT` instead. Variables no header declares aren't reachable by name at all; use
+`TGG_GAME_SYMBOL`, below.
 
 ## Static functions and data
 

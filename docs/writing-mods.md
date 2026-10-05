@@ -114,9 +114,14 @@ options, and puts the mod, its manifest and its `files/`, `assets/` and `include
 in `build/mods/<id>/`, ready to install. The SDK folder can be copied anywhere. Other build
 tools can read its `tgg-game-sdk.json` ([package format](package-format.md#sdk)).
 
-The build also checks the mod: one that calls something the game doesn't export (like a
+The build also checks the mod: one that calls something the game doesn't have (like a
 GameCube SDK function such as `OSReport`), or needs a newer glibc than the game runs on,
 fails to build and says why, instead of being refused when the game starts.
+
+The Windows build of the port has its own SDK, written by its build (`x86_64-windows-gnu` in
+the layout id). A mod for it is built with MinGW-w64 GCC, the compiler the port uses there, and
+comes out as `mod.dll` instead of `mod.so`. The code is the same C; only the build differs. A
+Windows build isn't released yet.
 
 For your editor, the build writes `build/compile_commands.json`, and the template's
 `.clangd` points clangd at it, so completion and go-to-definition reach into the game's

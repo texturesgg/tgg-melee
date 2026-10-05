@@ -11,9 +11,10 @@ A mod's library carries one record per declaration in a section named
 `tggdecls`. The macros in `tgg/mod.h` emit them; every source file also emits
 the layout id, target and API version. Records are 136 bytes, little-endian
 and 8-byte aligned. An entry whose magic is 0 is padding a linker may insert;
-readers skip it. The section's bounds come from the file's section headers,
-which is how the loader reads the records before loading the library, and
-where the loaded copy is found after.
+readers skip it. The section's bounds come from the file's section headers (an
+ELF section's size; a PE section's virtual size, since the file pads it), which is
+how the loader reads the records before loading the library, and where the loaded copy is
+found after. The library is a shared object on Linux and a DLL on Windows.
 
 | Offset | Size | Field |
 |---|---|---|
@@ -28,7 +29,7 @@ where the loaded copy is found after.
 | 4 | game layout | the layout id | none |
 | 5 | export | `name@major` (`TGG_API`), or a name without `/` | the exported function |
 | 6 | import | `provider-id/name@major`, the name as exported | the pointer the loader fills |
-| 7 | game symbol | a game symbol | the pointer the loader fills with its address |
+| 7 | game symbol | a game symbol | the pointer the loader fills with its address; the import object's records for the game functions and variables a mod uses are this kind too |
 | 8 | target | the target triple, as in the SDK | none |
 | 9 | state | the variable's name, at most 111 bytes; see below | the variable |
 | 10 | event subscription | the event's name, from `tgg/events.h` | the subscriber |
@@ -65,10 +66,11 @@ The build derives the id: the first 16 hex digits of a SHA-256 over
   on the path, its path within it and its contents (the code in `game/`
   doesn't count);
 - the game's compile definitions and options, without the flags only the game
-  gets (entry pads, `-fPIC`, the inlining flags);
-- the compiler family, target processor and pointer size;
+  gets (entry pads, `-fPIC` on Linux, the inlining flags);
+- the compiler family, target processor (`x86_64` whatever the platform calls it) and pointer size;
 - the target triple: the C compiler's `-dumpmachine`, without a vendor field
-  of `unknown` or `pc`, e.g. `x86_64-linux-gnu`.
+  of `unknown` or `pc`, e.g. `x86_64-linux-gnu`. MinGW's `x86_64-w64-mingw32` is
+  `x86_64-windows-gnu`.
 
 Any change to a game header gives a new id, and mods must be rebuilt.
 
@@ -82,13 +84,14 @@ tgg-game-sdk.json     what a mod is compiled with, below
 symbols.txt           the game's symbols, below
 TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 TggCheck.cmake        the check tgg_add_mod runs on each library it builds
+TggImports.cmake      what tgg_add_mod runs between compiling a mod and linking it
 examples/             the example mods, the template among them
 docs/                 these docs
 builtin/              the sources of the game's built-in modules, as worked examples
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
-include/tgg/          the mod API (mod.h, events.h), layout.h and glibc.h
+include/tgg/          the mod API (mod.h, events.h), import.h, game_imports.h, layout.h and glibc.h
 ```
 
 The docs in `docs/` are the repository's `docs/`, copied on every build, so the SDK archive
@@ -113,7 +116,7 @@ A build tool reads `tgg-game-sdk.json`:
   "include_dirs": ["include/game/0", "include/game/1", "game", "include/game/3", "include"],
   "definitions": ["TARGET_PC", "bool=int"],
   "options": ["-std=gnu17", "-Wno-error=incompatible-pointer-types", "-fno-strict-aliasing", "-fwrapv", "-ftrivial-auto-var-init=zero", "-ffp-contract=off", "-fno-fast-math"],
-  "force_includes": ["include/tgg/glibc.h"],
+  "force_includes": ["include/tgg/game_imports.h", "include/tgg/glibc.h"],
   "libraries": ["m"],
   "glibc": "2.34",
   "symbols": "symbols.txt"
@@ -132,7 +135,7 @@ A build tool reads `tgg-game-sdk.json`:
 | `options` | compiler options; none names a file |
 | `force_includes` | headers every source is compiled with (`-include`) |
 | `libraries` | libraries every mod links (`-l`) |
-| `glibc` | the oldest glibc the game runs on: no mod may need a newer symbol version |
+| `glibc` | the oldest glibc the game runs on: no mod may need a newer symbol version (empty on Windows) |
 | `symbols` | the symbol list, below |
 
 A mod is every `src/**/*.c` of its repository, in sorted order, compiled with
@@ -143,14 +146,28 @@ front if it starts with a digit (CMake's `MAKE_C_IDENTIFIER`). It turns the
 mod's own `TGG_API` declarations into exports. `TggMod.cmake` does this for
 CMake projects.
 
+On Windows the same fields describe the Windows SDK: the target is `x86_64-windows-gnu`,
+`force_includes` is `game_imports.h` alone, `libraries` is empty and `glibc` is empty. A mod is
+built with the MinGW-w64 GCC the game is built with, `-shared` and the same flags but without
+`-fPIC`, into a DLL with no exports, `mod.dll`, which links the C runtime the game links
+(msvcrt) and no other library.
+
 `tgg/glibc.h` binds calls to glibc functions that newer glibc releases gave
 new symbol versions (`acosf`, and `strtol` under `_GNU_SOURCE`) to their
 oldest versions, so a mod built against any glibc loads on the oldest one the
 game runs on. The math functions' old versions are in libm, hence `-lm`.
 
-A library loads only if every symbol it takes from the game is one the game
-exports, and no glibc version it needs is newer than `glibc`. `TggCheck.cmake`
-checks both after each build, and a library that fails is deleted.
+A library takes nothing from the game by name. Every source is compiled with
+`include/tgg/game_imports.h`, which gives each game function the object-file name
+`tgg_fn_<name>` and turns each game variable a header declares cleanly into a pointer,
+`tgg_gd_<name>`. The build reads those undefined names from the objects and links in an
+import object that defines them (`include/tgg/import.h`: `TGG_IMPORT_FN(name)` and
+`TGG_IMPORT_DATA(name)` per name), each a slot and a kind 7 record; `TggImports.cmake` writes
+it for CMake projects. The loader fills the slots from its own table, so the only undefined
+symbols a library keeps are the C library's. A library loads only if the game has every symbol
+it names, and no glibc version it needs is newer than `glibc`. `TggCheck.cmake` checks that
+nothing else is undefined and the versions after each build, and a library that fails is
+deleted.
 
 `symbols.txt` lists the game's functions and variables, one per line: `func`
 or `data`, then the name a record uses (`file.c:name` for a static), then
@@ -184,7 +201,7 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `id` | author | 1 to 64 of `a-z`, `0-9`, `.`, `-`, `_`; names the installed folder |
 | `name` | author | shown to players |
 | `version` | author | a [semantic version](https://semver.org); enters the mod-set id as written |
-| `entry` | author | the library's file name; default `mod.so` when that file exists. A mod without a library ships files alone |
+| `entry` | author | the library's file name; default `mod.so` (`mod.dll` on Windows) when that file exists. A mod without a library ships files alone |
 | `depends` | author | `{ "mod-id": "range" }` for every mod this one needs, imports included |
 | `description`, `license` | author | optional |
 | `game_abi`, `target` | packer | the library's layout id and target triple |

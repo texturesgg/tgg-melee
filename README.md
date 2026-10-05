@@ -58,10 +58,14 @@ nix develop .#windows --command bash -c '
   ninja -C build-win'
 ```
 
-`build-win/tgg-melee.exe` runs with the DLLs beside it. The mod runtime isn't ported yet, so
-the build has `TGG_MODS=OFF`: no mods, and no built-in UCF or unlocks.
+`build-win/tgg-melee.exe` runs with the DLLs beside it, with the mod runtime: the built-in UCF
+and unlocks, and mods built as `mod.dll` against the SDK in `build-win/tgg-melee-sdk`.
 `scripts/windows-smoke.sh <build dir> <disc image>` runs it under Wine on an X display
-(`TGG_BACKEND=null` draws nothing, `vulkan` goes through Wine's winevulkan).
+(`TGG_BACKEND=null` draws nothing, `vulkan` goes through Wine's winevulkan). `ctest --test-dir
+build-win` runs the mod runtime's tests and builds the example mods under Wine
+(`scripts/wine-run.sh` is ctest's emulator). A scripted match needs a save card in Wine's
+`%APPDATA%` (the `drive_c/users/<you>/AppData/Roaming/tgg-melee/USA` folder of the prefix),
+as the Linux harness's seed card has, or the new-save prompts shift the menu inputs.
 
 ## Releases
 

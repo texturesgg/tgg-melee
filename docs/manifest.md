@@ -21,7 +21,7 @@ Every mod has a `manifest.json` in its folder:
 | `name` | the name players see |
 | `version` | a [semantic version](https://semver.org), like `1.2.0` |
 | `depends` | the mods this one needs, each with a version range |
-| `entry` | the library's file name, when it isn't `mod.so`. Leave it out |
+| `entry` | the library's file name, when it isn't `mod.so` (`mod.dll` on Windows). Leave it out |
 | `description`, `license` | optional |
 
 The game reads `api`, `id`, `version`, `entry` and `depends`, and ignores any other
@@ -126,7 +126,7 @@ The game loads every folder in its mods folder (`~/.local/share/tgg-melee/mods`,
 mods/
   me.combo-counter/      loaded
     manifest.json
-    mod.so
+    mod.so               (mod.dll on Windows)
     files/               optional: replacements of disc files
     assets/              optional: new files
   .me.old-thing/         skipped: starts with a dot, so it's off

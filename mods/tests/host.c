@@ -55,7 +55,11 @@ int main(int argc, char** argv)
         fprintf(stderr, "usage: tgg-mods-test <mods dir>\n");
         return 2;
     }
+#ifdef _WIN32
+    _putenv_s("TGG_TEST_OFF", "off");
+#else
     setenv("TGG_TEST_OFF", "off", 1);
+#endif
     tgg_mods_scan(argv[1]);
     /* What the port's host does for a file that can affect play */
     for (int i = 0; i < tgg_mods_count(); i++) {
@@ -132,6 +136,9 @@ int main(int argc, char** argv)
                strstr(tgg_mods_refusal(gone_mod), "game.c:twice") != NULL &&
                strstr(tgg_mods_refusal(gone_mod), "no out-of-line body") != NULL,
         "a hook on a function the compiler inlined everywhere is refused, with the reason");
+    expect(g_counter == 122,
+        "a mod reaches a game function through a static initializer, and a game variable by "
+        "value and by address, through slots the loader filled");
     g_trace[0] = '\0';
 
     long (*volatile through_pointer)(long, long, long, long, long, long, long, long, long, long) =
@@ -185,7 +192,7 @@ int main(int argc, char** argv)
     const int n_state = tgg_mods_state(&state);
     expect(n_state == 3 && strcmp(state[0].name, "tgg:in_match") == 0 &&
                strcmp(state[1].name, "test.builtin:calls") == 0 &&
-               *(const long*) state[1].ptr == 1 &&
+               *(const long*) state[1].ptr == 2 &&
                strcmp(state[2].name, "test.a-stack:calls") == 0 &&
                state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2,
         "an accepted mod's or built-in module's declared state is listed, a refused mod's is "

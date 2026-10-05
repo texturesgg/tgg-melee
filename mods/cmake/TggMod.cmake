@@ -11,12 +11,14 @@
 #
 # tgg_add_mod(<name> [SOURCES <files>...] [MANIFEST <manifest.json>])
 #   Builds a mod into ${TGG_MODS_DIR}/<id>/, ready to copy into the game's
-#   mods folder: mod.so, the manifest, and the mod's files/, assets/ and
+#   mods folder: mod.so (mod.dll on Windows), the manifest, and the mod's files/, assets/ and
 #   include/ folders when it has them. The defaults follow a mod repository's
-#   layout: every src/**/*.c, sorted, and manifest.json. After each build it
-#   checks the library (TggCheck.cmake): a mod linking against something the
-#   game doesn't export, or needing a newer glibc than the game runs on,
-#   fails to build.
+#   layout: every src/**/*.c, sorted, and manifest.json. The sources are
+#   compiled to objects, TggImports.cmake writes the import object that gives
+#   the game functions and variables they use their addresses (tgg/import.h),
+#   and both are linked. After each build it checks the library
+#   (TggCheck.cmake): a mod using something the game doesn't have, or needing
+#   a newer glibc than the game runs on, fails to build.
 #
 # TGG_MOD_DEBUG=ON builds mods with -O0 -g instead of -O2, for gdb.
 
@@ -27,7 +29,8 @@ option(TGG_MOD_DEBUG "Build mods with -O0 -g, for debugging" OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # The C compiler's target triple, without the vendor field when it says
-# nothing (unknown, pc): x86_64-linux-gnu.
+# nothing (unknown, pc): x86_64-linux-gnu. MinGW's x86_64-w64-mingw32 is
+# x86_64-windows-gnu, as the other toolchains for it name it.
 function(tgg_target_triple out)
     if(CMAKE_C_COMPILER_TARGET)
         set(triple "${CMAKE_C_COMPILER_TARGET}")
@@ -37,6 +40,9 @@ function(tgg_target_triple out)
         if(failed OR NOT triple)
             message(FATAL_ERROR "${CMAKE_C_COMPILER} -dumpmachine failed")
         endif()
+    endif()
+    if(triple MATCHES "^([^-]+)-(w64|pc)-mingw32$")
+        set(triple "${CMAKE_MATCH_1}-windows-gnu")
     endif()
     string(REPLACE "-" ";" parts "${triple}")
     list(LENGTH parts n)
@@ -48,6 +54,15 @@ function(tgg_target_triple out)
     endif()
     list(JOIN parts "-" triple)
     set(${out} "${triple}" PARENT_SCOPE)
+endfunction()
+
+# The processor under the name every platform gives it: Windows says AMD64.
+function(tgg_processor out)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+        set(${out} x86_64 PARENT_SCOPE)
+    else()
+        set(${out} "${CMAKE_SYSTEM_PROCESSOR}" PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(tgg_use_sdk dir)
@@ -63,8 +78,9 @@ function(tgg_use_sdk dir)
         message(FATAL_ERROR "tgg_use_sdk: '${dir}' is a ${api} SDK; this file is for tgg-melee/0")
     endif()
     tgg_target_triple(ours)
+    tgg_processor(ours_processor)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL compiler
-       OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL processor OR NOT ours STREQUAL target)
+       OR NOT ours_processor STREQUAL processor OR NOT ours STREQUAL target)
         message(FATAL_ERROR "tgg_use_sdk: ${name} was built with ${compiler} for "
             "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours}")
     endif()
@@ -124,19 +140,28 @@ function(tgg_add_mod name)
     get_filename_component(source "${manifest}" DIRECTORY)
     set(out "${TGG_MODS_DIR}/${id}")
 
+    # The sources compile to objects first: what they use of the game is read
+    # from them (TggImports.cmake) into an import object that is linked in
+    # with them (tgg/import.h).
     set(target tgg-mod-${name})
-    add_library(${target} MODULE ${arg_SOURCES})
+    set(objects ${target}-objects)
+    set(imports "${CMAKE_CURRENT_BINARY_DIR}/${target}-imports.c")
+    add_library(${objects} OBJECT ${arg_SOURCES})
+    add_custom_command(OUTPUT "${imports}"
+        COMMAND ${CMAKE_COMMAND} -D "nm=${CMAKE_NM}" -D "objects=$<TARGET_OBJECTS:${objects}>"
+            -D "out=${imports}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
+        DEPENDS $<TARGET_OBJECTS:${objects}> "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
+        COMMAND_EXPAND_LISTS
+        VERBATIM)
+    add_library(${target} MODULE $<TARGET_OBJECTS:${objects}> "${imports}")
     set_target_properties(${target} PROPERTIES
         PREFIX ""
         OUTPUT_NAME mod
         C_VISIBILITY_PRESET hidden
         LIBRARY_OUTPUT_DIRECTORY "${out}")
-    # SYSTEM: GCC warns about the game's own headers (scalar storage order),
-    # and a mod's build should show only the mod's warnings.
-    target_include_directories(${target} SYSTEM PRIVATE ${TGG_SDK_INCLUDES})
-    # A provider's own TGG_API declarations become exports (tgg/mod.h).
-    string(MAKE_C_IDENTIFIER "${id}" self)
-    target_compile_definitions(${target} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
+    set_target_properties(${objects} PROPERTIES
+        POSITION_INDEPENDENT_CODE ON
+        C_VISIBILITY_PRESET hidden)
     # -O2 whatever the build type, as the registry builds mods, unless this
     # is a build for debugging.
     if(TGG_MOD_DEBUG)
@@ -144,22 +169,34 @@ function(tgg_add_mod name)
     else()
         set(opt -O2)
     endif()
-    target_compile_options(${target} PRIVATE ${TGG_SDK_OPTIONS} ${opt})
-    foreach(file IN LISTS TGG_SDK_FORCE_INCLUDES)
-        target_compile_options(${target} PRIVATE "SHELL:-include \"${file}\"")
+    string(MAKE_C_IDENTIFIER "${id}" self)
+    foreach(compiled ${objects} ${target})
+        # SYSTEM: GCC warns about the game's own headers (scalar storage
+        # order), and a mod's build should show only the mod's warnings.
+        target_include_directories(${compiled} SYSTEM PRIVATE ${TGG_SDK_INCLUDES})
+        # A provider's own TGG_API declarations become exports (tgg/mod.h).
+        target_compile_definitions(${compiled} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
+        target_compile_options(${compiled} PRIVATE ${TGG_SDK_OPTIONS} ${opt})
+        foreach(file IN LISTS TGG_SDK_FORCE_INCLUDES)
+            target_compile_options(${compiled} PRIVATE "SHELL:-include \"${file}\"")
+        endforeach()
+        if(TGG_SDK_TARGET)
+            add_dependencies(${compiled} ${TGG_SDK_TARGET})
+        endif()
     endforeach()
     target_link_libraries(${target} PRIVATE ${TGG_SDK_LIBRARIES})
-    if(TGG_SDK_TARGET)
-        add_dependencies(${target} ${TGG_SDK_TARGET})
-    endif()
 
     # The copy runs after a link, so a manifest edit has to relink the mod.
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
-    add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
-            -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=${TGG_SDK_GLIBC}"
-            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggCheck.cmake"
-        VERBATIM)
+    # A DLL links against nothing it can't find: a name the game doesn't
+    # have fails the link, and there are no symbol versions to check.
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
+                -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=${TGG_SDK_GLIBC}"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggCheck.cmake"
+            VERBATIM)
+    endif()
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
         VERBATIM)

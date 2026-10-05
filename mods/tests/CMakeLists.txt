@@ -25,6 +25,8 @@
 #   u-inlined:   before hook on a static GCC inlined at one call site -> loads,
 #                with a warning
 #   v-gone:      before hook on a static GCC inlined at every call site -> refused whole
+#   w-imports:   takes a game function in a static initializer and reads, writes and
+#                addresses a game variable, through its import object
 # and two built-in modules: test.builtin (builtin_core.c) loads before them, and
 # test.off (builtin_off.c) is turned off by its environment variable.
 add_library(test-game STATIC game.c game2.c)
@@ -45,7 +47,7 @@ set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 set(depends_k-events "\"test.p-art\": \"*\"")
 foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
-        i-dependent k-events l-noevent m-answer s-sret t-sretrep u-inlined v-gone)
+        i-dependent k-events l-noevent m-answer s-sret t-sretrep u-inlined v-gone w-imports)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.
