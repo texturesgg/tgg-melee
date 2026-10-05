@@ -28,7 +28,8 @@ mods: mod-set id cf45eac75ea15782, from tgg.ucf, tgg.unlocks, tgg.lcancel-traine
 - One line per refused mod, saying why.
 - One line per loaded mod, in load order, with its version and its class: whether it counts
   toward the mod-set id, and why (`counted: code`, `counted: files that can affect play`,
-  `counted: a dependency of <id>`, or `free: data only`).
+  `counted: costume changes <file>'s <what>`, `counted: a dependency of <id>`,
+  `free: costume textures only`, or `free: data only`).
 - One line per hooked function: how many before and after hooks, and who replaces it.
 - A count of mods and files, then each mod's `TGG_INIT` output, then the mod-set id.
 
@@ -61,7 +62,7 @@ other mod, carries on. What the messages mean:
 | `its manifest.json is not valid JSON` | Check for a trailing comma. |
 | `its manifest needs a version, such as "1.0.0"` | Add `"version"`. |
 | `its manifest has a "netplay" field, which this game no longer reads` | Remove the field. The game works out what counts toward the mod-set id itself ([manifest](manifest.md#what-counts-for-netplay)). |
-| `X/files/Y didn't convert: ...` | A file that can affect play (anything but a menu or trophy file, so a costume too), or an archive in `assets/`, isn't a valid archive ([files and assets](files-and-assets.md#what-gets-refused)). |
+| `X/files/Y didn't convert: ...` | A file that can affect play (anything but a menu or trophy file, so a costume too, even a recolor), or an archive in `assets/`, isn't a valid archive ([files and assets](files-and-assets.md#what-gets-refused)). |
 
 A folder without a `manifest.json` is skipped (`no manifest.json; skipped`), and a folder
 whose name starts with a dot is skipped silently.

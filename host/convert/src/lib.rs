@@ -1,6 +1,7 @@
 //! The C interface to the converter (`tgg_convert.h`).
 
 use melee_dat::{
+    costume::{self, Verdict},
     pack::{self, Pack},
     project::{NativeArchive, Project},
 };
@@ -252,5 +253,31 @@ pub unsafe extern "C" fn tgg_pack_write(
             };
             false
         }
+    }
+}
+
+/// 1: the mod's costume differs from the disc's only in what cannot affect
+/// play. 0: it may affect play (`why` says what differs). -1: the disc's file
+/// isn't a costume.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_costume_check(
+    vanilla: *const u8,
+    vanilla_len: usize,
+    modded: *const u8,
+    modded_len: usize,
+    why: *mut c_char,
+    why_len: usize,
+) -> i32 {
+    let vanilla = unsafe { slice::from_raw_parts(vanilla, vanilla_len) };
+    let modded = unsafe { slice::from_raw_parts(modded, modded_len) };
+    let verdict = catch_unwind(AssertUnwindSafe(|| costume::check(vanilla, modded)))
+        .unwrap_or_else(|_| Verdict::Counted("layout (unreadable)".to_owned()));
+    match verdict {
+        Verdict::Free => 1,
+        Verdict::Counted(reason) => {
+            unsafe { report(why, why_len, &reason) };
+            0
+        }
+        Verdict::NotCostume => -1,
     }
 }

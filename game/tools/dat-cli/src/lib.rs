@@ -1,5 +1,6 @@
 pub mod config;
 pub mod convert;
+pub mod costume;
 pub mod coverage;
 mod interop;
 pub mod pack;

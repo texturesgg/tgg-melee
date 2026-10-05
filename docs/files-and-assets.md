@@ -114,11 +114,32 @@ play. Menu and trophy files (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`, in the 
 can't: only menu code loads them, outside a match. Every other file can, so a mod that
 replaces one counts toward the mod-set id and the file is part of it.
 
-That includes costumes. A costume file (`PlMrNr.dat`) has the fighter's skeleton in it, and
-the game measures hit and hurt boxes from the skeleton's bones, so a costume with a different
-skeleton changes what hits what. The game can't tell a costume with only new textures from
-one that moves bones, so it counts them all. The same goes for effects and sound files:
-nothing shows they can't reach a match, so they count.
+Costumes are the one kind the game looks inside. A costume file (`PlMrNr.dat`) has the
+fighter's skeleton in it, and the game measures hit and hurt boxes from the skeleton's
+bones, so a costume that moves bones changes what hits what. A recolor doesn't, so the game
+compares each costume you replace with the disc's file:
+
+- **Free:** the joint tree is the same, and only meshes (display lists, vertices, envelope
+  weights), materials, textures, palettes, colors and material animation differ, along with
+  the flags that only change how a joint draws (lighting, texture generation, specular, which
+  render passes it belongs to). Nothing in a match reads those.
+- **Counted:** anything else. A different tree shape, a joint's flags, rest translation,
+  rotation or scale, its matrix, its class, a constraint or IK reference, or a different set
+  of roots in the archive. The game also counts a costume it can't read all the way through,
+  such as one with a pointer that doesn't point anywhere or a spline or particle joint,
+  because it can't tell what that does.
+
+The log says which one it was, and for a counted costume what differs:
+
+```text
+mods: me.mario-recolor 1.0.0 (free: costume textures only)
+mods: me.big-mario 1.0.0 (counted: costume changes PlMrNr.dat's joint transforms (joint 1))
+```
+
+The check covers the costume files in the disc's root (`Pl*.dat`, `Pl*.usd`). The fighter
+data and animation files with the same prefix (`PlMr.dat`, `PlMrAJ.dat`) aren't costumes
+and count. A mod with code counts whatever its costumes are. Effects and sound files count
+too: nothing shows they can't reach a match.
 
 If the mod has code, all of it counts, whatever its files are. See [manifest and
 packaging](manifest.md#what-counts-for-netplay).
