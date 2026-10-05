@@ -1,7 +1,8 @@
 # Making a game hookable and writing its SDK.
 #
 # tgg_mod_game(<game library> <executable> NAME <name> [VERSION <version>]
-#              [SOURCE <dir>] [BUILTIN <sources>...] [PRIVATE_INCLUDES <dirs>...])
+#              [SOURCE <dir>] [DOCS <dir>] [BUILTIN <sources>...]
+#              [PRIVATE_INCLUDES <dirs>...])
 #   Compiles the game library so mods can hook it, links the mod runtime
 #   into the executable with the game's symbols exported, and writes the SDK
 #   mods build against to <build dir>/<name>-sdk/ on every build. Mods built
@@ -10,8 +11,11 @@
 #   executable's tgg_port section carry.
 #   SOURCE is the game's source directory, one of its include directories:
 #   the SDK carries it whole, code included, for mod makers to read.
+#   DOCS is a folder of Markdown pages for mod makers: the SDK carries it as
+#   docs/, with the links that leave it pointed at the SDK's own folders.
 #   BUILTIN sources are modules built into the executable (tgg/builtin.h),
-#   compiled as the game is and loaded as mods are. PRIVATE_INCLUDES are
+#   compiled as the game is and loaded as mods are; the SDK carries their
+#   sources in builtin/ to read. PRIVATE_INCLUDES are
 #   include directories only the port's own code uses: the SDK doesn't ship
 #   their headers and the layout id doesn't cover them.
 #
@@ -25,7 +29,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE" "BUILTIN;PRIVATE_INCLUDES")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS" "BUILTIN;PRIVATE_INCLUDES")
     set(hook_flags
         -fPIC
         -fpatchable-function-entry=5,0
@@ -68,6 +72,8 @@ set(bin [==[${bin}]==])
 set(name [==[${arg_NAME}]==])
 set(version [==[${arg_VERSION}]==])
 set(source [==[${arg_SOURCE}]==])
+set(docs [==[${arg_DOCS}]==])
+set(builtin [==[${arg_BUILTIN}]==])
 set(glibc [==[${glibc}]==])
 set(mods_include [==[${mods_include}]==])
 set(private_includes [==[${arg_PRIVATE_INCLUDES}]==])

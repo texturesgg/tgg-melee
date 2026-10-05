@@ -239,6 +239,7 @@ add_subdirectory(mods)
 file(GLOB TGG_BUILTIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/builtin/*.c")
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
+    DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES})
 
