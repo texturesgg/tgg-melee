@@ -3,7 +3,9 @@
 A mod is C code built into a library (`mod.so`) that the game loads at startup, plus
 optional game files. The code is written against the game itself: the port is the
 [doldecomp/melee](https://github.com/doldecomp/melee) decompilation compiled for PC, and the
-functions and structs in [`game/src`](../game/src) are what a mod calls, reads and changes.
+functions and structs in its source are what a mod calls, reads and changes. The SDK
+carries that source in its `game/` folder (in this repository it's [`game/src`](../game/src)),
+exactly as the build you're modding has it.
 
 ## The three tools
 
@@ -70,16 +72,17 @@ no header declares doesn't compile.
 
 ## Finding your way around the game
 
-The decomp is the documentation. A few places to start:
+The decomp is the documentation, and the SDK's `game/` folder is where to read it. A few
+places to start:
 
-- `game/src/melee/ft/types.h`: `Fighter`, the struct behind every fighter. `GET_FIGHTER(gobj)`
+- `game/melee/ft/types.h`: `Fighter`, the struct behind every fighter. `GET_FIGHTER(gobj)`
   (from `melee/ft/inlines.h`) gets it from the `Fighter_GObj*` events and hooks hand you.
-- `game/src/melee/ft/kinds/ftCommon/`: the states every fighter shares, one file each
+- `game/melee/ft/kinds/ftCommon/`: the states every fighter shares, one file each
   (`ftCo_Landing.c`, `ftCo_Damage.c`, `ftCo_Guard.c`, ...). Each state has `_Anim`,
   `_IASA` (what can interrupt it), `_Phys` and `_Coll` functions, all hookable.
-- `game/src/melee/ft/kinds/ftFox/`, `ftMario/` and so on: each character's own code.
-- `game/src/melee/gm/`: scenes and game modes. `mn/`: menus. `gr/`: stages. `it/`: items.
-- `build/tgg-melee-sdk/symbols.txt`: every function and variable a mod can name.
+- `game/melee/ft/kinds/ftFox/`, `ftMario/` and so on: each character's own code.
+- `game/melee/gm/`: scenes and game modes. `mn/`: menus. `gr/`: stages. `it/`: items.
+- `symbols.txt`, beside `game/`: every function and variable a mod can name.
 
 Many functions still have address names like `ftCo_80099794`. They work the same as named
 ones.
@@ -111,6 +114,15 @@ tgg_add_mod(my-mod)
 options, and puts the mod, its manifest and its `files/`, `assets/` and `include/` folders
 in `build/mods/<id>/`, ready to install. The SDK folder can be copied anywhere. Other build
 tools can read its `tgg-game-sdk.json` ([package format](package-format.md#sdk)).
+
+The build also checks the mod: one that calls something the game doesn't export (like a
+GameCube SDK function such as `OSReport`), or needs a newer glibc than the game runs on,
+fails to build and says why, instead of being refused when the game starts.
+
+For your editor, the build writes `build/compile_commands.json`, and the template's
+`.clangd` points clangd at it, so completion and go-to-definition reach into the game's
+source in the SDK. The SDK's own `compile_flags.txt` does the same for the game's files
+when you open them there.
 
 Two things about the language:
 

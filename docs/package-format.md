@@ -61,8 +61,9 @@ doesn't know.
 
 The build derives the id: the first 16 hex digits of a SHA-256 over
 
-- every header on the game's include path, by its path in the SDK and its
-  contents;
+- every header on the game's include path, by the place of its directory
+  on the path, its path within it and its contents (the code in `game/`
+  doesn't count);
 - the game's compile definitions and options, without the flags only the game
   gets (entry pads, `-fPIC`, the inlining flags);
 - the compiler family, target processor and pointer size;
@@ -73,22 +74,38 @@ Any change to a game header gives a new id, and mods must be rebuilt.
 
 ## SDK
 
-The build writes the SDK to `<build>/tgg-melee-sdk/`. Every path in it is
-relative to the folder, so the folder can move. A build tool reads
-`tgg-game-sdk.json`:
+The build writes the SDK to `<build>/tgg-melee-sdk/`, and each release ships it as an
+archive of its own. Every path in it is relative to the folder, so the folder can move:
+
+```text
+tgg-game-sdk.json     what a mod is compiled with, below
+symbols.txt           the game's symbols, below
+TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
+TggCheck.cmake        the check tgg_add_mod runs on each library it builds
+compile_flags.txt     the flags, for clangd and other editors reading the SDK
+game/                 the game's source directory, whole: headers and code
+include/game/<n>/     the headers of the game's other include directories
+include/tgg/          the mod API (mod.h, events.h), layout.h and glibc.h
+```
+
+A build tool reads `tgg-game-sdk.json`:
 
 ```json
 {
   "api": "tgg-melee/0",
   "api_version": "0.1",
   "name": "tgg-melee",
+  "version": "0.1.0",
   "game_abi": "9a90bcd78a9a2256",
   "compiler": "GNU",
   "processor": "x86_64",
   "target": "x86_64-linux-gnu",
-  "include_dirs": ["include/game/0", "include/game/1", "include/game/2", "include/game/3", "include"],
+  "include_dirs": ["include/game/0", "include/game/1", "game", "include/game/3", "include"],
   "definitions": ["TARGET_PC", "bool=int"],
   "options": ["-std=gnu17", "-Wno-error=incompatible-pointer-types", "-fno-strict-aliasing", "-fwrapv", "-ftrivial-auto-var-init=zero", "-ffp-contract=off", "-fno-fast-math"],
+  "force_includes": ["include/tgg/glibc.h"],
+  "libraries": ["m"],
+  "glibc": "2.34",
   "symbols": "symbols.txt"
 }
 ```
@@ -96,11 +113,15 @@ relative to the folder, so the folder can move. A build tool reads
 | Field | Meaning |
 |---|---|
 | `api`, `api_version` | the manifest API and the mod API's `major.minor` |
+| `version` | the game's version (`dev` for a build that isn't a release) |
 | `game_abi` | the layout id; `include/tgg/layout.h` defines it for mods |
 | `compiler`, `processor`, `target` | build with the same |
-| `include_dirs` | in order: a copy of each of the game's include directories (the first holds the port's `stdbool.h`), then `include`, which holds `tgg/` |
+| `include_dirs` | in order: the game's include directories (the first holds the port's `stdbool.h`; `game` is the game's source), then `include`, which holds `tgg/` |
 | `definitions` | `NAME` or `NAME=value` |
 | `options` | compiler options; none names a file |
+| `force_includes` | headers every source is compiled with (`-include`) |
+| `libraries` | libraries every mod links (`-l`) |
+| `glibc` | the oldest glibc the game runs on: no mod may need a newer symbol version |
 | `symbols` | the symbol list, below |
 
 A mod is every `src/**/*.c` of its repository, in sorted order, compiled with
@@ -111,17 +132,28 @@ front if it starts with a digit (CMake's `MAKE_C_IDENTIFIER`). It turns the
 mod's own `TGG_API` declarations into exports. `TggMod.cmake` does this for
 CMake projects.
 
+`tgg/glibc.h` binds calls to glibc functions that newer glibc releases gave
+new symbol versions (`acosf`, and `strtol` under `_GNU_SOURCE`) to their
+oldest versions, so a mod built against any glibc loads on the oldest one the
+game runs on. The math functions' old versions are in libm, hence `-lm`.
+
+A library loads only if every symbol it takes from the game is one the game
+exports, and no glibc version it needs is newer than `glibc`. `TggCheck.cmake`
+checks both after each build, and a library that fails is deleted.
+
 `symbols.txt` lists the game's functions and variables, one per line: `func`
 or `data`, then the name a record uses (`file.c:name` for a static), then
 flags: `copied` for a static function the compiler also copied, which can't
-be hooked, and `local` for a global the game doesn't export (a name libc
-defines), which mods can't link against.
+be hooked, `local` for a global the game doesn't export (a name libc
+defines), which mods can't link against, and `runtime` for a function of the
+mod runtime (`tgg_log_`), which mods call and can't hook.
 
 ## Port section
 
-The executable has a section named `tgg_port` holding four NUL-terminated
-strings: `tgg-melee/0`, the layout id, `tgg-melee` and the target triple.
-Installers read it to tell which packages fit a build.
+The executable has a section named `tgg_port` holding five NUL-terminated
+strings: `tgg-melee/0`, the layout id, `tgg-melee`, the target triple and the
+game's version. Installers read it to tell which packages fit a build.
+`tgg-melee --version` prints the same.
 
 ## Manifest
 

@@ -16,10 +16,11 @@
 #
 # The layout id is the first 16 hex digits of a SHA-256 over every header the
 # SDK ships, which is every header on the game's include path but the port's
-# own private directories (by its path in the SDK and its contents), the
-# game's definitions and options, the compiler family, the target processor,
-# the pointer size and the target triple. Any change to a game header gives a
-# new id, and mods are rebuilt for it.
+# own private directories (by its directory's place on the include path, its
+# path within it and its contents), the game's definitions and options, the
+# compiler family, the target processor, the pointer size and the target
+# triple. Any change to a game header gives a new id, and mods are rebuilt
+# for it.
 include("${inputs}")
 
 function(write_if_changed path content)
