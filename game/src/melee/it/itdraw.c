@@ -142,8 +142,7 @@ u32 it_8026ECE0(Item_GObj* gobj, u32 arg1)
     return ret;
 }
 
-#define it_8026EECC_VARS(ip)                                                  \
-    (*(it_266F_ItemVars**) &((ip)->xDD4_itemVar.it_266F))
+#define it_8026EECC_VARS(ip) ((ip)->xDD4_itemVar.gamewatch.attr)
 
 static inline void it_8026EECC_inline_1(HSD_GObj* gobj, s32 arg1, Vec3* pos)
 {
