@@ -86,7 +86,9 @@ typedef struct grZe_YakumonoParam {
     /* 0x08 */ f32 x08;
     /* 0x0C */ f32 x0C;
     /* 0x10 */ s32 x10;
-    /* 0x14 */ u8 pad_14[0x30 - 0x14];
+    /* 0x14 */ u8 pad_14[0x2C - 0x14];
+    /// What the acid hits fighters with, read by #grZebes_801DCBFC.
+    /* 0x2C */ lbColl_80008D30_arg1* x2C_acid_hit;
     /* 0x30 */ f32 x30;
     /* 0x34 */ f32 x34;
     /* 0x38 */ f32 x38;
@@ -2412,7 +2414,7 @@ bool grZebes_801DCBFC(Ground_GObj* gobj, HSD_GObj* fobj, void* arg)
     ftLib_GetPrevPos(fobj, &prev);
     prev.y += intercept;
     if (pos.y < slope) {
-        *(void**) arg = ((HSD_GObj*) yakumono_param)->user_data;
+        *(void**) arg = yakumono_param->x2C_acid_hit;
         if (prev.y > slope) {
             Ground_801C43A4(&pos);
             Ground_801C53EC(0x61A82);
