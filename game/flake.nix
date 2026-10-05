@@ -156,7 +156,12 @@
             shellHook = self.packages.${system}.default.postPatch + ''
               export PRE_COMMIT_HOME="$PWD/build/pre-commit"
               mkdir -p "$PRE_COMMIT_HOME"
-              pre-commit install --install-hooks
+              # The hooks expect game/ to be the repository root (the decomp
+              # alone); inside a larger repository they would run from its
+              # root and fail.
+              if [ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$PWD" ]; then
+                pre-commit install --install-hooks
+              fi
               ./configure.py ${lib.escapeShellArgs self.packages.${system}.default.configureFlags}
             '';
 
