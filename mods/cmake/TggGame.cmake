@@ -24,7 +24,7 @@
 # callers, since GCC treats them as interposable, and the -fno-* flags keep
 # GCC from making private copies of statics or inlining small functions and
 # functions called once, so hooks see the calls. GCC's early inliner still
-# inlines trivial functions; symbols.txt can't tell which yet.
+# inlines trivial functions; symbols.txt marks the functions it did that to.
 
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
@@ -102,6 +102,12 @@ set(opts [==[${opts}]==])
     # (Vulkan drivers, libstdc++) keep calling their own powf and __assert.
     if(NOT TARGET tgg-symbols)
         add_executable(tgg-symbols "${here}/../tools/tgg_symbols.c")
+        # elfutils, for the game's DWARF
+        find_library(TGG_DW_LIBRARY dw REQUIRED)
+        find_library(TGG_ELF_LIBRARY elf REQUIRED)
+        find_path(TGG_DW_INCLUDE elfutils/libdw.h REQUIRED)
+        target_include_directories(tgg-symbols PRIVATE "${TGG_DW_INCLUDE}")
+        target_link_libraries(tgg-symbols PRIVATE "${TGG_DW_LIBRARY}" "${TGG_ELF_LIBRARY}")
     endif()
     set(exclude)
     foreach(lib libc.so.6 libm.so.6)
@@ -112,15 +118,17 @@ set(opts [==[${opts}]==])
         endif()
     endforeach()
     add_custom_command(
-        OUTPUT "${sdk}/symbols.txt" "${bin}/exports.list"
+        OUTPUT "${sdk}/symbols.txt" "${bin}/exports.list" "${bin}/hookinfo.c"
         COMMAND tgg-symbols "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --exports "${bin}/exports.list"
+            --hookinfo "${bin}/hookinfo.c"
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
             --export tgg_in_match
         DEPENDS ${game} tgg-symbols
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)
-    add_custom_target(${arg_NAME}-symbols ALL DEPENDS "${sdk}/symbols.txt" "${bin}/exports.list")
+    add_custom_target(${arg_NAME}-symbols ALL
+        DEPENDS "${sdk}/symbols.txt" "${bin}/exports.list" "${bin}/hookinfo.c")
     # The SDK is whole once its symbols are written: mods built here check
     # their libraries against them.
     add_dependencies(${arg_NAME}-sdk ${arg_NAME}-symbols)
@@ -138,7 +146,7 @@ set(opts [==[${opts}]==])
         add_dependencies(${exe} ${builtin})
     endif()
 
-    target_sources(${exe} PRIVATE "${bin}/game_info.c")
+    target_sources(${exe} PRIVATE "${bin}/game_info.c" "${bin}/hookinfo.c")
     target_link_libraries(${exe} PRIVATE tgg_mods)
     # The executable keeps its symbol table (statics are found by name) and
     # exports the game's globals, which mods link against.

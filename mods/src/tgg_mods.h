@@ -37,8 +37,14 @@ const char* tgg_mods_id(int mod);
 /* The mod's folder. */
 /* The mod's folder; NULL for a built-in module. */
 const char* tgg_mods_path(int mod);
-bool tgg_mods_builtin(int mod);
-bool tgg_mods_refused(int mod);
+/* The queries below return int: the host's bool is the game's int, and the runtime's is
+ * a one-byte _Bool, so a bool result would leave garbage in the upper bits. */
+int tgg_mods_builtin(int mod);
+int tgg_mods_refused(int mod);
+/* Why a mod was refused, or NULL. */
+const char* tgg_mods_refusal(int mod);
+/* The last warning a mod got at load (a hook that misses some calls), or NULL. */
+const char* tgg_mods_warning(int mod);
 void tgg_mods_refuse(int mod, const char* why);
 /* The host found a file of the mod that can affect play (an override of a
  * file other than the kinds netplay peers may differ on), so the mod counts
@@ -51,9 +57,9 @@ void tgg_mods_note_free(int mod, const char* what);
 /* Whether the mod is in the mod-set id: any mod with code (a built-in module
  * included), a mod of files alone with a file that can affect play, and what
  * a counted mod depends on. Final after tgg_mods_load. */
-bool tgg_mods_counted(int mod);
+int tgg_mods_counted(int mod);
 /* Whether the mod has code: a library, or a built-in module. */
-bool tgg_mods_has_code(int mod);
+int tgg_mods_has_code(int mod);
 
 void tgg_mods_resolve(void);
 /* The accepted mods in load order, as indices; valid after

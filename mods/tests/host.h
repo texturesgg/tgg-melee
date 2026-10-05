@@ -10,6 +10,15 @@ double mix(float a, double b, int c, float d);
 
 void trace(const char* fmt, ...);
 
+/* More than 16 bytes: returned through a hidden pointer. */
+typedef struct {
+    long v[5];
+} big;
+big make_big(long x);
+
+/* Calls game.c's static bump(x) twice, one call inlined. */
+int call_bump(int x);
+
 /* Returns x + 1. */
 int answer(int x);
 

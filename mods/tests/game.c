@@ -57,3 +57,33 @@ void set_level(int value)
 {
     level = value;
 }
+
+/* Returns a struct through a hidden pointer: five longs. */
+big make_big(long x)
+{
+    big b = {{x, x + 1, x + 2, x + 3, x + 4}};
+    return b;
+}
+
+/* Always inlined into call_bump, but its address is taken too, so it keeps
+ * an out-of-line body a hook can reach. */
+static inline __attribute__((always_inline)) int bump(int x)
+{
+    return x + 1;
+}
+
+int (*volatile g_bump)(int) = bump;
+
+/* Inlined everywhere: no body, so no symbol. */
+static inline __attribute__((always_inline)) int twice(int x)
+{
+    return 2 * x;
+}
+
+static volatile int g_sink;
+
+int call_bump(int x)
+{
+    g_sink = twice(x);
+    return bump(x) + g_bump(x);
+}

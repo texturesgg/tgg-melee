@@ -54,6 +54,8 @@
             wayland-protocols
             vulkan-headers
             curl
+            # tgg-symbols reads the game's DWARF
+            elfutils
             mesa
             libGL
             libxtst
