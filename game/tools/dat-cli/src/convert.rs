@@ -520,10 +520,16 @@ impl<'a> Converter<'a> {
                         span.src > last.src
                             && !self.embeds(last.src, outer, span.src, inner)
                     }
+                    // A command whose arguments run into the next object (a
+                    // sound command's last word is also the first word of an
+                    // item's hurtbox list): the object keeps the word
+                    (Kind::Script, Kind::Typed(..)) => span.src > last.src,
                     _ => false,
                 };
                 if cuts {
-                    self.cut.insert(last.src, span.src);
+                    if let Kind::Typed(..) = last.kind {
+                        self.cut.insert(last.src, span.src);
+                    }
                     if let Some(last) = spans.last_mut() {
                         last.end = span.src;
                     }
