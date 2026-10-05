@@ -45,7 +45,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#ifndef TGG_RUNTIME
+#if !defined(TGG_RUNTIME) && !defined(TGG_BUILTIN_MODULE)
 #include "tgg/layout.h" /* written by the port's build: TGG_GAME_ABI, TGG_GAME_TARGET */
 
 /* The game's bool is an int, as in MSL; a one-byte bool moves the fields of
@@ -118,8 +118,18 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
 #define TGG_STR2_(x) #x
 #define TGG_STR_(x) TGG_STR2_(x)
 
+/* A mod's records are in the "tggdecls" section of its library. A module
+ * built into the executable (tgg/builtin.h) names itself with
+ * TGG_BUILTIN_MODULE, a C identifier, and keeps its records in a section of
+ * its own, so the loader reads them like any mod's. */
+#ifdef TGG_BUILTIN_MODULE
+#define TGG_DECLS_SECTION_ TGG_STR_(TGG_CAT_(tggdecls_, TGG_BUILTIN_MODULE))
+#else
+#define TGG_DECLS_SECTION_ "tggdecls"
+#endif
+
 #define TGG_RECORD_(kind, name, fn)                                            \
-    __attribute__((used, section("tggdecls"), aligned(8))) static const      \
+    __attribute__((used, section(TGG_DECLS_SECTION_), aligned(8))) static const \
         tgg_decl TGG_CAT_(tgg_decl_, __COUNTER__) = {                          \
             TGG_DECL_MAGIC, (kind), name, (const void*) (fn)}
 
@@ -224,7 +234,7 @@ const void* tgg_original_(const char* symbol);
  *
  * State in game memory (fighters, TGG_GAME_SYMBOL data) needs nothing. */
 #define TGG_STATE(var)                                                         \
-    __attribute__((used, section("tggdecls"), aligned(8))) static              \
+    __attribute__((used, section(TGG_DECLS_SECTION_), aligned(8))) static      \
         const tgg_state_decl TGG_CAT_(tgg_decl_, __COUNTER__) = {              \
             TGG_DECL_MAGIC, TGG_KIND_STATE, #var, sizeof(var), (void*) &(var)}
 
@@ -250,7 +260,7 @@ int tgg_resim(void);
 #define tgg_log(...) tgg_log_(&tgg_self_, __VA_ARGS__)
 void tgg_log_(const void* self, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
-#ifndef TGG_RUNTIME
+#if !defined(TGG_RUNTIME) && !defined(TGG_BUILTIN_MODULE)
 /* An address in the mod's library, which tells the port which mod calls. */
 __attribute__((weak, visibility("hidden"))) const char tgg_self_ = 0;
 

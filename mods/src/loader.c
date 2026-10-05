@@ -4,13 +4,16 @@
  *
  * Each folder of the mods directory holding a manifest.json is a mod, named
  * by its id. Folders starting with a dot are skipped, which is how a mod is
- * turned off. A mod's library is read twice: once from the file, before
+ * turned off. Modules built into the executable (tgg/builtin.h) are mods
+ * too: they register first, then go through every step below like any
+ * other. A mod's library is read twice: once from the file, before
  * anything of it runs, to check its records (the "tggdecls" section) against
  * this build, and once loaded, to call into it. Mods load in id order,
  * bytewise, except that a mod loads after every mod it depends on.
  */
 #define _GNU_SOURCE
 #include "internal.h"
+#include "tgg/builtin.h"
 #include "tgg_mods.h"
 
 #include <dirent.h>
@@ -40,6 +43,8 @@ typedef struct mod {
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
     bool gameplay;
+    bool builtin;      /* compiled into the executable: no library, no folder */
+    const char* self;  /* a built-in module's address for tgg_log */
     char* refused; /* why, or NULL */
     dep* deps;
     int n_deps;
@@ -114,6 +119,11 @@ void tgg_mods_set_resim(bool resim)
 /* The loaded mod whose library holds addr, or NULL. */
 static const mod* mod_at(const void* addr)
 {
+    for (int i = 0; i < g_n_mods; i++) {
+        if (g_mods[i].builtin && g_mods[i].self == addr) {
+            return &g_mods[i];
+        }
+    }
     Dl_info info;
     if (dladdr(addr, &info) == 0) {
         return NULL;
@@ -624,7 +634,7 @@ static void check_records(mod* m)
             break;
         }
     }
-    if (m->refused == NULL && (!abi || !target || !api_version)) {
+    if (m->refused == NULL && !m->builtin && (!abi || !target || !api_version)) {
         refuse(m, "its library wasn't built against this game's SDK");
     }
 }
@@ -735,12 +745,80 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     return true;
 }
 
+/* ---- Built-in modules ----------------------------------------------------
+ * Compiled into the executable, each with its records in a section of its
+ * own and one record in "tggbuiltins" saying where (tgg/builtin.h). They are
+ * read, checked and loaded as any mod is, and come first. */
+
+extern const tgg_builtin __start_tggbuiltins[] __attribute__((weak, visibility("hidden")));
+extern const tgg_builtin __stop_tggbuiltins[] __attribute__((weak, visibility("hidden")));
+
+static mod* find_mod(const char* id, size_t len);
+
+static bool env_off(const char* name)
+{
+    const char* v = name != NULL ? getenv(name) : NULL;
+    return v != NULL && (strcmp(v, "0") == 0 || strcasecmp(v, "off") == 0 ||
+                         strcasecmp(v, "no") == 0 || strcasecmp(v, "false") == 0);
+}
+
+static int by_builtin_id(const void* a, const void* b)
+{
+    return strcmp((*(const tgg_builtin* const*) a)->id, (*(const tgg_builtin* const*) b)->id);
+}
+
+static void add_builtin(const tgg_builtin* b)
+{
+    g_mods = xrealloc(g_mods, (size_t) (g_n_mods + 1) * sizeof *g_mods);
+    mod* m = &g_mods[g_n_mods++];
+    memset(m, 0, sizeof *m);
+    snprintf(m->id, sizeof m->id, "%.64s", b->id);
+    snprintf(m->version, sizeof m->version, "%s", b->version);
+    m->builtin = true;
+    m->self = b->self;
+    m->gameplay = b->gameplay != 0;
+    m->n_records = (int) (b->end - b->first);
+    m->live = b->first;
+    m->records = xrealloc(NULL, (size_t) m->n_records * sizeof *m->records);
+    memcpy(m->records, b->first, (size_t) m->n_records * sizeof *m->records);
+    /* What stands in for the library in the mod-set id. */
+    char identity[TGG_ID_MAX + 66];
+    const int n = snprintf(identity, sizeof identity, "%s %s", m->id, m->version);
+    tgg_sha256 s;
+    tgg_sha256_init(&s);
+    tgg_sha256_update(&s, identity, (size_t) n);
+    tgg_sha256_final(&s, m->lib_sha256);
+    check_records(m);
+}
+
+static void add_builtins(void)
+{
+    const int n = (int) (__stop_tggbuiltins - __start_tggbuiltins);
+    if (__start_tggbuiltins == NULL || n <= 0) {
+        return;
+    }
+    const tgg_builtin** sorted = xrealloc(NULL, (size_t) n * sizeof *sorted);
+    for (int i = 0; i < n; i++) {
+        sorted[i] = &__start_tggbuiltins[i];
+    }
+    qsort(sorted, (size_t) n, sizeof *sorted, by_builtin_id);
+    for (int i = 0; i < n; i++) {
+        if (env_off(sorted[i]->env)) {
+            tgg_mods_log("%s: off (%s=%s)", sorted[i]->id, sorted[i]->env, getenv(sorted[i]->env));
+        } else {
+            add_builtin(sorted[i]);
+        }
+    }
+    free(sorted);
+}
+
 int tgg_mods_scan(const char* dir)
 {
+    add_builtins();
     struct dirent** names;
-    const int n = scandir(dir, &names, visible, by_name);
+    const int n = dir != NULL ? scandir(dir, &names, visible, by_name) : -1;
     if (n < 0) {
-        return 0; /* no mods directory: the game runs unmodded */
+        return g_n_mods; /* no mods directory: the game runs without mods */
     }
     for (int i = 0; i < n; i++) {
         char* path = NULL;
@@ -750,8 +828,13 @@ int tgg_mods_scan(const char* dir)
         }
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
             g_mods = xrealloc(g_mods, (size_t) (g_n_mods + 1) * sizeof *g_mods);
-            if (open_mod(dir, names[i]->d_name, &g_mods[g_n_mods])) {
+            mod* m = &g_mods[g_n_mods];
+            if (open_mod(dir, names[i]->d_name, m)) {
+                const mod* taken = find_mod(m->id, strlen(m->id));
                 g_n_mods++;
+                if (taken != NULL && taken->builtin) {
+                    refuse(m, "its id is the built-in module %s", taken->id);
+                }
             }
         }
         free(path);
@@ -774,6 +857,11 @@ const char* tgg_mods_id(int i)
 const char* tgg_mods_path(int i)
 {
     return g_mods[i].path;
+}
+
+bool tgg_mods_builtin(int i)
+{
+    return g_mods[i].builtin;
 }
 
 bool tgg_mods_refused(int i)
@@ -970,27 +1058,30 @@ static bool load_one(mod* m)
             return false;
         }
     }
-    if (m->lib == NULL) {
+    if (m->lib == NULL && !m->builtin) {
         m->loaded = true;
         return true;
     }
-    m->handle = dlopen(m->lib, RTLD_NOW | RTLD_LOCAL);
-    if (m->handle == NULL) {
-        refuse(m, "%s", dlerror());
-        return false;
-    }
-    struct link_map* lm = NULL;
-    if (dlinfo(m->handle, RTLD_DI_LINKMAP, &lm) != 0 || lm == NULL) {
-        refuse(m, "can't find where its library loaded");
-        return false;
-    }
-    m->base = (uintptr_t) lm->l_addr;
-    m->live = (const tgg_decl*) (lm->l_addr + m->records_addr);
-    for (int i = 0; i < m->n_records; i++) {
-        if (m->live[i].magic != m->records[i].magic || m->live[i].kind != m->records[i].kind ||
-            strcmp(m->live[i].symbol, m->records[i].symbol) != 0) {
-            refuse(m, "its loaded records differ from its file's");
+    if (!m->builtin) {
+        m->handle = dlopen(m->lib, RTLD_NOW | RTLD_LOCAL);
+        if (m->handle == NULL) {
+            refuse(m, "%s", dlerror());
             return false;
+        }
+        struct link_map* lm = NULL;
+        if (dlinfo(m->handle, RTLD_DI_LINKMAP, &lm) != 0 || lm == NULL) {
+            refuse(m, "can't find where its library loaded");
+            return false;
+        }
+        m->base = (uintptr_t) lm->l_addr;
+        m->live = (const tgg_decl*) (lm->l_addr + m->records_addr);
+        for (int i = 0; i < m->n_records; i++) {
+            if (m->live[i].magic != m->records[i].magic ||
+                m->live[i].kind != m->records[i].kind ||
+                strcmp(m->live[i].symbol, m->records[i].symbol) != 0) {
+                refuse(m, "its loaded records differ from its file's");
+                return false;
+            }
         }
     }
     for (int i = 0; i < m->n_records; i++) {
@@ -1047,7 +1138,8 @@ void tgg_mods_load(void)
                 add_state(m->id, (const tgg_state_decl*) d);
             }
         }
-        tgg_mods_log("%s %s (%s)", m->id, m->version, m->gameplay ? "gameplay" : "cosmetic");
+        tgg_mods_log("%s %s (%s%s)", m->id, m->version, m->builtin ? "built in, " : "",
+            m->gameplay ? "gameplay" : "cosmetic");
     }
     tgg_hooks_apply();
 }

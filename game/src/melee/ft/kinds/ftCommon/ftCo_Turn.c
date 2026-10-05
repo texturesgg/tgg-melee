@@ -25,6 +25,10 @@
 #include <melee/ft/inlines.h>
 #include <melee/ft/types.h>
 
+#ifdef TARGET_PC
+#include <tgg/emit.h>
+#endif
+
 bool ftCo_800C97A8(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
@@ -103,6 +107,16 @@ void ftCo_Turn_IASA(Fighter_GObj* gobj)
     }
     if (!fp->mv.co.turn.has_turned) {
         fp->facing_dir = -fp->facing_dir;
+#ifdef TARGET_PC
+        {
+            tgg_turn turn = { 0 };
+            tgg_emit_fighter_turn(gobj, &turn);
+            if (turn.smash) {
+                fp->mv.co.turn.has_turned = true;
+                fp->mv.co.turn.just_turned = true;
+            }
+        }
+#endif
     }
 
     RETURN_IF(ftCo_SpecialS_CheckInput(gobj));

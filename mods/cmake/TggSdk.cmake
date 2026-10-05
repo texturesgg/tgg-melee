@@ -10,8 +10,9 @@
 #   include/tgg/          the mod API, and layout.h with the layout id
 #   include/game/<n>/     every header of the game's n-th include directory
 #
-# The layout id is the first 16 hex digits of a SHA-256 over every header on
-# the game's include path (by its path in the SDK and its contents), the
+# The layout id is the first 16 hex digits of a SHA-256 over every header the
+# SDK ships, which is every header on the game's include path but the port's
+# own private directories (by its path in the SDK and its contents), the
 # game's definitions and options, the compiler family, the target processor,
 # the pointer size and the target triple. Any change to a game header gives a
 # new id, and mods are rebuilt for it.
@@ -58,6 +59,17 @@ foreach(dir IN LISTS includes)
     # The mod API has its own place in the SDK, below.
     cmake_path(COMPARE "${dir}" EQUAL "${mods_include}" is_api)
     if(is_api)
+        continue()
+    endif()
+    # Headers only the port's own code includes are no part of what mods see.
+    set(is_private FALSE)
+    foreach(private IN LISTS private_includes)
+        cmake_path(COMPARE "${dir}" EQUAL "${private}" same)
+        if(same)
+            set(is_private TRUE)
+        endif()
+    endforeach()
+    if(is_private)
         continue()
     endif()
     file(GLOB_RECURSE headers RELATIVE "${dir}" "${dir}/*.h")

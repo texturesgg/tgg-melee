@@ -210,7 +210,10 @@ add_dependencies(tgg-melee tgg_data)
 # loads them and exports what they link against, and the build writes the
 # SDK they build against to tgg-melee-sdk/.
 add_subdirectory(mods)
-tgg_mod_game(melee tgg-melee NAME tgg-melee)
+file(GLOB TGG_BUILTIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/builtin/*.c")
+tgg_mod_game(melee tgg-melee NAME tgg-melee
+    BUILTIN ${TGG_BUILTIN_SOURCES}
+    PRIVATE_INCLUDES ${PORT_INCLUDES})
 
 # The example mods build against the SDK as their own projects would.
 foreach(example damage-log lcancel-trainer landing-lag-x2)

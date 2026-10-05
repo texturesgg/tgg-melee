@@ -1,10 +1,15 @@
 # Making a game hookable and writing its SDK.
 #
-# tgg_mod_game(<game library> <executable> NAME <name>)
+# tgg_mod_game(<game library> <executable> NAME <name>
+#              [BUILTIN <sources>...] [PRIVATE_INCLUDES <dirs>...])
 #   Compiles the game library so mods can hook it, links the mod runtime
 #   into the executable with the game's symbols exported, and writes the SDK
 #   mods build against to <build dir>/<name>-sdk/ on every build. Mods built
 #   in the same directory (tgg_add_mod) use the game's headers in place.
+#   BUILTIN sources are modules built into the executable (tgg/builtin.h),
+#   compiled as the game is and loaded as mods are. PRIVATE_INCLUDES are
+#   include directories only the port's own code uses: the SDK doesn't ship
+#   their headers and the layout id doesn't cover them.
 #
 # The flags: every game function gets a five-byte entry pad for the runtime
 # to patch. -fPIC keeps exported functions from being inlined into their
@@ -16,7 +21,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME" "")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME" "BUILTIN;PRIVATE_INCLUDES")
     set(hook_flags
         -fPIC
         -fpatchable-function-entry=5,0
@@ -52,6 +57,7 @@ function(tgg_mod_game game exe)
 set(bin [==[${bin}]==])
 set(name [==[${arg_NAME}]==])
 set(mods_include [==[${mods_include}]==])
+set(private_includes [==[${arg_PRIVATE_INCLUDES}]==])
 set(mod_cmake [==[${here}/TggMod.cmake]==])
 set(compiler [==[${CMAKE_C_COMPILER_ID}]==])
 set(processor [==[${CMAKE_SYSTEM_PROCESSOR}]==])
@@ -92,6 +98,19 @@ set(opts [==[${opts}]==])
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)
     add_custom_target(${arg_NAME}-symbols ALL DEPENDS "${sdk}/symbols.txt" "${bin}/exports.list")
+
+    # Built-in modules: compiled as the game is, linked into the executable.
+    if(arg_BUILTIN)
+        set(builtin ${arg_NAME}-builtin)
+        add_library(${builtin} OBJECT ${arg_BUILTIN})
+        target_include_directories(${builtin} PRIVATE ${includes})
+        target_compile_definitions(${builtin} PRIVATE ${defs})
+        target_compile_options(${builtin} PRIVATE -fPIC
+            $<FILTER:$<TARGET_PROPERTY:${game},COMPILE_OPTIONS>,EXCLUDE,${hook_regex}>)
+        set_target_properties(${builtin} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
+        target_sources(${exe} PRIVATE $<TARGET_OBJECTS:${builtin}>)
+        add_dependencies(${exe} ${builtin})
+    endif()
 
     target_sources(${exe} PRIVATE "${bin}/game_info.c")
     target_link_libraries(${exe} PRIVATE tgg_mods)

@@ -12,6 +12,8 @@ This directory is the mod runtime and its SDK:
 include/tgg/mod.h     the API a mod is written against
 include/tgg/events.h  the events mods subscribe to
 include/tgg/emit.h    how the port's own code emits them (not in the SDK)
+include/tgg/builtin.h how a module is built into the executable (not in the SDK)
+builtin/              the modules built into the executable (UCF, unlocks)
 src/                  the loader, the hook table and the x86-64 dispatcher
 cmake/                how the port's build marks the game and writes the SDK
 tools/tgg_symbols.c   the game's symbol list and export list, from its objects
@@ -50,6 +52,39 @@ hook. The caller gets the function's return value.
 
 `TGG_MODS_DIR` names the mods folder (default `<data dir>/tgg-melee/mods`).
 Folders starting with a dot are skipped, which is how a mod is turned off.
+
+## Built-in modules
+
+The port's own features use the same records and the same loader as mods, as
+modules compiled into the executable (`builtin/`, one source file each). They
+register first, are checked, ordered and loaded like any mod, and load before
+the mods folder's mods, so a mod can be refused for conflicting with one (both
+replace a function) as with another mod, and a mod folder named by a built-in
+module's id is refused. A module is on unless its environment variable says
+otherwise, and one that is off isn't loaded at all, so a mod may replace what it
+would have. Until there is a settings page, the variables are the only switch:
+
+| Module | On by default | Turn it off | What it does |
+|---|---|---|---|
+| `tgg.ucf` 0.84.0 | yes | `TGG_UCF=0` | UCF: the dashback and shield drop fixes, and the stick's 1.0 cardinals. Gameplay |
+| `tgg.unlocks` 1.0.0 | yes | `TGG_UNLOCK_ALL=0` | a new save starts with every character, stage, unlockable and trophy flag unlocked. Cosmetic |
+
+A variable set to `0`, `off`, `no` or `false` (any case) turns its module off.
+A gameplay module is part of the mod-set id by its id and version, so peers
+with UCF on and off, or on different UCF versions, don't match; a cosmetic one
+isn't. The log lists each built-in module as `built in`.
+
+`tgg.ucf` follows [AltimorTASDK/ucf](https://github.com/AltimorTASDK/ucf)'s
+dashback, shield drop and pad buffer (cardinals) codes, which implement UCF
+0.84; its other codes (SDI, shield SDI, tumble wiggle, dbooc, extended shield
+drop) aren't part of it. It keeps the raw stick history of each controller port
+in `TGG_STATE`, subscribes to `fighter_input` and `fighter_turn`, and replaces the
+two spot dodge checks (`ftCo_80099794`, `ftCo_8009980C`), so a mod replacing
+either is refused while it is on.
+
+A module declares itself with `TGG_BUILTIN_MODULE` (a C identifier naming its
+section of records) and one `TGG_BUILTIN(id, version, TGG_GAMEPLAY or
+TGG_COSMETIC, env)` record (`include/tgg/builtin.h`).
 
 ## Writing a mod
 
@@ -125,14 +160,16 @@ TGG_ON(fighter_damaged, on_damaged);
 | `match_start` | sim | a match of any mode is set up |
 | `match_end` | sim | a match scene is leaving |
 | `fighter_spawn` | sim | a fighter appears (match start, after a KO) |
+| `fighter_input` | sim | a fighter's input was read and is about to be acted on; adjustable |
 | `fighter_update` | sim | after each fighter's update |
+| `fighter_turn` | sim | a tilt turn that hasn't turned yet checks its input; adjustable |
 | `fighter_damage` | sim | before damage is added to a fighter's percent; adjustable |
 | `fighter_damaged` | sim | after it was added |
 
 Subscribers run in load order, and the lists are fixed when the mods load. A
 `const` pointer is for reading; a pointer to a `tgg_*` struct may be changed,
 and each subscriber sees the previous one's change. A mod subscribing to an
-event it may change (`fighter_damage`) counts as gameplay. SIM events run
+event it may change (`fighter_input`, `fighter_turn`, `fighter_damage`) counts as gameplay. SIM events run
 again when frames are re-run after a rollback; PRESENT events don't. An event
 nobody subscribes to costs the game a check of a count. `tgg_in_match()` is
 nonzero from `match_start` to `match_end`.
@@ -215,7 +252,9 @@ same math as the game, and gets the same bits on every platform. `sqrtf`,
 `sqrt` and `fmodf` stay the C library's: IEEE makes them exact everywhere.
 
 A compiled mod fits only the game layout it was built against: any change to a
-game header gives a new layout id, and mods are rebuilt for it.
+game header the SDK ships gives a new layout id, and mods are rebuilt for it. The
+SDK ships the game's headers and the platform headers they include, not the
+port's own (`host/`), so changing those changes no mod's layout.
 
 `examples/` holds three mods:
 
@@ -250,7 +289,7 @@ those `copied`. Functions with inlined call sites aren't flagged yet.
 ctest --test-dir build --output-on-failure
 ```
 
-The `mods` test loads eleven mods into a stand-in game marked by the same
+The `mods` test loads its mods and two built-in modules into a stand-in game marked by the same
 `tgg_mod_game` and checks:
 
 - arguments reach hooks and the original unchanged, including stack and
@@ -263,7 +302,10 @@ The `mods` test loads eleven mods into a stand-in game marked by the same
 - conflicting mods, mods built for another layout, mods with a missing
   import and mods depending on a refused mod are refused, and a refused mod's
   library is never loaded;
-- an accepted mod's declared state is listed, and a mod of files alone loads.
+- an accepted mod's declared state is listed, and a mod of files alone loads;
+- a built-in module loads before every mod, runs its init first, replaces a
+  function, and keeps state; one that is off isn't loaded; a mod replacing the
+  same function, or a folder with its id, is refused.
 
 The `example-*` tests build each example against the SDK the build wrote.
 

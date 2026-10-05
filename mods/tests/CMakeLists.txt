@@ -15,6 +15,9 @@
 #   j-skin:      files only, no library
 #   k-events:    doubles fighter_damage, counts frames
 #   l-noevent:   subscribes to an event the game doesn't have -> refused
+#   m-answer:    replaces what a built-in module replaces -> refused whole
+# and two built-in modules: test.builtin (builtin_core.c) loads before them, and
+# test.off (builtin_off.c) is turned off by its environment variable.
 add_library(test-game STATIC game.c game2.c)
 target_include_directories(test-game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The game's bool, as the port has it (tgg/mod.h checks it).
@@ -22,14 +25,15 @@ target_include_directories(test-game BEFORE PUBLIC ${PROJECT_SOURCE_DIR}/host/co
 
 add_executable(tgg-mods-test host.c)
 target_link_libraries(tgg-mods-test PRIVATE test-game)
-tgg_mod_game(test-game tgg-mods-test NAME test)
+tgg_mod_game(test-game tgg-mods-test NAME test
+    BUILTIN ${CMAKE_CURRENT_SOURCE_DIR}/builtin_core.c ${CMAKE_CURRENT_SOURCE_DIR}/builtin_off.c)
 
 set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/mods")
 set(depends_aa-user "\"test.e-core\": \"^1.0\"")
 set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
-        i-dependent k-events l-noevent)
+        i-dependent k-events l-noevent m-answer)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.
@@ -45,5 +49,9 @@ endforeach()
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/manifest.json"
     "{\"api\": \"tgg-melee/0\", \"id\": \"test.j-skin\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/files/Sub/skin.dat" "skin\n")
+
+# A folder named by a built-in module's id is refused.
+file(WRITE "${TGG_MODS_DIR}/test.builtin/manifest.json"
+    "{\"api\": \"tgg-melee/0\", \"id\": \"test.builtin\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
 
 add_test(NAME mods COMMAND tgg-mods-test "${TGG_MODS_DIR}")

@@ -19,6 +19,11 @@ void trace(const char* fmt, ...)
     strcat(g_trace, ";");
 }
 
+int answer(int x)
+{
+    return x + 1;
+}
+
 long add_many(
     long a, long b, long c, long d, long e, long f, long g, long h, long i, long j)
 {
