@@ -1,0 +1,133 @@
+# Building tgg-melee mods. The port's SDK carries a copy of this file:
+#
+#   set(TGG_SDK "" CACHE PATH "tgg-melee's mod SDK")
+#   include("${TGG_SDK}/TggMod.cmake")
+#   tgg_use_sdk("${TGG_SDK}")
+#   tgg_add_mod(my-mod)
+#
+# tgg_use_sdk(<dir>)
+#   Loads the SDK in <dir>: the include path, definitions and options every
+#   mod is compiled with, so its view of each game struct matches the game's.
+#
+# tgg_add_mod(<name> [SOURCES <files>...] [MANIFEST <manifest.json>])
+#   Builds a mod into ${TGG_MODS_DIR}/<id>/, ready to copy into the game's
+#   mods folder: mod.so, the manifest, and the mod's files/, assets/ and
+#   include/ folders when it has them. The defaults follow a mod repository's
+#   layout: every src/**/*.c, sorted, and manifest.json.
+
+set(TGG_MODS_DIR "${CMAKE_BINARY_DIR}/mods" CACHE PATH "Where mod packages are built")
+
+# The C compiler's target triple, without the vendor field when it says
+# nothing (unknown, pc): x86_64-linux-gnu.
+function(tgg_target_triple out)
+    if(CMAKE_C_COMPILER_TARGET)
+        set(triple "${CMAKE_C_COMPILER_TARGET}")
+    else()
+        execute_process(COMMAND "${CMAKE_C_COMPILER}" -dumpmachine
+            OUTPUT_VARIABLE triple OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE failed)
+        if(failed OR NOT triple)
+            message(FATAL_ERROR "${CMAKE_C_COMPILER} -dumpmachine failed")
+        endif()
+    endif()
+    string(REPLACE "-" ";" parts "${triple}")
+    list(LENGTH parts n)
+    if(n GREATER_EQUAL 3)
+        list(GET parts 1 vendor)
+        if(vendor STREQUAL "unknown" OR vendor STREQUAL "pc")
+            list(REMOVE_AT parts 1)
+        endif()
+    endif()
+    list(JOIN parts "-" triple)
+    set(${out} "${triple}" PARENT_SCOPE)
+endfunction()
+
+function(tgg_use_sdk dir)
+    set(file "${dir}/tgg-game-sdk.json")
+    if(NOT EXISTS "${file}")
+        message(FATAL_ERROR "tgg_use_sdk: no SDK in '${dir}'")
+    endif()
+    file(READ "${file}" json)
+    foreach(field api name compiler processor target)
+        string(JSON ${field} GET "${json}" ${field})
+    endforeach()
+    if(NOT api STREQUAL "tgg-melee/0")
+        message(FATAL_ERROR "tgg_use_sdk: '${dir}' is a ${api} SDK; this file is for tgg-melee/0")
+    endif()
+    tgg_target_triple(ours)
+    if(NOT CMAKE_C_COMPILER_ID STREQUAL compiler
+       OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL processor OR NOT ours STREQUAL target)
+        message(FATAL_ERROR "tgg_use_sdk: ${name} was built with ${compiler} for "
+            "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours}")
+    endif()
+    foreach(field include_dirs definitions options)
+        set(${field})
+        string(JSON n LENGTH "${json}" ${field})
+        if(n GREATER 0)
+            math(EXPR last "${n} - 1")
+            foreach(i RANGE ${last})
+                string(JSON value GET "${json}" ${field} ${i})
+                list(APPEND ${field} "${value}")
+            endforeach()
+        endif()
+    endforeach()
+    list(TRANSFORM include_dirs PREPEND "${dir}/")
+    set(TGG_SDK_INCLUDES "${include_dirs}" PARENT_SCOPE)
+    set(TGG_SDK_DEFINITIONS "${definitions}" PARENT_SCOPE)
+    set(TGG_SDK_OPTIONS "${options}" PARENT_SCOPE)
+    set(TGG_SDK_TARGET "" PARENT_SCOPE)
+endfunction()
+
+function(tgg_add_mod name)
+    cmake_parse_arguments(PARSE_ARGV 1 arg "" "MANIFEST" "SOURCES")
+    if(NOT DEFINED TGG_SDK_INCLUDES)
+        message(FATAL_ERROR "tgg_add_mod(${name}): load an SDK first (tgg_use_sdk)")
+    endif()
+    if(NOT arg_SOURCES)
+        file(GLOB_RECURSE arg_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c")
+        list(SORT arg_SOURCES)
+    endif()
+    if(NOT arg_SOURCES)
+        message(FATAL_ERROR "tgg_add_mod(${name}): no sources, and no src/**/*.c")
+    endif()
+    if(NOT arg_MANIFEST)
+        set(arg_MANIFEST manifest.json)
+    endif()
+    get_filename_component(manifest "${arg_MANIFEST}" ABSOLUTE)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${manifest}")
+    file(READ "${manifest}" json)
+    string(JSON id ERROR_VARIABLE no_id GET "${json}" id)
+    if(no_id)
+        message(FATAL_ERROR "tgg_add_mod(${name}): ${manifest} has no id")
+    endif()
+    get_filename_component(source "${manifest}" DIRECTORY)
+    set(out "${TGG_MODS_DIR}/${id}")
+
+    set(target tgg-mod-${name})
+    add_library(${target} MODULE ${arg_SOURCES})
+    set_target_properties(${target} PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME mod
+        C_VISIBILITY_PRESET hidden
+        LIBRARY_OUTPUT_DIRECTORY "${out}")
+    target_include_directories(${target} PRIVATE ${TGG_SDK_INCLUDES})
+    # A provider's own TGG_API declarations become exports (tgg/mod.h).
+    string(MAKE_C_IDENTIFIER "${id}" self)
+    target_compile_definitions(${target} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
+    # -O2 whatever the build type, as the registry builds mods.
+    target_compile_options(${target} PRIVATE ${TGG_SDK_OPTIONS} -O2)
+    if(TGG_SDK_TARGET)
+        add_dependencies(${target} ${TGG_SDK_TARGET})
+    endif()
+
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
+        VERBATIM)
+    foreach(folder files assets include)
+        if(IS_DIRECTORY "${source}/${folder}")
+            add_custom_command(TARGET ${target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E rm -rf "${out}/${folder}"
+                COMMAND ${CMAKE_COMMAND} -E copy_directory "${source}/${folder}" "${out}/${folder}"
+                VERBATIM)
+        endif()
+    endforeach()
+endfunction()

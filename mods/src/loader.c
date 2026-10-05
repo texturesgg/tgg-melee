@@ -1,0 +1,1124 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The mod loader (tgg_mods.h has the steps the host runs).
+ *
+ * Each folder of the mods directory holding a manifest.json is a mod, named
+ * by its id. Folders starting with a dot are skipped, which is how a mod is
+ * turned off. A mod's library is read twice: once from the file, before
+ * anything of it runs, to check its records (the "tggdecls" section) against
+ * this build, and once loaded, to call into it. Mods load in id order,
+ * bytewise, except that a mod loads after every mod it depends on.
+ */
+#define _GNU_SOURCE
+#include "internal.h"
+#include "tgg_mods.h"
+
+#include <dirent.h>
+#include <dlfcn.h>
+#include <elf.h>
+#include <link.h>
+#include <limits.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#define TGG_MANIFEST_MAX (64 * 1024)
+#define TGG_LIB_MAX (64 * 1024 * 1024)
+#define TGG_ID_MAX 64
+#define TGG_MANIFEST_API "tgg-melee/0"
+
+typedef struct dep {
+    char id[TGG_ID_MAX + 1];
+    char range[64];
+} dep;
+
+typedef struct mod {
+    char id[TGG_ID_MAX + 1];
+    char version[64];
+    char* path;
+    char* lib; /* the library's path, or NULL for a mod of files alone */
+    bool gameplay;
+    char* refused; /* why, or NULL */
+    dep* deps;
+    int n_deps;
+    /* The records as the file holds them; pointers are not relocated. */
+    tgg_decl* records;
+    int n_records;
+    uint64_t records_addr; /* where the section loads, relative to the base */
+    uint8_t** pads;        /* per record: the hooked function's pad */
+    uint8_t lib_sha256[32];
+    /* Once loaded */
+    void* handle;
+    const tgg_decl* live;
+    uintptr_t base;
+    bool loaded;
+} mod;
+
+static mod* g_mods;
+static int g_n_mods;
+static int* g_order;
+static int g_n_order;
+static tgg_state_region* g_state;
+static int g_n_state;
+static bool g_resim;
+
+typedef struct gameplay_file {
+    char* path;
+    uint8_t sha256[32];
+} gameplay_file;
+static gameplay_file* g_files;
+static int g_n_files;
+
+static void* xrealloc(void* p, size_t n)
+{
+    p = realloc(p, n != 0 ? n : 1);
+    if (p == NULL) {
+        abort();
+    }
+    return p;
+}
+
+static char* xstrdup(const char* s)
+{
+    char* d = strdup(s);
+    if (d == NULL) {
+        abort();
+    }
+    return d;
+}
+
+void tgg_mods_log(const char* fmt, ...)
+{
+    char msg[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    printf("mods: %s\n", msg);
+}
+
+/* ---- The API mods call ------------------------------------------------------ */
+
+int tgg_resim(void)
+{
+    return g_resim;
+}
+
+void tgg_mods_set_resim(bool resim)
+{
+    g_resim = resim;
+}
+
+/* The loaded mod whose library holds addr, or NULL. */
+static const mod* mod_at(const void* addr)
+{
+    Dl_info info;
+    if (dladdr(addr, &info) == 0) {
+        return NULL;
+    }
+    for (int i = 0; i < g_n_mods; i++) {
+        if (g_mods[i].loaded && g_mods[i].base == (uintptr_t) info.dli_fbase) {
+            return &g_mods[i];
+        }
+    }
+    return NULL;
+}
+
+void tgg_log_(const void* self, const char* fmt, ...)
+{
+    if (g_resim) {
+        return;
+    }
+    const mod* m = mod_at(self);
+    char msg[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof msg, fmt, ap);
+    va_end(ap);
+    printf("%s: %s\n", m != NULL ? m->id : "mod", msg);
+}
+
+/* ---- Manifests --------------------------------------------------------------
+ * A JSON reader for the fields the loader needs: top-level strings, and the
+ * "depends" object of strings. Every other value is skipped. */
+
+typedef struct {
+    const char* p;
+    const char* end;
+} json;
+
+static void json_ws(json* j)
+{
+    while (j->p < j->end && (*j->p == ' ' || *j->p == '\t' || *j->p == '\n' || *j->p == '\r')) {
+        j->p++;
+    }
+}
+
+/* Reads a string; out may be NULL to skip it. Escapes are decoded except
+ * \u, which becomes '?'. */
+static int json_string(json* j, char* out, size_t cap)
+{
+    if (j->p >= j->end || *j->p != '"') {
+        return -1;
+    }
+    j->p++;
+    size_t n = 0;
+    while (j->p < j->end && *j->p != '"') {
+        char c = *j->p++;
+        if (c == '\\') {
+            if (j->p >= j->end) {
+                return -1;
+            }
+            c = *j->p++;
+            switch (c) {
+            case 'n': c = '\n'; break;
+            case 't': c = '\t'; break;
+            case 'r': c = '\r'; break;
+            case 'b': c = '\b'; break;
+            case 'f': c = '\f'; break;
+            case 'u':
+                if (j->end - j->p < 4) {
+                    return -1;
+                }
+                j->p += 4;
+                c = '?';
+                break;
+            default: break; /* \" \\ \/ */
+            }
+        }
+        if (out != NULL) {
+            if (n + 1 >= cap) {
+                return -1;
+            }
+            out[n++] = c;
+        }
+    }
+    if (j->p >= j->end) {
+        return -1;
+    }
+    j->p++;
+    if (out != NULL) {
+        out[n] = '\0';
+    }
+    return 0;
+}
+
+static int json_skip(json* j)
+{
+    json_ws(j);
+    if (j->p >= j->end) {
+        return -1;
+    }
+    if (*j->p == '"') {
+        return json_string(j, NULL, 0);
+    }
+    if (*j->p == '{' || *j->p == '[') {
+        int depth = 0;
+        while (j->p < j->end) {
+            if (*j->p == '"') {
+                if (json_string(j, NULL, 0) != 0) {
+                    return -1;
+                }
+                continue;
+            }
+            if (*j->p == '{' || *j->p == '[') {
+                depth++;
+            } else if (*j->p == '}' || *j->p == ']') {
+                if (--depth == 0) {
+                    j->p++;
+                    return 0;
+                }
+            }
+            j->p++;
+        }
+        return -1;
+    }
+    while (j->p < j->end && *j->p != ',' && *j->p != '}' && *j->p != ']' &&
+           *j->p != ' ' && *j->p != '\n' && *j->p != '\r' && *j->p != '\t') {
+        j->p++;
+    }
+    return 0;
+}
+
+typedef struct {
+    char api[32];
+    char id[TGG_ID_MAX + 2];
+    char version[64];
+    char entry[128];
+    char netplay[32];
+    dep* deps;
+    int n_deps;
+} manifest;
+
+/* Calls field(key) for each member of the object at j->p; field reads the
+ * value or returns 1 to have it skipped. */
+static int json_object(json* j, int (*field)(json* j, const char* key, void* user), void* user)
+{
+    json_ws(j);
+    if (j->p >= j->end || *j->p != '{') {
+        return -1;
+    }
+    j->p++;
+    for (;;) {
+        json_ws(j);
+        if (j->p < j->end && *j->p == '}') {
+            j->p++;
+            return 0;
+        }
+        char key[128];
+        if (json_string(j, key, sizeof key) != 0) {
+            return -1;
+        }
+        json_ws(j);
+        if (j->p >= j->end || *j->p != ':') {
+            return -1;
+        }
+        j->p++;
+        json_ws(j);
+        const int rc = field(j, key, user);
+        if (rc < 0 || (rc > 0 && json_skip(j) != 0)) {
+            return -1;
+        }
+        json_ws(j);
+        if (j->p < j->end && *j->p == ',') {
+            j->p++;
+        } else if (j->p < j->end && *j->p == '}') {
+            j->p++;
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+}
+
+static int depends_field(json* j, const char* key, void* user)
+{
+    manifest* m = user;
+    if (j->p >= j->end || *j->p != '"' || strlen(key) > TGG_ID_MAX) {
+        return -1;
+    }
+    m->deps = xrealloc(m->deps, (size_t) (m->n_deps + 1) * sizeof *m->deps);
+    dep* d = &m->deps[m->n_deps++];
+    snprintf(d->id, sizeof d->id, "%s", key);
+    return json_string(j, d->range, sizeof d->range);
+}
+
+static int manifest_field(json* j, const char* key, void* user)
+{
+    manifest* m = user;
+    char* field = NULL;
+    size_t cap = 0;
+    if (strcmp(key, "depends") == 0) {
+        return json_object(j, depends_field, m);
+    } else if (strcmp(key, "api") == 0) {
+        field = m->api, cap = sizeof m->api;
+    } else if (strcmp(key, "id") == 0) {
+        field = m->id, cap = sizeof m->id;
+    } else if (strcmp(key, "version") == 0) {
+        field = m->version, cap = sizeof m->version;
+    } else if (strcmp(key, "entry") == 0) {
+        field = m->entry, cap = sizeof m->entry;
+    } else if (strcmp(key, "netplay") == 0) {
+        field = m->netplay, cap = sizeof m->netplay;
+    }
+    if (field == NULL || j->p >= j->end || *j->p != '"') {
+        return 1;
+    }
+    return json_string(j, field, cap);
+}
+
+static bool valid_id(const char* id)
+{
+    const size_t n = strlen(id);
+    if (n == 0 || n > TGG_ID_MAX) {
+        return false;
+    }
+    for (size_t i = 0; i < n; i++) {
+        const char c = id[i];
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '.' || c == '-' ||
+                c == '_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* ---- Versions ----------------------------------------------------------------
+ * Semantic versions compare by major, minor and patch; a pre-release or
+ * build suffix is ignored. Ranges: "1.2.3" (exactly), "^1.2" (the same
+ * leftmost non-zero part), "~1.2" (the same minor), ">=1.2", "*". */
+
+typedef struct {
+    long part[3];
+    int given; /* how many parts the text had */
+} version;
+
+static bool parse_version(const char* s, version* v)
+{
+    memset(v, 0, sizeof *v);
+    for (int i = 0; i < 3; i++) {
+        if (*s < '0' || *s > '9') {
+            return false;
+        }
+        char* end;
+        v->part[i] = strtol(s, &end, 10);
+        v->given = i + 1;
+        s = end;
+        if (*s != '.') {
+            break;
+        }
+        s++;
+    }
+    return *s == '\0' || *s == '-' || *s == '+';
+}
+
+static int compare(const version* a, const version* b)
+{
+    for (int i = 0; i < 3; i++) {
+        if (a->part[i] != b->part[i]) {
+            return a->part[i] < b->part[i] ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+/* -1 when the range doesn't parse. */
+static int in_range(const char* range, const char* installed)
+{
+    version have, low;
+    if (!parse_version(installed, &have)) {
+        return 0;
+    }
+    if (strcmp(range, "*") == 0) {
+        return 1;
+    }
+    const char op = range[0];
+    const char* at = range;
+    if (op == '^' || op == '~') {
+        at++;
+    } else if (strncmp(range, ">=", 2) == 0) {
+        at += 2;
+    }
+    if (!parse_version(at, &low)) {
+        return -1;
+    }
+    if (compare(&have, &low) < 0) {
+        return 0;
+    }
+    if (strncmp(range, ">=", 2) == 0) {
+        return 1;
+    }
+    /* The first part that must stay the same, and everything before it. */
+    int fixed;
+    if (op == '^') {
+        fixed = 0;
+        while (fixed < low.given - 1 && low.part[fixed] == 0) {
+            fixed++;
+        }
+    } else if (op == '~') {
+        fixed = low.given > 1 ? 1 : 0;
+    } else {
+        fixed = low.given - 1;
+    }
+    for (int i = 0; i <= fixed; i++) {
+        if (have.part[i] != low.part[i]) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* ---- Records from the file ---------------------------------------------- */
+
+static uint8_t* read_file(const char* path, size_t max, size_t* size)
+{
+    FILE* f = fopen(path, "rb");
+    struct stat st;
+    if (f == NULL) {
+        return NULL;
+    }
+    if (fstat(fileno(f), &st) != 0 || st.st_size < 0 || (size_t) st.st_size > max) {
+        fclose(f);
+        return NULL;
+    }
+    const size_t want = (size_t) st.st_size;
+    uint8_t* buf = malloc(want > 0 ? want : 1);
+    const size_t n = buf != NULL ? fread(buf, 1, want, f) : 0;
+    fclose(f);
+    if (buf == NULL || n != want) {
+        free(buf);
+        return NULL;
+    }
+    *size = n;
+    return buf;
+}
+
+/* Copies the tggdecls section of a shared library out of its bytes. A
+ * library without the section has no records. */
+static const char* read_records(const uint8_t* lib, size_t size, mod* m)
+{
+    Elf64_Ehdr eh;
+    if (size < sizeof eh) {
+        return "its library is not an ELF file";
+    }
+    memcpy(&eh, lib, sizeof eh);
+    if (memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0) {
+        return "its library is not an ELF file";
+    }
+    if (eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB ||
+        eh.e_machine != EM_X86_64 || eh.e_type != ET_DYN) {
+        return "its library is not an x86-64 shared library";
+    }
+    if (eh.e_shentsize != sizeof(Elf64_Shdr) || eh.e_shoff > size ||
+        (size - eh.e_shoff) / sizeof(Elf64_Shdr) < eh.e_shnum || eh.e_shstrndx >= eh.e_shnum) {
+        return "its library's section headers are damaged";
+    }
+    const Elf64_Shdr* sh = (const Elf64_Shdr*) (lib + eh.e_shoff);
+    const Elf64_Shdr* names = &sh[eh.e_shstrndx];
+    if (names->sh_offset > size || names->sh_size > size - names->sh_offset) {
+        return "its library's section headers are damaged";
+    }
+    for (unsigned i = 0; i < eh.e_shnum; i++) {
+        if (sh[i].sh_name >= names->sh_size ||
+            strncmp((const char*) lib + names->sh_offset + sh[i].sh_name, "tggdecls",
+                names->sh_size - sh[i].sh_name) != 0) {
+            continue;
+        }
+        if (sh[i].sh_type == SHT_NOBITS || !(sh[i].sh_flags & SHF_ALLOC) ||
+            sh[i].sh_offset > size || sh[i].sh_size > size - sh[i].sh_offset ||
+            sh[i].sh_size % sizeof(tgg_decl) != 0) {
+            return "its library's records are damaged";
+        }
+        m->n_records = (int) (sh[i].sh_size / sizeof(tgg_decl));
+        m->records = xrealloc(NULL, sh[i].sh_size);
+        memcpy(m->records, lib + sh[i].sh_offset, sh[i].sh_size);
+        m->records_addr = sh[i].sh_addr;
+        return NULL;
+    }
+    return NULL;
+}
+
+static void refuse(mod* m, const char* fmt, ...)
+{
+    if (m->refused != NULL) {
+        return;
+    }
+    char why[512];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(why, sizeof why, fmt, ap);
+    va_end(ap);
+    m->refused = xstrdup(why);
+    tgg_mods_log("%s: refused, %s", m->id, why);
+}
+
+/* Checks every record against this build: the layout, target and API, and
+ * every game symbol it names. */
+static void check_records(mod* m)
+{
+    char api[16];
+    snprintf(api, sizeof api, "%d.%d", TGG_API_MAJOR, TGG_API_MINOR);
+    bool abi = false, target = false, api_version = false, init = false;
+    m->pads = xrealloc(NULL, (size_t) m->n_records * sizeof *m->pads);
+    for (int i = 0; i < m->n_records && m->refused == NULL; i++) {
+        const tgg_decl* d = &m->records[i];
+        m->pads[i] = NULL;
+        if (d->magic == 0) {
+            continue; /* padding */
+        }
+        if (d->magic != TGG_DECL_MAGIC || memchr(d->symbol, '\0', sizeof d->symbol) == NULL) {
+            refuse(m, "its library has a damaged record");
+            return;
+        }
+        const char* why = NULL;
+        switch (d->kind) {
+        case TGG_KIND_GAME_ABI:
+            /* Every source file carries the layout, target and API. */
+            if (strcmp(d->symbol, tgg_game_abi) != 0) {
+                refuse(m, "built for game layout %s, this game is %s; rebuild it", d->symbol,
+                    tgg_game_abi);
+            }
+            abi = true;
+            break;
+        case TGG_KIND_TARGET:
+            if (strcmp(d->symbol, tgg_game_target) != 0) {
+                refuse(m, "built for %s, this game is %s", d->symbol, tgg_game_target);
+            }
+            target = true;
+            break;
+        case TGG_KIND_API_VERSION: {
+            int major = -1, minor = -1;
+            if (sscanf(d->symbol, "%d.%d", &major, &minor) != 2 || major != TGG_API_MAJOR ||
+                minor > TGG_API_MINOR) {
+                refuse(m, "built against mod API %s, this game has %s", d->symbol, api);
+            }
+            api_version = true;
+            break;
+        }
+        case TGG_KIND_INIT:
+            if (init) {
+                refuse(m, "declares TGG_INIT twice");
+            }
+            init = true;
+            break;
+        case TGG_KIND_STATE: {
+            const tgg_state_decl* s = (const tgg_state_decl*) d;
+            if (s->size == 0 || memchr(s->name, '\0', sizeof s->name) == NULL) {
+                refuse(m, "its library has a damaged state record");
+            }
+            break;
+        }
+        case TGG_KIND_EXPORT:
+            if (d->symbol[0] == '\0' || strchr(d->symbol, '/') != NULL) {
+                refuse(m, "exports a malformed name \"%s\"", d->symbol);
+            }
+            for (int e = 0; e < i; e++) {
+                if (m->records[e].kind == TGG_KIND_EXPORT &&
+                    strcmp(m->records[e].symbol, d->symbol) == 0) {
+                    refuse(m, "exports %s twice", d->symbol);
+                }
+            }
+            break;
+        case TGG_KIND_IMPORT: {
+            const char* slash = strchr(d->symbol, '/');
+            if (slash == NULL || slash == d->symbol || slash[1] == '\0') {
+                refuse(m, "imports a malformed name \"%s\"", d->symbol);
+            }
+            break;
+        }
+        case TGG_KIND_SYMBOL:
+            if (tgg_game_symbol(d->symbol, &why) == NULL) {
+                refuse(m, "can't find %s: it %s", d->symbol, why);
+            }
+            break;
+        case TGG_KIND_BEFORE:
+        case TGG_KIND_AFTER:
+        case TGG_KIND_REPLACE:
+            m->pads[i] = tgg_hook_pad(d->symbol, &why);
+            if (m->pads[i] == NULL) {
+                refuse(m, "can't hook %s: it %s", d->symbol, why);
+                break;
+            }
+            if (d->kind == TGG_KIND_REPLACE) {
+                m->gameplay = true; /* a replacement changes play */
+                for (int e = 0; e < i; e++) {
+                    if (m->records[e].kind == TGG_KIND_REPLACE && m->pads[e] == m->pads[i]) {
+                        refuse(m, "replaces %s twice", d->symbol);
+                    }
+                }
+            }
+            break;
+        default:
+            refuse(m, "has a record of kind %u, which this game doesn't have", (unsigned) d->kind);
+            break;
+        }
+    }
+    if (m->refused == NULL && (!abi || !target || !api_version)) {
+        refuse(m, "its library wasn't built against this game's SDK");
+    }
+}
+
+static int by_name(const struct dirent** a, const struct dirent** b)
+{
+    return strcmp((*a)->d_name, (*b)->d_name); /* bytes, whatever the locale */
+}
+
+static int visible(const struct dirent* e)
+{
+    return e->d_name[0] != '.';
+}
+
+/* Reads one folder; returns false when it isn't a mod at all. */
+static bool open_mod(const char* dir, const char* name, mod* m)
+{
+    memset(m, 0, sizeof *m);
+    snprintf(m->id, sizeof m->id, "%.64s", name);
+    char* path = NULL;
+    if (asprintf(&path, "%s/%s", dir, name) < 0) {
+        abort();
+    }
+    m->path = path;
+
+    char* file = NULL;
+    if (asprintf(&file, "%s/manifest.json", path) < 0) {
+        abort();
+    }
+    size_t size;
+    uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
+    free(file);
+    if (text == NULL) {
+        tgg_mods_log("%s: no manifest.json; skipped", name);
+        free(path);
+        return false;
+    }
+    manifest mf;
+    memset(&mf, 0, sizeof mf);
+    json j = {(const char*) text, (const char*) text + size};
+    const int parsed = json_object(&j, manifest_field, &mf);
+    free(text);
+    m->deps = mf.deps;
+    m->n_deps = mf.n_deps;
+    if (parsed != 0) {
+        refuse(m, "its manifest.json is not valid JSON");
+        return true;
+    }
+    if (strcmp(mf.api, TGG_MANIFEST_API) != 0) {
+        refuse(m, "its manifest is for \"%s\"; this game reads %s", mf.api, TGG_MANIFEST_API);
+        return true;
+    }
+    if (strcmp(mf.id, name) != 0) {
+        refuse(m, "the folder must be named by the mod's id, \"%s\"", mf.id);
+        return true;
+    }
+    if (!valid_id(mf.id)) {
+        refuse(m, "an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'");
+        return true;
+    }
+    version v;
+    if (!parse_version(mf.version, &v)) {
+        refuse(m, "its manifest needs a version, such as \"1.0.0\"");
+        return true;
+    }
+    snprintf(m->version, sizeof m->version, "%s", mf.version);
+    m->gameplay = strcmp(mf.netplay, "cosmetic") != 0;
+    for (int i = 0; i < m->n_deps; i++) {
+        if (!valid_id(m->deps[i].id) || in_range(m->deps[i].range, "0.0.0") < 0) {
+            refuse(m, "depends on \"%s\": \"%s\" isn't a version range", m->deps[i].id,
+                m->deps[i].range);
+            return true;
+        }
+    }
+
+    /* The library: the entry the manifest names, else mod.so if there is
+     * one. A mod without one ships files alone. */
+    const bool named = mf.entry[0] != '\0';
+    if (named && (strchr(mf.entry, '/') != NULL || strcmp(mf.entry, "..") == 0)) {
+        refuse(m, "its entry must be a file in its folder");
+        return true;
+    }
+    if (asprintf(&file, "%s/%s", path, named ? mf.entry : "mod.so") < 0) {
+        abort();
+    }
+    struct stat st;
+    if (!named && stat(file, &st) != 0) {
+        free(file);
+        return true;
+    }
+    m->lib = file;
+    uint8_t* lib = read_file(file, TGG_LIB_MAX, &size);
+    if (lib == NULL) {
+        refuse(m, "can't read %s", named ? mf.entry : "mod.so");
+        return true;
+    }
+    tgg_sha256 s;
+    tgg_sha256_init(&s);
+    tgg_sha256_update(&s, lib, size);
+    tgg_sha256_final(&s, m->lib_sha256);
+    const char* why = read_records(lib, size, m);
+    free(lib);
+    if (why != NULL) {
+        refuse(m, "%s", why);
+        return true;
+    }
+    check_records(m);
+    return true;
+}
+
+int tgg_mods_scan(const char* dir)
+{
+    struct dirent** names;
+    const int n = scandir(dir, &names, visible, by_name);
+    if (n < 0) {
+        return 0; /* no mods directory: the game runs unmodded */
+    }
+    for (int i = 0; i < n; i++) {
+        char* path = NULL;
+        struct stat st;
+        if (asprintf(&path, "%s/%s", dir, names[i]->d_name) < 0) {
+            abort();
+        }
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            g_mods = xrealloc(g_mods, (size_t) (g_n_mods + 1) * sizeof *g_mods);
+            if (open_mod(dir, names[i]->d_name, &g_mods[g_n_mods])) {
+                g_n_mods++;
+            }
+        }
+        free(path);
+        free(names[i]);
+    }
+    free(names);
+    return g_n_mods;
+}
+
+int tgg_mods_count(void)
+{
+    return g_n_mods;
+}
+
+const char* tgg_mods_id(int i)
+{
+    return g_mods[i].id;
+}
+
+const char* tgg_mods_path(int i)
+{
+    return g_mods[i].path;
+}
+
+bool tgg_mods_refused(int i)
+{
+    return g_mods[i].refused != NULL;
+}
+
+void tgg_mods_refuse(int i, const char* why)
+{
+    refuse(&g_mods[i], "%s", why);
+}
+
+void tgg_mods_mark_gameplay(int i)
+{
+    g_mods[i].gameplay = true;
+}
+
+/* ---- Load order ------------------------------------------------------------ */
+
+static mod* find_mod(const char* id, size_t len)
+{
+    for (int i = 0; i < g_n_mods; i++) {
+        if (strlen(g_mods[i].id) == len && strncmp(g_mods[i].id, id, len) == 0) {
+            return &g_mods[i];
+        }
+    }
+    return NULL;
+}
+
+static const dep* find_dep(const mod* m, const char* id, size_t len)
+{
+    for (int i = 0; i < m->n_deps; i++) {
+        if (strlen(m->deps[i].id) == len && strncmp(m->deps[i].id, id, len) == 0) {
+            return &m->deps[i];
+        }
+    }
+    return NULL;
+}
+
+static bool exports(const mod* m, const char* name)
+{
+    for (int i = 0; i < m->n_records; i++) {
+        if (m->records[i].kind == TGG_KIND_EXPORT && strcmp(m->records[i].symbol, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* For a missing "name@N": the name@M the provider does export, or NULL. */
+static const char* other_major(const mod* m, const char* name)
+{
+    const char* at = strchr(name, '@');
+    const size_t base = at != NULL ? (size_t) (at - name) + 1 : strlen(name);
+    for (int i = 0; i < m->n_records; i++) {
+        if (m->records[i].kind == TGG_KIND_EXPORT && strncmp(m->records[i].symbol, name, base) == 0) {
+            return m->records[i].symbol;
+        }
+    }
+    return NULL;
+}
+
+static bool ordered(const mod* m)
+{
+    for (int i = 0; i < g_n_order; i++) {
+        if (&g_mods[g_order[i]] == m) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Refuses a mod whose dependency is missing, refused or out of range;
+ * returns whether it refused one. */
+static bool refuse_unmet(mod* m)
+{
+    for (int k = 0; k < m->n_deps; k++) {
+        const dep* d = &m->deps[k];
+        const mod* other = find_mod(d->id, strlen(d->id));
+        if (other == NULL) {
+            refuse(m, "depends on %s, which isn't installed", d->id);
+        } else if (other->refused != NULL) {
+            refuse(m, "depends on %s, which was refused", d->id);
+        } else if (in_range(d->range, other->version) != 1) {
+            refuse(m, "depends on %s %s, and %s is installed", d->id, d->range, other->version);
+        } else {
+            continue;
+        }
+        return true;
+    }
+    return false;
+}
+
+/* What can't load beside the mods already in the order. */
+static void refuse_conflicts(mod* m)
+{
+    for (int i = 0; i < m->n_records && m->refused == NULL; i++) {
+        const tgg_decl* d = &m->records[i];
+        if (d->kind == TGG_KIND_IMPORT) {
+            const char* slash = strchr(d->symbol, '/');
+            const size_t len = (size_t) (slash - d->symbol);
+            const mod* provider = find_mod(d->symbol, len);
+            if (find_dep(m, d->symbol, len) == NULL || provider == NULL) {
+                refuse(m, "imports %s without depending on %.*s", d->symbol, (int) len, d->symbol);
+            } else if (!exports(provider, slash + 1)) {
+                const char* other = other_major(provider, slash + 1);
+                if (other != NULL) {
+                    refuse(m, "imports %s, and %s exports %s", d->symbol, provider->id, other);
+                } else {
+                    refuse(m, "imports %s, which %s doesn't export", d->symbol, provider->id);
+                }
+            }
+        } else if (d->kind == TGG_KIND_REPLACE) {
+            for (int k = 0; k < g_n_order; k++) {
+                const mod* o = &g_mods[g_order[k]];
+                for (int r = 0; r < o->n_records; r++) {
+                    if (o->records[r].kind == TGG_KIND_REPLACE && o->pads[r] == m->pads[i]) {
+                        refuse(m, "conflicts with %s: both replace %s", o->id, d->symbol);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void tgg_mods_resolve(void)
+{
+    g_order = xrealloc(NULL, (size_t) g_n_mods * sizeof *g_order);
+    for (;;) {
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (int i = 0; i < g_n_mods; i++) {
+                mod* m = &g_mods[i];
+                if (m->refused == NULL && !ordered(m) && refuse_unmet(m)) {
+                    changed = true;
+                }
+            }
+        }
+        /* The first mod by id whose dependencies are all in the order. */
+        mod* next = NULL;
+        for (int i = 0; i < g_n_mods && next == NULL; i++) {
+            mod* m = &g_mods[i];
+            if (m->refused != NULL || ordered(m)) {
+                continue;
+            }
+            bool ready = true;
+            for (int k = 0; k < m->n_deps && ready; k++) {
+                ready = ordered(find_mod(m->deps[k].id, strlen(m->deps[k].id)));
+            }
+            if (ready) {
+                next = m;
+            }
+        }
+        if (next == NULL) {
+            break;
+        }
+        refuse_conflicts(next);
+        if (next->refused == NULL) {
+            g_order[g_n_order++] = (int) (next - g_mods);
+        }
+    }
+    for (int i = 0; i < g_n_mods; i++) {
+        if (g_mods[i].refused == NULL && !ordered(&g_mods[i])) {
+            refuse(&g_mods[i], "its dependencies depend on it");
+        }
+    }
+}
+
+int tgg_mods_order(const int** order)
+{
+    *order = g_order;
+    return g_n_order;
+}
+
+/* ---- Loading ----------------------------------------------------------------- */
+
+static const void* live_export(const mod* m, const char* name)
+{
+    for (int i = 0; i < m->n_records; i++) {
+        if (m->live[i].kind == TGG_KIND_EXPORT && strcmp(m->live[i].symbol, name) == 0) {
+            return m->live[i].fn;
+        }
+    }
+    return NULL;
+}
+
+static bool load_one(mod* m)
+{
+    for (int k = 0; k < m->n_deps; k++) {
+        const mod* d = find_mod(m->deps[k].id, strlen(m->deps[k].id));
+        if (!d->loaded) {
+            refuse(m, "depends on %s, which didn't load", d->id);
+            return false;
+        }
+    }
+    if (m->lib == NULL) {
+        m->loaded = true;
+        return true;
+    }
+    m->handle = dlopen(m->lib, RTLD_NOW | RTLD_LOCAL);
+    if (m->handle == NULL) {
+        refuse(m, "%s", dlerror());
+        return false;
+    }
+    struct link_map* lm = NULL;
+    if (dlinfo(m->handle, RTLD_DI_LINKMAP, &lm) != 0 || lm == NULL) {
+        refuse(m, "can't find where its library loaded");
+        return false;
+    }
+    m->base = (uintptr_t) lm->l_addr;
+    m->live = (const tgg_decl*) (lm->l_addr + m->records_addr);
+    for (int i = 0; i < m->n_records; i++) {
+        if (m->live[i].magic != m->records[i].magic || m->live[i].kind != m->records[i].kind ||
+            strcmp(m->live[i].symbol, m->records[i].symbol) != 0) {
+            refuse(m, "its loaded records differ from its file's");
+            return false;
+        }
+    }
+    for (int i = 0; i < m->n_records; i++) {
+        const tgg_decl* d = &m->live[i];
+        const char* why;
+        if (d->kind == TGG_KIND_IMPORT) {
+            const char* slash = strchr(d->symbol, '/');
+            const mod* provider = find_mod(d->symbol, (size_t) (slash - d->symbol));
+            *(const void**) d->fn = live_export(provider, slash + 1);
+        } else if (d->kind == TGG_KIND_SYMBOL) {
+            *(const void**) d->fn = tgg_game_symbol(d->symbol, &why);
+        }
+    }
+    m->loaded = true;
+    return true;
+}
+
+void tgg_mods_load(void)
+{
+    int kept = 0;
+    for (int i = 0; i < g_n_order; i++) {
+        mod* m = &g_mods[g_order[i]];
+        if (load_one(m)) {
+            g_order[kept++] = g_order[i];
+        } else if (m->handle != NULL) {
+            dlclose(m->handle);
+            m->handle = NULL;
+        }
+    }
+    g_n_order = kept;
+
+    for (int i = 0; i < g_n_order; i++) {
+        mod* m = &g_mods[g_order[i]];
+        for (int r = 0; r < m->n_records; r++) {
+            const tgg_decl* d = &m->live[r];
+            if (d->kind == TGG_KIND_BEFORE || d->kind == TGG_KIND_AFTER ||
+                d->kind == TGG_KIND_REPLACE) {
+                tgg_hook_add((int) d->kind, m->pads[r], d->symbol, d->fn, m->id);
+            } else if (d->kind == TGG_KIND_STATE) {
+                const tgg_state_decl* s = (const tgg_state_decl*) d;
+                char* name = NULL;
+                if (asprintf(&name, "%s:%s", m->id, s->name) < 0) {
+                    abort();
+                }
+                g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
+                g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size};
+            }
+        }
+        tgg_mods_log("%s %s (%s)", m->id, m->version, m->gameplay ? "gameplay" : "cosmetic");
+    }
+    tgg_hooks_apply();
+}
+
+/* ---- Init and identity ----------------------------------------------------- */
+
+void tgg_mods_add_gameplay_file(const char* disc_path, const uint8_t sha256[32])
+{
+    g_files = xrealloc(g_files, (size_t) (g_n_files + 1) * sizeof *g_files);
+    g_files[g_n_files].path = xstrdup(disc_path);
+    memcpy(g_files[g_n_files].sha256, sha256, 32);
+    g_n_files++;
+}
+
+static int by_path(const void* a, const void* b)
+{
+    return strcmp(((const gameplay_file*) a)->path, ((const gameplay_file*) b)->path);
+}
+
+static char g_set_id[17];
+
+/* A gameplay mod depends on how the mods it depends on behave, so they
+ * count too, cosmetic or not. Dependencies come first in the order: one
+ * pass from the end reaches dependencies of dependencies. */
+static void compute_set_id(void)
+{
+    int counted = 0;
+    for (int i = g_n_order - 1; i >= 0; i--) {
+        const mod* m = &g_mods[g_order[i]];
+        if (!m->gameplay) {
+            continue;
+        }
+        counted++;
+        for (int k = 0; k < m->n_deps; k++) {
+            find_mod(m->deps[k].id, strlen(m->deps[k].id))->gameplay = true;
+        }
+    }
+    if (counted == 0 && g_n_files == 0) {
+        return;
+    }
+    tgg_sha256 s;
+    tgg_sha256_init(&s);
+    char names[400] = "";
+    for (int i = 0; i < g_n_order; i++) {
+        const mod* m = &g_mods[g_order[i]];
+        if (!m->gameplay) {
+            continue;
+        }
+        const size_t used = strlen(names);
+        snprintf(names + used, sizeof names - used, "%s%s", used > 0 ? ", " : "", m->id);
+        tgg_sha256_update(&s, m->id, strlen(m->id) + 1);
+        tgg_sha256_update(&s, m->version, strlen(m->version) + 1);
+        tgg_sha256_update(&s, m->lib_sha256, sizeof m->lib_sha256);
+    }
+    qsort(g_files, (size_t) g_n_files, sizeof *g_files, by_path);
+    for (int i = 0; i < g_n_files; i++) {
+        tgg_sha256_update(&s, g_files[i].path, strlen(g_files[i].path) + 1);
+        tgg_sha256_update(&s, g_files[i].sha256, 32);
+    }
+    uint8_t digest[32];
+    tgg_sha256_final(&s, digest);
+    for (int i = 0; i < 8; i++) {
+        snprintf(g_set_id + 2 * i, 3, "%02x", digest[i]);
+    }
+    tgg_mods_log("mod-set id %s, from %s%s%d gameplay files", g_set_id, names,
+        names[0] != '\0' ? " and " : "", g_n_files);
+}
+
+void tgg_mods_init(void)
+{
+    for (int i = 0; i < g_n_order; i++) {
+        const mod* m = &g_mods[g_order[i]];
+        for (int r = 0; r < m->n_records && m->live != NULL; r++) {
+            if (m->live[r].kind == TGG_KIND_INIT) {
+                ((void (*)(void)) m->live[r].fn)();
+            }
+        }
+    }
+    compute_set_id();
+}
+
+const char* tgg_mods_set_id(void)
+{
+    return g_set_id;
+}
+
+int tgg_mods_state(const tgg_state_region** regions)
+{
+    *regions = g_state;
+    return g_n_state;
+}

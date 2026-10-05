@@ -1,0 +1,189 @@
+# Package format (tgg-melee/0)
+
+What tools, installers and registries read from a mod and from a tgg-melee
+build. Every value here except the author's manifest fields comes from the
+compiled code, so tools can compute conflicts and compatibility without
+trusting a manifest.
+
+## Records
+
+A mod's library carries one record per declaration in a section named
+`tggdecls`. The macros in `tgg/mod.h` emit them; every source file also emits
+the layout id, target and API version. Records are 136 bytes, little-endian
+and 8-byte aligned. An entry whose magic is 0 is padding a linker may insert;
+readers skip it. The section's bounds come from the file's section headers,
+which is how the loader reads the records before loading the library, and
+where the loaded copy is found after.
+
+| Offset | Size | Field |
+|---|---|---|
+| 0 | 4 | magic `0x31474754` ("TGG1") |
+| 4 | 4 | kind, below |
+| 8 | 120 | NUL-terminated string |
+| 128 | 8 | pointer, relocated at load time; tools ignore it |
+
+| Kind | Declares | String | Pointer |
+|---|---|---|---|
+| 1-3 | before, after, replace hook | the hooked game symbol | the hook or replacement |
+| 4 | game layout | the layout id | none |
+| 5 | export | `name@major` (`TGG_API`), or a name without `/` | the exported function |
+| 6 | import | `provider-id/name@major`, the name as exported | the pointer the loader fills |
+| 7 | game symbol | a game symbol | the pointer the loader fills with its address |
+| 8 | target | the target triple, as in the SDK | none |
+| 9 | state | the variable's name, at most 111 bytes; see below | the variable |
+| 10-12 | event subscription, content, setting | not used by this build | |
+| 13 | init function | empty | the function |
+| 14 | API version | `major.minor` | none |
+
+A kind 9 record's name is NUL-terminated within bytes 8-119, and bytes 120-127
+hold the variable's size, a little-endian 64-bit integer. Rollback saves and
+restores those bytes along with the game's memory.
+
+A game symbol in kinds 1-3 and 7 is a plain name or `file.c:name`. A plain
+name means the symbol the game exports, or else the one static with that name;
+if more than one file has a static with that name, the mod is refused.
+`file.c:name` is the static `name` in the source file `file.c`, named without
+its directory as in the executable's symbol table. The loader refuses a mod
+that names a symbol the game doesn't have, and a hook on a static the compiler
+also copied for some callers (a local `name.constprop.N`, `name.isra.N` or
+`name.part.N` in its file), since the hook would miss those calls. Kind 7
+records don't appear in the manifest, and two mods naming one symbol never
+conflict.
+
+The loader refuses a library without a layout id, target and API version, one
+whose layout id or target differs from the game's, one built against another
+API major or a newer minor, one with more than one init function, and one with
+a record kind it doesn't know.
+
+## Game layout id
+
+The build derives the id: the first 16 hex digits of a SHA-256 over
+
+- every header on the game's include path, by its path in the SDK and its
+  contents;
+- the game's compile definitions and options, without the flags only the game
+  gets (entry pads, `-fPIC`, the inlining flags);
+- the compiler family, target processor and pointer size;
+- the target triple: the C compiler's `-dumpmachine`, without a vendor field
+  of `unknown` or `pc`, e.g. `x86_64-linux-gnu`.
+
+Any change to a game header gives a new id, and mods must be rebuilt.
+
+## SDK
+
+The build writes the SDK to `<build>/tgg-melee-sdk/`. Every path in it is
+relative to the folder, so the folder can move. A build tool reads
+`tgg-game-sdk.json`:
+
+```json
+{
+  "api": "tgg-melee/0",
+  "api_version": "0.1",
+  "name": "tgg-melee",
+  "game_abi": "88a68714e9b93353",
+  "compiler": "GNU",
+  "processor": "x86_64",
+  "target": "x86_64-linux-gnu",
+  "include_dirs": ["include/game/0", "include/game/1", "include/game/2", "include/game/3", "include/game/4", "include"],
+  "definitions": ["TARGET_PC", "bool=int"],
+  "options": ["-std=gnu17", "-Wno-error=incompatible-pointer-types", "-fno-strict-aliasing", "-fwrapv", "-ftrivial-auto-var-init=zero", "-ffp-contract=off", "-fno-fast-math"],
+  "symbols": "symbols.txt"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `api`, `api_version` | the manifest API and the mod API's `major.minor` |
+| `game_abi` | the layout id; `include/tgg/layout.h` defines it for mods |
+| `compiler`, `processor`, `target` | build with the same |
+| `include_dirs` | in order: a copy of each of the game's include directories (the first holds the port's `stdbool.h`), then `include`, which holds `tgg/` |
+| `definitions` | `NAME` or `NAME=value` |
+| `options` | compiler options; none names a file |
+| `symbols` | the symbol list, below |
+
+A mod is every `src/**/*.c` of its repository, in sorted order, compiled with
+those fields plus `-shared -fPIC -fvisibility=hidden -O2` into one library,
+with `TGG_SELF_<token>=1` defined, where `<token>` is the mod's id with every
+character other than `A-Z`, `a-z`, `0-9` and `_` replaced by `_`, and a `_` in
+front if it starts with a digit (CMake's `MAKE_C_IDENTIFIER`). It turns the
+mod's own `TGG_API` declarations into exports. `TggMod.cmake` does this for
+CMake projects.
+
+`symbols.txt` lists the game's functions and variables, one per line: `func`
+or `data`, then the name a record uses (`file.c:name` for a static), then
+flags: `copied` for a static function the compiler also copied, which can't
+be hooked, and `local` for a global the game doesn't export (a name libc
+defines), which mods can't link against.
+
+## Port section
+
+The executable has a section named `tgg_port` holding four NUL-terminated
+strings: `tgg-melee/0`, the layout id, `tgg-melee` and the target triple.
+Installers read it to tell which packages fit a build.
+
+## Manifest
+
+`manifest.json` sits beside the library in the installed folder and in the
+package zip. The loader reads `api`, `id`, `version`, `entry`, `netplay` and
+`depends`, and ignores any other field.
+
+| Field | Written by | Meaning |
+|---|---|---|
+| `api` | author | `tgg-melee/0` |
+| `id` | author | 1 to 64 of `a-z`, `0-9`, `.`, `-`, `_`; names the installed folder |
+| `name` | author | shown to players |
+| `version` | author | a [semantic version](https://semver.org); enters the mod-set id as written |
+| `entry` | author | the library's file name; default `mod.so` when that file exists. A mod without a library ships files alone |
+| `netplay` | author | `gameplay` or `cosmetic`; missing means gameplay |
+| `depends` | author | `{ "mod-id": "range" }` for every mod this one needs, imports included |
+| `description`, `license` | author | optional |
+| `game_abi`, `target` | packer | the library's layout id and target triple |
+| `hooks` | packer | `before`, `after`, `replaces`: game symbol lists read from the library |
+| `exports`, `imports` | packer | read from the library |
+| `state` | packer | total bytes of the library's kind 9 records; absent when 0 |
+| `files` | packer | the mod's files, sorted by path: `{"path": "PlMrNr.dat", "size": 473526, "sha256": "<hex>"}` |
+
+A range is a version (`1.2.3`, exactly; `1.2`, any 1.2.x), `^1.2` (the same
+leftmost non-zero part, at least 1.2), `~1.2` (the same minor, at least 1.2),
+`>=1.2`, or `*`. Versions compare by major, minor and patch; a pre-release or
+build suffix is ignored.
+
+A mod counts as gameplay when its manifest says so, when it replaces a game
+function, or when it replaces a fighter, stage or item file (`Pl??.dat`,
+`PlCo.dat`, `Pl??AJ.dat`, `Gr*`, `It*`). A mod a gameplay mod depends on
+counts as gameplay too.
+
+## Installed layout
+
+```text
+mods/
+  tgg.lcancel-trainer/     loaded
+    manifest.json
+    mod.so
+    files/                 optional: replacements of disc files
+    assets/                optional: new files, at /mods/<id>/
+  .tgg.landing-lag-x2/     skipped: turned off
+```
+
+Each mod's folder is named by its id; a folder whose manifest names another id
+is refused. Mods load in id order, by bytes, except that a mod loads after
+every mod it depends on. That order fixes the order hooks run and mods
+initialize in, and which mod's file wins a path more than one replaces. Two
+mods conflict when both replace the same function; the later one is refused.
+Before and after hooks on one function stack.
+
+## Mod-set id
+
+The loader hashes each loaded gameplay mod in load order: its id, a NUL, its
+version, a NUL and the SHA-256 of its library (32 zero bytes for a mod without
+one); then each fighter, stage or item file the overlay serves, in byte order
+of their disc paths: the path, a NUL and the file's SHA-256. The first 16 hex
+digits of the SHA-256 over that are the mod-set id, empty when there is
+nothing to hash. It is what netplay peers compare.
+
+## Package zip
+
+A package is a zip holding `manifest.json`, the library, and the mod's
+`files/`, `assets/` and `include/` folders when it has them. Packing fills the
+packer's fields from the library. Packing the same library and manifest always
+gives the same zip bytes, so a package's SHA-256 identifies its build.

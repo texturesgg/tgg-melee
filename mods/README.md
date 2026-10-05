@@ -1,0 +1,236 @@
+# Mods
+
+tgg-melee loads native C mods from its mods folder at startup. A mod is a
+folder named by its id, holding a `manifest.json` and any of: a library
+(`mod.so`) whose code hooks game functions, `files/` that replace disc files,
+and `assets/` of new files. Players add or remove mods by adding or removing
+folders, with no rebuild. Linux x86-64 only for now.
+
+This directory is the mod runtime and its SDK:
+
+```text
+include/tgg/mod.h     the API a mod is written against
+src/                  the loader, the hook table and the x86-64 dispatcher
+cmake/                how the port's build marks the game and writes the SDK
+tools/tgg_symbols.c   the game's symbol list and export list, from its objects
+tests/                the runtime's tests, against a stand-in game
+examples/             two mods, each laid out as its own repository
+docs/package-format.md  records, manifests, the SDK and packages, for tools
+```
+
+## How it works
+
+The game is compiled with an entry pad on every function: five no-op bytes at
+its start. Before the game starts, `main` loads the mods
+(`host/mods.c`, driving `src/tgg_mods.h`):
+
+1. Each folder's manifest is read, and its library's records are read from the
+   file without loading it. A mod built for another game layout or API, or
+   naming a game symbol the game doesn't have, is refused here, before any of
+   its code runs.
+2. Each mod's files are converted to the native layout (cached). A mod whose
+   gameplay file or own archive doesn't convert is refused.
+3. The load order is fixed: mods by id, bytewise, except that a mod loads after
+   every mod it depends on. A mod whose dependency is missing, refused or out
+   of range is refused, and so is one that replaces a function an earlier mod
+   replaces or imports something its provider doesn't export.
+4. The accepted libraries load (`dlopen`) in that order, their imports and game
+   symbols are filled, and each hooked function's entry pad becomes a jump.
+   Every call reaches the hooks, direct or through a function pointer. The
+   function's own code is never touched, so it stays callable as the original.
+5. The accepted mods' files are served through aurora's disc overlay; for a
+   path more than one replaces, the later mod in load order wins.
+6. Each mod's `TGG_INIT` runs, in load order.
+
+Refusal is per mod and the log says why. A hooked call runs every before hook
+in load order, then the function or its one replacement, then every after
+hook. The caller gets the function's return value.
+
+`TGG_MODS_DIR` names the mods folder (default `<data dir>/tgg-melee/mods`).
+Folders starting with a dot are skipped, which is how a mod is turned off.
+
+## Writing a mod
+
+A mod includes `tgg/mod.h`, then the game headers it needs:
+
+```c
+#include "tgg/mod.h"
+
+#include <melee/ft/fighter.h>
+#include <melee/ft/kinds/ftCommon/ftCo_Landing.h>
+#include <melee/ft/types.h>
+
+/* Before and after hooks take the function's parameters and return void. */
+static void after_landing(Fighter_GObj* gobj) { /* ... */ }
+TGG_AFTER(ftCo_Landing_IASA, after_landing);
+
+/* A replacement has the function's exact type, checked at compile time. */
+static void landing(Fighter_GObj* gobj)
+{
+    if (GET_FIGHTER(gobj)->cur_anim_frame < 8.0f) {
+        return;
+    }
+    TGG_ORIGINAL(ftCo_Landing_IASA)(gobj);
+}
+TGG_REPLACE(ftCo_Landing_IASA, landing);
+
+/* Optional: runs once, in load order, before the game starts. */
+static void init(void) { tgg_log("online"); }
+TGG_INIT(init);
+```
+
+`tgg_log` writes a line to the game's log after the mod's id. The hooked
+function must be declared by the headers the mod includes, so a misspelled
+name fails to compile.
+
+### Static functions and data
+
+Much of the game's state is static, such as the character-select icon table,
+along with some helper functions. No header declares them. A mod names a
+static by string, as `file.c:symbol`:
+
+```c
+TGG_AFTER_NAMED("mncharsel.c:css_pal_header", after_pal_header);
+
+static CSSIcon (*icons)[26];
+TGG_GAME_SYMBOL(icons, "mncharsel.c:icons");    /* set before TGG_INIT runs */
+```
+
+`TGG_BEFORE_NAMED`, `TGG_AFTER_NAMED`, `TGG_REPLACE_NAMED`, and
+`TGG_ORIGINAL_NAMED(type, name)` work like their identifier forms, without the
+compile-time checks. A plain name also works when only one file has a static
+by that name; hundreds of names repeat across files, so an ambiguous plain
+name is refused. The SDK's `symbols.txt` lists every name a mod can use. The
+executable keeps its symbol table, which the loader reads the first time a mod
+names a static.
+
+### Mods that build on each other
+
+A core mod declares its API once, in a header it ships under `include/`:
+
+```c
+/* ref_core.h */
+#define REF_CORE TGG_PROVIDER(ref_core, "ref.core", 1)
+TGG_API(REF_CORE, int, register_clone, (int base_kind, const char* name));
+```
+
+`ref.core` defines `register_clone` as an ordinary function, and the compiler
+checks it against the header. Another mod lists `"ref.core"` in its manifest's
+`depends`, includes the header and calls `register_clone(...)`. The build tells
+the two apart: it defines `TGG_SELF_ref_core` in `ref.core` only, where
+`ref_core` is the id with every character that can't be in a C identifier
+turned into `_`. A mod doesn't load if its provider doesn't, or offers another
+major version. Bump the major version when a signature changes.
+
+### State and rollback
+
+Rollback saves the game's memory and restores it to re-run frames. Anything a
+mod keeps in its own variables across frames is outside that memory, so the
+mod declares it:
+
+```c
+static struct { int combo; float meter[4]; } state;
+TGG_STATE(state);
+```
+
+State a mod writes into game memory, such as fighter fields or
+`TGG_GAME_SYMBOL` data, needs nothing. Hooks run again while frames are re-run;
+`tgg_resim()` tells them so, and `tgg_log` drops lines then on its own.
+
+## Building a mod
+
+Each build of the port writes the SDK to `<build>/tgg-melee-sdk`, a folder that
+can move anywhere: the API and game headers, the flags the game is compiled
+with, the layout id, `symbols.txt`, and `TggMod.cmake`. A mod lives in its own
+repository:
+
+```text
+manifest.json
+src/            every src/**/*.c is compiled, in sorted order
+include/        headers other mods use (providers only)
+files/          replacements of disc files, by disc path
+assets/         new files, at /mods/<id>/ on the disc
+CMakeLists.txt
+```
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(landing-lag-x2 LANGUAGES C)
+
+set(TGG_SDK "" CACHE PATH "tgg-melee's mod SDK")
+include("${TGG_SDK}/TggMod.cmake")
+tgg_use_sdk("${TGG_SDK}")
+tgg_add_mod(landing-lag-x2)
+```
+
+```sh
+cmake -S . -B build -G Ninja -DTGG_SDK=<tgg-melee build>/tgg-melee-sdk
+cmake --build build      # the mod is in build/mods/<id>/
+```
+
+`tgg_add_mod` compiles with the game's include path, definitions and options
+(gnu17, the port's `stdbool.h` first, so `bool` is the game's 4-byte int) and
+`-O2`, so the mod's view of every game struct matches the game's, and stamps in
+the layout id and API version. `tgg/mod.h` fails to compile if `bool` isn't 4
+bytes. Any other build tool can read the SDK's `tgg-game-sdk.json` instead.
+
+A compiled mod fits only the game layout it was built against: any change to a
+game header gives a new layout id, and mods are rebuilt for it.
+
+`examples/` holds two mods:
+
+- `lcancel-trainer` is cosmetic. It logs whether each aerial landing was
+  L-canceled.
+- `landing-lag-x2` is gameplay. It replaces the plain-landing check and calls
+  the original, so a plain landing can be acted out of after twice the
+  fighter's landing lag.
+
+## How the game is compiled for hooks
+
+`tgg_mod_game` (`cmake/TggGame.cmake`) compiles the game with
+`-fpatchable-function-entry=5,0` for the entry pads, `-fPIC` so exported
+functions aren't inlined into their callers, and `-fno-ipa-sra
+-fno-ipa-cp-clone -fno-partial-inlining -fno-inline-functions-called-once
+-fno-inline-small-functions` so GCC doesn't make private copies of statics or
+inline small functions into their callers. It links the runtime into the
+executable and exports the game's global functions and variables (less the
+names libc and libm define), which mods link against.
+
+GCC's early inliner still inlines trivial functions, and a call the compiler
+inlined never reaches the entry pad. The loader refuses a hook on a static the
+compiler also copied (`.constprop`, `.isra`, `.part`), and `symbols.txt` marks
+those `copied`. Functions with inlined call sites aren't flagged yet.
+
+## Testing
+
+```sh
+ctest --test-dir build --output-on-failure
+```
+
+The `mods` test loads eleven mods into a stand-in game marked by the same
+`tgg_mod_game` and checks:
+
+- arguments reach hooks and the original unchanged, including stack and
+  floating-point arguments, and hooks run in order across mods;
+- a replacement works and can call the original;
+- a mod loads after the mod it depends on, with its import set before its
+  init;
+- static functions and data are found by `file.c:symbol`, and an ambiguous
+  plain name is refused;
+- conflicting mods, mods built for another layout, mods with a missing
+  import and mods depending on a refused mod are refused, and a refused mod's
+  library is never loaded;
+- an accepted mod's declared state is listed, and a mod of files alone loads.
+
+The `example-*` tests build each example against the SDK the build wrote.
+
+## Limits
+
+- Linux x86-64 only. Windows and macOS need their own loader and dispatcher.
+- Hooks see at most eight stack arguments, variadic functions included.
+  Long-double returns are not carried.
+- A function that returns a struct larger than 16 bytes takes a hidden pointer
+  as its first argument. Its before and after hooks see that pointer first and
+  every argument one place later; a replacement has the real signature and is
+  unaffected.
+- There's no sandbox: mods are native code.
