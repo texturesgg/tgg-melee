@@ -365,8 +365,8 @@ void host_mods_load(const TggConvert* ctx)
     clock_gettime(CLOCK_MONOTONIC, &start);
 
     /* Manifests, and the records of each mod's library, read from the file */
+    printf("mods: loading from %s\n", root);
     int mod_count = tgg_mods_scan(root);
-    printf("mods: %d mods in %s\n", mod_count, root);
     if (mod_count == 0) {
         return;
     }
@@ -555,9 +555,10 @@ void host_mods_load(const TggConvert* ctx)
         aurora_dvd_overlay_files(files, registered, NULL);
     }
     prune_cache(cache_dir, suffix);
-    printf("mods: %d loaded, %zu files in use (%zu with archives), %zu left "
-           "out, %.2f s\n",
-           accepted, registered, converted, failed, elapsed(&start));
+    printf("mods: %d of %d loaded, %zu files in use (%zu with archives), "
+           "%zu left out, %.2f s\n",
+           accepted, mod_count, registered, converted, failed,
+           elapsed(&start));
     free(files);
     free(index);
     free(cache_dir);

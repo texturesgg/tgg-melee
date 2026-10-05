@@ -207,7 +207,7 @@ those `copied`. Functions with inlined call sites aren't flagged yet.
 ctest --test-dir build --output-on-failure
 ```
 
-The `mods` test loads ten mods into a stand-in game marked by the same
+The `mods` test loads eleven mods into a stand-in game marked by the same
 `tgg_mod_game` and checks:
 
 - arguments reach hooks and the original unchanged, including stack and
