@@ -99,7 +99,7 @@ void lbMthp8001FAA0(const char* filename, int width, int height)
     DCInvalidateRange(lbl_804335B8.x44, (u32) uv_size);
     lbl_804335B8.x68 = HSD_MemAlloc(uv_size);
     DCInvalidateRange(lbl_804335B8.x68, (u32) uv_size);
-    context = HSD_MemAlloc(0xC);
+    context = HSD_MemAlloc(sizeof(THPDec_8032FD40_Data));
     memset(&header, 0, sizeof(header));
     header.w = width;
     header.h = height;
