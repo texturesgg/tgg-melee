@@ -187,7 +187,11 @@ s32 mnInfo_80251D58(mnInfo_GObj* arg0, s32 arg1, u32 arg2, u32 arg3)
 
     data = arg0->user_data;
     layout = (MnInfoDataLayout*) mnInfo_803EFC08;
+#ifdef TARGET_PC
+    slot = (HSD_Text**) ((u8*) data + (arg1 * sizeof(HSD_Text*)));
+#else
     slot = (HSD_Text**) ((u8*) data + (arg1 * 4));
+#endif
     if (*(slot += offsetof(MnInfoData, left_column) / sizeof(HSD_Text*)) !=
         NULL)
     {
@@ -229,7 +233,11 @@ void mnInfo_80251F04(mnInfo_GObj* arg0, s32 arg1, u32 arg2)
     MnInfoData* data;
 
     data = arg0->user_data;
+#ifdef TARGET_PC
+    slot = (HSD_Text**) ((u8*) data + (arg1 * sizeof(HSD_Text*)));
+#else
     slot = (HSD_Text**) ((u8*) data + (arg1 * 4));
+#endif
     if (*(slot += offsetof(MnInfoData, right_column) / sizeof(HSD_Text*)) !=
         NULL)
     {
