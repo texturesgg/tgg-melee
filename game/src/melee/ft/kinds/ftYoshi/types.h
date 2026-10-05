@@ -105,9 +105,15 @@ struct ftYs_DatAttrs {
 };
 ASSERT_SIZE(struct ftYs_DatAttrs, 0x120);
 
+/// A #TempS pair read through #FtPartsVisLookup::x4: the second group's count
+/// and indices are x8 and xC.
 struct S_UNK_YOSHI2 {
     s32 x0;
+#ifdef TARGET_PC
+    u8* x4; ///< The first group's indices, a pointer here
+#else
     s32 x4;
+#endif
     s32 x8_end_index;
     u8* xC_start_index;
 };
