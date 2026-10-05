@@ -1,11 +1,14 @@
-#include "mncharsel.h"
-
+#ifdef TARGET_PC
+#include <stdio.h>
+#include <stdlib.h>
+#endif
 #include <melee/ft/forward.h>
 #include <sysdolphin/baselib/forward.h>
 
 #include <math.h>
 
 #include "inlines.h"
+#include "mncharsel.h"
 #include "mnmain.h"
 #include "mnmainrule.h"
 #include "mnname.h"
@@ -2408,6 +2411,22 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
             trigger = HSD_PadCopyStatus[port].trigger;
             buttons = HSD_PadCopyStatus[port].button;
             getStickDelta(port, &dx, &dy);
+#ifdef TARGET_PC
+            if (getenv("TGG_CSS_DBG") &&
+                (trigger || (mnCharSel_804D6CEC % 40) == 0))
+            {
+                fprintf(stderr,
+                        "CSSDBG f=%u port=%d trig=%x x5=%d x6=%d "
+                        "pos=%.1f,%.1f pk=%d sel=%d tokx5=%d tok=%.1f,%.1f\n",
+                        mnCharSel_804D6CEC, port, trigger, cursor->x5,
+                        cursor->x6, cursor->xC, cursor->x10,
+                        mnCharSel_803F0DFC.doors[port].p_kind,
+                        mnCharSel_803F0DFC.doors[port].sel_icon,
+                        mnCharSel_804A0BD0[port]->x5,
+                        mnCharSel_804A0BD0[port]->x8,
+                        mnCharSel_804A0BD0[port]->xC);
+            }
+#endif
 
             if (HSD_PadCopyStatus[cursor->x4].err != 0) {
                 if (cursor->x5 != 3) {
@@ -5346,6 +5365,27 @@ void mnCharSel_Scene_OnFrame(void)
     int i;
 
     PAD_STACK(8);
+#ifdef TARGET_PC
+    {
+        /* TGG_CSS_AT="x,y;x,y;..." puts each port's hand there once the
+         * screen has settled, so scripted runs need no hand travel. */
+        static int frames;
+        if (++frames == 280 && getenv("TGG_CSS_AT") != NULL) {
+            const char* at = getenv("TGG_CSS_AT");
+            int port;
+            for (port = 0; port < 4 && *at != 0; port++) {
+                char* end;
+                f32 x = strtof(at, &end);
+                f32 y = strtof(*end == 0x2C ? end + 1 : end, &end);
+                if (mnCharSel_804A0BC0[port] != NULL) {
+                    mnCharSel_804A0BC0[port]->xC = x;
+                    mnCharSel_804A0BC0[port]->x10 = y;
+                }
+                at = *end == 0x3B ? end + 1 : end;
+            }
+        }
+    }
+#endif
 
     mnCharSel_804D6CEC += 1;
     if (mnCharSel_804D6CF6 <= 1) {
