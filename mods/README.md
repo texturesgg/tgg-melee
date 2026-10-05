@@ -207,6 +207,11 @@ cmake --build build      # the mod is in build/mods/<id>/
 the layout id and API version. `tgg/mod.h` fails to compile if `bool` isn't 4
 bytes. Any other build tool can read the SDK's `tgg-game-sdk.json` instead.
 
+The game defines some of its own math (`powf`, `expf`, `acosf`, `asinf`,
+`atan2f`), and the SDK's `math.h` (the port's `host/compat/math.h`) maps
+those names to the game's functions (`melee_powf` and so on), so a gameplay
+mod computes with the same math as the game.
+
 A compiled mod fits only the game layout it was built against: any change to a
 game header gives a new layout id, and mods are rebuilt for it.
 
