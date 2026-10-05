@@ -3718,6 +3718,9 @@ void ftKb_SpecialN_800F14B4(Fighter_GObj* gobj)
         lookup = (FtPartsVisLookup*) hat->hat_dynamics[3];
         fp->u.kb.hat.x24.xC[4] = lookup;
         fp->x5AC.xC[4] = lookup;
+#ifdef TARGET_PC
+        fp->x5AC.xC4_model_num = fp->u.kb.hat.x24.model_num;
+#endif
         ftParts_80074D7C(&fp->u.kb.hat.x24, 4, &fp->u.kb.hat.x14);
         ftKb_SpecialN_800F1420(gobj,
                                (u32*) &hat->hat_dynamics[4]->x0.ftDynamicBones);

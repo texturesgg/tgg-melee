@@ -520,6 +520,9 @@ void ftParts_8007487C(FtPartsDesc* desc, FtPartsVis* vis, u32 costume_id,
 
     vis_table = desc->vis_table;
     vis->model_num = desc->model_num;
+#ifdef TARGET_PC
+    vis->xC4_model_num = vis->model_num;
+#endif
     if (vis->model_num > 11) {
         HSD_ASSERTREPORT(627, 0, "fighter parts model num over!\n");
     }
@@ -603,13 +606,24 @@ void ftParts_80074B0C(Fighter_GObj* gobj, int model_idx, int val)
     }
 }
 
+/// How many models the lookup of category `idx` covers.
+static inline int ftParts_VisModels(FtPartsVis* vis, int idx)
+{
+#ifdef TARGET_PC
+    if (idx == 4) {
+        return vis->xC4_model_num;
+    }
+#endif
+    return vis->model_num;
+}
+
 void ftParts_80074B6C(Fighter* fp, FtPartsVis* vis, int idx,
                       DObjList* dobj_list)
 {
     FtPartsVisLookup* lookup = vis->xC[idx]; // r4
     if (lookup != NULL && !vis->cleared[idx]) {
         int i; // r26
-        for (i = 0; i < vis->model_num; i++) {
+        for (i = 0; i < ftParts_VisModels(vis, idx); i++) {
             int r25 = (int) fp->x5F4_arr[i].idx; // r25
             int j;                               // r24
             for (j = 0; j < lookup[i].x0; j++) {
@@ -637,7 +651,7 @@ void ftParts_80074CA0(FtPartsVis* vis, int idx, DObjList* dobj_list)
     FtPartsVisLookup* lookup = vis->xC[idx]; // r0
     if (lookup != NULL && !vis->cleared[idx]) {
         int i; // r24
-        for (i = 0; i < vis->model_num; i++) {
+        for (i = 0; i < ftParts_VisModels(vis, idx); i++) {
             int j; // r23
             for (j = 0; j < lookup[i].x0; j++) {
                 TempS* r26; // r26
@@ -659,7 +673,7 @@ void ftParts_80074D7C(FtPartsVis* vis, int idx, DObjList* dobj_list)
     FtPartsVisLookup* lookup = vis->xC[idx]; // r0
     if (lookup != NULL && vis->cleared[idx]) {
         int i; // r24
-        for (i = 0; i < vis->model_num; i++) {
+        for (i = 0; i < ftParts_VisModels(vis, idx); i++) {
             int j; // r23
             for (j = 0; j < lookup[i].x0; j++) {
                 TempS* r26; // r26
