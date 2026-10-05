@@ -97,7 +97,7 @@ u8* _tyList_80312834(u8* buf, u32 num)
 void _tyList_80312904(void* arg0, s8 arg1)
 {
     TyListState* state = &_tyList_804A2AC0;
-    TyListRow* row = (TyListRow*) arg0;
+    TyListArg* row = arg0;
     f32 f30;
     f32 f29;
     f32 f31;
@@ -125,54 +125,54 @@ void _tyList_80312904(void* arg0, s8 arg1)
         return;
     }
 
-    f30 = HSD_JObjGetTranslationX(row->jobj) - 6.5f;
+    f30 = HSD_JObjGetTranslationX(row->jobjs[0]) - 6.5f;
     f29 = (-row->x30 - HSD_JObjGetTranslationY(state->gobj->hsd_obj)) - 0.41f;
     f31 = HSD_JObjGetTranslationZ(state->gobj->hsd_obj);
 
     if (arg1 != 0x63) {
         if (row->x24 == arg1) {
-            row->text0->text_color = lb_ColorBlack;
-            row->text1->text_color = lb_ColorBlack;
-            row->text2->text_color = lb_ColorBlack;
+            row->texts[0]->text_color = lb_ColorBlack;
+            row->texts[1]->text_color = lb_ColorBlack;
+            row->texts[2]->text_color = lb_ColorBlack;
         } else {
-            row->text0->text_color = lb_ColorWhite;
-            row->text1->text_color = lb_ColorWhite;
-            row->text2->text_color = lb_ColorWhite;
+            row->texts[0]->text_color = lb_ColorWhite;
+            row->texts[1]->text_color = lb_ColorWhite;
+            row->texts[2]->text_color = lb_ColorWhite;
         }
     }
 
-    text = row->text0;
+    text = row->texts[0];
     text->pos_x = f30;
     text->pos_y = f29;
     text->pos_z = f31;
-    text = row->text0;
+    text = row->texts[0];
     text->font_size.x = 0.028f;
     text->font_size.y = 0.029f;
-    row->text0->default_kerning = 1;
-    HSD_SisLib_803A6368(row->text0, Toy_803082F8(row->idx));
+    row->texts[0]->default_kerning = 1;
+    HSD_SisLib_803A6368(row->texts[0], Toy_803082F8(row->idx));
 
-    text = row->text1;
+    text = row->texts[1];
     text->pos_x = 14.7f + f30;
     text->pos_y = f29;
     text->pos_z = f31;
-    text = row->text1;
+    text = row->texts[1];
     text->font_size.x = 0.028f;
     text->font_size.y = 0.029f;
-    HSD_SisLib_803A6368(row->text1, 0x13B);
+    HSD_SisLib_803A6368(row->texts[1], 0x13B);
 
     digits = HSD_SisLib_804D1124[0][0x12E + row->x28];
     _tyList_80312834(digits, Toy_803048C0(Toy_80308354(row->idx)));
 
-    row->text2->default_alignment = 2;
-    row->text2->default_kerning = 1;
-    text = row->text2;
+    row->texts[2]->default_alignment = 2;
+    row->texts[2]->default_kerning = 1;
+    text = row->texts[2];
     text->pos_x = 10.5f + f30;
     text->pos_y = f29;
     text->pos_z = f31;
-    text = row->text2;
+    text = row->texts[2];
     text->font_size.x = 0.038f;
     text->font_size.y = 0.029f;
-    HSD_SisLib_803A6368(row->text2, row->x28 + 0x12E);
+    HSD_SisLib_803A6368(row->texts[2], row->x28 + 0x12E);
 }
 
 void _tyList_80312BAC(TyListState* state, s8 arg1)
@@ -860,11 +860,19 @@ void _tyList_8031438C(HSD_GObj* gobj)
             }
             HSD_JObjAnimAll(archive->x0->hsd_obj);
         } else {
+#ifdef TARGET_PC
+            // The console writes the two halves of gxlink_prios; its high word
+            // comes first in memory
+            if (entry->x4 != NULL) {
+                entry->x4->gxlink_prios = 0x4210000000000000ULL;
+            }
+#else
             TyListWaitData* wait_data = (TyListWaitData*) entry->x4;
             if (wait_data != NULL) {
                 wait_data->x24 = 0;
                 wait_data->x20 = 0x42100000;
             }
+#endif
             state->x290 = HSD_SisLib_803A6754(3, _tyList_804D6EEC);
             state->x290->pos_z = 17.2f;
             new_var = state->x290;

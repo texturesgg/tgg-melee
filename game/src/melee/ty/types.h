@@ -350,21 +350,6 @@ struct TyListGobjEntry {
     /* +16 */ s8 x16;
 };
 
-struct TyListRow {
-    /* 0x00 */ u8 pad_0[0xC];
-    /* 0x0C */ HSD_JObj* jobj;
-    /* 0x10 */ u8 pad_10[0x18 - 0x10];
-    /* 0x18 */ HSD_Text* text0;
-    /* 0x1C */ HSD_Text* text1;
-    /* 0x20 */ HSD_Text* text2;
-    /* 0x24 */ s8 x24;
-    /* 0x25 */ u8 pad_25;
-    /* 0x26 */ s16 idx;
-    /* 0x28 */ s32 x28;
-    /* 0x2C */ u8 pad_2C[0x30 - 0x2C];
-    /* 0x30 */ f32 x30;
-};
-
 struct DigitInit {
     s32 x0, x4, x8, xC;
 };
@@ -419,13 +404,6 @@ struct un_804D6E68_t {
     /* 0x18 */ f32 x18;
 };
 
-struct ToyJObjNode {
-    u8 x0[0x4];
-    void* x4;
-    u8 x8[0x40 - 0x8];
-    s32 x40;
-};
-
 struct ToyCameraControl {
     /*  +0 */ HSD_GObj* x00;
     /*  +4 */ HSD_GObj* x04;
@@ -475,11 +453,6 @@ struct Toy6E68 {
     s8 x61;
 };
 
-struct Ty25Entry {
-    u8 pad[0x14];
-    void* x14;
-};
-
 /* Trophy list UI state. Size: 0x2D8 bytes. */
 struct TyListState {
     /* 0x000 */ TyListArg entries[12]; /* 12 * 0x34 = 0x270 */
@@ -507,12 +480,12 @@ struct TyListState {
 ASSERT_SIZE(struct TyListState, 0x2AC);
 
 struct TyListData {
-    u8 pad[0x28];
+    u8 pad[offsetof(HSD_GObj, hsd_obj)];
     HSD_CObj* cobj;
 };
 
 struct TyListWaitData {
-    u8 pad[0x20];
+    u8 pad[offsetof(HSD_GObj, gxlink_prios)];
     u32 x20;
     s32 x24;
 };

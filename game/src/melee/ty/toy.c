@@ -2956,7 +2956,7 @@ void _Toy_80308F04(HSD_CObj* cobj)
     f32 bottom;
     f32 right;
     f32 left;
-    ToyJObjNode* jobj;
+    HSD_SObj* jobj;
 
     PAD_STACK(48);
 
@@ -3016,13 +3016,13 @@ void _Toy_80308F04(HSD_CObj* cobj)
                 jobj = Toy_sbss_804D6ED8->gobj2->hsd_obj;
                 while (jobj != NULL) {
                     jobj->x40 = 9;
-                    jobj = jobj->x4;
+                    jobj = jobj->next;
                 }
             } else {
                 jobj = Toy_sbss_804D6ED8->gobj2->hsd_obj;
                 while (jobj != NULL) {
                     jobj->x40 = 8;
-                    jobj = jobj->x4;
+                    jobj = jobj->next;
                 }
             }
 
@@ -3391,20 +3391,20 @@ void _Toy_80309404(HSD_GObj* gobj)
     case 2:
         trigger = Toy_80305B88();
         if (trigger & HSD_PAD_A) {
-            ToyJObjNode* jobj_node;
+            HSD_SObj* jobj_node;
 
             _Toy_sbss_804D6E58 ^= 1;
             if (_Toy_sbss_804D6E58 != 0) {
                 jobj_node = Toy_sbss_804D6ED8->gobj2->hsd_obj;
                 while (jobj_node != NULL) {
                     jobj_node->x40 = 9;
-                    jobj_node = (ToyJObjNode*) jobj_node->x4;
+                    jobj_node = jobj_node->next;
                 }
             } else {
                 jobj_node = Toy_sbss_804D6ED8->gobj2->hsd_obj;
                 while (jobj_node != NULL) {
                     jobj_node->x40 = 8;
-                    jobj_node = (ToyJObjNode*) jobj_node->x4;
+                    jobj_node = jobj_node->next;
                 }
             }
         }
@@ -3412,7 +3412,7 @@ void _Toy_80309404(HSD_GObj* gobj)
         trigger = Toy_80305B88();
 
         if ((trigger & HSD_PAD_B) || ((f32) state->x5C > 7200.0f)) {
-            ToyJObjNode* jobj_node;
+            HSD_SObj* jobj_node;
 
             sfxBack();
             _Toy_sbss_804D6E80 = HSD_CObjGetTop(cobj);
@@ -3423,10 +3423,10 @@ void _Toy_80309404(HSD_GObj* gobj)
             ((HSD_GObj*) state->x0)->gxlink_prios = 0x5048000000000000ULL;
             ((HSD_GObj*) state->x4)->gxlink_prios = 0x8000000000000000ULL;
             ((HSD_GObj*) state->xC)->gxlink_prios = 0x4000000000000000ULL;
-            jobj_node = (ToyJObjNode*) Toy_sbss_804D6ED8->gobj2->hsd_obj;
+            jobj_node = (HSD_SObj*) Toy_sbss_804D6ED8->gobj2->hsd_obj;
             while (jobj_node != NULL) {
                 jobj_node->x40 = 9;
-                jobj_node = (ToyJObjNode*) jobj_node->x4;
+                jobj_node = jobj_node->next;
             }
 
             state->x5C = 0;
@@ -4661,7 +4661,7 @@ void _Toy_8030E110(HSD_GObj* arg0)
             trigger = Toy_80305B88();
 
             if ((trigger & HSD_PAD_B) || ((f32) state->x5C > 7200.0f)) {
-                ToyJObjNode* jobj_node;
+                HSD_SObj* jobj_node;
                 sfxBack();
                 _Toy_sbss_804D6E80 = HSD_CObjGetTop(cobj);
                 _Toy_sbss_804D6E84 = HSD_CObjGetBottom(cobj);
@@ -4670,7 +4670,7 @@ void _Toy_8030E110(HSD_GObj* arg0)
                 jobj_node = Toy_sbss_804D6ED8->gobj2->hsd_obj;
                 while (jobj_node != NULL) {
                     jobj_node->x40 = 9;
-                    jobj_node = (ToyJObjNode*) jobj_node->x4;
+                    jobj_node = jobj_node->next;
                 }
                 state->x5C = 0;
                 sp134 = _Toy_803B88F8;
@@ -5672,14 +5672,14 @@ void Toy_80310660(s32 arg0)
     u8* state;
     void** ty31;
     TyCleanupObj* ty28;
-    u8* ty27;
+    ToyAnimState* ty27;
     void* ty26;
     TyDisplayData* ty25;
     ToyED8Data* ty30;
 
     state = (u8*) &_Toy_804A26B8;
     arg = arg0;
-    ty27 = state + 0x3F0;
+    ty27 = (ToyAnimState*) (state + 0x3F0);
     ty31 = (void**) _Toy_sbss_804D6E68;
     ty28 = (TyCleanupObj*) Toy_sbss_804D6ED4;
     ty26 = _Toy_sbss_804D6E6C;
@@ -5725,7 +5725,7 @@ void Toy_80310660(s32 arg0)
     }
 
     if (arg != 0) {
-        Ty25Entry* loopPtr;
+        ToyListEntry* loopPtr;
         s32 count;
 
         HSD_SisLib_803A5E70();
@@ -5744,12 +5744,12 @@ void Toy_80310660(s32 arg0)
 
         if (idx != 0) {
             arg = 0;
-            for (loopPtr = (Ty25Entry*) ty25, count = 0; count < 0xD;
+            for (loopPtr = (ToyListEntry*) ty25, count = 0; count < 0xD;
                  count += 1, loopPtr += 1)
             {
-                if (loopPtr->x14 != NULL) {
-                    lbArchive_80016EFC(loopPtr->x14);
-                    loopPtr->x14 = (void*) (intptr_t) arg;
+                if (loopPtr->archive != NULL) {
+                    lbArchive_80016EFC(loopPtr->archive);
+                    loopPtr->archive = (void*) (intptr_t) arg;
                 }
             }
         }
@@ -5774,11 +5774,11 @@ void Toy_80310660(s32 arg0)
             }
         }
 
-        if (*(void**) ty27 != NULL) {
-            HSD_GObjFree(*(void**) ty27);
-            *(void**) ty27 = NULL;
-            *(void**) (ty27 + 0x8) = NULL;
-            *(void**) (ty27 + 0x4) = NULL;
+        if (ty27->gobj != NULL) {
+            HSD_GObjFree(ty27->gobj);
+            ty27->gobj = NULL;
+            ty27->jobj[1] = NULL;
+            ty27->jobj[0] = NULL;
         }
 
         if (*(void**) ty26 != NULL) {
