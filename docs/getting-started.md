@@ -89,8 +89,12 @@ mods: loading from /home/you/.local/share/tgg-melee/mods
 mods: tgg.ucf 0.84.0 (built in, gameplay)
 mods: tgg.unlocks 1.0.0 (built in, cosmetic)
 mods: my-mod 0.1.0 (cosmetic)
+mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
+mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
+mods: gmMainLib_8015F600: 0 before, 1 after
 mods: 3 of 3 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 my-mod: hello
+mods: mod-set id 46e25aff03b790c6, from tgg.ucf and 0 gameplay files
 ```
 
 `tgg.ucf` and `tgg.unlocks` are built into the port and load the same way your mod does.

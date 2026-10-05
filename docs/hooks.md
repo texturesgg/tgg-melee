@@ -62,10 +62,11 @@ which is usually what you want ([landing-lag-x2](../mods/examples/landing-lag-x2
 this). You can call it from anywhere, not only from the replacement.
 
 Everything else in the game you use directly: include the header and call the function,
-or read the global. That works for the game's own exported functions and variables: the lines in
-`symbols.txt` without a `file.c:` in front and not marked `local`. The GameCube SDK functions the game calls (`OS*`, `VI*`, `GX*`, `PAD*`) are
-the port's, and mods can't link against them: a mod calling one compiles, but the game
-refuses it at load with `undefined symbol`.
+or read the global. That works for the game's own exported functions and variables, the
+lines in `symbols.txt` without a `file.c:` in front and not marked `local`. The GameCube
+SDK functions the game calls (`OS*`, `VI*`, `GX*`, `PAD*`) are the port's, and mods can't
+link against them: a mod calling one compiles, but the game refuses it at load with
+`undefined symbol`.
 
 ## Static functions and data
 

@@ -54,6 +54,8 @@ There's nothing to build: put the folder in the mods folder
 A file at `assets/<path>` is added to the game's view of the disc at
 `/mods/<id>/<path>`. Each mod gets its own folder there, so two mods can't collide by adding
 a file with the same name. The game's own file functions find it there like any disc file.
+Give archives a lowercase `.dat` or `.usd` ending, which is how the port knows to convert
+them.
 
 ## DAT files
 
