@@ -158,7 +158,7 @@ add_subdirectory(mods)
 tgg_mod_game(melee tgg-melee NAME tgg-melee)
 
 # The example mods build against the SDK as their own projects would.
-foreach(example lcancel-trainer landing-lag-x2)
+foreach(example damage-log lcancel-trainer landing-lag-x2)
     add_test(NAME example-${example}
         COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
             "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"

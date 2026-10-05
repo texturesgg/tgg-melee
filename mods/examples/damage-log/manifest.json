@@ -1,0 +1,10 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.damage-log",
+  "name": "Damage log",
+  "version": "0.2.0",
+  "entry": "mod.so",
+  "netplay": "cosmetic",
+  "description": "Logs each hit's damage. An example of events.",
+  "license": "GPL-3.0-or-later"
+}
