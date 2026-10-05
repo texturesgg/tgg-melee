@@ -9,11 +9,15 @@
  * replaces, the later mod wins. The files are registered with aurora's disc
  * overlay, so every way the game reads a file sees them. The archives in
  * them are converted to the native layout here, through the converter
- * library, and kept in the cache by the SHA-256 of the file.
+ * library, and kept in the cache by the SHA-256 of the file. A mod whose
+ * fighter, stage or item file, or own archive, doesn't convert is refused
+ * whole; a costume or other cosmetic file that doesn't keeps the disc's.
  */
+#define _GNU_SOURCE
 #include <aurora/dvd.h>
 
 #include <dirent.h>
+#include <fnmatch.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -49,6 +53,25 @@ typedef struct Scan {
     size_t count;
     size_t capacity;
 } Scan;
+
+/* Disc files the simulation reads: fighters' data and animations, stages,
+ * items. A mod overriding one plays differently, even if it says it's
+ * cosmetic. */
+static bool is_gameplay_path(const char* disc_path)
+{
+    static const char* const patterns[] = {
+        "PlCo.dat", "Pl??.dat", "Pl??AJ.dat", "Gr*.dat",
+        "Gr*.usd",  "It*.dat",  "It*.usd",
+    };
+    const char* name = strrchr(disc_path, '/');
+    name = name != NULL ? name + 1 : disc_path;
+    for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
+        if (fnmatch(patterns[i], name, FNM_CASEFOLD) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
 
 static char* join(const char* a, const char* b, const char* c)
 {
@@ -400,22 +423,10 @@ void host_mods_load(const TggConvert* ctx)
         scan.entries[kept++] = *e;
     }
     scan.count = kept;
-    qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
-    kept = 0;
-    for (size_t i = 0; i < scan.count; i++) {
-        Entry* e = &scan.entries[i];
-        if (i + 1 < scan.count &&
-            strcmp(e->disc_path, scan.entries[i + 1].disc_path) == 0)
-        {
-            printf("mods: %s: %s lost to %s\n", e->disc_path, e->label,
-                   scan.entries[i + 1].label);
-            continue;
-        }
-        scan.entries[kept++] = *e;
-    }
-    scan.count = kept;
 
-    /* Convert what holds archives, in parallel */
+    /* Convert what holds archives, in parallel, before choosing which mod
+     * wins a path: a mod refused for a broken file mustn't knock out
+     * another mod's working one */
     char suffix[64];
     snprintf(suffix, sizeof(suffix), "-%016llx-v%u.pack",
              (unsigned long long) tgg_convert_fingerprint(ctx),
@@ -434,6 +445,45 @@ void host_mods_load(const TggConvert* ctx)
     }
     Job job = { ctx, scan.entries, index, cache_dir, suffix };
     host_parallel(jobs, convert_entry, &job);
+
+    /* A mod whose gameplay file or own archive didn't convert can't run as
+     * made, so it's refused whole; a cosmetic override that didn't convert
+     * leaves the disc's file in its place */
+    bool* refused = calloc(scan.mod_count + 1, sizeof(bool));
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (!e->ok && (e->asset || is_gameplay_path(e->disc_path)) &&
+            !refused[e->mod])
+        {
+            refused[e->mod] = true;
+            printf("mods: %s: refused, %s didn't convert: %s\n",
+                   scan.mods[e->mod], e->label, e->error);
+        }
+    }
+    kept = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        if (!refused[scan.entries[i].mod]) {
+            scan.entries[kept++] = scan.entries[i];
+        }
+    }
+    scan.count = kept;
+    free(refused);
+
+    /* The later mod wins a path */
+    qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
+    kept = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (i + 1 < scan.count &&
+            strcmp(e->disc_path, scan.entries[i + 1].disc_path) == 0)
+        {
+            printf("mods: %s: %s lost to %s\n", e->disc_path, e->label,
+                   scan.entries[i + 1].label);
+            continue;
+        }
+        scan.entries[kept++] = *e;
+    }
+    scan.count = kept;
 
     size_t converted = 0, failed = 0;
     AuroraOverlayFile* files = calloc(scan.count + 1, sizeof(*files));

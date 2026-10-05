@@ -84,9 +84,12 @@ At startup each `.dat` and `.usd` in a mod is converted through the library
 and kept in `<cache>/mods/` by the SHA-256 of the file (plus the converter
 version and types), in the pack format, so it converts once. The log warns when
 a replacement leaves more places unconverted than the disc's file does, or
-when a file holds no archives the converter reads. A file that fails to
-convert is reported with the reason and left out (the disc's file stays), and
-startup goes on.
+when a file holds no archives the converter reads. If a fighter, stage or
+item file a mod replaces (`Pl??.dat`, `PlCo.dat`, `Pl??AJ.dat`, `Gr*`, `It*`),
+or one of its own `assets/` archives, fails to convert, the whole mod is
+refused, since it can't run as made. Any other file that fails to convert is
+left out and the disc's file stays. Either way the log says why, and startup
+goes on.
 
 ### Running the tool by hand
 
