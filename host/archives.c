@@ -15,19 +15,16 @@
 
 #include <dolphin/os.h>
 
-#include <fcntl.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 #include "convert/tgg_convert.h"
 
 typedef struct PackEntry {
@@ -53,21 +50,20 @@ static size_t pack_count;
 static HostPackStatus open_pack(const TggConvert* ctx, const char* path,
                                 const uint8_t** base, size_t* size)
 {
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
-    struct stat st;
-    if (fd < 0) {
+    const uint8_t* bytes;
+    size_t length;
+    switch (host_map_file(path, &bytes, &length)) {
+    case HOST_MAP_OK:
+        break;
+    case HOST_MAP_MISSING:
         return HOST_PACK_MISSING;
-    }
-    if (fstat(fd, &st) != 0 || st.st_size < PACK_HEADER) {
-        close(fd);
+    default:
         return HOST_PACK_BAD;
     }
-    void* map = mmap(NULL, (size_t) st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (map == MAP_FAILED) {
+    if (length < PACK_HEADER) {
+        host_unmap_file(bytes, length);
         return HOST_PACK_BAD;
     }
-    const uint8_t* bytes = map;
     uint32_t format, count, converter;
     uint64_t fingerprint;
     memcpy(&format, bytes + 4, 4);
@@ -77,7 +73,7 @@ static HostPackStatus open_pack(const TggConvert* ctx, const char* path,
     HostPackStatus status = HOST_PACK_OK;
     if (memcmp(bytes, "TGGP", 4) != 0 ||
         PACK_HEADER + (uint64_t) count * sizeof(PackEntry) >
-            (uint64_t) st.st_size)
+            (uint64_t) length)
     {
         status = HOST_PACK_BAD;
     } else if (format != PACK_FORMAT || converter != tgg_convert_version() ||
@@ -86,7 +82,7 @@ static HostPackStatus open_pack(const TggConvert* ctx, const char* path,
         status = HOST_PACK_STALE;
     }
     *base = bytes;
-    *size = (size_t) st.st_size;
+    *size = length;
     return status;
 }
 
@@ -96,7 +92,7 @@ HostPackStatus host_archives_check(const TggConvert* ctx, const char* path)
     size_t size;
     HostPackStatus status = open_pack(ctx, path, &base, &size);
     if (status != HOST_PACK_MISSING) {
-        munmap((void*) base, size);
+        host_unmap_file(base, size);
     }
     return status;
 }
@@ -110,12 +106,12 @@ HostPackStatus host_archives_map(const TggConvert* ctx, const char* path)
         return status;
     }
     if (status != HOST_PACK_OK) {
-        munmap((void*) base, size);
+        host_unmap_file(base, size);
         return status;
     }
     Pack* grown = realloc(packs, (pack_count + 1) * sizeof(*packs));
     if (grown == NULL) {
-        munmap((void*) base, size);
+        host_unmap_file(base, size);
         return HOST_PACK_BAD;
     }
     packs = grown;
@@ -175,7 +171,7 @@ static void remember(const uint8_t* src, uint8_t* copy, size_t size)
     for (size_t i = 0; i < COPIES; i++) {
         size_t at = (slot + i) % COPIES;
         if (copies[at].src == src || copies[at].src == NULL) {
-            free(copies[at].copy);
+            host_aligned_free(copies[at].copy);
             copies[at].src = src;
             copies[at].copy = copy;
             copies[at].size = size;
@@ -217,7 +213,7 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
     }
     /* A copy, since the game writes to its archives (relocation, externs) */
     size_t bytes = (size_t) entry->native_size;
-    uint8_t* copy = aligned_alloc(32, (bytes + 31) & ~(size_t) 31);
+    uint8_t* copy = host_aligned_alloc(32, bytes);
     if (copy == NULL) {
         return NULL;
     }

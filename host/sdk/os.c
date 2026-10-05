@@ -10,6 +10,11 @@
  * frame (host_run_alarms), where interrupt handlers would have run.
  */
 #define _GNU_SOURCE
+/* The reporting functions below override aurora's, which its headers declare
+ * weak. A COFF linker binds a weak reference to the first weak definition it
+ * meets, and a call from the game objects to none at all ends up at address
+ * 0, so these definitions are strong. */
+#define DECL_WEAK
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -24,6 +29,10 @@
 #include <dolphin/os/OSError.h>
 #include <dolphin/os/OSThread.h>
 
+#ifdef _WIN32
+/* winpthreads' spelling */
+#define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_RECURSIVE_MUTEX_INITIALIZER
+#endif
 static pthread_mutex_t intr_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static __thread int intr_depth;
 static __thread int is_game_thread;
@@ -320,7 +329,7 @@ s32 OSResumeThread(OSThread* thread)
     return 0;
 }
 
-/* Reporting: aurora declares these weak and leaves them to the game */
+/* Reporting: aurora defines these weak; the game's own are strong (top of file) */
 
 void OSVReport(const char* msg, va_list list)
 {

@@ -120,6 +120,7 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](state-and-rollback.md#checking-a-mod-with-synctest)) |
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
+| `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: runs the game and draws nothing) |
 | `SDL_AUDIODRIVER=dummy` | no sound |
 
 An input script is one line per change:

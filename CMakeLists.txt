@@ -19,6 +19,41 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_testing()
 
+# The mod runtime (mods/) is POSIX and x86-64 System V only so far; a Windows
+# build runs without it (README.md)
+if(WIN32)
+    set(_tgg_mods_default OFF)
+else()
+    set(_tgg_mods_default ON)
+endif()
+option(TGG_MODS "Build the mod runtime and the built-in modules (UCF, unlocks)" ${_tgg_mods_default})
+
+if(WIN32)
+    # Dawn, nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them
+    # and builds everything else. SDL3's MinGW development package has the
+    # MinGW import library; the Dawn and nod packages ship MSVC import
+    # libraries, which GNU ld reads.
+    set(AURORA_SDL3_PROVIDER package CACHE STRING "" FORCE)
+    set(AURORA_SDL3_PACKAGE_URL
+        "https://github.com/libsdl-org/SDL/releases/download/release-3.4.10/SDL3-devel-3.4.10-mingw.tar.gz"
+        CACHE STRING "" FORCE)
+
+    # nod's package config only knows MSVC, so define its import target here
+    # from the same package and tell aurora it is a system library
+    include(FetchContent)
+    FetchContent_Declare(tgg_nod_win
+        URL "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/libnod-windows-x86_64.tar.gz"
+        DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+    FetchContent_MakeAvailable(tgg_nod_win)
+    add_library(nod::nod SHARED IMPORTED GLOBAL)
+    set_target_properties(nod::nod PROPERTIES
+        IMPORTED_LOCATION "${tgg_nod_win_SOURCE_DIR}/bin/nod.dll"
+        IMPORTED_IMPLIB "${tgg_nod_win_SOURCE_DIR}/lib/nod.lib"
+        INTERFACE_INCLUDE_DIRECTORIES "${tgg_nod_win_SOURCE_DIR}/include")
+    set(AURORA_NOD_PROVIDER system CACHE STRING "" FORCE)
+    set(nod_FOUND TRUE)
+endif()
+
 set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
@@ -81,19 +116,36 @@ target_sources(melee PRIVATE
 # and the build is one cargo command whose own cache applies.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
-set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/release/libtgg_convert.a")
+if(WIN32)
+    # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
+    set(TGG_RUST_TARGET x86_64-pc-windows-gnu)
+    set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/${TGG_RUST_TARGET}/release/libtgg_convert.a")
+    set(TGG_CONVERT_CARGO_ENV
+        "RUSTC=$ENV{TGG_MINGW_RUSTC}"
+        "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CMAKE_C_COMPILER}")
+    set(TGG_CONVERT_CARGO_ARGS --target ${TGG_RUST_TARGET})
+else()
+    set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/release/libtgg_convert.a")
+endif()
 add_custom_target(tgg_convert_cargo
-    COMMAND ${CARGO} build --release --locked
+    COMMAND ${CMAKE_COMMAND} -E env ${TGG_CONVERT_CARGO_ENV}
+        ${CARGO} build --release --locked ${TGG_CONVERT_CARGO_ARGS}
         --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/convert/Cargo.toml"
         --target-dir "${TGG_CONVERT_TARGET_DIR}"
     BYPRODUCTS "${TGG_CONVERT_LIB}"
     COMMENT "Building the converter library"
     USES_TERMINAL)
+if(WIN32)
+    # What Rust's std for windows-gnu links
+    set(TGG_CONVERT_SYSTEM_LIBS ws2_32 userenv ntdll bcrypt advapi32 kernel32 synchronization m)
+else()
+    set(TGG_CONVERT_SYSTEM_LIBS "pthread;dl;m")
+endif()
 add_library(tgg_convert STATIC IMPORTED GLOBAL)
 set_target_properties(tgg_convert PROPERTIES
     IMPORTED_LOCATION "${TGG_CONVERT_LIB}"
     INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert"
-    INTERFACE_LINK_LIBRARIES "pthread;dl;m")
+    INTERFACE_LINK_LIBRARIES "${TGG_CONVERT_SYSTEM_LIBS}")
 add_dependencies(tgg_convert tgg_convert_cargo)
 
 # What the converter runs from, installed beside the binary: the compact
@@ -183,10 +235,8 @@ add_executable(tgg-melee
     host/dol.c
     host/input_script.c
     host/main.c
-    host/mods.c
     host/parallel.c
     host/paths.c
-    host/synctest.c
     host/sdk/audio.c
     host/sdk/clock.cpp
     host/sdk/gx.cpp
@@ -195,8 +245,14 @@ add_executable(tgg-melee
     host/sdk/pad.c
     host/sdk/thp.c
     host/sdk/vi.c
-    host/sdk/vtxarray.c)
+    host/sdk/vtxarray.c
+    host/synctest.c)
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
+if(WIN32)
+    target_sources(tgg-melee PRIVATE host/platform_win32.c)
+else()
+    target_sources(tgg-melee PRIVATE host/platform_posix.c)
+endif()
 target_link_libraries(tgg-melee PRIVATE
     -Wl,--whole-archive tgg_game_begin melee tgg_game_end -Wl,--no-whole-archive
     melee_game_headers
@@ -205,10 +261,28 @@ target_link_libraries(tgg-melee PRIVATE
     tgg_convert
     ${AURORA_SDL3_TARGET}
     m)
-# aurora's prebuilt nod is a Rust staticlib too, so two copies of Rust's
+# On Linux aurora's prebuilt nod is a Rust staticlib too, so two copies of Rust's
 # std meet in the link and both define the unmangled rust_eh_personality
 # (and the allocator shims, which both forward to malloc). Keep the first.
-target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
+if(WIN32)
+    # nod, Dawn and SDL3 are DLLs here, so there is one Rust std (the converter's).
+    # The GNU runtime is linked in; winpthreads is the static archive.
+    include("${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake")
+    target_link_options(tgg-melee PRIVATE -static-libgcc -static-libstdc++)
+    target_link_libraries(tgg-melee PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+    # MinGW's startup calls WinMain, which SDL_main.h defines in aurora::main's
+    # object; nothing else asks for it before the archive is scanned.
+    target_link_options(tgg-melee PRIVATE -Wl,--undefined=WinMain)
+    aurora_copy_runtime_dlls(tgg-melee)
+    # The compiler's thread runtime (libstdc++ calls it for std::thread and mutexes)
+    if(DEFINED ENV{TGG_MINGW_MCFGTHREAD})
+        add_custom_command(TARGET tgg-melee POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$ENV{TGG_MINGW_MCFGTHREAD}/bin/libmcfgthread-2.dll" $<TARGET_FILE_DIR:tgg-melee>)
+    endif()
+else()
+    target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
+endif()
 add_dependencies(tgg-melee tgg_data)
 
 # The release's version, shown by --version and written to the SDK. Release
@@ -235,16 +309,27 @@ endif()
 # Mods (mods/): the game is compiled so mods can hook it, the executable
 # loads them and exports what they link against, and the build writes the
 # SDK they build against to tgg-melee-sdk/.
-add_subdirectory(mods)
-file(GLOB TGG_BUILTIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/builtin/*.c")
+if(TGG_MODS)
+    target_sources(tgg-melee PRIVATE host/mods.c)
+    add_subdirectory(mods)
+    file(GLOB TGG_BUILTIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/builtin/*.c")
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES})
+else()
+    # The game still emits events and reads the version strings; the stand-in
+    # answers both with nothing loaded (host/nomods.c)
+    target_include_directories(melee PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mods/include")
+    target_sources(tgg-melee PRIVATE host/nomods.c mods/src/events.c)
+    target_include_directories(tgg-melee PRIVATE mods/include mods/src)
+    target_compile_definitions(tgg-melee PRIVATE TGG_VERSION_STRING="${TGG_VERSION}")
+endif()
 
-# The example mods build against the SDK as their own projects would.
-foreach(example damage-log lcancel-trainer landing-lag-x2 template)
+if(TGG_MODS)
+    # The example mods build against the SDK as their own projects would.
+    foreach(example damage-log lcancel-trainer landing-lag-x2 template)
     add_test(NAME example-${example}
         COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
             "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"
@@ -252,7 +337,8 @@ foreach(example damage-log lcancel-trainer landing-lag-x2 template)
             --build-generator "${CMAKE_GENERATOR}"
             --build-options "-DTGG_SDK=${CMAKE_BINARY_DIR}/tgg-melee-sdk"
                 "-DTGG_MODS_DIR=${CMAKE_BINARY_DIR}/examples/mods")
-endforeach()
+    endforeach()
+endif()
 
 install(TARGETS tgg-melee RUNTIME DESTINATION bin)
 install(FILES ${TGG_DATA_FILES} DESTINATION bin)

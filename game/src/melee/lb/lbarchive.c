@@ -10,6 +10,22 @@
 #include <sysdolphin/baselib/archive.h>
 #include <sysdolphin/baselib/debug.h>
 
+#ifdef TARGET_PC
+#include <stdint.h>
+
+/* Callers end the symbol list with an int 0, but va_arg reads a pointer's 8
+ * bytes: the upper half is whatever the caller left in the slot (on Windows
+ * x64 the fifth argument is on the stack). No symbol slot has zero low 32
+ * bits. */
+static inline void** nextSymbolSlot(uintptr_t raw)
+{
+    return (uint32_t) raw == 0 ? NULL : (void**) raw;
+}
+#define NEXT_SYMBOL_SLOT(list) nextSymbolSlot(va_arg(list, uintptr_t))
+#else
+#define NEXT_SYMBOL_SLOT(list) va_arg(list, void**)
+#endif
+
 void lbArchive_InitializeDAT(HSD_Archive* archive, void* data, size_t length)
 {
     const char* symbol;
@@ -36,7 +52,7 @@ static inline void vLoadSections(HSD_Archive* archive, void** symbol,
 {
     const char* symbol_name;
 
-    for (; symbol != NULL; symbol = va_arg(symbols, void**)) {
+    for (; symbol != NULL; symbol = NEXT_SYMBOL_SLOT(symbols)) {
         symbol_name = va_arg(symbols, const char*);
         *symbol = NULL;
         *symbol = HSD_ArchiveGetPublicAddress(archive, symbol_name);
@@ -85,7 +101,7 @@ static inline void vLoadSectionsFatal(HSD_Archive* archive, void** symbol,
 {
     const char* symbol_name;
 
-    for (; symbol != NULL; symbol = va_arg(symbols, void**)) {
+    for (; symbol != NULL; symbol = NEXT_SYMBOL_SLOT(symbols)) {
         symbol_name = va_arg(symbols, const char*);
         *symbol = NULL;
         *symbol = HSD_ArchiveGetPublicAddress(archive, symbol_name);

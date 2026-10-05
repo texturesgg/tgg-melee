@@ -3,9 +3,9 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdlib.h>
-#include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 
 typedef struct Job {
     size_t count;
@@ -28,7 +28,7 @@ static void* worker(void* arg)
 
 void host_parallel(size_t count, void (*fn)(size_t, void*), void* user)
 {
-    size_t threads = (size_t) sysconf(_SC_NPROCESSORS_ONLN);
+    size_t threads = host_cpu_count();
     const char* env = getenv("TGG_THREADS");
     if (env != NULL && atoi(env) > 0) {
         threads = (size_t) atoi(env);

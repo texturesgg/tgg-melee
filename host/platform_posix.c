@@ -1,0 +1,80 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* host/platform.h on Linux and other POSIX systems. */
+#include "platform.h"
+
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+HostMapStatus host_map_file(const char* path, const uint8_t** base, size_t* size)
+{
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    struct stat st;
+    if (fd < 0) {
+        return HOST_MAP_MISSING;
+    }
+    if (fstat(fd, &st) != 0 || st.st_size == 0) {
+        close(fd);
+        return HOST_MAP_FAILED;
+    }
+    void* map = mmap(NULL, (size_t) st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (map == MAP_FAILED) {
+        return HOST_MAP_FAILED;
+    }
+    *base = map;
+    *size = (size_t) st.st_size;
+    return HOST_MAP_OK;
+}
+
+void host_unmap_file(const uint8_t* base, size_t size)
+{
+    munmap((void*) base, size);
+}
+
+size_t host_cpu_count(void)
+{
+    long n = sysconf(_SC_NPROCESSORS_ONLN);
+    return n > 0 ? (size_t) n : 1;
+}
+
+char* host_exe_dir(void)
+{
+    char exe[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n <= 0) {
+        return NULL;
+    }
+    exe[n] = '\0';
+    char* slash = strrchr(exe, '/');
+    if (slash == NULL) {
+        return NULL;
+    }
+    slash[1] = '\0';
+    return strdup(exe);
+}
+
+bool host_mkdir(const char* path)
+{
+    return mkdir(path, 0777) == 0 || errno == EEXIST;
+}
+
+void* host_aligned_alloc(size_t alignment, size_t size)
+{
+    return aligned_alloc(alignment, (size + alignment - 1) & ~(alignment - 1));
+}
+
+void host_aligned_free(void* p)
+{
+    free(p);
+}
+
+void host_install_crash_handler(void)
+{
+    /* The system's core dump says more than a handler would */
+}

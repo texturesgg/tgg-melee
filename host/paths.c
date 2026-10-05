@@ -1,14 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Where the port keeps its pack, mods and cache. */
-#include <errno.h>
-#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 
 static char* format(const char* fmt, const char* a, const char* b)
 {
@@ -24,6 +21,11 @@ static char* format(const char* fmt, const char* a, const char* b)
 static const char* home(void)
 {
     const char* home = getenv("HOME");
+#ifdef _WIN32
+    if (home == NULL) {
+        home = getenv("USERPROFILE");
+    }
+#endif
     return home != NULL ? home : ".";
 }
 
@@ -34,6 +36,12 @@ static char* data_path(const char* name)
     if (xdg != NULL && xdg[0] != '\0') {
         return format("%s/tgg-melee/%s", xdg, name);
     }
+#ifdef _WIN32
+    const char* local = getenv("LOCALAPPDATA");
+    if (local != NULL && local[0] != '\0') {
+        return format("%s/tgg-melee/%s", local, name);
+    }
+#endif
     char* base = format("%s/.local/share/tgg-melee/", home(), NULL);
     char* path = format("%s%s", base, name);
     free(base);
@@ -43,17 +51,13 @@ static char* data_path(const char* name)
 /* A file beside the executable */
 static char* sibling(const char* name)
 {
-    char exe[PATH_MAX];
-    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
-    if (n <= 0) {
+    char* dir = host_exe_dir();
+    if (dir == NULL) {
         return format("%s", name, NULL);
     }
-    exe[n] = '\0';
-    char* slash = strrchr(exe, '/');
-    if (slash != NULL) {
-        slash[1] = '\0';
-    }
-    return format("%s%s", exe, name);
+    char* path = format("%s%s", dir, name);
+    free(dir);
+    return path;
 }
 
 static const char* from_env(const char* env, char* (*make)(void))
@@ -108,6 +112,10 @@ static char* make_cache(void)
         const char* xdg = getenv("XDG_CACHE_HOME");
         if (xdg != NULL && xdg[0] != '\0') {
             path = format("%s/tgg-melee", xdg, NULL);
+#ifdef _WIN32
+        } else if (getenv("LOCALAPPDATA") != NULL) {
+            path = format("%s/tgg-melee/cache", getenv("LOCALAPPDATA"), NULL);
+#endif
         } else {
             path = format("%s/.cache/tgg-melee", home(), NULL);
         }
@@ -146,7 +154,11 @@ bool host_mkdirs_for(const char* file)
     if (slash == NULL || slash == file) {
         return true;
     }
-    char* dir = strndup(file, (size_t) (slash - file));
+    char* dir = malloc((size_t) (slash - file) + 1);
+    if (dir != NULL) {
+        memcpy(dir, file, (size_t) (slash - file));
+        dir[slash - file] = '\0';
+    }
     bool ok = dir != NULL && host_mkdirs(dir);
     free(dir);
     return ok;
@@ -161,14 +173,14 @@ bool host_mkdirs(const char* path)
     for (char* p = copy + 1; *p != '\0'; p++) {
         if (*p == '/') {
             *p = '\0';
-            if (mkdir(copy, 0777) != 0 && errno != EEXIST) {
+            if (!host_mkdir(copy)) {
                 free(copy);
                 return false;
             }
             *p = '/';
         }
     }
-    bool ok = mkdir(copy, 0777) == 0 || errno == EEXIST;
+    bool ok = host_mkdir(copy);
     free(copy);
     return ok;
 }

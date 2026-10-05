@@ -12,6 +12,10 @@
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
       rustPkgs = import nixpkgs-rust { inherit system; };
+      # MinGW-w64 GCC (the game needs GCC scalar_storage_order) and a rustc
+      # whose sysroot has std for x86_64-pc-windows-gnu
+      mingw = pkgs.pkgsCross.mingwW64;
+      mingwRustc = rustPkgs.pkgsCross.mingwW64.buildPackages.rustc;
       # Libraries aurora's SDL3 and Dawn open at runtime.
       runtimeLibs = with pkgs; [
         libx11
@@ -36,7 +40,42 @@
       ];
     in
     {
-      devShells.${system}.default = pkgs.mkShell {
+      # Cross-compiling for Windows x86-64 (README.md, Windows):
+      #   nix develop .#windows
+      devShells.${system} = {
+      windows = pkgs.mkShell {
+        packages =
+          with pkgs;
+          [
+            mingw.buildPackages.gcc
+            cmake
+            ninja
+            python3
+            pkg-config
+            curl
+            # the converter library, and the native tools the build runs
+            gcc15
+            rustPkgs.cargo
+            elfutils
+            # smoke tests
+            wineWow64Packages.stable
+            xvfb
+            xdotool
+            imagemagick
+            mesa
+          ];
+        TGG_MINGW_RUSTC = "${mingwRustc}/bin/rustc";
+        TGG_MINGW_PTHREADS = "${mingw.windows.pthreads}";
+        TGG_MINGW_MCFGTHREAD = "${mingw.windows.mcfgthreads}";
+        # Wine's winevulkan loads the host's Vulkan loader; lavapipe is the GPU
+        TGG_WINE_LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.libx11 pkgs.libxcb ];
+        TGG_LVP_ICD = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+        shellHook = ''
+          unset NIX_CFLAGS_LINK
+        '';
+      };
+
+      default = pkgs.mkShell {
         packages =
           with pkgs;
           [
@@ -73,6 +112,7 @@
         shellHook = ''
           unset NIX_CFLAGS_LINK
         '';
+      };
       };
     };
 }

@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "platform.h"
 #include "convert/tgg_convert.h"
 
 /* gmmain.c: the game's main(), renamed on the PC */
@@ -19,6 +20,27 @@ extern const char tgg_game_version[];
 extern const char tgg_game_abi[];
 extern const char tgg_game_api_version[];
 extern const char tgg_game_target[];
+
+/* $TGG_BACKEND: vulkan, d3d12, d3d11, metal, opengles or null picks the graphics
+ * backend instead of aurora's preferred order (for testing; "null" draws nothing) */
+static AuroraBackend backend_from_env(void)
+{
+    static const struct {
+        const char* name;
+        AuroraBackend backend;
+    } names[] = {
+        { "vulkan", BACKEND_VULKAN }, { "d3d12", BACKEND_D3D12 },
+        { "d3d11", BACKEND_D3D11 },   { "metal", BACKEND_METAL },
+        { "opengles", BACKEND_OPENGLES }, { "null", BACKEND_NULL },
+    };
+    const char* env = getenv("TGG_BACKEND");
+    for (size_t i = 0; env != NULL && i < sizeof(names) / sizeof(*names); i++) {
+        if (strcmp(env, names[i].name) == 0) {
+            return names[i].backend;
+        }
+    }
+    return BACKEND_AUTO;
+}
 
 static void log_message(AuroraLogLevel level, const char* module,
                         const char* message, unsigned int len)
@@ -68,6 +90,7 @@ int main(int argc, char* argv[])
 {
     /* Progress and mod messages show as they happen, to a file too */
     setvbuf(stdout, NULL, _IOLBF, 0);
+    host_install_crash_handler();
 
     /* --build-pack: make the pack of converted archives and exit. A pack
      * that is current is made again. --version: say which build this is. */
@@ -109,6 +132,7 @@ int main(int argc, char* argv[])
         .appName = "tgg-melee",
         .logCallback = log_message,
         .allowCpuAdapter = getenv("TGG_CPU_GPU") != NULL,
+        .desiredBackend = backend_from_env(),
         .mem1Size = MEM1_DEFAULT_SIZE,
         .mem2Size = ARAM_DEFAULT_SIZE,
     };

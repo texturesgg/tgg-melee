@@ -44,6 +44,25 @@ pack and exits. Saves are in `~/.local/share/tgg-melee/USA/`.
 Controllers go through SDL, the official GameCube adapter included. The game's log goes
 to the terminal.
 
+## Windows (cross-compiled, experimental)
+
+`nix develop .#windows` has MinGW-w64 GCC (the game needs GCC, so one MinGW toolchain builds
+everything), a Rust toolchain with the `x86_64-pc-windows-gnu` target, and Wine. Dawn, SDL3
+and nod are prebuilt DLLs, used through their C interfaces.
+
+```sh
+nix develop .#windows --command bash -c '
+  cmake -S . -B build-win -G Ninja \
+    -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/mingw-w64-x86_64.cmake \
+    -DTGG_TYPES_FILE=<types.bin from a Linux build> &&
+  ninja -C build-win'
+```
+
+`build-win/tgg-melee.exe` runs with the DLLs beside it. The mod runtime isn't ported yet, so
+the build has `TGG_MODS=OFF`: no mods, and no built-in UCF or unlocks.
+`scripts/windows-smoke.sh <build dir> <disc image>` runs it under Wine on an X display
+(`TGG_BACKEND=null` draws nothing, `vulkan` goes through Wine's winevulkan).
+
 ## Releases
 
 A release is a build for Linux x86-64 that runs without Nix. `scripts/release.sh` makes one
