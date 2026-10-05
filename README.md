@@ -19,7 +19,78 @@ pointer to 8 bytes, reorders bitfields and moves fields to their native
 offsets. Bytes no type describes are copied as they are, so how much of an
 archive the decomp types decides how much of it converts.
 
-To run it, extract the disc's files to `game/orig/GALE01/files`, then from
+The converter is a library (`melee_dat::project`, `convert_file`: a file's
+name and bytes in, its converted archives and their hashes out, including the
+archives packed inside it). The port links it as a Rust staticlib
+(`host/convert`, a C ABI in `tgg_convert.h`), so players convert from their own
+disc and their mods with no build step, and `melee-dat convert` is the same
+code run over a directory.
+
+### Building the port
+
+The port needs two files beside the executable, which the build installs:
+
+- `types.bin`, the decomp's types in the compact form `melee-dat types export`
+  writes, made from the DWARF build (`nix build ./game#melee-dwarf`). Pass the
+  ELF with `-DMELEE_DWARF_ELF=<path>/melee.elf` (or `$MELEE_DWARF_ELF`) and
+  CMake builds `melee-dat` and exports it; `-DTGG_TYPES_FILE=<types.bin>`
+  uses an export you have.
+- `dat_symbols.txt`, copied from `game/config/GALE01`.
+
+```sh
+nix develop --command bash -c \
+  'cmake -S . -B build -G Ninja -DMELEE_DWARF_ELF=$PWD/game/build/melee-dwarf/melee.elf &&
+   ninja -C build tgg-melee'
+```
+
+CMake builds the converter with a custom target that runs `cargo` (the
+toolchain comes from the root flake, at the nixpkgs revision `game/flake.lock`
+pins). `$TGG_TYPES` and `$TGG_SYMBOLS` point the port at other copies.
+
+### The pack
+
+`native.pack` holds every archive of the disc in the native layout. The port
+makes it itself, from the disc, the first time it runs and whenever it was
+made by another converter version or other types (the pack's header records
+both). It converts the disc's ~900 archive files on every CPU, printing
+progress; `tgg-melee --build-pack <disc image>` makes it and exits.
+`melee-dat convert --types types.bin --pack native.pack` (from `game/`)
+writes the same bytes.
+
+| Variable | Meaning |
+| --- | --- |
+| `TGG_MELEE_ISO` | the disc image, if not given as an argument |
+| `TGG_NATIVE_PACK` | the pack, default `$XDG_DATA_HOME/tgg-melee/native.pack` (`~/.local/share/...`) |
+| `TGG_MODS_DIR` | the mods directory, default `<data dir>/tgg-melee/mods` |
+| `TGG_CACHE_DIR` | the cache, default `$XDG_CACHE_HOME/tgg-melee` (`~/.cache/...`) |
+| `TGG_TYPES`, `TGG_SYMBOLS` | the converter's inputs, default beside the executable |
+| `TGG_THREADS` | threads for conversion, default one per CPU |
+
+### Mods
+
+Each folder of the mods directory is a mod, and its name is its id:
+
+```text
+mods/<id>/files/<disc path>   replaces that disc file, e.g. files/PlMrNr.dat
+mods/<id>/assets/<path>       a new file, at /mods/<id>/<path> on the disc
+```
+
+Mods load in the bytewise order of their ids. When more than one replaces a
+file, the later one wins and the log says which file lost. Paths compare
+without case; a `files/` path the disc doesn't have is refused (new files go in
+`assets/`). Files are served to the game through aurora's disc overlay.
+
+At startup each `.dat` and `.usd` in a mod is converted through the library
+and kept in `<cache>/mods/` by the SHA-256 of the file (plus the converter
+version and types), in the pack format, so it converts once. The log warns when
+a replacement leaves more places unconverted than the disc's file does, or
+when a file holds no archives the converter reads. A file that fails to
+convert is reported with the reason and left out (the disc's file stays), and
+startup goes on.
+
+### Running the tool by hand
+
+To run `melee-dat` yourself, extract the disc's files to `game/orig/GALE01/files`, then from
 `game/`:
 
 ```sh

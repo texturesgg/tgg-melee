@@ -53,11 +53,79 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/sislib_font.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/video.c")
 
+# The converter (host/convert, a Rust staticlib over game/tools/dat-cli).
+# A custom target runs cargo, which decides what to rebuild; it needs no
+# extra download in the way a CMake-Rust integration like corrosion does,
+# and the build is one cargo command whose own cache applies.
+find_program(CARGO cargo REQUIRED)
+set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
+set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/release/libtgg_convert.a")
+add_custom_target(tgg_convert_cargo
+    COMMAND ${CARGO} build --release --locked
+        --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/convert/Cargo.toml"
+        --target-dir "${TGG_CONVERT_TARGET_DIR}"
+    BYPRODUCTS "${TGG_CONVERT_LIB}"
+    COMMENT "Building the converter library"
+    USES_TERMINAL)
+add_library(tgg_convert STATIC IMPORTED GLOBAL)
+set_target_properties(tgg_convert PROPERTIES
+    IMPORTED_LOCATION "${TGG_CONVERT_LIB}"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert"
+    INTERFACE_LINK_LIBRARIES "pthread;dl;m")
+add_dependencies(tgg_convert tgg_convert_cargo)
+
+# What the converter runs from, installed beside the binary: the compact
+# types file (`melee-dat types export` of the decomp's DWARF build) and
+# dat_symbols.txt. The types come from, in order, -DTGG_TYPES_FILE=<types.bin>,
+# or an export of the ELF in -DMELEE_DWARF_ELF (or $MELEE_DWARF_ELF), made
+# with melee-dat built from game/ here. `nix build ./game#melee-dwarf` makes
+# the ELF. Without either, the build works but the port can't convert.
+set(TGG_TYPES_FILE "" CACHE FILEPATH "A types.bin from melee-dat types export")
+set(MELEE_DWARF_ELF "$ENV{MELEE_DWARF_ELF}" CACHE FILEPATH
+    "The decomp's DWARF build (melee.elf), to export the types from")
+set(TGG_SYMBOLS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/game/config/GALE01/dat_symbols.txt")
+set(TGG_DATA_FILES "${CMAKE_BINARY_DIR}/dat_symbols.txt")
+add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/dat_symbols.txt"
+    COMMAND ${CMAKE_COMMAND} -E copy "${TGG_SYMBOLS_SRC}" "${CMAKE_BINARY_DIR}/dat_symbols.txt"
+    DEPENDS "${TGG_SYMBOLS_SRC}")
+if(TGG_TYPES_FILE)
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/types.bin"
+        COMMAND ${CMAKE_COMMAND} -E copy "${TGG_TYPES_FILE}" "${CMAKE_BINARY_DIR}/types.bin"
+        DEPENDS "${TGG_TYPES_FILE}")
+    list(APPEND TGG_DATA_FILES "${CMAKE_BINARY_DIR}/types.bin")
+elseif(MELEE_DWARF_ELF)
+    set(MELEE_DAT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo-melee-dat")
+    set(MELEE_DAT "${MELEE_DAT_TARGET_DIR}/release/melee-dat")
+    add_custom_command(OUTPUT "${MELEE_DAT}"
+        COMMAND ${CARGO} build --release --locked -p melee-dat
+            --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/game/Cargo.toml"
+            --target-dir "${MELEE_DAT_TARGET_DIR}"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/tools/dat-cli/Cargo.toml"
+        COMMENT "Building melee-dat"
+        USES_TERMINAL)
+    add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/types.bin"
+        COMMAND "${MELEE_DAT}" types export
+            --dwarf "${MELEE_DWARF_ELF}" --symbols "${TGG_SYMBOLS_SRC}"
+            -o "${CMAKE_BINARY_DIR}/types.bin"
+        DEPENDS "${MELEE_DAT}" "${MELEE_DWARF_ELF}" "${TGG_SYMBOLS_SRC}"
+        COMMENT "Exporting the types")
+    list(APPEND TGG_DATA_FILES "${CMAKE_BINARY_DIR}/types.bin")
+else()
+    message(WARNING "No types for the converter: pass -DMELEE_DWARF_ELF=<melee.elf> "
+        "(nix build ./game#melee-dwarf) or -DTGG_TYPES_FILE=<types.bin>. The port "
+        "will not run without types.bin beside it or $TGG_TYPES.")
+endif()
+add_custom_target(tgg_data ALL DEPENDS ${TGG_DATA_FILES})
+
 add_executable(tgg-melee
     host/archives.c
+    host/disc.c
     host/dol.c
     host/input_script.c
     host/main.c
+    host/mods.c
+    host/parallel.c
+    host/paths.c
     host/sdk/audio.c
     host/sdk/gx.cpp
     host/sdk/misc.c
@@ -72,5 +140,14 @@ target_link_libraries(tgg-melee PRIVATE
     melee_game_headers
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
+    tgg_convert
     ${AURORA_SDL3_TARGET}
     m)
+# aurora's prebuilt nod is a Rust staticlib too, so two copies of Rust's
+# std meet in the link and both define the unmangled rust_eh_personality
+# (and the allocator shims, which both forward to malloc). Keep the first.
+target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
+add_dependencies(tgg-melee tgg_data)
+
+install(TARGETS tgg-melee RUNTIME DESTINATION bin)
+install(FILES ${TGG_DATA_FILES} DESTINATION bin)

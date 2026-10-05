@@ -1,0 +1,256 @@
+//! The C interface to the converter (`tgg_convert.h`).
+
+use melee_dat::{
+    pack::{self, Pack},
+    project::{NativeArchive, Project},
+};
+use sha2::{Digest, Sha256};
+use std::{
+    ffi::{CStr, c_char, c_void},
+    fs,
+    panic::{AssertUnwindSafe, catch_unwind},
+    path::Path,
+    slice,
+    sync::Mutex,
+};
+
+pub struct TggConvert {
+    project: Project,
+    fingerprint: u64,
+}
+
+pub struct TggPack(Mutex<Pack>);
+
+#[repr(C)]
+pub struct TggQuality {
+    raw_relocs: u64,
+    interior: u64,
+    unrelocated: u64,
+    ambiguous_unions: u64,
+    overlaps: u64,
+    untyped_bytes: u64,
+}
+
+type ArchiveFn = unsafe extern "C" fn(
+    user: *mut c_void,
+    name: *const c_char,
+    hash: u64,
+    disc_size: u32,
+    native: *const u8,
+    native_size: usize,
+    quality: *const TggQuality,
+);
+
+/// Copy `message` into the caller's buffer, cut to fit.
+unsafe fn report(err: *mut c_char, len: usize, message: &str) {
+    if err.is_null() || len == 0 {
+        return;
+    }
+    let mut n = message.len().min(len - 1);
+    while !message.is_char_boundary(n) {
+        n -= 1;
+    }
+    unsafe {
+        std::ptr::copy_nonoverlapping(message.as_ptr(), err.cast::<u8>(), n);
+        *err.add(n) = 0;
+    }
+}
+
+unsafe fn path<'a>(p: *const c_char) -> &'a Path {
+    Path::new(unsafe { CStr::from_ptr(p) }.to_str().unwrap_or_default())
+}
+
+/// What a panic carried, for a message.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "unknown panic".to_owned())
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_convert_open(
+    types_path: *const c_char,
+    symbols_path: *const c_char,
+    err: *mut c_char,
+    err_len: usize,
+) -> *mut TggConvert {
+    let opened = unsafe { Project::open(path(types_path), path(symbols_path)) };
+    match opened {
+        Ok((project, fingerprint)) => {
+            Box::into_raw(Box::new(TggConvert { project, fingerprint }))
+        }
+        Err(e) => {
+            unsafe { report(err, err_len, &format!("{e:#}")) };
+            std::ptr::null_mut()
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_convert_close(ctx: *mut TggConvert) {
+    if !ctx.is_null() {
+        drop(unsafe { Box::from_raw(ctx) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tgg_convert_version() -> u32 {
+    pack::CONVERTER_VERSION
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_convert_fingerprint(ctx: *const TggConvert) -> u64 {
+    unsafe { &*ctx }.fingerprint
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_convert_file(
+    ctx: *const TggConvert,
+    name: *const c_char,
+    bytes: *const u8,
+    len: usize,
+    callback: ArchiveFn,
+    user: *mut c_void,
+    err: *mut c_char,
+    err_len: usize,
+) -> i64 {
+    let ctx = unsafe { &*ctx };
+    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned();
+    let bytes = unsafe { slice::from_raw_parts(bytes, len) };
+    let converted = catch_unwind(AssertUnwindSafe(|| {
+        ctx.project.convert_file(&name, bytes)
+    }));
+    let archives: Vec<NativeArchive> = match converted {
+        Ok(Ok(archives)) => archives,
+        Ok(Err(e)) => {
+            unsafe { report(err, err_len, &format!("{e:#}")) };
+            return -1;
+        }
+        Err(payload) => {
+            let message =
+                format!("{name}: conversion panicked: {}", panic_message(&*payload));
+            unsafe { report(err, err_len, &message) };
+            return -1;
+        }
+    };
+    for a in &archives {
+        let q = TggQuality {
+            raw_relocs: a.quality.raw_relocs,
+            interior: a.quality.interior,
+            unrelocated: a.quality.unrelocated,
+            ambiguous_unions: a.quality.ambiguous_unions,
+            overlaps: a.quality.overlaps,
+            untyped_bytes: a.quality.untyped_bytes,
+        };
+        let archive_name = std::ffi::CString::new(a.name.replace('\0', "?"))
+            .unwrap_or_default();
+        unsafe {
+            callback(
+                user,
+                archive_name.as_ptr(),
+                a.hash,
+                a.disc_size,
+                a.bytes.as_ptr(),
+                a.bytes.len(),
+                &q,
+            );
+        }
+    }
+    archives.len() as i64
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_convert_is_archive_name(name: *const c_char) -> bool {
+    melee_dat::project::is_archive_file(&unsafe { CStr::from_ptr(name) }.to_string_lossy())
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_hash(bytes: *const u8, len: usize) -> u64 {
+    pack::hash(unsafe { slice::from_raw_parts(bytes, len) })
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_sha256_hex(
+    bytes: *const u8,
+    len: usize,
+    out: *mut c_char,
+) {
+    let digest = Sha256::digest(unsafe { slice::from_raw_parts(bytes, len) });
+    let mut text = String::with_capacity(65);
+    for b in digest {
+        text.push_str(&format!("{b:02x}"));
+    }
+    unsafe { report(out, 65, &text) };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn tgg_pack_new() -> *mut TggPack {
+    Box::into_raw(Box::new(TggPack(Mutex::new(Pack::default()))))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_pack_free(pack: *mut TggPack) {
+    if !pack.is_null() {
+        drop(unsafe { Box::from_raw(pack) });
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_pack_add(
+    pack: *mut TggPack,
+    name: *const c_char,
+    hash: u64,
+    disc_size: u32,
+    native: *const u8,
+    native_size: usize,
+) {
+    let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
+    let bytes = unsafe { slice::from_raw_parts(native, native_size) }.to_vec();
+    let pack = unsafe { &*pack };
+    pack.0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .add(&name, hash, disc_size, bytes);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_pack_count(pack: *const TggPack) -> usize {
+    unsafe { &*pack }
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .len()
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_pack_write(
+    pack: *const TggPack,
+    ctx: *const TggConvert,
+    out: *const c_char,
+    err: *mut c_char,
+    err_len: usize,
+) -> bool {
+    let bytes = unsafe { &*pack }
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .to_bytes(unsafe { &*ctx }.fingerprint);
+    let out = unsafe { path(out) };
+    let mut temporary = out.as_os_str().to_owned();
+    temporary.push(".tmp");
+    let temporary = Path::new(&temporary);
+    let written = fs::write(temporary, &bytes)
+        .and_then(|()| fs::rename(temporary, out));
+    match written {
+        Ok(()) => true,
+        Err(e) => {
+            let _ = fs::remove_file(temporary);
+            unsafe {
+                report(err, err_len, &format!("{}: {e}", out.display()))
+            };
+            false
+        }
+    }
+}
