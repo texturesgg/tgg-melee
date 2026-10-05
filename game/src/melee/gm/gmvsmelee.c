@@ -1,5 +1,9 @@
 #include "gmvsmelee.h"
 
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
+
 #include <Runtime/platform.h>
 
 #include <melee/pl/forward.h>
@@ -168,6 +172,39 @@ void gmVsMelee_ExitSss(GameModeState* state, VsModeData* vs,
     }
 }
 
+#ifdef TARGET_PC
+/// Off-screen runs pick the rules without the menus: TGG_VS_MODE=<MatchKind>
+/// (1 is stock), TGG_VS_STOCKS=<n>, TGG_VS_TEAMS=1 (even slots against odd),
+/// TGG_VS_ITEMS=<frequency> (4 is very high, every item enabled).
+static void gmVsMelee_ApplyHostRules(VsModeData* vs)
+{
+    const char* mode = getenv("TGG_VS_MODE");
+    const char* stocks = getenv("TGG_VS_STOCKS");
+    const char* teams = getenv("TGG_VS_TEAMS");
+    const char* items = getenv("TGG_VS_ITEMS");
+    ssize_t i;
+
+    if (mode != NULL) {
+        vs->start.rules.match_kind = atoi(mode);
+    }
+    if (items != NULL) {
+        vs->start.rules.item_freq = atoi(items);
+        vs->start.rules.x20 = -1;
+    }
+    if (stocks != NULL) {
+        for (i = 0; i < Gm_Player_NumMax; i++) {
+            vs->start.players[i].stocks = atoi(stocks);
+        }
+    }
+    if (teams != NULL && atoi(teams) != 0) {
+        vs->start.rules.is_teams = 1;
+        for (i = 0; i < Gm_Player_NumMax; i++) {
+            vs->start.players[i].team = i & 1;
+        }
+    }
+}
+#endif
+
 void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
                        gm_StartMeleeCallback start_cb,
                        gm_PlayerInitCallback player_cb)
@@ -175,6 +212,9 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
     StartMeleeData* start = gm_GetGameModeStateEnterData(state);
 
     gm_80167BC8(vs);
+#ifdef TARGET_PC
+    gmVsMelee_ApplyHostRules(vs);
+#endif
     start->rules = vs->start.rules;
 
     if (start->rules.match_kind == MatchKind_Stock) {
