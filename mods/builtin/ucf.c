@@ -131,8 +131,8 @@ static void on_turn(Fighter_GObj* gobj, tgg_turn* turn)
 
     /* Nana replays Popo's input a few frames late: make her dash back too */
     Fighter_GObj* nana = Player_GetEntityAtIndex(fp->player_idx, 1);
-    if (nana != NULL) {
-        struct Fighter_x1A88_xFC_t* pending = GET_FIGHTER(nana)->cpu.x444;
+    struct Fighter_x1A88_xFC_t* pending = nana != NULL ? GET_FIGHTER(nana)->cpu.x444 : NULL;
+    if (pending != NULL) {
         pending->facing_dir = fp->facing_dir;
         pending->lstick.x = fp->facing_dir < 0 ? -128 : 127;
     }

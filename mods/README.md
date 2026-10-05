@@ -78,9 +78,9 @@ isn't. The log lists each built-in module as `built in`.
 dashback, shield drop and pad buffer (cardinals) codes, which implement UCF
 0.84; its other codes (SDI, shield SDI, tumble wiggle, dbooc, extended shield
 drop) aren't part of it. It keeps the raw stick history of each controller port
-in `TGG_STATE`, hooks `Fighter_procInput` (after), subscribes to `fighter_turn`
-and replaces the two spot dodge checks (`ftCo_80099794`, `ftCo_8009980C`), so
-a mod replacing either is refused while it is on.
+in `TGG_STATE`, subscribes to `fighter_input` and `fighter_turn`, and replaces the
+two spot dodge checks (`ftCo_80099794`, `ftCo_8009980C`), so a mod replacing
+either is refused while it is on.
 
 A module declares itself with `TGG_BUILTIN_MODULE` (a C identifier naming its
 section of records) and one `TGG_BUILTIN(id, version, TGG_GAMEPLAY or
@@ -160,6 +160,7 @@ TGG_ON(fighter_damaged, on_damaged);
 | `match_start` | sim | a match of any mode is set up |
 | `match_end` | sim | a match scene is leaving |
 | `fighter_spawn` | sim | a fighter appears (match start, after a KO) |
+| `fighter_input` | sim | a fighter's input was read and is about to be acted on; adjustable |
 | `fighter_update` | sim | after each fighter's update |
 | `fighter_turn` | sim | a tilt turn that hasn't turned yet checks its input; adjustable |
 | `fighter_damage` | sim | before damage is added to a fighter's percent; adjustable |
@@ -168,7 +169,7 @@ TGG_ON(fighter_damaged, on_damaged);
 Subscribers run in load order, and the lists are fixed when the mods load. A
 `const` pointer is for reading; a pointer to a `tgg_*` struct may be changed,
 and each subscriber sees the previous one's change. A mod subscribing to an
-event it may change (`fighter_damage`, `fighter_turn`) counts as gameplay. SIM events run
+event it may change (`fighter_input`, `fighter_turn`, `fighter_damage`) counts as gameplay. SIM events run
 again when frames are re-run after a rollback; PRESENT events don't. An event
 nobody subscribes to costs the game a check of a count. `tgg_in_match()` is
 nonzero from `match_start` to `match_end`.
