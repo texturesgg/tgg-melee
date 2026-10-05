@@ -1460,11 +1460,19 @@ s32 grZebes_801DAA08(void)
             HSD_JObjAddChild(parent_child, (&grZe_8049F170[selected])->x04);
 
             {
+#ifdef TARGET_PC
+                struct UnkStageDat_x8_t* dat =
+                    &grDatFiles_801C6330(2)->unk4->unk8[2];
+                HSD_ShapeAnimJoint** sap = dat->shapeanims;
+                HSD_AnimJoint** ajp = dat->anims;
+                HSD_MatAnimJoint** mjp = dat->matanims;
+#else
                 u8* dat = (0, (u8*) grDatFiles_801C6330(2)->unk4->unk8);
                 HSD_ShapeAnimJoint** sap =
                     *(HSD_ShapeAnimJoint***) (dat + 0x74);
                 HSD_AnimJoint** ajp = *(HSD_AnimJoint***) (dat + 0x6C);
                 HSD_MatAnimJoint** mjp = *(HSD_MatAnimJoint***) (dat + 0x70);
+#endif
                 HSD_ShapeAnimJoint* sa;
                 HSD_MatAnimJoint* ma;
                 HSD_AnimJoint* aj;

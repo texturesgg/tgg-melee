@@ -1186,7 +1186,7 @@ struct ftData {
     /* +2C */ struct ftDynamics* x2C;
     /* +30 */ ftData_x30* x30;
     /* +34 */ ftData_x34* x34;
-    /* +38 */ AbsorbDesc* x38;
+    /* +38 */ AbsorbDesc* x38 DAT_COUNT(2); ///< Per Fighter::x1614 element
     /* +3C */ struct UnkFloat6_Camera* x3C;
     /* +40 */ struct itPickup* x40;
     /* +44 */ ftData_x44_t* x44;
