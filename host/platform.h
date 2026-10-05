@@ -1,0 +1,49 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The operating system calls the host makes that differ between Linux and
+ * Windows: platform_posix.c and platform_win32.c each implement this, and the
+ * build picks one. Everything else in the host is portable C over aurora, SDL
+ * and the C standard library (pthreads on Windows come from winpthreads).
+ */
+#ifndef TGG_HOST_PLATFORM_H
+#define TGG_HOST_PLATFORM_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef _WIN32
+/* clock_gettime and CLOCK_* come from winpthreads */
+#include <pthread_time.h>
+#endif
+
+typedef enum HostMapStatus {
+    HOST_MAP_OK,
+    HOST_MAP_MISSING,
+    HOST_MAP_FAILED,
+} HostMapStatus;
+
+/* Maps a whole file read-only (a private copy-on-write view). */
+HostMapStatus host_map_file(const char* path, const uint8_t** base, size_t* size);
+void host_unmap_file(const uint8_t* base, size_t size);
+
+/* The number of CPUs that can run threads now. */
+size_t host_cpu_count(void);
+
+/* The directory the executable is in, with a trailing '/', in a malloc'd
+ * string; NULL if the system can't say. */
+char* host_exe_dir(void);
+
+/* Memory aligned to a power of two (MinGW has no aligned_alloc); freed with
+ * host_aligned_free. */
+void* host_aligned_alloc(size_t alignment, size_t size);
+void host_aligned_free(void* p);
+
+/* Reports an unhandled crash (the faulting address and a call stack as
+ * module+offset) on stderr before the process ends. */
+void host_install_crash_handler(void);
+
+/* Makes one directory. True if it exists afterwards. */
+bool host_mkdir(const char* path);
+
+#endif

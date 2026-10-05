@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The port without the mod runtime (-DTGG_MODS=OFF, the Windows build so far):
+ * what the game, main and the synctest call of it, answering as a runtime
+ * with no mods and no hooks would. The event emitters are mods/src/events.c.
+ */
+#include <stddef.h>
+
+#include "host.h"
+#include "internal.h"
+#include "tgg_mods.h"
+
+#ifndef TGG_VERSION_STRING
+#define TGG_VERSION_STRING "dev"
+#endif
+
+const char tgg_game_abi[] = "none";
+const char tgg_game_api_version[] = "none";
+const char tgg_game_target[] = "x86_64-windows-gnu (no mods)";
+const char tgg_game_version[] = TGG_VERSION_STRING;
+
+int tgg_skipped_mod = -1;
+
+static int g_resim;
+
+int tgg_resim(void)
+{
+    return g_resim;
+}
+
+void tgg_mods_set_resim(bool resim)
+{
+    g_resim = resim;
+}
+
+void host_mods_load(const TggConvert* ctx)
+{
+    (void) ctx;
+}
+
+int tgg_mods_state(const tgg_state_region** regions)
+{
+    *regions = NULL;
+    return 0;
+}
+
+int tgg_mods_order(const int** order)
+{
+    *order = NULL;
+    return 0;
+}
+
+int tgg_mods_has_code(int mod)
+{
+    (void) mod;
+    return 0;
+}
+
+const char* tgg_mods_id(int mod)
+{
+    (void) mod;
+    return NULL;
+}
+
+void tgg_mods_set_skip(int mod)
+{
+    (void) mod;
+}

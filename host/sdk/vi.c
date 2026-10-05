@@ -6,14 +6,17 @@
  * frame boundary: end the frame, handle window events, pace to the NTSC
  * field rate, run the retrace callbacks and alarms, start the next frame.
  */
+#ifdef __linux__
 #include <linux/perf_event.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/syscall.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 #include <aurora/aurora.h>
 #include <tgg/emit.h>
 #include <aurora/event.h>
@@ -56,6 +59,7 @@ static u64 thread_cpu_ns(void)
     return (u64) ts.tv_sec * 1000000000ull + (u64) ts.tv_nsec;
 }
 
+#ifdef __linux__
 static int perf_open(u64 config)
 {
     struct perf_event_attr attr = {
@@ -73,6 +77,22 @@ static u64 perf_read(int fd)
     u64 value = 0;
     return fd >= 0 && read(fd, &value, sizeof(value)) == sizeof(value) ? value : 0;
 }
+#else
+/* Hardware counters are Linux's perf_event_open */
+#define PERF_COUNT_HW_INSTRUCTIONS 0
+#define PERF_COUNT_HW_CPU_CYCLES 1
+static int perf_open(u64 config)
+{
+    (void) config;
+    return -1;
+}
+
+static u64 perf_read(int fd)
+{
+    (void) fd;
+    return 0;
+}
+#endif
 
 static void stats_now(u64 out[STAT_COUNT])
 {

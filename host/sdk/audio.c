@@ -28,6 +28,7 @@
 #include <SDL3/SDL.h>
 
 #include "../host.h"
+#include "../platform.h"
 #include <dolphin/ai.h>
 #include <dolphin/ar.h>
 #include <dolphin/ax.h>
