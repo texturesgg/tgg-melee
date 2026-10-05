@@ -91,11 +91,19 @@ add_dependencies(tgg_convert tgg_convert_cargo)
 # What the converter runs from, installed beside the binary: the compact
 # types file (`melee-dat types export` of the decomp's DWARF build) and
 # dat_symbols.txt. The types come from, in order, -DTGG_TYPES_FILE=<types.bin>,
-# or an export of the ELF in -DMELEE_DWARF_ELF (or $MELEE_DWARF_ELF), made
-# with melee-dat built from game/ here. `nix build ./game#melee-dwarf` makes
-# the ELF. Without either, the build works but the port can't convert.
+# or an export of the ELF in -DMELEE_DWARF_ELF (or $MELEE_DWARF_ELF, else this
+# tree's own game/build/melee-dwarf), made with melee-dat built from game/
+# here. `ninja dwarf` (`nix build ./game#melee-dwarf`) makes the ELF from this
+# tree's sources; rebuild it after changing types. Without either, the build
+# works but the port can't convert.
 set(TGG_TYPES_FILE "" CACHE FILEPATH "A types.bin from melee-dat types export")
-set(MELEE_DWARF_ELF "$ENV{MELEE_DWARF_ELF}" CACHE FILEPATH
+set(TGG_OWN_DWARF "${CMAKE_CURRENT_SOURCE_DIR}/game/build/melee-dwarf/melee.elf")
+if(DEFINED ENV{MELEE_DWARF_ELF})
+    set(TGG_DEFAULT_DWARF "$ENV{MELEE_DWARF_ELF}")
+else()
+    set(TGG_DEFAULT_DWARF "${TGG_OWN_DWARF}")
+endif()
+set(MELEE_DWARF_ELF "${TGG_DEFAULT_DWARF}" CACHE FILEPATH
     "The decomp's DWARF build (melee.elf), to export the types from")
 set(TGG_SYMBOLS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/game/config/GALE01/dat_symbols.txt")
 set(TGG_DATA_FILES "${CMAKE_BINARY_DIR}/dat_symbols.txt")
@@ -108,20 +116,30 @@ if(TGG_TYPES_FILE)
         DEPENDS "${TGG_TYPES_FILE}")
     list(APPEND TGG_DATA_FILES "${CMAKE_BINARY_DIR}/types.bin")
 elseif(MELEE_DWARF_ELF)
+    add_custom_target(tgg_dwarf_stamp
+        COMMAND ${CMAKE_COMMAND} -DELF=${MELEE_DWARF_ELF}
+            -DSTAMP=${CMAKE_BINARY_DIR}/melee-dwarf.path
+            -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/game/src
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/DwarfStamp.cmake
+        BYPRODUCTS "${CMAKE_BINARY_DIR}/melee-dwarf.path")
     set(MELEE_DAT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo-melee-dat")
     set(MELEE_DAT "${MELEE_DAT_TARGET_DIR}/release/melee-dat")
+    file(GLOB_RECURSE MELEE_DAT_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/tools/dat-cli/*.rs"
+        "${CMAKE_CURRENT_SOURCE_DIR}/game/tools/dat-cli/Cargo.toml")
     add_custom_command(OUTPUT "${MELEE_DAT}"
         COMMAND ${CARGO} build --release --locked -p melee-dat
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/game/Cargo.toml"
             --target-dir "${MELEE_DAT_TARGET_DIR}"
-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/game/tools/dat-cli/Cargo.toml"
+        DEPENDS ${MELEE_DAT_SOURCES}
         COMMENT "Building melee-dat"
         USES_TERMINAL)
     add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/types.bin"
         COMMAND "${MELEE_DAT}" types export
             --dwarf "${MELEE_DWARF_ELF}" --symbols "${TGG_SYMBOLS_SRC}"
             -o "${CMAKE_BINARY_DIR}/types.bin"
-        DEPENDS "${MELEE_DAT}" "${MELEE_DWARF_ELF}" "${TGG_SYMBOLS_SRC}"
+        DEPENDS "${MELEE_DAT}" "${CMAKE_BINARY_DIR}/melee-dwarf.path"
+            "${TGG_SYMBOLS_SRC}"
         COMMENT "Exporting the types")
     list(APPEND TGG_DATA_FILES "${CMAKE_BINARY_DIR}/types.bin")
 else()
@@ -130,6 +148,16 @@ else()
         "will not run without types.bin beside it or $TGG_TYPES.")
 endif()
 add_custom_target(tgg_data ALL DEPENDS ${TGG_DATA_FILES})
+if(TARGET tgg_dwarf_stamp)
+    add_dependencies(tgg_data tgg_dwarf_stamp)
+endif()
+# The DWARF build of this tree's game sources, which the types come from
+add_custom_target(dwarf
+    COMMAND nix build "${CMAKE_CURRENT_SOURCE_DIR}/game#melee-dwarf"
+        -o "${CMAKE_CURRENT_SOURCE_DIR}/game/build/melee-dwarf"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMENT "Building the DWARF build of game/ (nix only sees files git tracks)"
+    USES_TERMINAL)
 
 add_executable(tgg-melee
     host/archives.c
