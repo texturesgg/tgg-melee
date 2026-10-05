@@ -1,6 +1,18 @@
 cmake_minimum_required(VERSION 3.25)
 project(tgg-melee LANGUAGES C CXX)
 
+# Optimized with debug info unless asked otherwise, so the build type, not
+# the -O2 Nix's fortify hardening adds, decides how the game is compiled.
+# RelWithDebInfo keeps assertions (aurora's assert()s) on: no -DNDEBUG.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
+        "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
+foreach(lang C CXX)
+    string(REPLACE "-DNDEBUG" "" CMAKE_${lang}_FLAGS_RELWITHDEBINFO
+        "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
+endforeach()
+
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
