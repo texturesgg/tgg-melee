@@ -14,11 +14,18 @@ void host_clock_init(void);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);
-/* While held, nothing outside the game thread's own work changes game
- * state: re-enabling interrupts runs no alarms (the frame boundary still
- * does), and interrupt callbacks from other threads are queued until the
- * hold ends. For synctest, which runs frames twice. */
+/* Synctest runs frames it may run again. While held, interrupt callbacks
+ * from other threads (GX draw done) are queued until the hold ends, and
+ * re-enabling interrupts mixes no audio (it follows the wall clock). Alarms,
+ * and disc, ARAM and card completions, still run, each counted by
+ * host_async_activity along with every alarm set or cancelled. */
 void host_hold_interrupts(bool hold);
+/* While held, re-enabling interrupts delivers nothing at all: for the re-run
+ * of a frame in which host_async_activity didn't change. */
+void host_hold_alarms(bool hold);
+/* Counts what happened outside the game's own state: alarms set, cancelled
+ * or fired, and disc, ARAM and card completions delivered. */
+unsigned host_async_activity(void);
 /* For an interrupt callback another thread calls, with interrupts
  * disabled: true when interrupts are held, and the callback is queued to
  * run when the hold ends. */
