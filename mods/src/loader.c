@@ -11,21 +11,14 @@
  * this build, and once loaded, to call into it. Mods load in id order,
  * bytewise, except that a mod loads after every mod it depends on.
  */
-#define _GNU_SOURCE
-#include "internal.h"
+#include "platform.h"
 #include "tgg/builtin.h"
 #include "tgg_mods.h"
 
-#include <dirent.h>
-#include <dlfcn.h>
-#include <elf.h>
-#include <link.h>
-#include <limits.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #define TGG_MANIFEST_MAX (64 * 1024)
 #define TGG_LIB_MAX (64 * 1024 * 1024)
@@ -102,6 +95,37 @@ static char* xstrdup(const char* s)
     return d;
 }
 
+/* printf into a new string. */
+static char* xasprintf(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+static char* xasprintf(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    char* s = n >= 0 ? malloc((size_t) n + 1) : NULL;
+    if (s == NULL) {
+        abort();
+    }
+    va_start(ap, fmt);
+    vsnprintf(s, (size_t) n + 1, fmt, ap);
+    va_end(ap);
+    return s;
+}
+
+/* Equal, ignoring ASCII case. */
+static bool equal_nocase(const char* a, const char* b)
+{
+    for (; *a != '\0' && *b != '\0'; a++, b++) {
+        const char x = *a >= 'A' && *a <= 'Z' ? (char) (*a + 32) : *a;
+        const char y = *b >= 'A' && *b <= 'Z' ? (char) (*b + 32) : *b;
+        if (x != y) {
+            return false;
+        }
+    }
+    return *a == *b;
+}
+
 void tgg_mods_log(const char* fmt, ...)
 {
     char msg[1024];
@@ -132,12 +156,9 @@ static const mod* mod_at(const void* addr)
             return &g_mods[i];
         }
     }
-    Dl_info info;
-    if (dladdr(addr, &info) == 0) {
-        return NULL;
-    }
-    for (int i = 0; i < g_n_mods; i++) {
-        if (g_mods[i].loaded && g_mods[i].base == (uintptr_t) info.dli_fbase) {
+    const uintptr_t base = tgg_plat_module_of(addr);
+    for (int i = 0; base != 0 && i < g_n_mods; i++) {
+        if (g_mods[i].loaded && g_mods[i].base == base) {
             return &g_mods[i];
         }
     }
@@ -453,15 +474,18 @@ static int in_range(const char* range, const char* installed)
 static uint8_t* read_file(const char* path, size_t max, size_t* size)
 {
     FILE* f = fopen(path, "rb");
-    struct stat st;
     if (f == NULL) {
         return NULL;
     }
-    if (fstat(fileno(f), &st) != 0 || st.st_size < 0 || (size_t) st.st_size > max) {
+    long end = -1;
+    if (fseek(f, 0, SEEK_END) == 0) {
+        end = ftell(f);
+    }
+    if (end < 0 || (size_t) end > max || fseek(f, 0, SEEK_SET) != 0) {
         fclose(f);
         return NULL;
     }
-    const size_t want = (size_t) st.st_size;
+    const size_t want = (size_t) end;
     uint8_t* buf = malloc(want > 0 ? want : 1);
     const size_t n = buf != NULL ? fread(buf, 1, want, f) : 0;
     fclose(f);
@@ -471,51 +495,6 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
     }
     *size = n;
     return buf;
-}
-
-/* Copies the tggdecls section of a shared library out of its bytes. A
- * library without the section has no records. */
-static const char* read_records(const uint8_t* lib, size_t size, mod* m)
-{
-    Elf64_Ehdr eh;
-    if (size < sizeof eh) {
-        return "its library is not an ELF file";
-    }
-    memcpy(&eh, lib, sizeof eh);
-    if (memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0) {
-        return "its library is not an ELF file";
-    }
-    if (eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_ident[EI_DATA] != ELFDATA2LSB ||
-        eh.e_machine != EM_X86_64 || eh.e_type != ET_DYN) {
-        return "its library is not an x86-64 shared library";
-    }
-    if (eh.e_shentsize != sizeof(Elf64_Shdr) || eh.e_shoff > size ||
-        (size - eh.e_shoff) / sizeof(Elf64_Shdr) < eh.e_shnum || eh.e_shstrndx >= eh.e_shnum) {
-        return "its library's section headers are damaged";
-    }
-    const Elf64_Shdr* sh = (const Elf64_Shdr*) (lib + eh.e_shoff);
-    const Elf64_Shdr* names = &sh[eh.e_shstrndx];
-    if (names->sh_offset > size || names->sh_size > size - names->sh_offset) {
-        return "its library's section headers are damaged";
-    }
-    for (unsigned i = 0; i < eh.e_shnum; i++) {
-        if (sh[i].sh_name >= names->sh_size ||
-            strncmp((const char*) lib + names->sh_offset + sh[i].sh_name, "tggdecls",
-                names->sh_size - sh[i].sh_name) != 0) {
-            continue;
-        }
-        if (sh[i].sh_type == SHT_NOBITS || !(sh[i].sh_flags & SHF_ALLOC) ||
-            sh[i].sh_offset > size || sh[i].sh_size > size - sh[i].sh_offset ||
-            sh[i].sh_size % sizeof(tgg_decl) != 0) {
-            return "its library's records are damaged";
-        }
-        m->n_records = (int) (sh[i].sh_size / sizeof(tgg_decl));
-        m->records = xrealloc(NULL, sh[i].sh_size);
-        memcpy(m->records, lib + sh[i].sh_offset, sh[i].sh_size);
-        m->records_addr = sh[i].sh_addr;
-        return NULL;
-    }
-    return NULL;
 }
 
 static void refuse(mod* m, const char* fmt, ...)
@@ -682,14 +661,9 @@ static void check_records(mod* m)
     }
 }
 
-static int by_name(const struct dirent** a, const struct dirent** b)
+static int by_name(const void* a, const void* b)
 {
-    return strcmp((*a)->d_name, (*b)->d_name); /* bytes, whatever the locale */
-}
-
-static int visible(const struct dirent* e)
-{
-    return e->d_name[0] != '.';
+    return strcmp(*(char* const*) a, *(char* const*) b); /* bytes, whatever the locale */
 }
 
 /* Reads one folder; returns false when it isn't a mod at all. */
@@ -697,16 +671,10 @@ static bool open_mod(const char* dir, const char* name, mod* m)
 {
     memset(m, 0, sizeof *m);
     snprintf(m->id, sizeof m->id, "%.64s", name);
-    char* path = NULL;
-    if (asprintf(&path, "%s/%s", dir, name) < 0) {
-        abort();
-    }
+    char* path = xasprintf("%s/%s", dir, name);
     m->path = path;
 
-    char* file = NULL;
-    if (asprintf(&file, "%s/manifest.json", path) < 0) {
-        abort();
-    }
+    char* file = xasprintf("%s/manifest.json", path);
     size_t size;
     uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
     free(file);
@@ -764,11 +732,12 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         refuse(m, "its entry must be a file in its folder");
         return true;
     }
-    if (asprintf(&file, "%s/%s", path, named ? mf.entry : "mod.so") < 0) {
-        abort();
+    file = xasprintf("%s/%s", path, named ? mf.entry : "mod.so");
+    FILE* probe = named ? NULL : fopen(file, "rb");
+    if (probe != NULL) {
+        fclose(probe);
     }
-    struct stat st;
-    if (!named && stat(file, &st) != 0) {
+    if (!named && probe == NULL) {
         free(file);
         return true;
     }
@@ -783,7 +752,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     tgg_sha256_init(&s);
     tgg_sha256_update(&s, lib, size);
     tgg_sha256_final(&s, m->lib_sha256);
-    const char* why = read_records(lib, size, m);
+    const char* why = tgg_plat_read_records(lib, size, &m->records, &m->n_records, &m->records_addr);
     free(lib);
     if (why != NULL) {
         refuse(m, "%s", why);
@@ -798,16 +767,13 @@ static bool open_mod(const char* dir, const char* name, mod* m)
  * own and one record in "tggbuiltins" saying where (tgg/builtin.h). They are
  * read, checked and loaded as any mod is, and come first. */
 
-extern const tgg_builtin __start_tggbuiltins[] __attribute__((weak, visibility("hidden")));
-extern const tgg_builtin __stop_tggbuiltins[] __attribute__((weak, visibility("hidden")));
-
 static mod* find_mod(const char* id, size_t len);
 
 static bool env_off(const char* name)
 {
     const char* v = name != NULL ? getenv(name) : NULL;
-    return v != NULL && (strcmp(v, "0") == 0 || strcasecmp(v, "off") == 0 ||
-                         strcasecmp(v, "no") == 0 || strcasecmp(v, "false") == 0);
+    return v != NULL && (strcmp(v, "0") == 0 || equal_nocase(v, "off") ||
+                         equal_nocase(v, "no") || equal_nocase(v, "false"));
 }
 
 static int by_builtin_id(const void* a, const void* b)
@@ -841,13 +807,14 @@ static void add_builtin(const tgg_builtin* b)
 
 static void add_builtins(void)
 {
-    const int n = (int) (__stop_tggbuiltins - __start_tggbuiltins);
-    if (__start_tggbuiltins == NULL || n <= 0) {
+    const tgg_builtin* first;
+    const int n = tgg_plat_builtins(&first);
+    if (n <= 0) {
         return;
     }
     const tgg_builtin** sorted = xrealloc(NULL, (size_t) n * sizeof *sorted);
     for (int i = 0; i < n; i++) {
-        sorted[i] = &__start_tggbuiltins[i];
+        sorted[i] = &first[i];
     }
     qsort(sorted, (size_t) n, sizeof *sorted, by_builtin_id);
     for (int i = 0; i < n; i++) {
@@ -863,21 +830,19 @@ static void add_builtins(void)
 int tgg_mods_scan(const char* dir)
 {
     add_builtins();
-    struct dirent** names;
-    const int n = dir != NULL ? scandir(dir, &names, visible, by_name) : -1;
+    char** names;
+    const int n = dir != NULL ? tgg_plat_list_dir(dir, &names) : -1;
     if (n < 0) {
         return g_n_mods; /* no mods directory: the game runs without mods */
     }
+    qsort(names, (size_t) n, sizeof *names, by_name);
     for (int i = 0; i < n; i++) {
-        char* path = NULL;
-        struct stat st;
-        if (asprintf(&path, "%s/%s", dir, names[i]->d_name) < 0) {
-            abort();
-        }
-        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+        /* A folder starting with a dot is turned off. */
+        char* path = names[i][0] != '.' ? xasprintf("%s/%s", dir, names[i]) : NULL;
+        if (path != NULL && tgg_plat_is_dir(path)) {
             g_mods = xrealloc(g_mods, (size_t) (g_n_mods + 1) * sizeof *g_mods);
             mod* m = &g_mods[g_n_mods];
-            if (open_mod(dir, names[i]->d_name, m)) {
+            if (open_mod(dir, names[i], m)) {
                 const mod* taken = find_mod(m->id, strlen(m->id));
                 g_n_mods++;
                 if (taken != NULL && taken->builtin) {
@@ -1143,18 +1108,17 @@ static bool load_one(mod* m)
         return true;
     }
     if (!m->builtin) {
-        m->handle = dlopen(m->lib, RTLD_NOW | RTLD_LOCAL);
+        const char* error = NULL;
+        m->handle = tgg_plat_load(m->lib, &error);
         if (m->handle == NULL) {
-            refuse(m, "%s", dlerror());
+            refuse(m, "%s", error);
             return false;
         }
-        struct link_map* lm = NULL;
-        if (dlinfo(m->handle, RTLD_DI_LINKMAP, &lm) != 0 || lm == NULL) {
+        if (!tgg_plat_image_base(m->handle, &m->base)) {
             refuse(m, "can't find where its library loaded");
             return false;
         }
-        m->base = (uintptr_t) lm->l_addr;
-        m->live = (const tgg_decl*) (lm->l_addr + m->records_addr);
+        m->live = (const tgg_decl*) (m->base + m->records_addr);
         for (int i = 0; i < m->n_records; i++) {
             if (m->live[i].magic != m->records[i].magic ||
                 m->live[i].kind != m->records[i].kind ||
@@ -1182,10 +1146,7 @@ static bool load_one(mod* m)
 /* Lists a variable rollback saves and restores, as "owner:name". */
 static void add_state(const char* owner, const tgg_state_decl* s)
 {
-    char* name = NULL;
-    if (asprintf(&name, "%s:%s", owner, s->name) < 0) {
-        abort();
-    }
+    char* name = xasprintf("%s:%s", owner, s->name);
     g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
     g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size};
 }
@@ -1222,7 +1183,7 @@ void tgg_mods_load(void)
         if (load_one(m)) {
             g_order[kept++] = g_order[i];
         } else if (m->handle != NULL) {
-            dlclose(m->handle);
+            tgg_plat_unload(m->handle);
             m->handle = NULL;
         }
     }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* The mod runtime's internals, shared by the loader, the hook table and the
- * x86-64 dispatcher. */
+/* The mod runtime's internals, shared by the core (the loader, the hook table,
+ * events, symbols) and the platform backend (platform.h). */
 #ifndef TGG_INTERNAL_H
 #define TGG_INTERNAL_H
 
@@ -11,30 +11,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifdef _WIN32
+#define TGG_HIDDEN
+#else
 #define TGG_HIDDEN __attribute__((visibility("hidden")))
+#endif
 
 /* The game's identity, written by the build (game_info.c). */
 extern const char tgg_game_abi[];
 extern const char tgg_game_target[];
-
-/* Argument and return registers of one hooked call (x86-64 System V). The
- * offsets are fixed: x86_64.S addresses every field by number. */
-typedef struct tgg_regs {
-    uint64_t gpr[6];        /*   0: rdi rsi rdx rcx r8 r9 */
-    uint64_t rax;           /*  48: vector-register count for variadics */
-    uint64_t pad0;          /*  56 */
-    uint8_t xmm[8][16];     /*  64: xmm0-xmm7 */
-    uint64_t ret_rax;       /* 192 */
-    uint64_t ret_rdx;       /* 200 */
-    uint8_t ret_xmm0[16];   /* 208 */
-    uint8_t ret_xmm1[16];   /* 224 */
-    const uint8_t* stack;   /* 240: the caller's stack arguments */
-    uint64_t pad1;          /* 248 */
-} __attribute__((aligned(16))) tgg_regs;
-
-_Static_assert(sizeof(tgg_regs) == 256, "tgg_regs layout is fixed by the dispatcher");
-_Static_assert(offsetof(tgg_regs, ret_rax) == 192, "tgg_regs layout");
-_Static_assert(offsetof(tgg_regs, stack) == 240, "tgg_regs layout");
 
 /* A hooked function. */
 typedef struct tgg_hook {
@@ -52,13 +37,6 @@ typedef struct tgg_hook {
     int n_after;
 } tgg_hook;
 
-/* Entered from a hook stub with the hook in r11 (x86_64.S). */
-TGG_HIDDEN void tgg_dispatch(void);
-/* Calls fn with the argument registers and stack arguments in r, and stores
- * its return registers back into r. */
-TGG_HIDDEN void tgg_call(const void* fn, tgg_regs* r);
-TGG_HIDDEN void tgg_dispatch_c(tgg_hook* hook, tgg_regs* r);
-
 /* The hook table (hooks.c). */
 /* The entry pad of a hookable game function: a function of the game,
  * exported or static, built with an entry pad and with no copies the
@@ -74,8 +52,6 @@ TGG_HIDDEN void tgg_hooks_apply(bool skippable);
  * index, or -1 for none (loader.c). A skipped replacement calls the original. */
 TGG_HIDDEN extern int tgg_skipped_mod;
 
-/* The executable the runtime is linked into: the game. */
-TGG_HIDDEN const void* tgg_game_base(void);
 /* The address of a game symbol: exported, static by "file.c:name", or a
  * plain name only one static has (symtab.c). NULL with *why set when there
  * is none. */

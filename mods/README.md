@@ -10,7 +10,10 @@ include/tgg/emit.h      how the port's own code emits events (not in the SDK)
 include/tgg/check.h     TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
 include/tgg/builtin.h   how a module is built into the executable (not in the SDK)
 builtin/                the modules built into the executable (UCF, unlocks)
-src/                    the loader, the hook table, events and the x86-64 dispatcher
+src/                    the core: loader, hook table, events and symbols, the same on every platform
+src/platform.h          what the core needs from a platform
+src/linux/              the Linux backend: ELF files, dlopen, mprotect, the System V dispatcher
+src/arch/               what the processor decides: how a function's entry pad becomes a jump
 cmake/                  how the port's build marks the game and writes the SDK
 tools/tgg_symbols.c     the game's symbol list, the table the loader hands mods, and the mods' header, from its objects
 tests/                  the runtime's tests, against a stand-in game
@@ -37,7 +40,7 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
    mod replaces or imports something its provider doesn't export.
 5. The accepted libraries load (`dlopen`) in that order, their imports and game symbols are
    filled (below), and each hooked function's entry pad becomes a jump to the dispatcher
-   (`src/x86_64.S`). Every call reaches the hooks, direct or through a function pointer.
+   (the backend's assembly, `src/linux/sysv_x86_64.S`). Every call reaches the hooks, direct or through a function pointer.
    The function's own code is never touched, so it stays callable as the original.
 6. The accepted mods' files are served through aurora's disc overlay; for a path more than
    one replaces, the later mod in load order wins.
@@ -47,7 +50,33 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
 
 Refusal is per mod and the log says why. A refused mod's library is never loaded.
 
+## Core and backends
+
+Every rule lives in the core, which has no operating system calls of its own: manifests,
+versions, ordering, conflicts, records and their checks, the hook table and what runs around
+a hook, events, state, the mod-set id, logging, and how a name becomes a symbol
+(`src/loader.c`, `hooks.c`, `events.c`, `symtab.c`). `src/platform.h` is the whole
+interface a platform answers:
+
+| Area | What the backend does |
+|---|---|
+| File formats | copies the records out of a library's file before it is loaded; lists the executable's static symbols with their source files |
+| Loading | loads and unloads a library, says where its image starts, says which image holds an address |
+| The executable | where it starts, and where its built-in modules' records are |
+| Memory | page size, memory within jump range of the game, page protection |
+| Directories | lists a folder, tells folders from files |
+| The dispatcher | `tgg_dispatch` and `tgg_call` in assembly for the platform's calling convention, and `abi.h` with the register block both fill |
+
+`src/arch/x86_64.c` is the processor's part: it finds the entry pad, writes a stub that loads
+the hook into r11 (free at a function's entry in both x86-64 conventions) and jumps to the
+dispatcher, and turns the pad into a jump. The Linux backend is `src/linux/`: `elf.c` reads
+the records and the symbol table, `os.c` does the rest, `sysv_x86_64.S` is the dispatcher.
+`CMakeLists.txt` picks the backend directory for the platform.
+
+The tests (`tests/`) use only `tgg_mods.h`, so they run against whatever backend is built.
+
 ## Built-in modules
+
 
 The port's own features use the same records and the same loader as mods, as modules
 compiled into the executable (`builtin/`, one source file each). They're checked, ordered
@@ -184,7 +213,7 @@ The cost is about 5.5 million instructions a frame, mostly copying MEM1 twice
 
 ## Limits
 
-- Linux x86-64 only. Windows and macOS need their own loader and dispatcher.
+- Linux x86-64 only so far. Another platform needs its own backend (below).
 - Hooks see at most eight stack arguments, variadic functions included. Long-double
   returns are not carried.
 - A function that returns a struct in memory (larger than 16 bytes, or with a packed or

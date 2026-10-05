@@ -3,35 +3,17 @@
  *
  * Global symbols come from the table the build links into the executable
  * (hookinfo.c), found by name. A static function or variable is not in it, so
- * the runtime reads the executable's own symbol table (.symtab) the first
- * time a mod names one. Statics are local
- * to their source file and many names repeat across files, so a static is
- * named "file.c:symbol", after the file entry the compiler wrote into the
- * table. A plain name that isn't exported is accepted when exactly one
- * static has it.
+ * the runtime asks the backend for the executable's own symbol table the
+ * first time a mod names one. Statics are local to their source file and many
+ * names repeat across files, so a static is named "file.c:symbol", after the
+ * file entry the compiler wrote into the table. A plain name that isn't a
+ * global is accepted when exactly one static has it.
  */
-#define _GNU_SOURCE
-#include "internal.h"
+#include "platform.h"
 
-#include <dlfcn.h>
-#include <elf.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-
-typedef struct {
-    int loaded;
-    int ok;
-    Elf64_Sym* syms;
-    size_t n_syms;
-    char* names;
-    size_t names_size;
-    uintptr_t bias;
-} symtab;
-
-static symtab g_symtab;
 
 /* The game's global functions and variables, sorted by name (hookinfo.c). */
 typedef struct {
@@ -60,104 +42,49 @@ static const void* table_find(const char* name)
     return NULL;
 }
 
-static int read_at(int fd, void* buf, size_t n, off_t at)
+static const tgg_local_symbol* g_locals;
+static size_t g_n_locals;
+static bool g_locals_read;
+
+static bool read_locals(void)
 {
-    size_t done = 0;
-    while (done < n) {
-        const ssize_t got = pread(fd, (char*) buf + done, n - done, at + (off_t) done);
-        if (got <= 0) {
-            return -1;
-        }
-        done += (size_t) got;
+    if (!g_locals_read) {
+        g_locals_read = true;
+        g_locals = tgg_plat_exe_locals(&g_n_locals);
     }
-    return 0;
+    return g_locals != NULL;
 }
 
-static void load_symtab(void)
+static bool in_file(const tgg_local_symbol* s, const char* file, size_t file_len)
 {
-    symtab* t = &g_symtab;
-    t->loaded = 1;
-    const int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
-    if (fd < 0) {
-        return;
-    }
-    Elf64_Ehdr eh;
-    Elf64_Shdr* sh = NULL;
-    if (read_at(fd, &eh, sizeof eh, 0) != 0 || memcmp(eh.e_ident, ELFMAG, SELFMAG) != 0 ||
-        eh.e_ident[EI_CLASS] != ELFCLASS64 || eh.e_shentsize != sizeof(Elf64_Shdr)) {
-        goto done;
-    }
-    sh = calloc(eh.e_shnum, sizeof *sh);
-    if (sh == NULL || read_at(fd, sh, eh.e_shnum * sizeof *sh, (off_t) eh.e_shoff) != 0) {
-        goto done;
-    }
-    for (unsigned i = 0; i < eh.e_shnum; i++) {
-        if (sh[i].sh_type != SHT_SYMTAB || sh[i].sh_link >= eh.e_shnum) {
-            continue;
-        }
-        const Elf64_Shdr* strs = &sh[sh[i].sh_link];
-        t->n_syms = sh[i].sh_size / sizeof(Elf64_Sym);
-        t->syms = malloc(sh[i].sh_size);
-        t->names = malloc(strs->sh_size + 1);
-        t->names_size = strs->sh_size;
-        if (t->syms == NULL || t->names == NULL ||
-            read_at(fd, t->syms, sh[i].sh_size, (off_t) sh[i].sh_offset) != 0 ||
-            read_at(fd, t->names, strs->sh_size, (off_t) strs->sh_offset) != 0) {
-            goto done;
-        }
-        t->names[strs->sh_size] = '\0';
-        /* A position-independent executable's symbols are relative to its
-         * load address; a fixed one's are absolute. */
-        t->bias = eh.e_type == ET_DYN ? (uintptr_t) tgg_game_base() : 0;
-        t->ok = 1;
-        break;
-    }
-done:
-    if (!t->ok) {
-        free(t->syms);
-        free(t->names);
-        t->syms = NULL;
-        t->names = NULL;
-    }
-    free(sh);
-    close(fd);
-}
-
-static const char* sym_name(const Elf64_Sym* s)
-{
-    return s->st_name < g_symtab.names_size ? g_symtab.names + s->st_name : "";
-}
-
-static const char* base_name(const char* path)
-{
-    const char* slash = strrchr(path, '/');
-    return slash != NULL ? slash + 1 : path;
+    return strlen(s->file) == file_len && strncmp(s->file, file, file_len) == 0;
 }
 
 /* The static named `name`, in source file `file` when it isn't NULL. */
 static const void* find_static(const char* file, size_t file_len, const char* name, int* matches)
 {
     const void* found = NULL;
-    const char* current = "";
     *matches = 0;
-    for (size_t i = 0; i < g_symtab.n_syms; i++) {
-        const Elf64_Sym* s = &g_symtab.syms[i];
-        const int type = ELF64_ST_TYPE(s->st_info);
-        if (type == STT_FILE) {
-            current = base_name(sym_name(s));
+    for (size_t i = 0; i < g_n_locals; i++) {
+        const tgg_local_symbol* s = &g_locals[i];
+        if (strcmp(s->name, name) != 0 || (file != NULL && !in_file(s, file, file_len))) {
             continue;
         }
-        if (ELF64_ST_BIND(s->st_info) != STB_LOCAL || s->st_shndx == SHN_UNDEF ||
-            (type != STT_FUNC && type != STT_OBJECT) || strcmp(sym_name(s), name) != 0) {
-            continue;
-        }
-        if (file != NULL && (strlen(current) != file_len || strncmp(current, file, file_len) != 0)) {
-            continue;
-        }
-        found = (const void*) (s->st_value + g_symtab.bias);
+        found = s->addr;
         (*matches)++;
     }
     return found;
+}
+
+/* The source file of the first static function named `name`, or NULL. */
+static const char* file_of_function(const char* name)
+{
+    for (size_t i = 0; i < g_n_locals; i++) {
+        if (g_locals[i].func && strcmp(g_locals[i].name, name) == 0) {
+            return g_locals[i].file;
+        }
+    }
+    return NULL;
 }
 
 const char* tgg_game_symbol_clone(const char* symbol)
@@ -169,46 +96,30 @@ const char* tgg_game_symbol_clone(const char* symbol)
          * .part copy is called from inside it. */
         return NULL;
     }
-    if (!g_symtab.loaded) {
-        load_symtab();
+    if (!read_locals()) {
+        return NULL;
     }
     const char* file = colon != NULL ? symbol : NULL;
     size_t file_len = colon != NULL ? (size_t) (colon - symbol) : 0;
     const char* name = colon != NULL ? colon + 1 : symbol;
     const size_t name_len = strlen(name);
-    const char* current = "";
     /* A plain name means the one static with it; its copies sit in its file. */
-    for (size_t i = 0; file == NULL && g_symtab.ok && i < g_symtab.n_syms; i++) {
-        const Elf64_Sym* s = &g_symtab.syms[i];
-        if (ELF64_ST_TYPE(s->st_info) == STT_FILE) {
-            current = base_name(sym_name(s));
-        } else if (ELF64_ST_TYPE(s->st_info) == STT_FUNC && ELF64_ST_BIND(s->st_info) == STB_LOCAL &&
-                   s->st_shndx != SHN_UNDEF && strcmp(sym_name(s), name) == 0) {
-            file = current;
-            file_len = strlen(current);
-        }
-    }
     if (file == NULL) {
-        return NULL;
+        file = file_of_function(name);
+        if (file == NULL) {
+            return NULL;
+        }
+        file_len = strlen(file);
     }
-    current = "";
-    for (size_t i = 0; g_symtab.ok && i < g_symtab.n_syms; i++) {
-        const Elf64_Sym* s = &g_symtab.syms[i];
-        if (ELF64_ST_TYPE(s->st_info) == STT_FILE) {
-            current = base_name(sym_name(s));
-            continue;
-        }
-        const char* sn = sym_name(s);
-        if (ELF64_ST_TYPE(s->st_info) != STT_FUNC || ELF64_ST_BIND(s->st_info) != STB_LOCAL ||
-            strncmp(sn, name, name_len) != 0 || sn[name_len] != '.') {
-            continue;
-        }
-        if (strlen(current) != file_len || strncmp(current, file, file_len) != 0) {
+    for (size_t i = 0; i < g_n_locals; i++) {
+        const tgg_local_symbol* s = &g_locals[i];
+        if (!s->func || strncmp(s->name, name, name_len) != 0 || s->name[name_len] != '.' ||
+            !in_file(s, file, file_len)) {
             continue;
         }
         for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; k++) {
-            if (strncmp(sn + name_len + 1, kinds[k], strlen(kinds[k])) == 0) {
-                return sn;
+            if (strncmp(s->name + name_len + 1, kinds[k], strlen(kinds[k])) == 0) {
+                return s->name;
             }
         }
     }
@@ -226,10 +137,7 @@ const void* tgg_game_symbol(const char* symbol, const char** why)
             return global;
         }
     }
-    if (!g_symtab.loaded) {
-        load_symtab();
-    }
-    if (!g_symtab.ok) {
+    if (!read_locals()) {
         *why = colon == NULL ? "is not exported by the game, and the game has no symbol table "
                                "to find static symbols in"
                              : "names a static symbol, and the game has no symbol table";
@@ -296,22 +204,11 @@ void tgg_game_hookinfo(const char* symbol, bool* sret, unsigned* sites)
     if (h == NULL && strchr(symbol, ':') == NULL && table_find(symbol) == NULL) {
         /* A plain name that is the one static with it: the table names it
          * after its file. */
-        if (!g_symtab.loaded) {
-            load_symtab();
-        }
-        const char* current = "";
-        for (size_t i = 0; g_symtab.ok && i < g_symtab.n_syms; i++) {
-            const Elf64_Sym* s = &g_symtab.syms[i];
-            if (ELF64_ST_TYPE(s->st_info) == STT_FILE) {
-                current = base_name(sym_name(s));
-            } else if (ELF64_ST_TYPE(s->st_info) == STT_FUNC &&
-                       ELF64_ST_BIND(s->st_info) == STB_LOCAL && s->st_shndx != SHN_UNDEF &&
-                       strcmp(sym_name(s), symbol) == 0) {
-                char key[512];
-                snprintf(key, sizeof key, "%s:%s", current, symbol);
-                h = hookinfo_find(tgg_hookinfo_table, tgg_hookinfo_count, key);
-                break;
-            }
+        const char* file = read_locals() ? file_of_function(symbol) : NULL;
+        if (file != NULL) {
+            char key[512];
+            snprintf(key, sizeof key, "%s:%s", file, symbol);
+            h = hookinfo_find(tgg_hookinfo_table, tgg_hookinfo_count, key);
         }
     }
     if (h != NULL) {

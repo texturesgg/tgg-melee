@@ -1,44 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The hook table, entry patching and dispatch.
+ * The hook table and dispatch.
  *
- * The game is compiled with -fpatchable-function-entry=5,0, so every game
- * function starts with five one-byte NOPs. Hooking a function writes a
- * rel32 jump into that pad, to a stub allocated within jump range of the
- * game. The stub jumps straight to a lone replacement, or into the
- * dispatcher, which runs the before hooks, the function (or its
- * replacement) and the after hooks. Every call reaches the hook, direct or
- * through a function pointer, and the function's body after the pad is
- * never touched, so it stays callable as the original.
+ * Hooking a function turns the entry pad the game is compiled with into a jump
+ * to a stub (arch/). The stub jumps straight to a lone replacement, or into the
+ * dispatcher (the backend's assembly), which runs the before hooks, the
+ * function (or its replacement) and the after hooks. Every call reaches the
+ * hook, direct or through a function pointer, and the function's body after
+ * the pad is never touched, so it stays callable as the original.
  */
-#define _GNU_SOURCE
-#include "internal.h"
+#include "platform.h"
 
-#include <dlfcn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
-
-#define TGG_PAD_SIZE 5
-#define TGG_STUB_SIZE 32
 
 static tgg_hook* g_hooks;
 static int g_n_hooks;
-
-/* The game is the executable the runtime is linked into. */
-const void* tgg_game_base(void)
-{
-    static const void* base;
-    if (base == NULL) {
-        Dl_info info;
-        if (dladdr((const void*) &tgg_hooks_apply, &info) != 0) {
-            base = info.dli_fbase;
-        }
-    }
-    return base;
-}
 
 static tgg_hook* hook_for_pad(const uint8_t* pad)
 {
@@ -50,24 +28,12 @@ static tgg_hook* hook_for_pad(const uint8_t* pad)
     return NULL;
 }
 
-/* The entry pad of a game function, after an optional endbr64: five
- * one-byte NOPs, one five-byte NOP, or a pad already hooked. */
+/* The entry pad of a game function: one that still has its no-ops, or one a
+ * hook already took. */
 static uint8_t* find_pad(uint8_t* fn)
 {
-    static const uint8_t endbr64[4] = {0xf3, 0x0f, 0x1e, 0xfa};
-    static const uint8_t nops[2][TGG_PAD_SIZE] = {
-        {0x90, 0x90, 0x90, 0x90, 0x90},
-        {0x0f, 0x1f, 0x44, 0x00, 0x00},
-    };
-    uint8_t* p = fn;
-    if (memcmp(p, endbr64, sizeof endbr64) == 0) {
-        p += sizeof endbr64;
-    }
-    if (memcmp(p, nops[0], TGG_PAD_SIZE) == 0 || memcmp(p, nops[1], TGG_PAD_SIZE) == 0 ||
-        hook_for_pad(p) != NULL) {
-        return p;
-    }
-    return NULL;
+    uint8_t* p = tgg_arch_entry(fn);
+    return tgg_arch_has_pad(p) || hook_for_pad(p) != NULL ? p : NULL;
 }
 
 uint8_t* tgg_hook_pad(const char* symbol, const char** why)
@@ -154,69 +120,14 @@ void tgg_dispatch_c(tgg_hook* h, tgg_regs* r)
     }
     const bool replaced = h->replace != NULL && h->replace_mod != tgg_skipped_mod;
     tgg_call(replaced ? h->replace : h->body, r);
-    uint8_t ret[48]; /* ret_rax through ret_xmm1 */
-    memcpy(ret, &r->ret_rax, sizeof ret);
+    uint8_t ret[TGG_REGS_RET_SIZE];
+    memcpy(ret, TGG_REGS_RET(r), sizeof ret);
     for (int i = 0; i < h->n_after; i++) {
         if (h->after_mod[i] != tgg_skipped_mod) {
             tgg_call(h->after[i], r);
         }
     }
-    memcpy(&r->ret_rax, ret, sizeof ret);
-}
-
-static int in_rel32(const uint8_t* from_next, const uint8_t* to)
-{
-    const intptr_t delta = (intptr_t) to - (intptr_t) from_next;
-    return delta >= INT32_MIN && delta <= INT32_MAX;
-}
-
-/* Stubs must sit within rel32 range of the game's code. */
-static uint8_t* alloc_near(const uint8_t* near, size_t size)
-{
-    const uintptr_t step = (uintptr_t) 16 << 20;
-    const uintptr_t page = (uintptr_t) sysconf(_SC_PAGESIZE);
-    for (uintptr_t i = 1; i <= 120; i++) {
-        for (int sign = -1; sign <= 1; sign += 2) {
-            uintptr_t hint = (uintptr_t) near + (uintptr_t) sign * i * step;
-            hint &= ~(page - 1);
-            void* p = mmap((void*) hint, size, PROT_READ | PROT_WRITE,
-                MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-            if (p == MAP_FAILED) {
-                continue;
-            }
-            if (in_rel32(near, p) && in_rel32(near, (uint8_t*) p + size)) {
-                return p;
-            }
-            munmap(p, size);
-        }
-    }
-    return NULL;
-}
-
-static void put_abs_jump(uint8_t* at, const void* target)
-{
-    /* jmp *0(%rip); .quad target */
-    static const uint8_t jmp[6] = {0xff, 0x25, 0, 0, 0, 0};
-    memcpy(at, jmp, sizeof jmp);
-    memcpy(at + sizeof jmp, &target, sizeof target);
-}
-
-static int patch_pad(uint8_t* pad, const uint8_t* stub)
-{
-    const uintptr_t page = (uintptr_t) sysconf(_SC_PAGESIZE);
-    uint8_t* first = (uint8_t*) ((uintptr_t) pad & ~(page - 1));
-    const size_t span = (size_t) (pad + TGG_PAD_SIZE - first);
-    /* RWX, not RW: the runtime's own code may share the page. */
-    if (mprotect(first, span, PROT_READ | PROT_WRITE | PROT_EXEC) != 0) {
-        return -1;
-    }
-    const int32_t rel = (int32_t) ((intptr_t) stub - (intptr_t) (pad + TGG_PAD_SIZE));
-    pad[0] = 0xe9;
-    memcpy(pad + 1, &rel, sizeof rel);
-    if (mprotect(first, span, PROT_READ | PROT_EXEC) != 0) {
-        tgg_mods_log("could not make %p read-only again", (void*) first);
-    }
-    return 0;
+    memcpy(TGG_REGS_RET(r), ret, sizeof ret);
 }
 
 void tgg_hooks_apply(bool skippable)
@@ -226,9 +137,9 @@ void tgg_hooks_apply(bool skippable)
         return;
     }
     applied = 1;
-    const size_t page = (size_t) sysconf(_SC_PAGESIZE);
+    const size_t page = tgg_plat_page_size();
     const size_t size = ((size_t) g_n_hooks * TGG_STUB_SIZE + page - 1) / page * page;
-    uint8_t* stubs = alloc_near(tgg_game_base(), size);
+    uint8_t* stubs = tgg_plat_alloc_near(tgg_plat_exe_base(), size);
     if (stubs == NULL) {
         tgg_mods_log("no memory within jump range of the game; no hooks applied");
         return;
@@ -237,16 +148,12 @@ void tgg_hooks_apply(bool skippable)
         tgg_hook* h = &g_hooks[i];
         uint8_t* stub = stubs + (size_t) i * TGG_STUB_SIZE;
         if (h->n_before == 0 && h->n_after == 0 && !skippable) {
-            put_abs_jump(stub, h->replace);
+            tgg_arch_write_stub(stub, NULL, h->replace);
         } else {
-            /* movabs $hook, %r11; then into the dispatcher */
-            stub[0] = 0x49;
-            stub[1] = 0xbb;
-            memcpy(stub + 2, &h, sizeof h);
-            put_abs_jump(stub + 10, (const void*) &tgg_dispatch);
+            tgg_arch_write_stub(stub, h, (const void*) &tgg_dispatch);
         }
     }
-    if (mprotect(stubs, size, PROT_READ | PROT_EXEC) != 0) {
+    if (!tgg_plat_protect(stubs, size, TGG_PROT_RX)) {
         tgg_mods_log("could not make the hook stubs executable; no hooks applied");
         return;
     }
@@ -254,7 +161,7 @@ void tgg_hooks_apply(bool skippable)
     for (int i = 0; i < g_n_hooks; i++) {
         tgg_hook* h = &g_hooks[i];
         const uint8_t* stub = stubs + (size_t) i * TGG_STUB_SIZE;
-        if (!in_rel32(h->pad + TGG_PAD_SIZE, stub) || patch_pad(h->pad, stub) != 0) {
+        if (!tgg_arch_in_reach(h->pad, stub) || !tgg_arch_patch_pad(h->pad, stub)) {
             tgg_mods_log("%s: could not patch its entry; not hooked", h->symbol);
             continue;
         }
