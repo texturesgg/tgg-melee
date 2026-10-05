@@ -4056,6 +4056,37 @@ struct fn_80168A6C_src {
     /* 0x0C */ s32 xC;
 };
 
+#ifdef TARGET_PC
+/// The model, lights, camera and fog of a scene, in the order a scene screen's
+/// state keeps them (#lbl_80472D28_t::x4C to x68).
+struct fn_80168A6C_dst {
+    DynamicModelDesc model;
+    LightList** lights;
+    HSD_CObjDesc* camera_desc;
+    HSD_CameraAnim** camera_anims;
+    SceneFogDesc* fogs;
+};
+
+void fn_80168A6C(void* arg0, void* arg1, s32 idx)
+{
+    SceneDesc* scene = arg0;
+    struct fn_80168A6C_dst* dst = arg1;
+
+    memzero(dst, sizeof(*dst));
+
+    if (scene->models[idx] != NULL) {
+        dst->model = *scene->models[idx];
+    }
+
+    if (scene->cameras != NULL) {
+        dst->camera_desc = scene->cameras->desc;
+        dst->camera_anims = scene->cameras->anims;
+    }
+
+    dst->lights = scene->lights;
+    dst->fogs = scene->fogs;
+}
+#else
 void fn_80168A6C(void* arg0, void* arg1, s32 idx)
 {
     struct fn_80168A6C_src* src = arg0;
@@ -4077,6 +4108,7 @@ void fn_80168A6C(void* arg0, void* arg1, s32 idx)
     ((s32*) arg1)[4] = src->x8;
     ((s32*) arg1)[7] = src->xC;
 }
+#endif
 
 f32 gm_80168B34(CharacterKind ckind, int arg1, int arg2)
 {
