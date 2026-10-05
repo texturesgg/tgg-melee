@@ -52,6 +52,9 @@ typedef struct {
 
 static sym* g_syms;
 
+/* The calling convention a function returns structs by: Microsoft x64 when set. */
+static bool g_win64;
+
 /* A function the compiler inlined at every call site: no body, so no symbol. */
 typedef struct {
     char* name;
@@ -286,6 +289,10 @@ static bool returns_in_memory(Dwarf_Die* fn)
         if (dwarf_hasattr(&t, DW_AT_declaration) || !uattr(&t, DW_AT_byte_size, &size)) {
             return true;
         }
+        if (g_win64) {
+            /* Microsoft x64: a struct or union goes in a register only at 1, 2, 4 or 8 bytes */
+            return size != 1 && size != 2 && size != 4 && size != 8;
+        }
         return size > 16 || memory_member(&t, 0);
     }
     case DW_TAG_base_type:
@@ -428,9 +435,225 @@ static void read_dwarf(const unsigned char* o, size_t size, size_t first)
     dwfl_end(dwfl);
 }
 
-/* One relocatable object of the archive. */
+/* ---- COFF objects (MinGW) --------------------------------------------------- */
+
+static uint16_t rd16(const unsigned char* p)
+{
+    return (uint16_t) (p[0] | p[1] << 8);
+}
+
+static uint32_t rd32(const unsigned char* p)
+{
+    return (uint32_t) p[0] | (uint32_t) p[1] << 8 | (uint32_t) p[2] << 16 | (uint32_t) p[3] << 24;
+}
+
+/* The DWARF libdw reads must be in an ELF file, so a COFF object's debug
+ * sections go into one: a relocatable ELF with those sections and nothing
+ * else. Its relocations are left out on purpose. What the COFF object relocates
+ * in them are section-relative offsets, which the object already holds
+ * (against a debug section's own symbol, at offset 0), and code addresses,
+ * which this tool never reads. */
+typedef struct {
+    const char* name;
+    const unsigned char* data;
+    size_t size;
+} debug_section;
+
+static void read_coff_dwarf(const debug_section* secs, size_t n, size_t first)
+{
+    /* Sections: the null one, the debug sections, then an empty code section
+     * (libdwfl wants a module with an address range), an empty symbol table
+     * (it wants one) and the string tables. */
+    enum { EXTRA = 5 };
+    static const char tail_names[] = ".text\0.symtab\0.strtab\0.shstrtab";
+    size_t names_size = 1 + sizeof tail_names;
+    size_t data_size = sizeof(Elf64_Sym) + 1;
+    for (size_t i = 0; i < n; i++) {
+        names_size += strlen(secs[i].name) + 1;
+        data_size += secs[i].size;
+    }
+    const size_t head = sizeof(Elf64_Ehdr);
+    const size_t total = head + data_size + names_size + (n + EXTRA) * sizeof(Elf64_Shdr);
+    unsigned char* out = xrealloc(NULL, total);
+    memset(out, 0, total);
+    Elf64_Ehdr* eh = (Elf64_Ehdr*) out;
+    memcpy(eh->e_ident, ELFMAG, SELFMAG);
+    eh->e_ident[EI_CLASS] = ELFCLASS64;
+    eh->e_ident[EI_DATA] = ELFDATA2LSB;
+    eh->e_ident[EI_VERSION] = EV_CURRENT;
+    eh->e_type = ET_REL;
+    eh->e_machine = EM_X86_64;
+    eh->e_version = EV_CURRENT;
+    eh->e_ehsize = sizeof *eh;
+    eh->e_shentsize = sizeof(Elf64_Shdr);
+    eh->e_shnum = (uint16_t) (n + EXTRA);
+    eh->e_shstrndx = (uint16_t) (n + EXTRA - 1);
+    eh->e_shoff = head + data_size + names_size;
+    Elf64_Shdr* sh = (Elf64_Shdr*) (out + eh->e_shoff);
+    unsigned char* at = out + head;
+    char* names = (char*) out + head + data_size;
+    size_t name_at = 1;
+    for (size_t i = 0; i < n; i++) {
+        memcpy(at, secs[i].data, secs[i].size);
+        sh[i + 1].sh_name = (uint32_t) name_at;
+        sh[i + 1].sh_type = SHT_PROGBITS;
+        sh[i + 1].sh_offset = (size_t) (at - out);
+        sh[i + 1].sh_size = secs[i].size;
+        sh[i + 1].sh_addralign = 1;
+        at += secs[i].size;
+        strcpy(names + name_at, secs[i].name);
+        name_at += strlen(secs[i].name) + 1;
+    }
+    memcpy(names + name_at, tail_names, sizeof tail_names);
+    Elf64_Shdr* text = &sh[n + 1];
+    Elf64_Shdr* symtab = &sh[n + 2];
+    Elf64_Shdr* strtab = &sh[n + 3];
+    Elf64_Shdr* shstrtab = &sh[n + 4];
+    text->sh_name = (uint32_t) name_at;
+    text->sh_type = SHT_NOBITS;
+    text->sh_flags = SHF_ALLOC | SHF_EXECINSTR;
+    text->sh_size = 16;
+    text->sh_addralign = 16;
+    symtab->sh_name = (uint32_t) name_at + 6;
+    symtab->sh_type = SHT_SYMTAB;
+    symtab->sh_offset = (size_t) (at - out);
+    symtab->sh_size = sizeof(Elf64_Sym);
+    symtab->sh_link = (uint32_t) (n + 3);
+    symtab->sh_info = 1;
+    symtab->sh_addralign = 8;
+    symtab->sh_entsize = sizeof(Elf64_Sym);
+    at += sizeof(Elf64_Sym);
+    strtab->sh_name = (uint32_t) name_at + 14;
+    strtab->sh_type = SHT_STRTAB;
+    strtab->sh_offset = (size_t) (at - out);
+    strtab->sh_size = 1;
+    strtab->sh_addralign = 1;
+    shstrtab->sh_name = (uint32_t) name_at + 22;
+    shstrtab->sh_type = SHT_STRTAB;
+    shstrtab->sh_offset = head + data_size;
+    shstrtab->sh_size = names_size;
+    shstrtab->sh_addralign = 1;
+    read_dwarf(out, total, first);
+    free(out);
+}
+
+/* One COFF object of the archive: its symbols, as the ELF reader takes them
+ * (a name with a '.' in it is a compiler's own), and its DWARF. */
+static void read_coff_object(const unsigned char* o, size_t size, const char* member)
+{
+    if (size < 20 || rd16(o) != 0x8664) {
+        return;
+    }
+    const unsigned n_sections = rd16(o + 2);
+    const size_t sym_at = rd32(o + 8);
+    const size_t n_syms = rd32(o + 12);
+    const size_t sect_at = 20 + rd16(o + 16);
+    const size_t strtab_at = sym_at + n_syms * 18;
+    if (sect_at + (size_t) n_sections * 40 > size || strtab_at + 4 > size) {
+        fprintf(stderr, "tgg-symbols: %s: damaged COFF headers\n", member);
+        exit(1);
+    }
+    const char* strtab = (const char*) o + strtab_at;
+    const size_t strtab_size = rd32(o + strtab_at);
+    uint32_t* flags = xrealloc(NULL, (n_sections + 1) * sizeof *flags);
+    debug_section* debug = xrealloc(NULL, (n_sections + 1) * sizeof *debug);
+    size_t n_debug = 0;
+    for (unsigned i = 0; i < n_sections; i++) {
+        const unsigned char* h = o + sect_at + (size_t) i * 40;
+        char name[9];
+        memcpy(name, h, 8);
+        name[8] = '\0';
+        const char* resolved = name;
+        if (name[0] == '/' && strtab_at + strtoul(name + 1, NULL, 10) < size) {
+            resolved = strtab + strtoul(name + 1, NULL, 10);
+        }
+        flags[i] = rd32(h + 36);
+        if (strncmp(resolved, ".debug_", 7) == 0 && rd32(h + 20) + (size_t) rd32(h + 16) <= size) {
+            debug[n_debug++] = (debug_section) {
+                strdup(resolved), o + rd32(h + 20), rd32(h + 16)};
+        }
+    }
+    /* The name of symbol k, in a buffer that lives until the next call. */
+    static char inline_name[9];
+    #define COFF_NAME(sym, out)                                                   \
+        do {                                                                      \
+            if (rd32(sym) == 0) {                                                 \
+                const size_t off_ = rd32((sym) + 4);                              \
+                (out) = off_ < strtab_size ? strtab + off_ : "";                  \
+            } else {                                                              \
+                memcpy(inline_name, (sym), 8);                                    \
+                inline_name[8] = '\0';                                            \
+                (out) = inline_name;                                              \
+            }                                                                     \
+        } while (0)
+    const size_t first = g_n_syms;
+    char file_buf[256];
+    snprintf(file_buf, sizeof file_buf, "%s", member);
+    const char* file = file_buf;
+    for (size_t k = 0; k < n_syms; k += 1 + o[sym_at + k * 18 + 17]) {
+        const unsigned char* s = o + sym_at + k * 18;
+        const int section = (int16_t) rd16(s + 12);
+        const int class_ = s[16];
+        const unsigned aux = s[17];
+        const char* name;
+        COFF_NAME(s, name);
+        if (class_ == 103) {
+            /* The source file, in the auxiliary record: inline, or at an offset in
+             * the string table when it doesn't fit. */
+            char buf[256];
+            if (aux > 0 && rd32(s + 18) == 0 && rd32(s + 22) < strtab_size) {
+                snprintf(buf, sizeof buf, "%s", strtab + rd32(s + 22));
+            } else {
+                const size_t len = aux * 18 < sizeof buf - 1 ? aux * 18 : sizeof buf - 1;
+                memcpy(buf, s + 18, len);
+                buf[len] = '\0';
+            }
+            const char* slash = strrchr(buf, '/');
+            snprintf(file_buf, sizeof file_buf, "%s", slash != NULL ? slash + 1 : buf);
+            continue;
+        }
+        if (section <= 0 || (class_ != 2 && class_ != 3) || name[0] == '\0' ||
+            strchr(name, '.') != NULL) {
+            continue;
+        }
+        const bool func = (flags[section - 1] & 0x20000020u) != 0;
+        add(file, name, func, class_ == 2);
+    }
+    for (size_t k = 0; k < n_syms; k += 1 + o[sym_at + k * 18 + 17]) {
+        const unsigned char* s = o + sym_at + k * 18;
+        const int section = (int16_t) rd16(s + 12);
+        const char* name;
+        COFF_NAME(s, name);
+        size_t base;
+        if (section <= 0 || s[16] != 3 || !(flags[section - 1] & 0x20000020u) ||
+            !is_copy(name, &base)) {
+            continue;
+        }
+        for (size_t t = first; t < g_n_syms; t++) {
+            const char* colon = strchr(g_syms[t].name, ':');
+            if (!g_syms[t].global && colon != NULL && strlen(colon + 1) == base &&
+                strncmp(colon + 1, name, base) == 0) {
+                g_syms[t].copied = true;
+            }
+        }
+    }
+    if (n_debug > 0) {
+        read_coff_dwarf(debug, n_debug, first);
+    }
+    for (size_t i = 0; i < n_debug; i++) {
+        free((char*) debug[i].name);
+    }
+    free(debug);
+    free(flags);
+}
+
+/* One relocatable object of the archive, ELF or COFF. */
 static void read_object(const unsigned char* o, size_t size, const char* member)
 {
+    if (size >= 2 && o[0] == 0x64 && o[1] == 0x86) {
+        read_coff_object(o, size, member);
+        return;
+    }
     if (size < sizeof(Elf64_Ehdr) || memcmp(o, ELFMAG, SELFMAG) != 0 ||
         o[EI_CLASS] != ELFCLASS64) {
         return;
@@ -539,11 +762,34 @@ static void read_archive(const char* path)
     free(a);
 }
 
-/* The global names a shared library defines. */
+/* The global names an archive defines, from its symbol index (the first member). */
+static void read_excluded_archive(const unsigned char* a, size_t size)
+{
+    if (size < 8 + 60 + 4 || a[8] != '/' || a[9] != ' ') {
+        fprintf(stderr, "tgg-symbols: an archive to exclude has no symbol index\n");
+        exit(1);
+    }
+    const size_t len = (size_t) strtoul((const char*) a + 8 + 48, NULL, 10);
+    const unsigned char* d = a + 8 + 60;
+    const size_t count = (size_t) d[0] << 24 | (size_t) d[1] << 16 | (size_t) d[2] << 8 | d[3];
+    const char* name = (const char*) d + 4 + count * 4;
+    for (size_t i = 0; i < count && name < (const char*) d + len; i++) {
+        g_excluded = xrealloc(g_excluded, (g_n_excluded + 1) * sizeof *g_excluded);
+        g_excluded[g_n_excluded++] = strdup(name);
+        name += strlen(name) + 1;
+    }
+}
+
+/* The global names a shared library or an archive defines. */
 static void read_excluded(const char* path)
 {
     size_t size;
     unsigned char* o = read_all(path, &size);
+    if (size >= 8 && memcmp(o, "!<arch>\n", 8) == 0) {
+        read_excluded_archive(o, size);
+        free(o);
+        return;
+    }
     const Elf64_Ehdr* eh = (const Elf64_Ehdr*) o;
     if (size < sizeof *eh || memcmp(o, ELFMAG, SELFMAG) != 0 || o[EI_CLASS] != ELFCLASS64) {
         fprintf(stderr, "tgg-symbols: %s is not a 64-bit ELF library\n", path);
@@ -819,6 +1065,8 @@ int main(int argc, char** argv)
             imports = argv[++i];
         } else if (strcmp(argv[i], "--headers") == 0 && i + 1 < argc) {
             headers = argv[++i];
+        } else if (strcmp(argv[i], "--abi") == 0 && i + 1 < argc) {
+            g_win64 = strcmp(argv[++i], "win64") == 0;
         } else if (strcmp(argv[i], "--hookinfo") == 0 && i + 1 < argc) {
             hookinfo = argv[++i];
         } else if (strcmp(argv[i], "--exclude") == 0 && i + 1 < argc) {
@@ -830,7 +1078,8 @@ int main(int argc, char** argv)
             archive = argv[i];
         } else {
             fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --imports <out> --headers <dirs.txt> "
-                            "--hookinfo <out> [--exclude <lib.so>]... [--export <name>]...\n");
+                            "--hookinfo <out> [--abi sysv|win64] [--exclude <lib>]... "
+                            "[--export <name>]...\n");
             return 2;
         }
     }
