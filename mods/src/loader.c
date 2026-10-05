@@ -725,14 +725,14 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         }
     }
 
-    /* The library: the entry the manifest names, else mod.so if there is
+    /* The library: the entry the manifest names, else mod.so (mod.dll on Windows) if there is
      * one. A mod without one ships files alone. */
     const bool named = mf.entry[0] != '\0';
     if (named && (strchr(mf.entry, '/') != NULL || strcmp(mf.entry, "..") == 0)) {
         refuse(m, "its entry must be a file in its folder");
         return true;
     }
-    file = xasprintf("%s/%s", path, named ? mf.entry : "mod.so");
+    file = xasprintf("%s/%s", path, named ? mf.entry : tgg_plat_library_name());
     FILE* probe = named ? NULL : fopen(file, "rb");
     if (probe != NULL) {
         fclose(probe);
@@ -745,7 +745,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     count(m, "code");
     uint8_t* lib = read_file(file, TGG_LIB_MAX, &size);
     if (lib == NULL) {
-        refuse(m, "can't read %s", named ? mf.entry : "mod.so");
+        refuse(m, "can't read %s", named ? mf.entry : tgg_plat_library_name());
         return true;
     }
     tgg_sha256 s;

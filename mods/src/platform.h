@@ -46,6 +46,9 @@ const tgg_local_symbol* tgg_plat_exe_locals(size_t* n);
 
 /* ---- Loading --------------------------------------------------------------- */
 
+/* The file name of a mod's library when its manifest names none: mod.so, mod.dll. */
+const char* tgg_plat_library_name(void);
+
 /* Loads a library. NULL with *error set on failure. */
 void* tgg_plat_load(const char* path, const char** error);
 void tgg_plat_unload(void* handle);
@@ -67,9 +70,9 @@ int tgg_plat_builtins(const struct tgg_builtin** first);
 
 typedef enum { TGG_PROT_RX, TGG_PROT_RWX } tgg_prot;
 size_t tgg_plat_page_size(void);
-/* Zeroed read-write memory entirely within a signed 32-bit offset of near, or
+/* Zeroed read-write memory entirely within a signed 32-bit offset of anchor, or
  * NULL. */
-void* tgg_plat_alloc_near(const void* near, size_t size);
+void* tgg_plat_alloc_near(const void* anchor, size_t size);
 /* Changes the protection of the pages from first for size bytes. */
 bool tgg_plat_protect(void* first, size_t size, tgg_prot prot);
 

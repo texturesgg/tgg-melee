@@ -47,6 +47,23 @@ typedef struct tgg_builtin {
 /* The address tgg_log tells the module by. */
 static const char tgg_self_ = 0;
 
+#ifdef _WIN32
+/* No linker-defined start and stop symbols: a padding record (magic 0, which
+ * readers skip) in .tggd$<module>$a and another in $z bracket the module's
+ * records, which are in $m. The descriptors are in .tggb$m, bracketed by the
+ * backend. */
+#define TGG_BUILTIN_BEGIN_ TGG_CAT_(tgg_records_begin_, TGG_BUILTIN_MODULE)
+#define TGG_BUILTIN_END_ TGG_CAT_(tgg_records_end_, TGG_BUILTIN_MODULE)
+#define TGG_BUILTIN(id, version, env)                                          \
+    __attribute__((used, section(".tggd$" TGG_STR_(TGG_BUILTIN_MODULE) "$a"), aligned(8))) \
+        static const tgg_decl TGG_BUILTIN_BEGIN_;                              \
+    __attribute__((used, section(".tggd$" TGG_STR_(TGG_BUILTIN_MODULE) "$z"), aligned(8))) \
+        static const tgg_decl TGG_BUILTIN_END_;                                \
+    __attribute__((used, section(".tggb$m"), aligned(8))) static const         \
+        tgg_builtin TGG_CAT_(tgg_builtin_, TGG_BUILTIN_MODULE) = {             \
+            (id), (version), (env), &TGG_BUILTIN_BEGIN_ + 1, &TGG_BUILTIN_END_, \
+            &tgg_self_}
+#else
 #define TGG_BUILTIN_BEGIN_ TGG_CAT_(__start_tggdecls_, TGG_BUILTIN_MODULE)
 #define TGG_BUILTIN_END_ TGG_CAT_(__stop_tggdecls_, TGG_BUILTIN_MODULE)
 
@@ -58,6 +75,7 @@ static const char tgg_self_ = 0;
         tgg_builtin TGG_CAT_(tgg_builtin_, TGG_BUILTIN_MODULE) = {             \
             (id), (version), (env), TGG_BUILTIN_BEGIN_, TGG_BUILTIN_END_,      \
             &tgg_self_}
+#endif
 #endif
 
 #ifdef __cplusplus

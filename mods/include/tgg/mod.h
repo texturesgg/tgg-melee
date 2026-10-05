@@ -123,7 +123,12 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * TGG_BUILTIN_MODULE, a C identifier, and keeps its records in a section of
  * its own, so the loader reads them like any mod's. */
 #ifdef TGG_BUILTIN_MODULE
+#ifdef _WIN32
+/* The linker joins .tggd$<module>$a, $m and $z into one section, in that order. */
+#define TGG_DECLS_SECTION_ ".tggd$" TGG_STR_(TGG_BUILTIN_MODULE) "$m"
+#else
 #define TGG_DECLS_SECTION_ TGG_STR_(TGG_CAT_(tggdecls_, TGG_BUILTIN_MODULE))
+#endif
 #else
 #define TGG_DECLS_SECTION_ "tggdecls"
 #endif
@@ -267,7 +272,11 @@ void tgg_log_(const void* self, const char* fmt, ...) __attribute__((format(prin
 
 #if !defined(TGG_RUNTIME) && !defined(TGG_BUILTIN_MODULE)
 /* An address in the mod's library, which tells the port which mod calls. */
+#ifdef _WIN32
+__attribute__((selectany)) const char tgg_self_ = 0;
+#else
 __attribute__((weak, visibility("hidden"))) const char tgg_self_ = 0;
+#endif
 
 TGG_RECORD_(TGG_KIND_GAME_ABI, TGG_GAME_ABI, 0);
 TGG_RECORD_(TGG_KIND_TARGET, TGG_GAME_TARGET, 0);

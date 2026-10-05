@@ -15,6 +15,11 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+const char* tgg_plat_library_name(void)
+{
+    return "mod.so";
+}
+
 void* tgg_plat_load(const char* path, const char** error)
 {
     void* handle = dlopen(path, RTLD_NOW | RTLD_LOCAL);
@@ -76,20 +81,20 @@ static bool in_rel32(const uint8_t* from, const uint8_t* to)
     return delta >= INT32_MIN && delta <= INT32_MAX;
 }
 
-void* tgg_plat_alloc_near(const void* near, size_t size)
+void* tgg_plat_alloc_near(const void* anchor, size_t size)
 {
     const uintptr_t step = (uintptr_t) 16 << 20;
     const uintptr_t page = tgg_plat_page_size();
     for (uintptr_t i = 1; i <= 120; i++) {
         for (int sign = -1; sign <= 1; sign += 2) {
-            uintptr_t hint = (uintptr_t) near + (uintptr_t) sign * i * step;
+            uintptr_t hint = (uintptr_t) anchor + (uintptr_t) sign * i * step;
             hint &= ~(page - 1);
             void* p = mmap((void*) hint, size, PROT_READ | PROT_WRITE,
                 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
             if (p == MAP_FAILED) {
                 continue;
             }
-            if (in_rel32(near, p) && in_rel32(near, (uint8_t*) p + size)) {
+            if (in_rel32(anchor, p) && in_rel32(anchor, (uint8_t*) p + size)) {
                 return p;
             }
             munmap(p, size);
