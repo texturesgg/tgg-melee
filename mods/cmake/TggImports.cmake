@@ -1,0 +1,53 @@
+# Writes a mod's import object: what gives the game's functions and variables
+# the mod uses their addresses (tgg/import.h). tgg_add_mod runs it after the
+# mod's sources are compiled:
+#
+#   cmake -D nm=<nm> -D "objects=<a.o;b.o>" -D out=<imports.c> -P TggImports.cmake
+#
+# The sources are compiled with game_imports.h, which renames each game
+# function tgg_fn_<name> and turns each game variable into a pointer
+# tgg_gd_<name>, so what a mod uses of the game is exactly the undefined names
+# with those prefixes in its objects. The file defines each, with a record the
+# loader reads.
+foreach(var nm objects out)
+    if(NOT DEFINED ${var})
+        message(FATAL_ERROR "TggImports.cmake: -D ${var}=... is required")
+    endif()
+endforeach()
+
+set(functions)
+set(variables)
+foreach(object IN LISTS objects)
+    execute_process(COMMAND "${nm}" --undefined-only "${object}"
+        OUTPUT_VARIABLE undefined RESULT_VARIABLE failed ERROR_VARIABLE error)
+    if(failed)
+        message(FATAL_ERROR "TggImports.cmake: ${nm} failed on ${object}: ${error}")
+    endif()
+    string(REPLACE "\n" ";" lines "${undefined}")
+    foreach(line IN LISTS lines)
+        # A Mach-O symbol carries a leading underscore.
+        if(line MATCHES "^ *U _?tgg_fn_([A-Za-z0-9_]+)$")
+            list(APPEND functions "${CMAKE_MATCH_1}")
+        elseif(line MATCHES "^ *U _?tgg_gd_([A-Za-z0-9_]+)$")
+            list(APPEND variables "${CMAKE_MATCH_1}")
+        endif()
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES functions)
+list(REMOVE_DUPLICATES variables)
+list(SORT functions)
+list(SORT variables)
+
+set(text "/* Written by TggImports.cmake: this mod's use of the game (tgg/import.h). */\n#include \"tgg/import.h\"\n")
+foreach(name IN LISTS functions)
+    string(APPEND text "TGG_IMPORT_FN(${name})\n")
+endforeach()
+foreach(name IN LISTS variables)
+    string(APPEND text "TGG_IMPORT_DATA(${name})\n")
+endforeach()
+if(EXISTS "${out}")
+    file(READ "${out}" old)
+endif()
+if(NOT "${old}" STREQUAL "${text}")
+    file(WRITE "${out}" "${text}")
+endif()

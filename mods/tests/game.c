@@ -7,6 +7,7 @@
 #include <string.h>
 
 char g_trace[1024];
+int g_counter = 100;
 
 void trace(const char* fmt, ...)
 {

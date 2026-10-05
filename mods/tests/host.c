@@ -132,6 +132,9 @@ int main(int argc, char** argv)
                strstr(tgg_mods_refusal(gone_mod), "game.c:twice") != NULL &&
                strstr(tgg_mods_refusal(gone_mod), "no out-of-line body") != NULL,
         "a hook on a function the compiler inlined everywhere is refused, with the reason");
+    expect(g_counter == 122,
+        "a mod reaches a game function through a static initializer, and a game variable by "
+        "value and by address, through slots the loader filled");
     g_trace[0] = '\0';
 
     long (*volatile through_pointer)(long, long, long, long, long, long, long, long, long, long) =
@@ -185,7 +188,7 @@ int main(int argc, char** argv)
     const int n_state = tgg_mods_state(&state);
     expect(n_state == 3 && strcmp(state[0].name, "tgg:in_match") == 0 &&
                strcmp(state[1].name, "test.builtin:calls") == 0 &&
-               *(const long*) state[1].ptr == 1 &&
+               *(const long*) state[1].ptr == 2 &&
                strcmp(state[2].name, "test.a-stack:calls") == 0 &&
                state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2,
         "an accepted mod's or built-in module's declared state is listed, a refused mod's is "

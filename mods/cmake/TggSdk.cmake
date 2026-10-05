@@ -125,12 +125,13 @@ string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
 set(api_version "${api_major}.${CMAKE_MATCH_1}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
-foreach(header mod.h events.h glibc.h)
+foreach(header mod.h events.h glibc.h import.h)
     file(COPY_FILE "${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}"
         ONLY_IF_DIFFERENT)
 endforeach()
 file(COPY_FILE "${mod_cmake}" "${sdk}/TggMod.cmake" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${check_cmake}" "${sdk}/TggCheck.cmake" ONLY_IF_DIFFERENT)
+file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
 
 # The example mods, the template among them, to start from without the
 # repository. Only what the examples have: copies of removed files go.
@@ -233,7 +234,7 @@ write_if_changed("${sdk}/tgg-game-sdk.json"
   \"include_dirs\": ${include_dirs},
   \"definitions\": ${definitions},
   \"options\": ${options},
-  \"force_includes\": [\"include/tgg/glibc.h\"],
+  \"force_includes\": [\"include/tgg/game_imports.h\", \"include/tgg/glibc.h\"],
   \"libraries\": [\"m\"],
   \"glibc\": \"${glibc}\",
   \"symbols\": \"symbols.txt\"

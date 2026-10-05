@@ -10,6 +10,9 @@ double mix(float a, double b, int c, float d);
 
 void trace(const char* fmt, ...);
 
+/* A variable of the game, which mods read and write. */
+extern int g_counter;
+
 /* More than 16 bytes: returned through a hidden pointer. */
 typedef struct {
     long v[5];

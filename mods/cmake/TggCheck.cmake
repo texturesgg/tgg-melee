@@ -4,10 +4,12 @@
 #   cmake -D library=<mod.so> -D nm=<nm> -D symbols=<symbols.txt>
 #         -D glibc=<oldest glibc> -P TggCheck.cmake
 #
-# - Every symbol the library takes from the game must be one the game
-#   exports: a line of symbols.txt without "file.c:" and not marked "local".
-#   The GameCube SDK functions the game calls (OSReport, VIGetRetraceCount)
-#   are the port's own, and mods can't link against them.
+# - The library takes nothing from the game by name: every game function and
+#   variable a mod uses goes through its import object (tgg/import.h), which
+#   the loader fills. A symbol left undefined that isn't the C library's is a
+#   name the mod used without the SDK's headers, or one of the GameCube SDK
+#   functions the game calls (OSReport, VIGetRetraceCount), which are the
+#   port's own and not the mod's to call.
 # - No glibc symbol version may be newer than the oldest glibc the game runs
 #   on, or the mod would load where it was built and be refused on older
 #   systems.
@@ -41,18 +43,17 @@ foreach(line IN LISTS lines)
                 "${name} needs glibc ${CMAKE_MATCH_1}, and the game runs on glibc ${glibc} and later")
         endif()
     elseif(NOT version AND NOT name MATCHES "^(__gmon_start__|_ITM_.*)$")
-        # A weak one (the GameCube SDK headers declare some weak) would be
-        # NULL, and calling it would crash.
-        # A function line may carry flags (sret, inlined, sites=N) before "local".
-        string(FIND "${exported}" "\nfunc ${name}\n" func)
-        if(func EQUAL -1 AND name MATCHES "^[A-Za-z0-9_]+$")
-            if("${exported}" MATCHES "\nfunc ${name}( (sret|inlined|sites=[0-9]+))+\n")
-                set(func 0)
-            endif()
-        endif()
         string(FIND "${exported}" "\ndata ${name}\n" data)
-        string(FIND "${exported}" "\nfunc ${name} runtime\n" runtime)
-        if(func EQUAL -1 AND data EQUAL -1 AND runtime EQUAL -1)
+        string(FIND "${exported}" "\nfunc ${name} " func)
+        if(func EQUAL -1)
+            string(FIND "${exported}" "\nfunc ${name}\n" func)
+        endif()
+        if(NOT data EQUAL -1)
+            list(APPEND problems
+                "${name} is a game variable no header declares cleanly, so the mod cannot reach it by name: point at it with TGG_GAME_SYMBOL(pointer, \"${name}\")")
+        elseif(NOT func EQUAL -1)
+            list(APPEND problems "${name} is a game function the mod declared itself, outside the SDK")
+        else()
             list(APPEND problems "${name} isn't something the game exports (symbols.txt)")
         endif()
     endif()

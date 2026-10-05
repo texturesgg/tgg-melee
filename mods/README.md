@@ -12,7 +12,7 @@ include/tgg/builtin.h   how a module is built into the executable (not in the SD
 builtin/                the modules built into the executable (UCF, unlocks)
 src/                    the loader, the hook table, events and the x86-64 dispatcher
 cmake/                  how the port's build marks the game and writes the SDK
-tools/tgg_symbols.c     the game's symbol list and export list, from its objects
+tools/tgg_symbols.c     the game's symbol list, the table the loader hands mods, and the mods' header, from its objects
 tests/                  the runtime's tests, against a stand-in game
 examples/               example mods, each laid out as its own repository
 ```
@@ -36,7 +36,7 @@ Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_m
    refused or out of range is refused, and so is one that replaces a function an earlier
    mod replaces or imports something its provider doesn't export.
 5. The accepted libraries load (`dlopen`) in that order, their imports and game symbols are
-   filled, and each hooked function's entry pad becomes a jump to the dispatcher
+   filled (below), and each hooked function's entry pad becomes a jump to the dispatcher
    (`src/x86_64.S`). Every call reaches the hooks, direct or through a function pointer.
    The function's own code is never touched, so it stays callable as the original.
 6. The accepted mods' files are served through aurora's disc overlay; for a path more than
@@ -88,9 +88,39 @@ doesn't have is refused.
 inlined into their callers, and `-fno-ipa-sra -fno-ipa-cp-clone -fno-partial-inlining
 -fno-inline-functions-called-once -fno-inline-small-functions` so GCC doesn't make private
 copies of statics or inline small functions into their callers. It links the runtime into
-the executable and exports the game's global functions and variables (less the names libc
-and libm define), which mods link against. The executable keeps its symbol table, which
-the loader reads the first time a mod names a static.
+the executable with a table of the game's global functions and variables (less the names libc
+and libm define), which the loader fills mods' slots from; the executable exports nothing for
+mods to link against. It keeps its symbol table, which the loader reads the first time a mod
+names a static.
+
+## How a mod reaches the game
+
+A mod doesn't link against the game, and no operating system loader looks anything up in the
+executable: the loader hands over every address, the same way on every platform. Every mod
+source is compiled with `game_imports.h` (written by `tgg-symbols` into the SDK, described in
+`include/tgg/import.h`) first:
+
+- A game function keeps its name in the source and gets `tgg_fn_<name>` in the object file
+  (`#pragma redefine_extname`). The mod's import object defines that as one jump through a
+  slot, so calls and function pointers, static initializers included, work as written. The
+  cost of a call is that jump.
+- A game variable some header declares becomes a pointer in a slot, `tgg_gd_<name>`, with a
+  macro that dereferences it where the variable was. Reading, writing, taking the address and
+  arrays work as written; a static initializer holding the variable's address doesn't, since
+  that address isn't known until load. A name a header also uses as a field or parameter, or
+  that no header declares, gets no macro (`tgg-symbols` checks the headers), and a mod
+  reaches it with `TGG_GAME_SYMBOL`.
+
+`tgg_add_mod` compiles the sources to objects, reads the undefined `tgg_fn_` and `tgg_gd_`
+names from them (`cmake/TggImports.cmake`), writes the import object (one `TGG_IMPORT_FN` or
+`TGG_IMPORT_DATA` line each) and links it in. Each line becomes a slot and a kind 7 record,
+so the loader's check before loading (every symbol the game has) is the same one it makes for
+`TGG_GAME_SYMBOL`, and it fills the slot from the table after loading, before any mod code
+runs. The loader finds a symbol by name in that table (a binary search), or in the executable's
+symbol table for a static.
+
+A function's address in a mod is its jump, not the game's function, so comparing a mod's
+`foo` with a function pointer the game stored doesn't match. Calling it does.
 
 GCC's early inliner still inlines trivial functions, and a call the compiler inlined never
 reaches the entry pad. The loader refuses a hook on a static the compiler also copied
@@ -104,8 +134,8 @@ every call site has no symbol, and the loader says so instead of "not a symbol o
 
 `tgg_mod_game` also writes the SDK to `<build>/tgg-melee-sdk` on every build, rewriting only
 what changed (`cmake/TggSdk.cmake`): the game's headers, the game's source in `game/`, the mod
-API, `layout.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`, `TggMod.cmake`
-and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
+API, `layout.h`, `game_imports.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`,
+`TggMod.cmake`, `TggImports.cmake` and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
 and mods are rebuilt. The port's own headers (`host/`) aren't shipped and don't count.
 
 ## Testing

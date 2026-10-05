@@ -2,17 +2,22 @@
 /*
  * tgg-symbols: the game's symbols, from the archive of its objects.
  *
- *   tgg-symbols <game.a> --symbols <symbols.txt> --exports <exports.list>
- *               --hookinfo <hookinfo.c> [--exclude <lib.so>]... [--export <name>]...
+ *   tgg-symbols <game.a> --symbols <symbols.txt> --imports <game_imports.h>
+ *               --headers <dirs.txt> --hookinfo <hookinfo.c>
+ *               [--exclude <lib.so>]... [--export <name>]...
  *
  * symbols.txt goes in the SDK: every function and variable of the game a
  * mod can name, statics as "file.c:name", and the mod runtime's functions
  * (each --export name), so a mod's build can check the names it hooks and
- * the symbols it links against. exports.list is the linker's dynamic list for the executable: the
- * game's global functions and variables, which mods link against, and each
- * --export name. Names a library given with --exclude defines (libc and
- * libm) stay unexported, so libraries the game loads keep calling their
- * own.
+ * the symbols it links against. game_imports.h is what every mod source is
+ * compiled with (tgg/import.h says how it is used): it sends the game's
+ * functions and header-declared variables through slots the loader fills.
+ * hookinfo.c is linked into the executable and holds the table of the
+ * game's global functions and variables, by name, that the loader fills
+ * them from. Both cover the game's globals and each --export name, less the
+ * names a library given with --exclude defines (libc and libm), which mods
+ * keep taking from the C library. --headers names a file listing the
+ * include directories mods compile against, one per line.
  *
  * The objects' DWARF says which functions return a struct through a hidden
  * pointer ("sret") and which have call sites the compiler inlined
@@ -31,6 +36,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <ctype.h>
+#include <dirent.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 typedef struct {
@@ -574,19 +582,243 @@ static int by_name(const void* a, const void* b)
     return strcmp(((const sym*) a)->name, ((const sym*) b)->name);
 }
 
+/* ---- What mods import and what the executable exports -------------------- */
+
+static bool excluded(const char* name)
+{
+    return bsearch(&name, g_excluded, g_n_excluded, sizeof *g_excluded, by_string) != NULL;
+}
+
+static bool c_identifier(const char* s)
+{
+    if (!(isalpha((unsigned char) *s) || *s == '_')) {
+        return false;
+    }
+    for (; *s != '\0'; s++) {
+        if (!(isalnum((unsigned char) *s) || *s == '_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A global the loader can hand to mods: defined by the game, not by libc. */
+static bool shared_global(size_t i)
+{
+    const sym* s = &g_syms[i];
+    return s->global && !(i > 0 && strcmp(s->name, g_syms[i - 1].name) == 0) &&
+           !excluded(s->name) && c_identifier(s->name);
+}
+
+/* Which of the data names the game's headers declare, and cleanly: every
+ * occurrence of the name in a header is on a line after "extern". A data
+ * name is a macro in mods (tgg/import.h), so a header that also uses it as a
+ * field or a parameter would break; those, and names no header declares,
+ * stay out. */
+typedef struct {
+    const char* name;
+    int declared;
+    bool clashes;
+} data_name;
+
+static data_name* g_data;
+static size_t g_n_data;
+
+static int data_by_name(const void* a, const void* b)
+{
+    return strcmp(((const data_name*) a)->name, ((const data_name*) b)->name);
+}
+
+static void scan_header(const char* path)
+{
+    size_t size;
+    FILE* probe = fopen(path, "rb");
+    if (probe == NULL) {
+        return;
+    }
+    fclose(probe);
+    unsigned char* text = read_all(path, &size);
+    bool extern_seen = false;
+    for (size_t i = 0; i < size;) {
+        const unsigned char c = text[i];
+        if (c == '\n') {
+            extern_seen = false;
+            i++;
+        } else if (isalpha(c) || c == '_') {
+            size_t j = i;
+            while (j < size && (isalnum(text[j]) || text[j] == '_')) {
+                j++;
+            }
+            char token[256];
+            const size_t n = j - i;
+            if (n < sizeof token) {
+                memcpy(token, text + i, n);
+                token[n] = '\0';
+                if (strcmp(token, "extern") == 0) {
+                    extern_seen = true;
+                } else {
+                    data_name key = {token, 0, false};
+                    data_name* d = bsearch(&key, g_data, g_n_data, sizeof *g_data, data_by_name);
+                    if (d != NULL) {
+                        if (extern_seen) {
+                            d->declared++;
+                        } else {
+                            d->clashes = true;
+                        }
+                    }
+                }
+            }
+            i = j;
+        } else if (isdigit(c)) {
+            while (i < size && (isalnum(text[i]) || text[i] == '_' || text[i] == '.')) {
+                i++;
+            }
+        } else {
+            i++;
+        }
+    }
+    free(text);
+}
+
+static void scan_dir(const char* dir)
+{
+    DIR* d = opendir(dir);
+    if (d == NULL) {
+        return;
+    }
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') {
+            continue;
+        }
+        char path[4096];
+        snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        struct stat st;
+        if (stat(path, &st) != 0) {
+            continue;
+        }
+        const size_t n = strlen(e->d_name);
+        if (S_ISDIR(st.st_mode)) {
+            scan_dir(path);
+        } else if (n > 2 && strcmp(e->d_name + n - 2, ".h") == 0) {
+            scan_header(path);
+        }
+    }
+    closedir(d);
+}
+
+/* game_imports.h: the redirect every mod source is compiled with. A function
+ * keeps its name in the mod's source and gets another name in its object
+ * file, tgg_fn_<name>, which the mod's own import object defines as a jump
+ * through a slot the loader fills. A variable becomes a pointer in a slot the
+ * loader fills, tgg_gd_<name>, used where the variable was. */
+static void write_imports(const char* path, const char* dirs_file, char** extra, size_t n_extra)
+{
+    size_t n_data = 0;
+    for (size_t i = 0; i < g_n_syms; i++) {
+        if (!g_syms[i].func && shared_global(i)) {
+            n_data++;
+        }
+    }
+    g_data = xrealloc(NULL, (n_data + 1) * sizeof *g_data);
+    for (size_t i = 0; i < g_n_syms; i++) {
+        if (!g_syms[i].func && shared_global(i)) {
+            g_data[g_n_data++] = (data_name) {g_syms[i].name, 0, false};
+        }
+    }
+    qsort(g_data, g_n_data, sizeof *g_data, data_by_name);
+    size_t n_dirs;
+    unsigned char* dirs = read_all(dirs_file, &n_dirs);
+    dirs[n_dirs] = '\0';
+    for (char* line = strtok((char*) dirs, "\n"); line != NULL; line = strtok(NULL, "\n")) {
+        scan_dir(line);
+    }
+    free(dirs);
+
+    FILE* f = fopen(path, "w");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't write %s\n", path);
+        exit(1);
+    }
+    fprintf(f, "/* Written by tgg-symbols: how a mod reaches the game's functions and\n"
+               " * variables (tgg/import.h). Every mod source is compiled with this first. */\n"
+               "#ifndef TGG_GAME_IMPORTS_H\n#define TGG_GAME_IMPORTS_H\n");
+    for (size_t i = 0; i < g_n_syms; i++) {
+        if (g_syms[i].func && shared_global(i)) {
+            fprintf(f, "#pragma redefine_extname %s tgg_fn_%s\n", g_syms[i].name, g_syms[i].name);
+        }
+    }
+    for (size_t i = 0; i < n_extra; i++) {
+        fprintf(f, "#pragma redefine_extname %s tgg_fn_%s\n", extra[i], extra[i]);
+    }
+    for (size_t i = 0; i < g_n_data; i++) {
+        if (g_data[i].declared > 0 && !g_data[i].clashes) {
+            fprintf(f, "#define %s (*tgg_gd_%s)\n", g_data[i].name, g_data[i].name);
+        }
+    }
+    fprintf(f, "#endif\n");
+    fclose(f);
+}
+
+typedef struct {
+    const char* name;
+} table_name;
+
+static int table_by_name(const void* a, const void* b)
+{
+    return strcmp(((const table_name*) a)->name, ((const table_name*) b)->name);
+}
+
+/* The table the executable links: every global function and variable of the
+ * game by name, sorted, which the loader fills mods' slots from. Linked in,
+ * so the executable needs no export table and no symbol lookup by the
+ * operating system's loader. */
+static void write_table(FILE* f, char** extra, size_t n_extra)
+{
+    size_t n = n_extra;
+    for (size_t i = 0; i < g_n_syms; i++) {
+        n += shared_global(i);
+    }
+    table_name* names = xrealloc(NULL, (n + 1) * sizeof *names);
+    size_t k = 0;
+    for (size_t i = 0; i < g_n_syms; i++) {
+        if (shared_global(i)) {
+            names[k++].name = g_syms[i].name;
+        }
+    }
+    for (size_t i = 0; i < n_extra; i++) {
+        names[k++].name = extra[i];
+    }
+    qsort(names, k, sizeof *names, table_by_name);
+    fprintf(f, "\n/* Every global of the game mods may use, by name. */\n"
+               "typedef struct {\n    const char* name;\n    const void* addr;\n} tgg_game_entry;\n");
+    for (size_t i = 0; i < k; i++) {
+        fprintf(f, "extern char %s[];\n", names[i].name);
+    }
+    fprintf(f, "const tgg_game_entry tgg_game_table[] = {\n");
+    for (size_t i = 0; i < k; i++) {
+        fprintf(f, "    {\"%s\", %s},\n", names[i].name, names[i].name);
+    }
+    fprintf(f, "    {0, 0},\n};\nconst unsigned long tgg_game_table_count = %zu;\n", k);
+    free(names);
+}
+
 int main(int argc, char** argv)
 {
     const char* archive = NULL;
     const char* symbols = NULL;
-    const char* exports = NULL;
+    const char* imports = NULL;
+    const char* headers = NULL;
     const char* hookinfo = NULL;
     char** extra = NULL;
     size_t n_extra = 0;
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--symbols") == 0 && i + 1 < argc) {
             symbols = argv[++i];
-        } else if (strcmp(argv[i], "--exports") == 0 && i + 1 < argc) {
-            exports = argv[++i];
+        } else if (strcmp(argv[i], "--imports") == 0 && i + 1 < argc) {
+            imports = argv[++i];
+        } else if (strcmp(argv[i], "--headers") == 0 && i + 1 < argc) {
+            headers = argv[++i];
         } else if (strcmp(argv[i], "--hookinfo") == 0 && i + 1 < argc) {
             hookinfo = argv[++i];
         } else if (strcmp(argv[i], "--exclude") == 0 && i + 1 < argc) {
@@ -597,13 +829,13 @@ int main(int argc, char** argv)
         } else if (archive == NULL && argv[i][0] != '-') {
             archive = argv[i];
         } else {
-            fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --exports <out> "
+            fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --imports <out> --headers <dirs.txt> "
                             "--hookinfo <out> [--exclude <lib.so>]... [--export <name>]...\n");
             return 2;
         }
     }
-    if (archive == NULL || symbols == NULL || exports == NULL || hookinfo == NULL) {
-        fprintf(stderr, "tgg-symbols: an archive, --symbols, --exports and --hookinfo are required\n");
+    if (archive == NULL || symbols == NULL || imports == NULL || headers == NULL || hookinfo == NULL) {
+        fprintf(stderr, "tgg-symbols: an archive, --symbols, --imports, --headers and --hookinfo are required\n");
         return 2;
     }
     read_archive(archive);
@@ -681,26 +913,9 @@ int main(int argc, char** argv)
         i = j;
     }
     fprintf(f, "    {0, 0, 0},\n};\nconst unsigned long tgg_hookinfo_inlined_count = %zu;\n", n_gone);
+    write_table(f, extra, n_extra);
     fclose(f);
 
-    f = fopen(exports, "w");
-    if (f == NULL) {
-        fprintf(stderr, "tgg-symbols: can't write %s\n", exports);
-        return 1;
-    }
-    fprintf(f, "{\n");
-    for (size_t i = 0; i < n_extra; i++) {
-        fprintf(f, "  %s;\n", extra[i]);
-    }
-    for (size_t i = 0; i < g_n_syms; i++) {
-        const sym* s = &g_syms[i];
-        if (!s->global || (i > 0 && strcmp(s->name, g_syms[i - 1].name) == 0) ||
-            bsearch(&s->name, g_excluded, g_n_excluded, sizeof *g_excluded, by_string) != NULL) {
-            continue;
-        }
-        fprintf(f, "  %s;\n", s->name);
-    }
-    fprintf(f, "};\n");
-    fclose(f);
+    write_imports(imports, headers, extra, n_extra);
     return 0;
 }

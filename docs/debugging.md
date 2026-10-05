@@ -46,7 +46,8 @@ other mod, carries on. What the messages mean:
 | `built for game layout X, this game is Y; rebuild it` | The port changed since you built the mod. Rebuild the mod against the current `build/tgg-melee-sdk`. |
 | `built against mod API X, this game has Y` | The same: rebuild against the current SDK. |
 | `its library wasn't built against this game's SDK` | Build with `tgg_add_mod` from the SDK, or include `tgg/mod.h` in at least one source file. |
-| `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't export, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. `tgg_add_mod` catches this when it builds the mod. |
+| `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't have, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. `tgg_add_mod` catches this when it builds the mod. |
+| `can't find X: it is not a symbol of the game` | The mod was built against a game that had `X` and this one doesn't: rebuild against the current SDK. |
 | `can't hook X: it is not a symbol of the game` | A misspelled `_NAMED` string, or a function the port doesn't build. Check `symbols.txt`. |
 | `can't hook X: it is static in more than one file; name it file.c:symbol` | Use `"file.c:X"`. |
 | `can't hook X: it has no entry pad (it isn't game code, or isn't a function)` | Only the game's own functions can be hooked ([hooks](hooks.md#what-cant-be-hooked)). |

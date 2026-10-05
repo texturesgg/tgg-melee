@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Finding the game's symbols by name, static ones included.
  *
- * Exported symbols come from the dynamic linker. A static function or
- * variable is not exported, so the runtime reads the executable's own
- * symbol table (.symtab) the first time a mod names one. Statics are local
+ * Global symbols come from the table the build links into the executable
+ * (hookinfo.c), found by name. A static function or variable is not in it, so
+ * the runtime reads the executable's own symbol table (.symtab) the first
+ * time a mod names one. Statics are local
  * to their source file and many names repeat across files, so a static is
  * named "file.c:symbol", after the file entry the compiler wrote into the
  * table. A plain name that isn't exported is accepted when exactly one
@@ -31,6 +32,33 @@ typedef struct {
 } symtab;
 
 static symtab g_symtab;
+
+/* The game's global functions and variables, sorted by name (hookinfo.c). */
+typedef struct {
+    const char* name;
+    const void* addr;
+} game_entry;
+extern const game_entry tgg_game_table[];
+extern const unsigned long tgg_game_table_count;
+
+static const void* table_find(const char* name)
+{
+    unsigned long lo = 0;
+    unsigned long hi = tgg_game_table_count;
+    while (lo < hi) {
+        const unsigned long mid = lo + (hi - lo) / 2;
+        const int c = strcmp(tgg_game_table[mid].name, name);
+        if (c == 0) {
+            return tgg_game_table[mid].addr;
+        }
+        if (c < 0) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    return NULL;
+}
 
 static int read_at(int fd, void* buf, size_t n, off_t at)
 {
@@ -136,9 +164,9 @@ const char* tgg_game_symbol_clone(const char* symbol)
 {
     static const char* const kinds[] = {"constprop.", "isra.", "part."};
     const char* colon = strchr(symbol, ':');
-    if (colon == NULL && dlsym(RTLD_DEFAULT, symbol) != NULL) {
-        /* Exported functions are interposable: callers always enter through
-         * the name, and any .part copy is called from inside it. */
+    if (colon == NULL && table_find(symbol) != NULL) {
+        /* A global function is entered by its name from every call, and any
+         * .part copy is called from inside it. */
         return NULL;
     }
     if (!g_symtab.loaded) {
@@ -193,14 +221,9 @@ const void* tgg_game_symbol(const char* symbol, const char** why)
 {
     const char* colon = strchr(symbol, ':');
     if (colon == NULL) {
-        void* exported = dlsym(RTLD_DEFAULT, symbol);
-        if (exported != NULL) {
-            Dl_info info;
-            if (dladdr(exported, &info) == 0 || info.dli_fbase != tgg_game_base()) {
-                *why = "is not a symbol of the game";
-                return NULL;
-            }
-            return exported;
+        const void* global = table_find(symbol);
+        if (global != NULL) {
+            return global;
         }
     }
     if (!g_symtab.loaded) {
@@ -270,7 +293,7 @@ void tgg_game_hookinfo(const char* symbol, bool* sret, unsigned* sites)
     *sret = false;
     *sites = 0;
     const hookinfo* h = hookinfo_find(tgg_hookinfo_table, tgg_hookinfo_count, symbol);
-    if (h == NULL && strchr(symbol, ':') == NULL && dlsym(RTLD_DEFAULT, symbol) == NULL) {
+    if (h == NULL && strchr(symbol, ':') == NULL && table_find(symbol) == NULL) {
         /* A plain name that is the one static with it: the table names it
          * after its file. */
         if (!g_symtab.loaded) {
