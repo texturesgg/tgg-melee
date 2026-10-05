@@ -60,7 +60,7 @@ int main(int argc, char** argv)
     /* What the port's host does for a file that can affect play */
     for (int i = 0; i < tgg_mods_count(); i++) {
         if (strcmp(tgg_mods_id(i), "test.n-stage") == 0) {
-            tgg_mods_mark_counted(i);
+            tgg_mods_mark_counted(i, "files that can affect play");
         }
     }
     tgg_mods_resolve();

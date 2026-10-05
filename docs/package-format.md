@@ -83,11 +83,19 @@ symbols.txt           the game's symbols, below
 TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 TggCheck.cmake        the check tgg_add_mod runs on each library it builds
 examples/             the example mods, the template among them
+docs/                 these docs
+builtin/              the sources of the game's built-in modules, as worked examples
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
 include/tgg/          the mod API (mod.h, events.h), layout.h and glibc.h
 ```
+
+The docs in `docs/` are the repository's `docs/`, copied on every build, so the SDK archive
+carries them. A link that leaves the docs folder goes to the SDK's own copy of the same
+thing, one folder up from `docs/` as in the repository: the repository's `mods/examples`,
+`mods/include/tgg`, `game/src` and `mods/builtin` are `examples/`, `include/tgg/`, `game/`
+and `builtin/` in the SDK, and the build rewrites those links when it copies the pages.
 
 A build tool reads `tgg-game-sdk.json`:
 
@@ -189,10 +197,14 @@ A mod is counted, which puts it in the mod-set id, when it has code (a library; 
 built-in module always does), or when one of its files can affect play. Every
 file does except the menu and trophy archives in the disc's root (`Mn*.dat`,
 `Mn*.usd`, `Ty*.dat`, `Ty*.usd`), so a costume (`PlMrNr.dat`) counts: its
-skeleton places the bones that hit and hurt boxes are measured from. A mod a
-counted mod depends on is counted too. The log gives each mod's class and why,
-as `counted: code`, `counted: files that can affect play`, `counted: a
-dependency of <id>` or `free: data only`.
+skeleton places the bones that hit and hurt boxes are measured from, unless the
+costume differs from the disc's file only in meshes, materials, textures and the
+like: the host compares the two joint trees (the converter library's
+`tgg_costume_check`) and a costume it can't read, or that differs in the tree,
+counts. A mod a counted mod depends on is counted too. The log gives each mod's
+class and why, as `counted: code`, `counted: files that can affect play`,
+`counted: costume changes <file>'s <what>`, `counted: a dependency of <id>`,
+`free: costume textures only` or `free: data only`.
 
 ## Installed layout
 

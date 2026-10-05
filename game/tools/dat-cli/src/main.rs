@@ -21,6 +21,10 @@ enum Commands {
 
     /// Write archives in the layout a 64-bit little-endian build reads
     Convert(cmd::convert::Args),
+
+    /// Check whether a costume file differs from the disc's only in what
+    /// cannot affect play
+    Costume(cmd::costume::Args),
 }
 
 fn main() -> Result<()> {
@@ -30,6 +34,7 @@ fn main() -> Result<()> {
         Commands::Symbols(args) => cmd::symbols::run(args),
         Commands::Samples(args) => cmd::samples::run(args),
         Commands::Convert(args) => cmd::convert::run(args),
+        Commands::Costume(args) => cmd::costume::run(args),
     };
     // Output piped into e.g. `head` ends early; that's not an error
     match result {

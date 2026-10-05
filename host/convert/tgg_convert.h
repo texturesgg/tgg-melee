@@ -56,6 +56,16 @@ int64_t tgg_convert_file(const TggConvert* ctx, const char* name,
  * only those */
 bool tgg_convert_is_archive_name(const char* name);
 
+/* Whether a mod's costume file (`modded`) differs from the disc's file of the
+ * same name (`vanilla`) only in what cannot affect play: meshes, materials,
+ * textures and colors, not the joint tree the simulation measures bones
+ * from. Returns 1 for yes. Returns 0 when it may affect play or can't be
+ * read, with a short noun phrase in `why` for what differs. Returns -1 when
+ * the disc's file isn't a costume, so there is nothing to compare. */
+int tgg_costume_check(const uint8_t* vanilla, size_t vanilla_len,
+                      const uint8_t* modded, size_t modded_len, char* why,
+                      size_t why_len);
+
 /* Hash of an archive's disc bytes, as packs are keyed (64-bit FNV-1a) */
 uint64_t tgg_hash(const uint8_t* bytes, size_t len);
 

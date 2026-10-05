@@ -55,9 +55,15 @@ nothing proves a save can't reach a match.
 that can differ between players are the menu and trophy archives (`Mn*.dat`, `Mn*.usd`,
 `Ty*.dat`, `Ty*.usd`, in the disc's root). Only menu code loads them, outside a match, and
 what the menus pick reaches a match as fighter, stage and costume numbers. Every other file
-counts, and so does the mod that replaces it. That includes costumes: a costume file holds
-the fighter's skeleton, and the bones are where hit and hurt boxes are measured from, so a
-different one can change what hits what. See [files and assets](files-and-assets.md#files-and-netplay).
+counts, and so does the mod that replaces it.
+
+The one exception is a costume that only changes how the fighter looks. A costume file
+(`PlMrNr.dat`) holds the fighter's skeleton, and the bones are where hit and hurt boxes are
+measured from, so the game compares each costume you replace with the disc's. If the joint
+tree is the same (its shape, each joint's flags and rest transform, its reference objects)
+and only meshes, materials, textures, colors and material animation differ, nothing in a
+match can read the difference, and the costume is free. If anything else differs, or the game
+can't read something, the costume counts. See [files and assets](files-and-assets.md#files-and-netplay).
 
 **A mod that a counted mod depends on counts too**, since its code may read what it
 provides.
@@ -69,7 +75,9 @@ mods: tgg.ucf 0.84.0 (built in, counted: code)
 mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.damage-log 0.2.0 (counted: code)
 mods: me.menu-art 1.0.0 (free: data only)
+mods: me.mario-recolor 1.0.0 (free: costume textures only)
 mods: me.stage-skin 1.0.0 (counted: files that can affect play)
+mods: me.big-mario 1.0.0 (counted: costume changes PlMrNr.dat's joint transforms (joint 1))
 mods: me.combo-art 1.0.0 (counted: a dependency of me.combo-counter)
 ```
 

@@ -41,9 +41,13 @@ bool tgg_mods_builtin(int mod);
 bool tgg_mods_refused(int mod);
 void tgg_mods_refuse(int mod, const char* why);
 /* The host found a file of the mod that can affect play (an override of a
- * file other than the few kinds netplay peers may differ on), so the mod
- * counts toward the mod-set id even without code. */
-void tgg_mods_mark_counted(int mod);
+ * file other than the kinds netplay peers may differ on), so the mod counts
+ * toward the mod-set id even without code. `why` is what the log says. */
+void tgg_mods_mark_counted(int mod, const char* why);
+/* The host found a file of the mod that is free because of what it checked,
+ * such as a costume that only changes textures; the log says `what` for a mod
+ * that stays free. */
+void tgg_mods_note_free(int mod, const char* what);
 /* Whether the mod is in the mod-set id: any mod with code (a built-in module
  * included), a mod of files alone with a file that can affect play, and what
  * a counted mod depends on. Final after tgg_mods_load. */

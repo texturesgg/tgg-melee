@@ -52,6 +52,11 @@ typedef struct Entry {
     uint8_t sha256[32];
     char error[512];
     char warning[512];
+    /* Costume check (a root-level Pl*.dat or Pl*.usd that replaces the
+     * disc's): what the converter library made of its difference from the
+     * disc's file */
+    bool costume_free;
+    char costume_why[160];
 } Entry;
 
 typedef struct Scan {
@@ -64,12 +69,13 @@ typedef struct Scan {
  * Only menu code and the trophy gallery load them, outside a match, and what
  * the menus choose reaches a match as fighter, stage and costume numbers.
  * Every other file can affect play, so a mod overriding one counts toward the
- * mod-set id, and so does the file. Costumes (PlMrNr.dat) are among them: a
- * costume archive holds the fighter's joint tree, whose rest transforms place
- * the bones that hit and hurt capsules are measured from
- * (ftColl_8007AD18 and lbColl_80008428 call lb_8000B1CC with the bone). Effects
- * and sound banks stay out of the list because nothing shows they can't reach
- * the simulation. */
+ * mod-set id, and so does the file, with one exception that takes a look at
+ * the file (costume_free). Costumes (PlMrNr.dat) are in that class: a costume
+ * archive holds the fighter's joint tree, whose rest transforms place the
+ * bones that hit and hurt capsules are measured from (ftColl_8007AD18 and
+ * lbColl_80008428 call lb_8000B1CC with the bone). Effects and sound banks
+ * stay out of the list because nothing shows they can't reach the
+ * simulation. */
 static bool is_free_path(const char* disc_path)
 {
     static const char* const patterns[] = {
@@ -85,6 +91,17 @@ static bool is_free_path(const char* disc_path)
         }
     }
     return false;
+}
+
+/* The disc's costumes and other fighter files: the ones costume_free can clear */
+static bool is_costume_candidate(const char* disc_path)
+{
+    if (strchr(disc_path + 1, '/') != NULL) {
+        return false;
+    }
+    const char* name = disc_path + 1;
+    return fnmatch("Pl*.dat", name, FNM_CASEFOLD) == 0 ||
+           fnmatch("Pl*.usd", name, FNM_CASEFOLD) == 0;
 }
 
 static char* join(const char* a, const char* b, const char* c)
@@ -308,6 +325,37 @@ static void convert_entry(size_t k, void* user)
     tgg_pack_free(mine.pack);
 }
 
+/* Whether a costume the mod replaces differs from the disc's only in what
+ * can't affect play, by the converter library's comparison. A file that
+ * can't be read counts. */
+static void check_costume(size_t k, void* user)
+{
+    Job* job = user;
+    Entry* e = &job->entries[job->index[k]];
+    size_t vanilla_size;
+    uint8_t* vanilla = host_disc_read(e->disc_path, &vanilla_size);
+    uint8_t* modded = read_host_file(e->host_path, e->size);
+    if (vanilla != NULL && modded != NULL) {
+        char why[sizeof(e->costume_why)] = "layout";
+        int verdict = tgg_costume_check(vanilla, vanilla_size, modded, e->size,
+                                        why, sizeof(why));
+        if (verdict > 0) {
+            e->costume_free = true;
+        } else if (verdict == 0) {
+            snprintf(e->costume_why, sizeof(e->costume_why),
+                     "costume changes %s's %s", e->convert_name, why);
+        }
+    }
+    free(vanilla);
+    free(modded);
+}
+
+/* Whether the file counts toward the mod-set id */
+static bool file_counts(const Entry* e)
+{
+    return !e->asset && !is_free_path(e->disc_path) && !e->costume_free;
+}
+
 /* The overlay */
 
 static void* overlay_open(void* userdata)
@@ -463,6 +511,19 @@ void host_mods_load(const TggConvert* ctx)
     Job job = { ctx, scan.entries, index, cache_dir, suffix };
     host_parallel(jobs, convert_entry, &job);
 
+    /* A costume that converted: does it differ from the disc's only in
+     * textures and the like? */
+    size_t costumes = 0;
+    for (size_t i = 0; i < scan.count; i++) {
+        Entry* e = &scan.entries[i];
+        if (!e->asset && e->ok && e->convertible &&
+            is_costume_candidate(e->disc_path))
+        {
+            index[costumes++] = i;
+        }
+    }
+    host_parallel(costumes, check_costume, &job);
+
     /* A mod whose own archive or a file that can affect play didn't convert
      * can't run as made, so it's refused whole; a menu or trophy override that
      * didn't convert leaves the disc's file in its place. A mod overriding a
@@ -475,8 +536,12 @@ void host_mods_load(const TggConvert* ctx)
                      e->error);
             tgg_mods_refuse(e->mod, why);
         }
-        if (!e->asset && !is_free_path(e->disc_path)) {
-            tgg_mods_mark_counted(e->mod);
+        if (file_counts(e)) {
+            tgg_mods_mark_counted(e->mod, e->costume_why[0] != '\0'
+                                              ? e->costume_why
+                                              : "files that can affect play");
+        } else if (e->costume_free) {
+            tgg_mods_note_free(e->mod, "costume textures only");
         }
     }
 
@@ -553,7 +618,7 @@ void host_mods_load(const TggConvert* ctx)
         }
         /* Every file of a counted mod enters the id: its code may read any of
          * them */
-        if (tgg_mods_counted(e->mod) || (!e->asset && !is_free_path(e->disc_path))) {
+        if (tgg_mods_counted(e->mod) || file_counts(e)) {
             tgg_mods_add_counted_file(e->disc_path, e->sha256);
         }
     }

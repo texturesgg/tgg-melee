@@ -44,7 +44,9 @@ typedef struct mod {
     char* lib; /* the library's path, or NULL for a mod of files alone */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
     bool counted;
-    const char* why_counted; /* a literal, or NULL while free */
+    const char* why_counted; /* a literal, or why_buf, or NULL while free */
+    char why_buf[200];       /* the host's reason for a counted file */
+    char free_note[64];      /* what the host found that kept a mod free, or "" */
     char needed_by[TGG_ID_MAX + 1]; /* for a counted dependency */
     bool builtin;      /* compiled into the executable: no library, no folder */
     const char* self;  /* a built-in module's address for tgg_log */
@@ -890,9 +892,21 @@ void tgg_mods_refuse(int i, const char* why)
     refuse(&g_mods[i], "%s", why);
 }
 
-void tgg_mods_mark_counted(int i)
+void tgg_mods_mark_counted(int i, const char* why)
 {
-    count(&g_mods[i], "files that can affect play");
+    mod* m = &g_mods[i];
+    if (!m->counted) {
+        snprintf(m->why_buf, sizeof m->why_buf, "%s", why);
+    }
+    count(m, m->why_buf);
+}
+
+void tgg_mods_note_free(int i, const char* what)
+{
+    mod* m = &g_mods[i];
+    if (m->free_note[0] == '\0') {
+        snprintf(m->free_note, sizeof m->free_note, "%s", what);
+    }
 }
 
 bool tgg_mods_counted(int i)
@@ -1193,7 +1207,8 @@ void tgg_mods_load(void)
             tgg_mods_log("%s %s (%scounted: %s%s)", m->id, m->version,
                 m->builtin ? "built in, " : "", m->why_counted, m->needed_by);
         } else {
-            tgg_mods_log("%s %s (free: data only)", m->id, m->version);
+            tgg_mods_log("%s %s (free: %s)", m->id, m->version,
+                m->free_note[0] != '\0' ? m->free_note : "data only");
         }
     }
     tgg_hooks_apply(g_skippable);

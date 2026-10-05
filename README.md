@@ -55,7 +55,8 @@ a draft GitHub release (`.github/workflows/release.yml`):
   35 and newer) and what any desktop has: X11 or Wayland, a Vulkan driver, PulseAudio or
   ALSA, and udev. zlib and zstd come with it, in `lib/`.
 - `tgg-melee-sdk-<version>-x86_64-linux.tar.gz`: the SDK for that build, with the game's
-  source in `game/`. Mods build against it with `-DTGG_SDK=<the unpacked folder>`.
+  source in `game/` and the mod docs in `docs/`. Mods build against it with
+  `-DTGG_SDK=<the unpacked folder>`.
 - `tgg-melee-<version>-x86_64-linux-debug.tar.gz`: the debug info, `tgg-melee.debug`.
   Unpack it over the game and gdb finds it.
 - `release.json` (the version, layout id, the GCC and nixpkgs revision it was built with,
