@@ -88,5 +88,7 @@ void host_run_controls_frame(unsigned frame);
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
 void host_vi_begin(void);
+/* Prints the TGG_FRAME_STATS summary so far, if any. */
+void host_frame_stats_report(void);
 
 #endif

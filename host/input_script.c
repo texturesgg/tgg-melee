@@ -136,6 +136,8 @@ void host_input_script_frame(unsigned frame)
  *                             frame as %u) at each listed frame, after
  *                             giving the frame time to reach the screen
  *   TGG_FRAME_TRACE=1         log the retrace count every 300 frames
+ *   TGG_FRAME_STATS=<a>-<b>   report the game thread's time per frame over
+ *                             frames a to b (sdk/vi.c)
  */
 void host_run_controls_frame(unsigned frame)
 {
@@ -175,6 +177,7 @@ void host_run_controls_frame(unsigned frame)
         next_shot++;
     }
     if (exit_frame != 0 && frame >= exit_frame) {
+        host_frame_stats_report();
         fprintf(stderr, "exit at frame %u\n", frame);
         fflush(stderr);
         _exit(0);

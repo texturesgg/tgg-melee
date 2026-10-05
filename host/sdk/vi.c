@@ -6,7 +6,12 @@
  * frame boundary: end the frame, handle window events, pace to the NTSC
  * field rate, run the retrace callbacks and alarms, start the next frame.
  */
+#include <linux/perf_event.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "host.h"
 #include <aurora/aurora.h>
@@ -26,10 +31,144 @@ static void* current_fb;
 static bool in_frame;
 static u64 next_field_ns;
 
+/* TGG_FRAME_STATS=<first>-<last>: how much the game thread works on each
+ * frame, from the start of the frame to the game waiting for the retrace
+ * (so neither the pacing wait nor aurora_end_frame): wall time, the
+ * thread's CPU time, and, where the kernel lets a process count its own,
+ * the instructions and cycles it ran in user space. Instructions barely
+ * depend on what else the machine is doing, so they show small changes to
+ * the game's code. Reported when the frame count reaches <last> or the run
+ * exits there. */
+enum { STAT_WALL, STAT_CPU, STAT_INSNS, STAT_CYCLES, STAT_COUNT };
+
+static struct {
+    unsigned first, last, count;
+    int perf_fd[2]; /* instructions, cycles; -1 when unavailable */
+    u64 start[STAT_COUNT];
+    u64* samples[STAT_COUNT];
+} stats;
+
+static u64 thread_cpu_ns(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts);
+    return (u64) ts.tv_sec * 1000000000ull + (u64) ts.tv_nsec;
+}
+
+static int perf_open(u64 config)
+{
+    struct perf_event_attr attr = {
+        .type = PERF_TYPE_HARDWARE,
+        .size = sizeof(attr),
+        .config = config,
+        .exclude_kernel = 1,
+        .exclude_hv = 1,
+    };
+    return (int) syscall(SYS_perf_event_open, &attr, 0, -1, -1, 0);
+}
+
+static u64 perf_read(int fd)
+{
+    u64 value = 0;
+    return fd >= 0 && read(fd, &value, sizeof(value)) == sizeof(value) ? value : 0;
+}
+
+static void stats_now(u64 out[STAT_COUNT])
+{
+    out[STAT_WALL] = SDL_GetTicksNS();
+    out[STAT_CPU] = thread_cpu_ns();
+    out[STAT_INSNS] = perf_read(stats.perf_fd[0]);
+    out[STAT_CYCLES] = perf_read(stats.perf_fd[1]);
+}
+
+static int by_value(const void* a, const void* b)
+{
+    u64 x = *(const u64*) a, y = *(const u64*) b;
+    return x < y ? -1 : x > y;
+}
+
+static void stats_summary(const char* what, const char* unit, double scale,
+                          u64* v, unsigned n)
+{
+    u64 sum = 0;
+    for (unsigned i = 0; i < n; i++) {
+        sum += v[i];
+    }
+    qsort(v, n, sizeof(*v), by_value);
+    fprintf(stderr,
+            "frame stats: %s: mean %.1f %s, median %.1f %s, p95 %.1f %s\n",
+            what, (double) sum / n / scale, unit, (double) v[n / 2] / scale,
+            unit, (double) v[n * 95 / 100] / scale, unit);
+}
+
+void host_frame_stats_report(void)
+{
+    if (stats.count == 0) {
+        return;
+    }
+    fprintf(stderr, "frame stats: frames %u-%u (%u)\n", stats.first,
+            stats.first + stats.count - 1, stats.count);
+    stats_summary("wall", "us", 1e3, stats.samples[STAT_WALL], stats.count);
+    stats_summary("thread cpu", "us", 1e3, stats.samples[STAT_CPU],
+                  stats.count);
+    if (stats.perf_fd[0] >= 0) {
+        stats_summary("instructions", "k", 1e3, stats.samples[STAT_INSNS],
+                      stats.count);
+    }
+    if (stats.perf_fd[1] >= 0) {
+        stats_summary("cycles", "k", 1e3, stats.samples[STAT_CYCLES],
+                      stats.count);
+    }
+    stats.count = 0;
+    stats.last = 0;
+}
+
+static void stats_frame_end(void)
+{
+    if (stats.last == 0 || retrace_count < stats.first) {
+        return;
+    }
+    u64 now[STAT_COUNT];
+    stats_now(now);
+    for (int i = 0; i < STAT_COUNT; i++) {
+        stats.samples[i][stats.count] = now[i] - stats.start[i];
+    }
+    stats.count++;
+    if (retrace_count >= stats.last) {
+        host_frame_stats_report();
+    }
+}
+
+static void stats_frame_begin(void)
+{
+    static int initialized;
+    if (!initialized) {
+        initialized = 1;
+        const char* env = getenv("TGG_FRAME_STATS");
+        if (env != NULL &&
+            sscanf(env, "%u-%u", &stats.first, &stats.last) == 2 &&
+            stats.last > stats.first)
+        {
+            for (int i = 0; i < STAT_COUNT; i++) {
+                stats.samples[i] =
+                    calloc(stats.last - stats.first + 1, sizeof(u64));
+            }
+            stats.perf_fd[0] = perf_open(PERF_COUNT_HW_INSTRUCTIONS);
+            stats.perf_fd[1] = perf_open(PERF_COUNT_HW_CPU_CYCLES);
+        } else {
+            stats.last = 0;
+        }
+    }
+    if (stats.last != 0) {
+        stats_now(stats.start);
+    }
+}
+
 void host_vi_begin(void)
 {
     in_frame = aurora_begin_frame();
     next_field_ns = SDL_GetTicksNS() + FIELD_NS;
+    stats_frame_begin();
 }
 
 static void handle_events(void)
@@ -46,6 +185,7 @@ static void handle_events(void)
 
 void VIWaitForRetrace(void)
 {
+    stats_frame_end();
     if (in_frame) {
         aurora_end_frame();
         in_frame = false;
@@ -85,6 +225,7 @@ void VIWaitForRetrace(void)
         post_retrace(retrace_count);
     }
     in_frame = aurora_begin_frame();
+    stats_frame_begin();
 }
 
 u32 VIGetRetraceCount(void)
