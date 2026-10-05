@@ -10,6 +10,9 @@ double mix(float a, double b, int c, float d);
 
 void trace(const char* fmt, ...);
 
+/* Returns x + 1. */
+int answer(int x);
+
 /* Calls game.c's static scaled(x), which multiplies by game.c's static
  * level. */
 int call_static(int x);

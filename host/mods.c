@@ -357,16 +357,18 @@ static void prune_cache(const char* dir, const char* suffix)
 
 void host_mods_load(const TggConvert* ctx)
 {
+    /* Without a mods folder the game still runs the built-in modules */
     const char* root = host_mods_dir();
-    if (!is_dir(root)) {
-        return;
-    }
+    const bool have_dir = is_dir(root);
     struct timespec start;
     clock_gettime(CLOCK_MONOTONIC, &start);
 
-    /* Manifests, and the records of each mod's library, read from the file */
-    printf("mods: loading from %s\n", root);
-    int mod_count = tgg_mods_scan(root);
+    /* The built-in modules, then the manifests and the records of each
+     * mod's library, read from the file */
+    if (have_dir) {
+        printf("mods: loading from %s\n", root);
+    }
+    int mod_count = tgg_mods_scan(have_dir ? root : NULL);
     if (mod_count == 0) {
         return;
     }
@@ -381,8 +383,8 @@ void host_mods_load(const TggConvert* ctx)
 
     Scan scan = { 0 };
     for (int mod = 0; mod < mod_count; mod++) {
-        if (tgg_mods_refused(mod)) {
-            continue;
+        if (tgg_mods_refused(mod) || tgg_mods_builtin(mod)) {
+            continue; /* a built-in module has no folder */
         }
         char* files = join(tgg_mods_path(mod), "files", NULL);
         char* assets = join(tgg_mods_path(mod), "assets", NULL);

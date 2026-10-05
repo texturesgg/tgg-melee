@@ -6,6 +6,7 @@
 #include "tgg_mods.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern char g_trace[1024];
@@ -38,22 +39,33 @@ int main(int argc, char** argv)
         fprintf(stderr, "usage: tgg-mods-test <mods dir>\n");
         return 2;
     }
+    setenv("TGG_TEST_OFF", "off", 1);
     tgg_mods_scan(argv[1]);
     tgg_mods_resolve();
     tgg_mods_load();
     tgg_mods_init();
 
     fprintf(stderr, "init trace: %s\n", g_trace);
-    expect(strcmp(g_trace, "e.init;aa.init:42;") == 0,
+    expect(strcmp(g_trace, "core.init;e.init;aa.init:42;") == 0,
         "a mod loads after the mod it depends on, its import set before its init; a refused "
-        "mod's library never loads");
+        "mod's library never loads; a built-in module's init runs first, and a module that is "
+        "off doesn't run at all");
     expect(loaded("test.e-core") >= 0 && loaded("test.e-core") < loaded("test.aa-user"),
         "a dependency loads first");
-    expect(loaded("test.a-stack") == 0 && loaded("test.d-stack") > loaded("test.a-stack"),
+    expect(loaded("test.builtin") == 0 && tgg_mods_builtin(0) && loaded("test.off") < 0,
+        "a built-in module loads before every mod, and one that is off isn't loaded");
+    expect(loaded("test.a-stack") == 1 && loaded("test.d-stack") > loaded("test.a-stack"),
         "mods load in id order");
+    int refused_twin = 0;
+    for (int i = 0; i < tgg_mods_count(); i++) {
+        refused_twin += strcmp(tgg_mods_id(i), "test.builtin") == 0 && tgg_mods_refused(i) &&
+                        !tgg_mods_builtin(i);
+    }
+    expect(refused_twin == 1, "a folder named by a built-in module's id is refused");
     expect(loaded("test.b-conflict") < 0 && loaded("test.c-layout") < 0 &&
                loaded("test.f-orphan") < 0 && loaded("test.h-ambiguous") < 0 &&
-               loaded("test.i-dependent") < 0 && loaded("test.l-noevent") < 0,
+               loaded("test.i-dependent") < 0 && loaded("test.l-noevent") < 0 &&
+               loaded("test.m-answer") < 0,
         "conflicting mods, mods built for another layout, mods with a missing import or an "
         "unknown event, and mods depending on a refused mod are refused");
     expect(loaded("test.j-skin") >= 0, "a mod of files alone loads, with no library");
@@ -74,6 +86,7 @@ int main(int argc, char** argv)
         "a call through a function pointer is hooked too");
 
     const double m = mix(1.5f, 2.25, 3, 4.5f);
+    expect(answer(5) == 16, "a built-in module's replacement runs and calls the original");
     expect(m == 1759.75, "the replacement runs, calls the original, and its result returns");
 
     g_trace[0] = '\0';
@@ -101,10 +114,13 @@ int main(int argc, char** argv)
 
     const tgg_state_region* state;
     const int n_state = tgg_mods_state(&state);
-    expect(n_state == 2 && strcmp(state[0].name, "tgg:in_match") == 0 &&
-               strcmp(state[1].name, "test.a-stack:calls") == 0 &&
-               state[1].len == sizeof(long) && *(const long*) state[1].ptr == 2,
-        "an accepted mod's declared state is listed, a refused mod's is not");
+    expect(n_state == 3 && strcmp(state[0].name, "tgg:in_match") == 0 &&
+               strcmp(state[1].name, "test.builtin:calls") == 0 &&
+               *(const long*) state[1].ptr == 1 &&
+               strcmp(state[2].name, "test.a-stack:calls") == 0 &&
+               state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2,
+        "an accepted mod's or built-in module's declared state is listed, a refused mod's is "
+        "not");
 
     if (failures == 0) {
         fprintf(stderr, "PASS\n");

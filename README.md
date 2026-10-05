@@ -63,6 +63,8 @@ writes the same bytes.
 | `TGG_MELEE_ISO` | the disc image, if not given as an argument |
 | `TGG_NATIVE_PACK` | the pack, default `$XDG_DATA_HOME/tgg-melee/native.pack` (`~/.local/share/...`) |
 | `TGG_MODS_DIR` | the mods directory, default `<data dir>/tgg-melee/mods` |
+| `TGG_UCF` | `0` turns off the built-in UCF module (dashback and shield drop fixes), on by default |
+| `TGG_UNLOCK_ALL` | `0` turns off the built-in unlocks module, which starts a new save with everything unlocked, on by default |
 | `TGG_CACHE_DIR` | the cache, default `$XDG_CACHE_HOME/tgg-melee` (`~/.cache/...`) |
 | `TGG_TYPES`, `TGG_SYMBOLS` | the converter's inputs, default beside the executable |
 | `TGG_THREADS` | threads for conversion, default one per CPU |
@@ -83,7 +85,9 @@ mods/<id>/assets/<path>       a new file, at /mods/<id>/<path> on the disc
 with code; the build writes the SDK mods build against to
 `<build>/tgg-melee-sdk`.
 
-Mods load in the bytewise order of their ids, after the mods they depend on.
+The modules built into the executable (UCF, unlocks; `mods/README.md`) load first,
+by the same path, and appear in the log as `built in`. Mods load in the bytewise
+order of their ids, after the mods they depend on.
 When more than one replaces a file, the later one wins and the log says which
 file lost. Paths compare without case; a `files/` path the disc doesn't have
 is refused (new files go in `assets/`). Files are served to the game through

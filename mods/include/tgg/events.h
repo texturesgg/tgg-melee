@@ -46,6 +46,20 @@ typedef struct tgg_damage {
     HSD_GObj* source;
 } tgg_damage;
 
+/* A fighter's control and C-stick this frame, as the game read them from the
+ * controller (or a computer player), each axis -1 to 1. */
+typedef struct tgg_input {
+    float stick_x, stick_y;
+    float cstick_x, cstick_y;
+} tgg_input;
+
+/* A tilt turn that hasn't turned yet, checked for a dashback. */
+typedef struct tgg_turn {
+    /* Nonzero makes it a smash turn: the fighter turns now and dashes back if
+     * its stick still points the new way. */
+    int smash;
+} tgg_turn;
+
 /* Every event: its phase, name, parameters and arguments. */
 #define TGG_EVENT_LIST(X)                                                      \
     /* Each logic frame, before the game's objects run, in every scene. */    \
@@ -58,8 +72,16 @@ typedef struct tgg_damage {
     X(SIM, match_end, (void), ())                                              \
     /* A fighter appears: at the start of a match, and after each KO. */      \
     X(SIM, fighter_spawn, (Fighter_GObj* gobj), (gobj))                        \
+    /* A fighter's input was read this frame and is about to be acted on:    \
+     * its sticks may be changed, and each subscriber sees the previous one's \
+     * change. The fighter's state and input timers are already set. */      \
+    X(SIM, fighter_input, (Fighter_GObj* gobj, tgg_input* input), (gobj, input)) \
     /* After a fighter's update each frame. */                                \
     X(SIM, fighter_update, (Fighter_GObj* gobj), (gobj))                       \
+    /* A fighter in a tilt turn that hasn't turned yet checks its input: its  \
+     * facing is already the direction it is turning to, and the turn state   \
+     * and animation are as the game left them this frame. */                 \
+    X(SIM, fighter_turn, (Fighter_GObj* gobj, tgg_turn* turn), (gobj, turn))   \
     /* Before damage is added to a fighter's percent. Changing the amount     \
      * changes the percent added; knockback still comes from the hit. Damage  \
      * the game ignores (while the fighter can't take it) isn't reported. */  \

@@ -2047,6 +2047,20 @@ void Fighter_procInput(Fighter_GObj* gobj)
                 fp->active_duration.trigger = 254;
             }
 
+#ifdef TARGET_PC
+            {
+                tgg_input in = {
+                    fp->input.lstick[0].x, fp->input.lstick[0].y,
+                    fp->input.cstick[0].x, fp->input.cstick[0].y,
+                };
+                tgg_emit_fighter_input(gobj, &in);
+                fp->input.lstick[0].x = in.stick_x;
+                fp->input.lstick[0].y = in.stick_y;
+                fp->input.cstick[0].x = in.cstick_x;
+                fp->input.cstick[0].y = in.cstick_y;
+            }
+#endif
+
             if (fp->input.triggers[0] >=
                 p_ftCommonData->shield_press_threshold)
             {
