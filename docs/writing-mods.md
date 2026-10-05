@@ -1,0 +1,164 @@
+# Writing mods
+
+A mod is C code built into a library (`mod.so`) that the game loads at startup, plus
+optional game files. The code is written against the game itself: the port is the
+[doldecomp/melee](https://github.com/doldecomp/melee) decompilation compiled for PC, and the
+functions and structs in [`game/src`](../game/src) are what a mod calls, reads and changes.
+
+## The three tools
+
+| Tool | Use it for | Declared with |
+|---|---|---|
+| [Events](events.md) | reacting to something the game does, or adjusting it: a hit, a match starting, a fighter's input | `TGG_ON(event, fn)` |
+| [Hooks](hooks.md) | changing any game function no event covers | `TGG_BEFORE`, `TGG_AFTER`, `TGG_REPLACE` |
+| [State](state-and-rollback.md) | anything your mod remembers from one frame to the next | `TGG_STATE(var)` |
+
+Reach for an event first. Events are points the port added on purpose, with a fixed
+signature and a struct you're allowed to change, so a mod built on them doesn't care which
+decomp function does the work, and two mods using the same event both work. Hooks work on
+any of the game's functions, which makes them the way to do anything no event covers yet.
+They tie a mod to a function's name and its exact place in the game's logic, and only one
+mod can replace a given function.
+
+State isn't a third way to change the game. It's how your mod keeps values that survive a
+rollback: if any of your code that runs during a match keeps a variable from frame to
+frame, declare it.
+
+[Files and assets](files-and-assets.md) cover the other half of modding: replacing the
+game's files (costumes, stages, music) and shipping new ones. A mod can be files only, with
+no code at all.
+
+## What a mod looks like
+
+```c
+#include "tgg/events.h"           /* events; it includes tgg/mod.h, which has everything else */
+
+#include <melee/ft/inlines.h>      /* then the game headers you need */
+#include <melee/ft/types.h>
+
+static int g_hits;                 /* read across frames by simulation code */
+TGG_STATE(g_hits);
+
+static void on_damaged(Fighter_GObj* gobj, const tgg_damage* dmg)
+{
+    g_hits++;
+    tgg_log("P%d took %.1f%%", GET_FIGHTER(gobj)->player_idx + 1, (double) dmg->amount);
+}
+TGG_ON(fighter_damaged, on_damaged);
+
+static void init(void)             /* optional: runs once, before the game starts */
+{
+    tgg_log("hello");
+}
+TGG_INIT(init);
+```
+
+Every `TGG_*` line is a declaration, not a call. Each one becomes a small record in the
+library, and the game reads all of them from the file before loading it. That's how it
+knows what a mod hooks, subscribes to and keeps, and can refuse a mod that wouldn't work
+without running any of its code. It also means there's no registering at runtime: what a
+mod does is fixed when it's built.
+
+The checks happen at compile time where they can. `TGG_ON` checks your function against
+the event's signature, `TGG_REPLACE` against the function it replaces, and a hook on a name
+no header declares doesn't compile.
+
+- `tgg_log(fmt, ...)` writes a line to the log, after your mod's id. It's `printf`-style.
+- `TGG_INIT(fn)` names a `void fn(void)` that runs once, after every mod's hooks are in
+  place and before the game starts. At most one per mod.
+- `tgg_in_match()` is nonzero from `match_start` to `match_end`.
+
+## Finding your way around the game
+
+The decomp is the documentation. A few places to start:
+
+- `game/src/melee/ft/types.h`: `Fighter`, the struct behind every fighter. `GET_FIGHTER(gobj)`
+  (from `melee/ft/inlines.h`) gets it from the `Fighter_GObj*` events and hooks hand you.
+- `game/src/melee/ft/kinds/ftCommon/`: the states every fighter shares, one file each
+  (`ftCo_Landing.c`, `ftCo_Damage.c`, `ftCo_Guard.c`, ...). Each state has `_Anim`,
+  `_IASA` (what can interrupt it), `_Phys` and `_Coll` functions, all hookable.
+- `game/src/melee/ft/kinds/ftFox/`, `ftMario/` and so on: each character's own code.
+- `game/src/melee/gm/`: scenes and game modes. `mn/`: menus. `gr/`: stages. `it/`: items.
+- `build/tgg-melee-sdk/symbols.txt`: every function and variable a mod can name.
+
+Many functions still have address names like `ftCo_80099794`. They work the same as named
+ones.
+
+## Netplay class: cosmetic or gameplay
+
+Every mod is one or the other. A gameplay mod changes how a match plays, so players can
+only play each other with the same gameplay mods; a cosmetic one doesn't, and doesn't have
+to match. You say which in the manifest, and the game checks it: a mod that replaces a
+function, subscribes to an event it can change, replaces a fighter, stage or item file, or
+is depended on by a gameplay mod counts as gameplay whatever its manifest says. The log
+shows which each mod is. [Manifest and packaging](manifest.md) has the details.
+
+The game can't tell what a before or after hook does, though. If one changes anything the
+match uses (a fighter's position, a timer, the RNG), set `"netplay": "gameplay"` yourself.
+
+## Building
+
+Build with the SDK the port's build writes to `build/tgg-melee-sdk`, as the template does:
+
+```cmake
+set(TGG_SDK "" CACHE PATH "tgg-melee's mod SDK")
+include("${TGG_SDK}/TggMod.cmake")
+tgg_use_sdk("${TGG_SDK}")
+tgg_add_mod(my-mod)
+```
+
+`tgg_add_mod` compiles every `src/**/*.c` with the game's include path, definitions and
+options, and puts the mod, its manifest and its `files/`, `assets/` and `include/` folders
+in `build/mods/<id>/`, ready to install. The SDK folder can be copied anywhere. Other build
+tools can read its `tgg-game-sdk.json` ([package format](package-format.md#sdk)).
+
+Two things about the language:
+
+- C is `gnu17`, and `bool` is a 4-byte `int`, as it is in the game. Game structs have
+  `bool` fields, and a 1-byte `bool` would shift everything after them. `tgg/mod.h` stops
+  the build if `bool` isn't 4 bytes, so C23 (where `bool` is a keyword) can't be used.
+- A mod fits only the build of the port it was built against. Any change to a game header
+  changes the game's layout id, and mods have to be rebuilt. The game refuses a mod built
+  for another layout and says so in the log.
+
+## Built-in modules use the same API
+
+UCF and the unlock-everything save are modules built into the port
+([`mods/builtin/`](../mods/builtin)), written with the same headers and records as any mod.
+They load first, show up in the log as `built in`, and conflict with mods the same way mods
+conflict with each other. They're worth reading:
+
+- [`unlocks.c`](../mods/builtin/unlocks.c) is a single after hook.
+- [`ucf.c`](../mods/builtin/ucf.c) is a full gameplay mod: three events (`fighter_input`,
+  `fighter_turn`, `fighter_check`), two replacements, and per-controller state in
+  `TGG_STATE`.
+
+The only difference is how they're switched off: `TGG_UCF=0` and `TGG_UNLOCK_ALL=0`. A
+module that's off isn't loaded at all, so a mod can then replace what it replaces.
+
+## Mods that build on each other
+
+A mod can offer functions to other mods. The provider declares them once, in a header it
+ships in an `include/` folder:
+
+```c
+/* include/combo_core.h, shipped by the mod "me.combo-core" */
+#define COMBO_CORE TGG_PROVIDER(me_combo_core, "me.combo-core", 1)
+TGG_API(COMBO_CORE, int, combo_count, (int player));
+```
+
+In `me.combo-core` itself, that's the function's prototype: define `combo_count` as usual
+and the compiler checks it against the header. In any other mod it's a function pointer the
+game fills before `TGG_INIT` runs, so callers just write `combo_count(0)`. A mod using it
+copies the header into its own sources (or adds the provider's `include/` to its include
+path) and lists the provider in its manifest's `depends`:
+
+```json
+"depends": { "me.combo-core": "^1.0" }
+```
+
+It then loads after the provider, and doesn't load if the provider is missing, refused, or
+outside that version range. The first argument of `TGG_PROVIDER` is the provider's id with
+every character that can't be in a C name turned into `_`. The last is the API's major
+version: change it when a function's signature changes, and mods built against the old one
+are refused instead of calling it wrong.

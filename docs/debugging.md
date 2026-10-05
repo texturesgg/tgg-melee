@@ -1,0 +1,137 @@
+# Debugging
+
+## The log
+
+Everything the game prints goes to the terminal you started it from. To keep a copy:
+
+```sh
+build/tgg-melee ~/melee.iso 2>&1 | tee game.log
+```
+
+At startup the loader says what it did:
+
+```text
+mods: loading from /home/you/.local/share/tgg-melee/mods
+mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794
+mods: tgg.ucf 0.84.0 (built in, gameplay)
+mods: tgg.unlocks 1.0.0 (built in, cosmetic)
+mods: tgg.lcancel-trainer 0.2.0 (cosmetic)
+mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
+mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
+mods: gmMainLib_8015F600: 0 before, 1 after
+mods: ftCo_LandingAir_IASA: 0 before, 1 after
+mods: 3 of 4 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
+tgg.lcancel-trainer: online
+mods: mod-set id 46e25aff03b790c6, from tgg.ucf and 0 gameplay files
+```
+
+- One line per refused mod, saying why.
+- One line per loaded mod, in load order, with its version and netplay class.
+- One line per hooked function: how many before and after hooks, and who replaces it.
+- A count of mods and files, then each mod's `TGG_INIT` output, then the mod-set id.
+
+After that, every `tgg_log` line starts with the mod's id. Lines logged while frames are
+re-run are dropped, so you see each one once.
+
+## Refused mods
+
+A refused mod's code never runs and its files aren't used. The rest of the game, and every
+other mod, carries on. What the messages mean:
+
+| The log says | What to do |
+|---|---|
+| `built for game layout X, this game is Y; rebuild it` | The port changed since you built the mod. Rebuild the mod against the current `build/tgg-melee-sdk`. |
+| `built against mod API X, this game has Y` | The same: rebuild against the current SDK. |
+| `its library wasn't built against this game's SDK` | Build with `tgg_add_mod` from the SDK, or include `tgg/mod.h` in at least one source file. |
+| `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't export, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. |
+| `can't hook X: it is not a symbol of the game` | A misspelled `_NAMED` string, or a function the port doesn't build. Check `symbols.txt`. |
+| `can't hook X: it is static in more than one file; name it file.c:symbol` | Use `"file.c:X"`. |
+| `can't hook X: it has no entry pad (it isn't game code, or isn't a function)` | Only the game's own functions can be hooked ([hooks](hooks.md#what-cant-be-hooked)). |
+| `can't hook X: it has a copy the compiler made (...) that some callers use instead` | Hook its callers instead. |
+| `conflicts with X: both replace F` | Only one mod can replace a function. Turn one off, or turn the built-in module off (`TGG_UCF=0`). |
+| `depends on X, which isn't installed` | Install X, or fix the id in `depends`. |
+| `depends on X ^1.0, and 2.1.0 is installed` | Install a version in range, or change the range. |
+| `depends on X, which was refused` | Fix X first. |
+| `imports X without depending on Y` | Add Y to `depends`. |
+| `subscribes to X, which isn't an event of this game` | Built against another SDK. Rebuild. |
+| `the folder must be named by the mod's id, "X"` | Rename the folder, or fix the `id`. |
+| `an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'` | Fix the `id` in `manifest.json`. |
+| `its manifest.json is not valid JSON` | Check for a trailing comma. |
+| `its manifest needs a version, such as "1.0.0"` | Add `"version"`. |
+| `X/files/Y didn't convert: ...` | A fighter, stage or item file, or an archive in `assets/`, isn't a valid archive ([files and assets](files-and-assets.md#what-gets-refused)). |
+
+A folder without a `manifest.json` is skipped (`no manifest.json; skipped`), and a folder
+whose name starts with a dot is skipped silently.
+
+## A hook that doesn't fire
+
+- Check the hook lines in the log. If your function isn't listed, the mod didn't load, or
+  the hook is in a source file that wasn't built.
+- The game may not call that function where you think it does. Read the caller in
+  `game/src` and hook further up.
+- The compiler may have inlined the call ([hooks](hooks.md#what-cant-be-hooked)).
+- A plain `_NAMED` string can mean a different function than you expect. Use `file.c:name`.
+
+## gdb
+
+The port builds with debug info. Build your mod with it too, and run the game under gdb
+(`nix shell nixpkgs#gdb` if you don't have it):
+
+```sh
+cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk -DCMAKE_C_FLAGS=-g
+cmake --build build
+gdb --args ~/tgg-melee/build/tgg-melee ~/melee.iso
+```
+
+The game loads your mod itself once it's running, so gdb doesn't know its functions yet when
+you set a breakpoint. Turn on pending breakpoints:
+
+```text
+(gdb) set breakpoint pending on
+(gdb) break on_damaged
+(gdb) run
+```
+
+Backtraces show your mod's frames and the game's together, with source lines for both.
+
+## Running without a controller
+
+These are mostly for testing: scripted runs, off-screen checks, synctest.
+
+| Variable | Does |
+|---|---|
+| `TGG_SKIP_INTRO=1` | skips the opening movie |
+| `TGG_INPUT_SCRIPT=<file>` | plays controller input from a file (below) |
+| `TGG_EXIT_FRAME=<n>` | exits when the game reaches displayed frame n, printing the synctest report |
+| `TGG_SYNC_DISC=1` | finishes disc reads on the next frame, so scripts land on the same frames on a busy machine |
+| `TGG_FORCE_STAGE=<n>` | skips the stage select with stage n, a `StKind` (`melee/gr/forward.h`: 8 is Yoshi's Story) |
+| `TGG_VS_MODE`, `TGG_VS_STOCKS`, `TGG_VS_TIME`, `TGG_VS_ITEMS`, `TGG_VS_TEAMS=1` | VS rules without the menus |
+| `TGG_RNG_SEED=<n>` | starts the game's RNG from n, so runs repeat |
+| `TGG_UNLOCK_CHARS=<hex>`, `TGG_UNLOCK_STAGES=<hex>` | the save's unlocked characters and stages, as bit masks |
+| `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](state-and-rollback.md#checking-a-mod-with-synctest)) |
+| `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
+| `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
+| `SDL_AUDIODRIVER=dummy` | no sound |
+
+An input script is one line per change:
+
+```text
+# frame  [port]  buttons and sticks
+120 START
+130
+2000 SX=127
+2030 A SX=127
+2034
+2000 P2 B
+2004 P2
+```
+
+Each line sets a controller's state from that frame (displayed frames since startup) until
+the next line for the same controller: port 1 unless `P2` to `P4` is given. Buttons are
+`A B X Y Z L R START UP DOWN LEFT RIGHT`, and `SX`, `SY`, `CX`, `CY` set the sticks
+(-128 to 127). A line with no buttons lets go of everything, and `#` starts a comment.
+
+## Crashes
+
+There's no sandbox: a mod is native code, and a crash in it takes the game down. Run under
+gdb, or let the crash leave a core and read it with `coredumpctl debug`.
