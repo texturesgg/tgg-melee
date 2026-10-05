@@ -235,12 +235,13 @@ void _tyList_80312BAC(TyListState* state, s8 arg1)
     i = 0;
     while (i < 3) {
         if (i == state->x29B) {
-            HSD_JObjReqAnim(archive->jobjs[i], 1.0f);
+            HSD_JObjReqAnim(archive->jobj_table[2 + i], 1.0f);
         } else {
-            HSD_JObjReqAnim(archive->jobjs[i], 0.0f);
+            HSD_JObjReqAnim(archive->jobj_table[2 + i], 0.0f);
         }
-        HSD_AObjSetRate(archive->jobjs[i]->u.dobj->mobj->tobj->aobj, 0.0f);
-        HSD_JObjAnim(archive->jobjs[i]);
+        HSD_AObjSetRate(archive->jobj_table[2 + i]->u.dobj->mobj->tobj->aobj,
+                        0.0f);
+        HSD_JObjAnim(archive->jobj_table[2 + i]);
         i++;
     }
 }
@@ -465,8 +466,8 @@ void _tyList_80313774(void)
 {
     TyListState* state = &_tyList_804A2AC0;
     TyModeState* mode = (TyModeState*) Toy_804A284C;
-    ToyGlobalsS_* disp = (ToyGlobalsS_*) Toy_sbss_804D6EE0;
-    TyArchiveData* archive = (TyArchiveData*) Toy_sbss_804D6ED8;
+    TyDisplayData* disp = Toy_sbss_804D6EE0;
+    ToyED8Data* archive = Toy_sbss_804D6ED8;
     TyListGobjEntry* state_tail = &_tyList_804A2D6C;
     TyListArg* entry;
     HSD_JObj* root_jobj;
@@ -493,11 +494,11 @@ void _tyList_80313774(void)
     if (Toy_GetTrophyTotal() <= 0xA) {
         state->entryCount = trophy_total + 2;
         entry_count = trophy_total + 2;
-        idx = Toy_803062BC(((ToyListEntry*) disp->x140)->prev->trophy_id);
+        idx = Toy_803062BC(disp->selected_entry->prev->trophy_id);
     } else {
         state->entryCount = 0xC;
         entry_count = 0xC;
-        idx = Toy_803062BC(((ToyListEntry*) disp->x140)->prev->trophy_id);
+        idx = Toy_803062BC(disp->selected_entry->prev->trophy_id);
     }
 
     for (i = 0; i < entry_count; i++) {
@@ -542,7 +543,7 @@ void _tyList_80313774(void)
         entry->jobjs[2] = HSD_JObjGetChild(entry->jobjs[0]);
         Toy_80306A48(entry->jobjs[0], NULL,
                      "ToyFigureListBase_Top_matanim_joint", NULL,
-                     archive->data, 0);
+                     archive->archive, 0);
         entry->texts[0] = HSD_SisLib_803A5ACC(0, _tyList_804D6EE8, 0.0f, 0.0f,
                                               17.2f, 640.0f, 64.0f);
         entry->texts[1] = HSD_SisLib_803A5ACC(0, _tyList_804D6EE8, 0.0f, 0.0f,
@@ -850,14 +851,14 @@ void _tyList_8031438C(HSD_GObj* gobj)
         if (entry->x16 > 1) {
             for (i = 0; i < 3; i++) {
                 if (i == state->x29B) {
-                    HSD_JObjReqAnim(archive->jobjs[i], 1.0f);
+                    HSD_JObjReqAnim(archive->jobj_table[2 + i], 1.0f);
                 } else {
-                    HSD_JObjReqAnim(archive->jobjs[i], 0.0f);
+                    HSD_JObjReqAnim(archive->jobj_table[2 + i], 0.0f);
                 }
-                HSD_AObjSetRate(archive->jobjs[0]->u.dobj->mobj->tobj->aobj,
-                                0.0f);
+                HSD_AObjSetRate(
+                    archive->jobj_table[2]->u.dobj->mobj->tobj->aobj, 0.0f);
             }
-            HSD_JObjAnimAll(archive->x0[10]);
+            HSD_JObjAnimAll(archive->x0->hsd_obj);
         } else {
             TyListWaitData* wait_data = (TyListWaitData*) entry->x4;
             if (wait_data != NULL) {
@@ -966,7 +967,7 @@ void _tyList_8031457C(void)
 void tyList_803147C4(void)
 {
     TyListState* state;
-    TyArchiveData* archive;
+    ToyED8Data* archive;
     LightList** jobj;
     u8 new_var;
     HSD_GObj** gobj;
@@ -975,18 +976,18 @@ void tyList_803147C4(void)
     _tyList_8031457C();
     memzero(&_tyList_804A2D84, sizeof(_tyList_804A2D84));
     {
-        TyArchiveData* loaded_archive = (TyArchiveData*) Toy_sbss_804D6ED8;
-        TyArchiveData* archive_data = loaded_archive;
+        ToyED8Data* loaded_archive = Toy_sbss_804D6ED8;
+        ToyED8Data* archive_data = loaded_archive;
         archive = archive_data;
     }
     gobj = _tyList_804A2D84;
 
-    if (archive->data == NULL) {
+    if (archive->archive == NULL) {
         OSReport("*** BG data aren't being loaded!\n");
         OSPanic(__FILE__, 1590, "");
     }
 
-    jobj = HSD_ArchiveGetPublicAs(LightList*, archive->data,
+    jobj = HSD_ArchiveGetPublicAs(LightList*, archive->archive,
                                   "ScMenFigure_scene_lights");
     if (jobj != NULL) {
         *gobj = GObj_Create(2, 3, 0);
@@ -1007,12 +1008,12 @@ void _tyList_803148E4(s32 arg0)
 {
     TyListState* state = &_tyList_804A2AC0;
     TyListGobjEntry* entry = &_tyList_804A2D6C;
-    TyArchiveData* archive;
+    ToyED8Data* archive;
     HSD_GObj** gobj_2C4;
     PAD_STACK(8);
 
     gobj_2C4 = _tyList_804A2D84;
-    archive = (TyArchiveData*) Toy_sbss_804D6ED8;
+    archive = Toy_sbss_804D6ED8;
 
     if (Toy_GetTrophyTotal() != 0) {
         if (arg0 != 0) {
@@ -1056,11 +1057,11 @@ void _tyList_803148E4(s32 arg0)
         HSD_SisLib_803A5E70();
     }
 
-    if (archive->gobj != NULL) {
+    if (archive->x0 != NULL) {
         if (arg0 != 0) {
-            HSD_GObjFree(archive->gobj);
+            HSD_GObjFree(archive->x0);
         }
-        archive->gobj = NULL;
+        archive->x0 = NULL;
     }
 
     if (*gobj_2C4 != NULL && arg0 != 0) {

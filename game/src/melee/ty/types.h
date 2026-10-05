@@ -7,9 +7,12 @@
 #include <sysdolphin/baselib/forward.h>
 
 #include <placeholder.h>
+#include <stddef.h>
 
 #include <dolphin/gx/GXStruct.h>
 #include <dolphin/mtx.h>
+#include <sysdolphin/baselib/gobj.h>
+#include <sysdolphin/baselib/sobjlib.h>
 
 struct TySortElem {
     s32 key;
@@ -107,37 +110,19 @@ struct TyDspEntry {
 };
 ASSERT_SIZE(struct TyDspEntry, 0x10);
 
-struct ToySubStructS_ {
-    u8 pad0[0x10];
-    s16 x10;
-};
-
-struct ToyGlobalsS_ {
-    HSD_GObj* x0;
-    u8 x4;
-    HSD_GObj* x8;
-    HSD_GObj* xC;
-    s32 x10;
-    u8 pad14[0x1C];
-    void* x30;
-    u8 pad34[0x1C];
-    void* x50;
-    HSD_Archive* x54;
-    s32 x58;
-    u8 pad0[0x140 - 0x5C];
-    ToySubStructS_* x140;
-    void* x144;
-    void* x148;
-    void* x14C;
-    void* x150;
-    s16 x154;
-};
-
+// A view of ToyCameraControl (Toy_sbss_804D6ED4): x0 is x00, x4 is x04 and xC
+// is the archive, so the pointer members keep their offsets on PC.
 struct TyFiguponED4 {
     /* 0x00 */ HSD_GObj* x0;
+#ifdef TARGET_PC
+    HSD_GObj* x4;
+    HSD_GObj* x8;
+    HSD_Archive* xC;
+#else
     /* 0x04 */ u32 x4;
     /* 0x08 */ u8 pad_08[0x4];
     /* 0x0C */ u32 xC;
+#endif
 };
 
 struct ToyModelFile {
@@ -161,7 +146,10 @@ struct TyDisplayData {
     /* 0x138 */ ToyListEntry* first_entry;
     /* 0x13C */ ToyListEntry* last_entry;
     /* 0x140 */ ToyListEntry* selected_entry;
-    /* 0x144 */ u8 pad_144[0x154 - 0x144];
+    /* 0x144 */ HSD_Text* x144;
+    /* 0x148 */ HSD_Text* x148;
+    /* 0x14C */ HSD_Text* x14C;
+    /* 0x150 */ HSD_Text* x150;
     /* 0x154 */ s16 selectedIdx;
     /* 0x156 */ u8 pad_156;
     /* 0x157 */ s8 visible_count;
@@ -375,7 +363,7 @@ struct TyCleanupObj {
 };
 
 struct TyGObjX8_ {
-    u8 pad[0x28];
+    u8 pad[offsetof(HSD_GObj, hsd_obj)];
     HSD_CObj* x28;
 };
 
@@ -383,7 +371,9 @@ struct TyCameraData_ {
     void* x0;
     void* x4;
     TyGObjX8_* x8;
-    u8 padC[0x18 - 0x0C];
+    void* xC;
+    void* x10;
+    void* x14;
     f32 x18;
     f32 x1C;
     f32 x20;
@@ -394,35 +384,8 @@ struct TyCameraData_ {
     s32 x58;
 };
 
-struct ToyDataJObj {
-    /* 0x00 */ void* x0;
-    /* 0x04 */ struct ToyDataJObj* x4;
-    /* 0x08 */ u8 pad08[0x40 - 0x08];
-    /* 0x40 */ s32 x40;
-};
-
-struct ToyDataX8 {
-    /* 0x00 */ u8 pad0[0x28];
-    /* 0x28 */ ToyDataJObj* x28;
-};
-
-struct tyLightData {
-    /* 0x00 */ char _pad0[0x0C];
-    /* 0x0C */ HSD_GObj* x0C;
-    /* 0x10 */ char _pad1[0x48];
-    /* 0x58 */ void* x58;
-};
-
-struct tyDispData {
-    u8 pad[0x144];
-    HSD_Text* x144;
-    HSD_Text* x148;
-    HSD_Text* x14C;
-    HSD_Text* x150;
-};
-
 struct un_804D6E68_t {
-    /* 0x00 */ u8 pad[0x18];
+    /* 0x00 */ u8 pad[6 * sizeof(void*)];
     /* 0x18 */ f32 x18;
 };
 
@@ -458,7 +421,8 @@ struct Toy6E68 {
     ToyTransitionObj* x4;
     void* x8;
     ToyTransitionObj* xC;
-    u8 pad10[0x18 - 0x10];
+    HSD_GObj* x10;
+    HSD_GObj* x14;
     f32 x18;
     f32 x1C;
     f32 x20;
@@ -523,37 +487,20 @@ struct TyListWaitData {
     s32 x24;
 };
 
-/// @todo = ToyGlobalsS_
-/// @todo = TyArchiveData
-/// @todo = tyLightData
+/// Background state of the trophy screens (Toy_sbss_804D6ED8). Every view of
+/// the block goes through this struct so its pointer slots keep one layout.
 struct ToyED8Data {
-    /*  +0 */ HSD_JObj** x0;
+    /*  +0 */ HSD_GObj* x0;
     /*  +4 */ HSD_GObj* gobj;
-    /*  +8 */ ToyDataX8* x8;
+    /*  +8 */ HSD_GObj* x8;
     /*  +C */ HSD_GObj* gobj2;
-    /* +10 */ u8 pad_10[0x18 - 0x10];
-    /* +18 */ HSD_JObj* jobjs[3];
-    /* +24 */ u8 pad_24[0x30 - 0x24];
-    /* +30 */ HSD_JObj* x30;
-    u8 pad_34[0x50 - 0x34];
-    /* 0x50 */ HSD_Archive* archive;
-    /* 0x54 */ u32 x54;
-    UNK_T x58;
+    /* +10 */ HSD_JObj*
+        jobj_table[9]; // [2..4] are the three bar jobjs, [8] the cursor
+    /* +34 */ void* pad_34[7];
+    /* +50 */ HSD_Archive* archive;
+    /* +54 */ HSD_Archive* x54;
+    /* +58 */ HSD_Archive* x58;
 };
-STATIC_ASSERT(offsetof(struct ToyED8Data, x0) == 0x0);
-STATIC_ASSERT(offsetof(struct ToyED8Data, gobj) == 0x4);
-STATIC_ASSERT(offsetof(struct ToyED8Data, gobj2) == 0xC);
-STATIC_ASSERT(offsetof(struct ToyED8Data, jobjs) == 0x18);
-STATIC_ASSERT(offsetof(struct ToyED8Data, x30) == 0x30);
-STATIC_ASSERT(offsetof(struct ToyED8Data, archive) == 0x50);
-STATIC_ASSERT(offsetof(struct ToyED8Data, x54) == 0x54);
-ASSERT_SIZE(struct ToyED8Data, 0x5C);
-struct TyArchiveData {
-    HSD_GObj* gobj;
-    u8 pad[0x4C];
-    void* data;
-};
-
 struct TyFiguponInner {
     u8 pad[0x4D];
     u8 x4D;
@@ -586,15 +533,6 @@ struct ToyParamEditor {
 struct ToyTable {
     ToyEntry entries[9];
 };
-
-typedef struct ToyEntryData {
-    u8 x0[0x8];
-    char* x8;
-    char* xC;
-    s16 x10;
-    u8 x12[2];
-    HSD_Archive* x14;
-} ToyEntryData;
 
 struct PosArray {
     s32 xy[2];
