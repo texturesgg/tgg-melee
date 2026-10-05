@@ -8,6 +8,11 @@
 typedef void (*ReportCallback)(const unsigned char*, size_t);
 typedef void (*PanicCallback)(OSContext*, ...);
 
+#ifdef TARGET_PC
+/* The C library defines __assert too; the game's is renamed so the system
+ * libraries the port loads keep binding to theirs. */
+#define __assert melee_assert
+#endif
 ATTRIBUTE_NORETURN void __assert(const char*, u32, const char*);
 
 void HSD_LogInit(void);
