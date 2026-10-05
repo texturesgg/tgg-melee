@@ -550,8 +550,23 @@ int HSD_DevComCancelEx(int dcReq, u32 flags, HSD_DevComCallback cb,
         for (i = 0; i < 2; i++) {
             HSD_DevCom* dc = HSD_DevCom_804D77FC[i];
             if (dc != NULL && dc->dcReq == dcReq) {
+#ifdef TARGET_PC
+                // Only replace what flags ask for, as for a request still in
+                // the queue. A cancel with no flags must still run the
+                // request's callback: HSD_SynthSFXCancelLoad relies on the
+                // sample load callback to finish the cancelled load. An ARAM
+                // copy that completes on a later frame leaves a wide window
+                // for this.
+                if (flags & 1) {
+                    dc->callback = cb;
+                }
+                if (flags & 2) {
+                    dc->args = args;
+                }
+#else
                 dc->callback = cb;
                 dc->args = args;
+#endif
                 HSD_DevCom_804D77FC[i]->cancelflag = true;
             }
         }
