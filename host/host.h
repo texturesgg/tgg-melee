@@ -9,6 +9,8 @@
 
 /* sdk/os.c */
 void host_os_init(void);
+/* sdk/clock.cpp: with TGG_SYNC_DISC=1 the OS clock follows the retrace count. */
+void host_clock_init(void);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);

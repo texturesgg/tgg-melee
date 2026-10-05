@@ -129,6 +129,7 @@ add_executable(tgg-melee
     host/parallel.c
     host/paths.c
     host/sdk/audio.c
+    host/sdk/clock.cpp
     host/sdk/gx.cpp
     host/sdk/misc.c
     host/sdk/os.c
