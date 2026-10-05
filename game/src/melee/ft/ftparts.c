@@ -607,15 +607,12 @@ void ftParts_80074B0C(Fighter_GObj* gobj, int model_idx, int val)
 }
 
 /// How many models the lookup of category `idx` covers.
-static inline int ftParts_VisModels(FtPartsVis* vis, int idx)
-{
 #ifdef TARGET_PC
-    if (idx == 4) {
-        return vis->xC4_model_num;
-    }
+#define ftParts_VisModels(vis, idx) \
+    ((idx) == 4 ? (vis)->xC4_model_num : (vis)->model_num)
+#else
+#define ftParts_VisModels(vis, idx) ((vis)->model_num)
 #endif
-    return vis->model_num;
-}
 
 void ftParts_80074B6C(Fighter* fp, FtPartsVis* vis, int idx,
                       DObjList* dobj_list)
