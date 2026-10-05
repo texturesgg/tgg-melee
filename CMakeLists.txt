@@ -139,6 +139,11 @@ else()
 endif()
 add_custom_target(tgg_data ALL DEPENDS ${TGG_DATA_FILES})
 
+# The bounds of the game's data and bss: each a one-object library, linked
+# just before and just after the game's objects (host/game_begin.c)
+add_library(tgg_game_begin STATIC host/game_begin.c)
+add_library(tgg_game_end STATIC host/game_end.c)
+
 add_executable(tgg-melee
     host/archives.c
     host/disc.c
@@ -148,6 +153,7 @@ add_executable(tgg-melee
     host/mods.c
     host/parallel.c
     host/paths.c
+    host/synctest.c
     host/sdk/audio.c
     host/sdk/gx.cpp
     host/sdk/misc.c
@@ -158,7 +164,7 @@ add_executable(tgg-melee
     host/sdk/vtxarray.c)
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 target_link_libraries(tgg-melee PRIVATE
-    -Wl,--whole-archive melee -Wl,--no-whole-archive
+    -Wl,--whole-archive tgg_game_begin melee tgg_game_end -Wl,--no-whole-archive
     melee_game_headers
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card

@@ -341,6 +341,14 @@ static void ax_frame(void)
     }
 }
 
+void host_audio_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
+                           void* user)
+{
+    fn((uint8_t*) voices, sizeof(voices), user);
+    fn((uint8_t*) dsp, sizeof(dsp), user);
+    fn((uint8_t*) voice_used, sizeof(voice_used), user);
+}
+
 /* Runs the frames due since the last call. Called with interrupts masked on
  * the game thread. */
 void host_audio_pump(void)

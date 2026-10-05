@@ -166,9 +166,10 @@ static const PackEntry* find_in(const Pack* pack, uint64_t key, uint32_t size)
 static struct {
     const uint8_t* src;
     uint8_t* copy;
+    size_t size;
 } copies[COPIES];
 
-static void remember(const uint8_t* src, uint8_t* copy)
+static void remember(const uint8_t* src, uint8_t* copy, size_t size)
 {
     size_t slot = ((uintptr_t) src >> 5) % COPIES;
     for (size_t i = 0; i < COPIES; i++) {
@@ -177,10 +178,21 @@ static void remember(const uint8_t* src, uint8_t* copy)
             free(copies[at].copy);
             copies[at].src = src;
             copies[at].copy = copy;
+            copies[at].size = size;
             return;
         }
     }
     OSPanic(__FILE__, __LINE__, "more than %d archives loaded at once", COPIES);
+}
+
+void host_archives_each(void (*fn)(uint8_t* copy, size_t size, void* user),
+                        void* user)
+{
+    for (size_t i = 0; i < COPIES; i++) {
+        if (copies[i].copy != NULL) {
+            fn(copies[i].copy, copies[i].size, user);
+        }
+    }
 }
 
 u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
@@ -210,7 +222,7 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
         return NULL;
     }
     memcpy(copy, pack->base + entry->offset, bytes);
-    remember(src, copy);
+    remember(src, copy, bytes);
     *native_size = bytes;
     return copy;
 }

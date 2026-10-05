@@ -267,6 +267,23 @@ The `mods` test loads eleven mods into a stand-in game marked by the same
 
 The `example-*` tests build each example against the SDK the build wrote.
 
+## Synctest (unfinished)
+
+`TGG_SYNCTEST=1` runs each logic frame of a match twice, from a saved state,
+and compares checksums (`host/synctest.c`). It saves the game's `.data` and
+`.bss` (between `host/game_begin.c` and `host/game_end.c`), MEM1, the
+converted archives, the host's sound voices and every `TGG_STATE` variable,
+and holds interrupts while a frame runs: alarms wait for the frame
+boundary and the GX draw-done callback for the end of the hold.
+
+It doesn't get through a match yet. Holding alarms deadlocks a frame that
+waits for an ARAM transfer (a fighter's entry animation loading motion data,
+`lbArq_80014BD0`), since the transfer completes as an alarm. The next step
+is to let alarms run and skip a frame in which anything was delivered, which
+needs `aurora_arq_deliver`, `aurora_dvd_deliver` and `aurora_card_deliver`
+to report whether they delivered anything. A frame that waits for the display
+is already skipped.
+
 ## Limits
 
 - Linux x86-64 only. Windows and macOS need their own loader and dispatcher.
