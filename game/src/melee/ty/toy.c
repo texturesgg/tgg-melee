@@ -56,8 +56,13 @@
 #include <sysdolphin/baselib/tobj.h>
 #include <sysdolphin/baselib/wobj.h>
 
+/// An #HSD_JObj seen through its child pointer.
 typedef struct ToyUnkJObjData {
+#ifdef TARGET_PC
+    u8 pad_00[offsetof(HSD_JObj, child)];
+#else
     /* 0x00 */ u8 pad_00[0x10];
+#endif
     /* 0x10 */ HSD_JObj* jobj;
 } ToyUnkJObjData;
 
