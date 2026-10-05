@@ -1,0 +1,95 @@
+/* The test game's executable: it loads the mods the way the port's main
+ * does, then checks what loaded and how hooks behave. */
+#include "host.h"
+
+#include "tgg_mods.h"
+
+#include <stdio.h>
+#include <string.h>
+
+extern char g_trace[1024];
+
+static int failures;
+
+static void expect(int ok, const char* what)
+{
+    if (!ok) {
+        fprintf(stderr, "FAIL: %s\n", what);
+        failures++;
+    }
+}
+
+static int loaded(const char* id)
+{
+    const int* order;
+    const int n = tgg_mods_order(&order);
+    for (int i = 0; i < n; i++) {
+        if (strcmp(tgg_mods_id(order[i]), id) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc != 2) {
+        fprintf(stderr, "usage: tgg-mods-test <mods dir>\n");
+        return 2;
+    }
+    tgg_mods_scan(argv[1]);
+    tgg_mods_resolve();
+    tgg_mods_load();
+    tgg_mods_init();
+
+    fprintf(stderr, "init trace: %s\n", g_trace);
+    expect(strcmp(g_trace, "e.init;aa.init:42;") == 0,
+        "a mod loads after the mod it depends on, its import set before its init; a refused "
+        "mod's library never loads");
+    expect(loaded("test.e-core") >= 0 && loaded("test.e-core") < loaded("test.aa-user"),
+        "a dependency loads first");
+    expect(loaded("test.a-stack") == 0 && loaded("test.d-stack") > loaded("test.a-stack"),
+        "mods load in id order");
+    expect(loaded("test.b-conflict") < 0 && loaded("test.c-layout") < 0 &&
+               loaded("test.f-orphan") < 0 && loaded("test.h-ambiguous") < 0 &&
+               loaded("test.i-dependent") < 0,
+        "conflicting mods, mods built for another layout, mods with a missing import, and "
+        "mods depending on a refused mod are refused");
+    expect(loaded("test.j-skin") >= 0, "a mod of files alone loads, with no library");
+    g_trace[0] = '\0';
+
+    long (*volatile through_pointer)(long, long, long, long, long, long, long, long, long, long) =
+        add_many;
+
+    const long sum = add_many(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    expect(sum == 385, "add_many returns the original's result");
+    expect(strcmp(g_trace, "a.before:385;d.before:385;orig:385;a.after:385;") == 0,
+        "before hooks in mod order, the original, then after hooks, each with every argument");
+    fprintf(stderr, "trace: %s\n", g_trace);
+
+    g_trace[0] = '\0';
+    through_pointer(10, 9, 8, 7, 6, 5, 4, 3, 2, 1);
+    expect(strcmp(g_trace, "a.before:220;d.before:220;orig:220;a.after:220;") == 0,
+        "a call through a function pointer is hooked too");
+
+    const double m = mix(1.5f, 2.25, 3, 4.5f);
+    expect(m == 1759.75, "the replacement runs, calls the original, and its result returns");
+
+    g_trace[0] = '\0';
+    expect(call_static(5) == 15 && strcmp(g_trace, "scaled:15;g.after:5;") == 0,
+        "a static function is hooked and static data written, by file:name");
+    expect(game2_level() == 7, "a static named in another file is left alone");
+
+    expect(strlen(tgg_mods_set_id()) == 16, "loaded gameplay mods give a mod-set id");
+
+    const tgg_state_region* state;
+    const int n_state = tgg_mods_state(&state);
+    expect(n_state == 1 && strcmp(state[0].name, "test.a-stack:calls") == 0 &&
+               state[0].len == sizeof(long) && *(const long*) state[0].ptr == 2,
+        "an accepted mod's declared state is listed, a refused mod's is not");
+
+    if (failures == 0) {
+        fprintf(stderr, "PASS\n");
+    }
+    return failures == 0 ? 0 : 1;
+}

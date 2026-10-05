@@ -63,11 +63,19 @@
 /* 3181BC */ static s32 _tyFigupon_803181BC(void);
 /* 4D6EF0 */ static TyFiguponData* _tyFigupon_804D6EF0;
 /* 4D6EF4 */ static struct un_804D6EF4_t* _tyFigupon_804D6EF4;
-/* 4D6EF8 */ static HSD_Archive* _tyFigupon_804D6EF8;
+/* 4D6EF8 */ static ToyListEntry* _tyFigupon_804D6EF8;
 /* 4D6EFC */ static s32 _tyFigupon_804D6EFC;
 /* 4D6F00 */ static s32 _tyFigupon_804D6F00;
 /* 4D6F04 */ static HSD_CObjDesc* _tyFigupon_804D6F04;
 /* 4D6F08 */ static HSD_CameraDescPerspective* _tyFigupon_804D6F08;
+
+// The console allocates 0x34 bytes; the struct is only 0x2C there but its
+// pointer members are wider on PC.
+#ifdef TARGET_PC
+#define TYFIGUPON_DATA_SIZE sizeof(TyFiguponData)
+#else
+#define TYFIGUPON_DATA_SIZE 0x34
+#endif
 
 /// @todo .data order hack
 #ifdef MUST_MATCH
@@ -567,9 +575,9 @@ void _tyFigupon_803155C8(void)
     case 8:
         ef4->x58 -= 1;
         if (ef4->x58 == 0) {
-            if (((HSD_Archive**) _tyFigupon_804D6EF8)[5] != NULL) {
-                lbArchive_80016EFC(((HSD_Archive**) _tyFigupon_804D6EF8)[5]);
-                ((HSD_Archive**) _tyFigupon_804D6EF8)[5] = NULL;
+            if (_tyFigupon_804D6EF8->archive != NULL) {
+                lbArchive_80016EFC(_tyFigupon_804D6EF8->archive);
+                _tyFigupon_804D6EF8->archive = NULL;
             }
             if (aa8->gobj != NULL) {
                 HSD_GObjFree(aa8->gobj);
@@ -835,7 +843,7 @@ void _tyFigupon_80316420(s32 arg0)
     PAD_STACK(6 * 4);
 
     count = Toy_803048C0(id);
-    Toy_80308250((void*) _tyFigupon_804D6EF8, arg0, 0);
+    Toy_80308250(_tyFigupon_804D6EF8, arg0, 0);
     gobj = Toy_803087F4(_tyFigupon_804D6EF8);
     HSD_JObjClearFlagsAll(aa8->jobj[0], JOBJ_HIDDEN);
     HSD_JObjSetFlagsAll(aa8->jobj[1], JOBJ_HIDDEN);
@@ -1442,14 +1450,14 @@ void tyFigupon_Scene_OnEnter(void* arg0)
     u8 kind;
     PAD_STACK(16);
 
-    _tyFigupon_804D6EF0 = HSD_MemAlloc(0x34);
+    _tyFigupon_804D6EF0 = HSD_MemAlloc(TYFIGUPON_DATA_SIZE);
     _tyFigupon_804D6EF4 = HSD_MemAlloc(sizeof(*_tyFigupon_804D6EF4));
-    _tyFigupon_804D6EF8 = HSD_MemAlloc(0x18);
-    Toy_sbss_804D6ED4 = HSD_MemAlloc(0xE4);
-    memzero(_tyFigupon_804D6EF0, 0x34);
+    _tyFigupon_804D6EF8 = HSD_MemAlloc(sizeof(*_tyFigupon_804D6EF8));
+    Toy_sbss_804D6ED4 = HSD_MemAlloc(sizeof(*Toy_sbss_804D6ED4));
+    memzero(_tyFigupon_804D6EF0, TYFIGUPON_DATA_SIZE);
     memzero(_tyFigupon_804D6EF4, sizeof(*_tyFigupon_804D6EF4));
-    memzero(_tyFigupon_804D6EF8, 0x18);
-    memzero(Toy_sbss_804D6ED4, 0xE4);
+    memzero(_tyFigupon_804D6EF8, sizeof(*_tyFigupon_804D6EF8));
+    memzero(Toy_sbss_804D6ED4, sizeof(*Toy_sbss_804D6ED4));
     data = _tyFigupon_804D6EF0;
     Toy_sbss_804D6EC8 = NULL;
     ef4 = _tyFigupon_804D6EF4;
@@ -1472,15 +1480,14 @@ void tyFigupon_Scene_OnEnter(void* arg0)
             HSD_LObj* lobj;
             ed4->x0 = GObj_Create(2, 3, 0);
             lobj = Toy_LoadLObjList(temp, 0);
-            HSD_GObjObject_80390A70(ed4->x0, kind = HSD_GObj_LightKind,
-                                    lobj);
+            HSD_GObjObject_80390A70(ed4->x0, kind = HSD_GObj_LightKind, lobj);
             {
                 HSD_GObj* gobj = ed4->x0;
                 GObj_SetupGXLink(gobj, HSD_GObj_LObjCallback, 0x34, 0);
             }
         }
     }
-    memzero(Toy_sbss_804D6ED4, 0xE4);
+    memzero(Toy_sbss_804D6ED4, sizeof(*Toy_sbss_804D6ED4));
     Toy_80306D70(0);
     _tyFigupon_8031753C();
     joint = HSD_ArchiveGetPublicAs(HSD_Joint, ef4->archive,

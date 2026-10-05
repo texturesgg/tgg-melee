@@ -9,6 +9,8 @@
 
 /* sdk/os.c */
 void host_os_init(void);
+/* sdk/clock.cpp: with TGG_SYNC_DISC=1 the OS clock follows the retrace count. */
+void host_clock_init(void);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);
@@ -68,9 +70,10 @@ HostPackStatus host_archives_check(const TggConvert* ctx, const char* path);
 bool host_archives_build(const TggConvert* ctx, const char* path);
 
 /* mods.c */
-/* Scans the mods directory: registers the mods' files with the disc,
- * converts their archives (cached) and maps them ahead of the vanilla
- * pack. Must run before the game reads the disc. */
+/* Loads the mods: reads their manifests and records, converts their
+ * archives (cached) and maps them ahead of the vanilla pack, loads their
+ * libraries and patches their hooks, registers their files with the disc
+ * and runs their init functions. Must run before the game reads the disc. */
 void host_mods_load(const TggConvert* ctx);
 
 /* dol.c */
@@ -88,5 +91,7 @@ void host_run_controls_frame(unsigned frame);
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
 void host_vi_begin(void);
+/* Prints the TGG_FRAME_STATS summary so far, if any. */
+void host_frame_stats_report(void);
 
 #endif

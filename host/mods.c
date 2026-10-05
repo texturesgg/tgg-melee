@@ -1,17 +1,22 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Mods. Each folder of the mods directory is a mod, and its name is its id:
+ * Mods. Each folder of the mods directory holding a manifest.json is a mod,
+ * named by its id (mods/src/tgg_mods.h has the loader):
  *
+ *   <mods>/<id>/manifest.json
+ *   <mods>/<id>/mod.so              its code, hooking game functions (optional)
  *   <mods>/<id>/files/<disc path>   replaces that disc file
  *   <mods>/<id>/assets/<path>       a new file, at /mods/<id>/<path> on the disc
  *
- * Mods load in the bytewise order of their ids; for a file more than one
- * replaces, the later mod wins. The files are registered with aurora's disc
- * overlay, so every way the game reads a file sees them. The archives in
- * them are converted to the native layout here, through the converter
- * library, and kept in the cache by the SHA-256 of the file. A mod whose
- * fighter, stage or item file, or own archive, doesn't convert is refused
- * whole; a costume or other cosmetic file that doesn't keeps the disc's.
+ * Mods load in the bytewise order of their ids, after the mods they depend
+ * on; for a file more than one replaces, the later mod wins. The files are
+ * registered with aurora's disc overlay, so every way the game reads a file
+ * sees them. The archives in them are converted to the native layout here,
+ * through the converter library, and kept in the cache by the SHA-256 of
+ * the file. A mod whose fighter, stage or item file, or own archive, doesn't
+ * convert is refused whole; a costume or other cosmetic file that doesn't
+ * keeps the disc's. A refused mod's library is never loaded and its files
+ * are never served.
  */
 #define _GNU_SOURCE
 #include <aurora/dvd.h>
@@ -28,13 +33,15 @@
 
 #include "host.h"
 #include "convert/tgg_convert.h"
+#include "tgg_mods.h"
 
 typedef struct Entry {
     char* disc_path;    /* where the game sees it */
     char* host_path;
     char* convert_name; /* the name the converter is given */
     char* label;        /* <mod>/files/<rel>, for messages */
-    size_t mod;
+    int mod;      /* index in the loader */
+    int rank;     /* position in the load order */
     size_t order; /* position in the scan, to break ties */
     size_t size;
     bool asset;
@@ -42,13 +49,12 @@ typedef struct Entry {
     bool convertible;
     bool ok;
     char* cache_path;
+    uint8_t sha256[32];
     char error[512];
     char warning[512];
 } Entry;
 
 typedef struct Scan {
-    char** mods;
-    size_t mod_count;
     Entry* entries;
     size_t count;
     size_t capacity;
@@ -119,7 +125,7 @@ static Entry* add_entry(Scan* scan)
 
 /* Every regular file under `dir`; `rel` is the path so far, from the
  * mod's files/ or assets/ folder */
-static void scan_tree(Scan* scan, size_t mod, bool asset, const char* dir,
+static void scan_tree(Scan* scan, int mod, bool asset, const char* dir,
                       const char* rel)
 {
     struct dirent** names = NULL;
@@ -137,7 +143,7 @@ static void scan_tree(Scan* scan, size_t mod, bool asset, const char* dir,
             e->asset = asset;
             e->host_path = path;
             e->size = (size_t) st.st_size;
-            e->label = join(scan->mods[mod], asset ? "assets" : "files", sub);
+            e->label = join(tgg_mods_id(mod), asset ? "assets" : "files", sub);
             e->convert_name = sub;
             path = NULL;
             sub = NULL;
@@ -163,8 +169,8 @@ static int by_winner(const void* a, const void* b)
     if (c != 0) {
         return c;
     }
-    if (x->mod != y->mod) {
-        return x->mod < y->mod ? -1 : 1;
+    if (x->rank != y->rank) {
+        return x->rank < y->rank ? -1 : 1;
     }
     return x->order < y->order ? -1 : x->order > y->order;
 }
@@ -230,6 +236,11 @@ static void convert_entry(size_t k, void* user)
     }
     char sha[65];
     tgg_sha256_hex(bytes, e->size, sha);
+    for (int i = 0; i < 32; i++) {
+        unsigned byte;
+        sscanf(sha + 2 * i, "%2x", &byte);
+        e->sha256[i] = (uint8_t) byte;
+    }
     size_t size = strlen(job->cache_dir) + strlen(job->suffix) + 80;
     e->cache_path = malloc(size);
     snprintf(e->cache_path, size, "%s/%s%s", job->cache_dir, sha, job->suffix);
@@ -353,9 +364,13 @@ void host_mods_load(const TggConvert* ctx)
     struct timespec start;
     clock_gettime(CLOCK_MONOTONIC, &start);
 
-    Scan scan = { 0 };
-    struct dirent** names = NULL;
-    int n = scandir(root, &names, visible, by_bytes);
+    /* Manifests, and the records of each mod's library, read from the file */
+    printf("mods: loading from %s\n", root);
+    int mod_count = tgg_mods_scan(root);
+    if (mod_count == 0) {
+        return;
+    }
+
     HostDiscFile* disc;
     size_t disc_count;
     if (!host_disc_list(&disc, &disc_count)) {
@@ -364,54 +379,46 @@ void host_mods_load(const TggConvert* ctx)
     }
     qsort(disc, disc_count, sizeof(*disc), by_disc_name);
 
-    for (int i = 0; i < n; i++) {
-        char* dir = join(root, names[i]->d_name, NULL);
-        if (is_dir(dir)) {
-            size_t mod = scan.mod_count++;
-            scan.mods = realloc(scan.mods, scan.mod_count * sizeof(char*));
-            scan.mods[mod] = strdup(names[i]->d_name);
-            char* files = join(dir, "files", NULL);
-            char* assets = join(dir, "assets", NULL);
-            if (!is_dir(files) && !is_dir(assets)) {
-                printf("mods: %s: no files/ or assets/ folder, skipped\n",
-                       scan.mods[mod]);
-            }
-            size_t first = scan.count;
-            scan_tree(&scan, mod, false, files, "");
-            size_t overrides_end = scan.count;
-            scan_tree(&scan, mod, true, assets, "");
-            for (size_t k = first; k < scan.count; k++) {
-                Entry* e = &scan.entries[k];
-                if (k < overrides_end) {
-                    /* The disc's own spelling of the path, compared
-                     * without case */
-                    size_t size = strlen(e->convert_name) + 2;
-                    char* slashed = malloc(size);
-                    snprintf(slashed, size, "/%s", e->convert_name);
-                    HostDiscFile key = { .path = slashed };
-                    HostDiscFile* hit = bsearch(&key, disc, disc_count,
-                                                sizeof(*disc), by_disc_name);
-                    free(slashed);
-                    if (hit != NULL) {
-                        e->disc_path = strdup(hit->path);
-                        /* named as the disc spells it, which the
-                         * symbols are matched against */
-                        free(e->convert_name);
-                        e->convert_name = strdup(hit->path + 1);
-                    }
-                } else {
-                    char* mount = join("/mods", scan.mods[mod], e->convert_name);
-                    e->disc_path = mount;
+    Scan scan = { 0 };
+    for (int mod = 0; mod < mod_count; mod++) {
+        if (tgg_mods_refused(mod)) {
+            continue;
+        }
+        char* files = join(tgg_mods_path(mod), "files", NULL);
+        char* assets = join(tgg_mods_path(mod), "assets", NULL);
+        size_t first = scan.count;
+        scan_tree(&scan, mod, false, files, "");
+        size_t overrides_end = scan.count;
+        scan_tree(&scan, mod, true, assets, "");
+        free(files);
+        free(assets);
+        for (size_t k = first; k < scan.count; k++) {
+            Entry* e = &scan.entries[k];
+            if (k < overrides_end) {
+                /* The disc's own spelling of the path, compared without
+                 * case */
+                size_t size = strlen(e->convert_name) + 2;
+                char* slashed = malloc(size);
+                snprintf(slashed, size, "/%s", e->convert_name);
+                HostDiscFile key = { .path = slashed };
+                HostDiscFile* hit = bsearch(&key, disc, disc_count,
+                                            sizeof(*disc), by_disc_name);
+                free(slashed);
+                if (hit != NULL) {
+                    e->disc_path = strdup(hit->path);
+                    /* named as the disc spells it, which the symbols are
+                     * matched against */
+                    free(e->convert_name);
+                    e->convert_name = strdup(hit->path + 1);
                 }
+            } else {
+                e->disc_path =
+                    join("/mods", tgg_mods_id(mod), e->convert_name);
             }
         }
-        free(dir);
-        free(names[i]);
     }
-    free(names);
-    printf("mods: %zu mods in %s\n", scan.mod_count, root);
 
-    /* Refuse files the disc doesn't have; the later mod wins the rest */
+    /* Refuse files the disc doesn't have */
     size_t kept = 0;
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
@@ -448,28 +455,47 @@ void host_mods_load(const TggConvert* ctx)
 
     /* A mod whose gameplay file or own archive didn't convert can't run as
      * made, so it's refused whole; a cosmetic override that didn't convert
-     * leaves the disc's file in its place */
-    bool* refused = calloc(scan.mod_count + 1, sizeof(bool));
+     * leaves the disc's file in its place. A mod overriding a gameplay
+     * file changes play, whatever its manifest says. */
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
-        if (!e->ok && (e->asset || is_gameplay_path(e->disc_path)) &&
-            !refused[e->mod])
-        {
-            refused[e->mod] = true;
-            printf("mods: %s: refused, %s didn't convert: %s\n",
-                   scan.mods[e->mod], e->label, e->error);
+        if (!e->ok && (e->asset || is_gameplay_path(e->disc_path))) {
+            char why[700];
+            snprintf(why, sizeof(why), "%s didn't convert: %s", e->label,
+                     e->error);
+            tgg_mods_refuse(e->mod, why);
         }
+        if (!e->asset && is_gameplay_path(e->disc_path)) {
+            tgg_mods_mark_gameplay(e->mod);
+        }
+    }
+
+    /* The load order, and what can't load together; then the libraries
+     * load and the hooks go in */
+    tgg_mods_resolve();
+    tgg_mods_load();
+
+    /* Only accepted mods' files are served, and the later mod in load
+     * order wins a path */
+    const int* order;
+    int accepted = tgg_mods_order(&order);
+    int* rank = malloc((size_t) mod_count * sizeof(int));
+    for (int i = 0; i < mod_count; i++) {
+        rank[i] = -1;
+    }
+    for (int i = 0; i < accepted; i++) {
+        rank[order[i]] = i;
     }
     kept = 0;
     for (size_t i = 0; i < scan.count; i++) {
-        if (!refused[scan.entries[i].mod]) {
-            scan.entries[kept++] = scan.entries[i];
+        Entry* e = &scan.entries[i];
+        e->rank = rank[e->mod];
+        if (e->rank >= 0) {
+            scan.entries[kept++] = *e;
         }
     }
     scan.count = kept;
-    free(refused);
-
-    /* The later mod wins a path */
+    free(rank);
     qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
     kept = 0;
     for (size_t i = 0; i < scan.count; i++) {
@@ -514,6 +540,9 @@ void host_mods_load(const TggConvert* ctx)
         if (e->convertible) {
             converted++;
         }
+        if (!e->asset && is_gameplay_path(e->disc_path)) {
+            tgg_mods_add_gameplay_file(e->disc_path, e->sha256);
+        }
     }
     if (registered != 0) {
         const AuroraOverlayCallbacks callbacks = {
@@ -526,8 +555,10 @@ void host_mods_load(const TggConvert* ctx)
         aurora_dvd_overlay_files(files, registered, NULL);
     }
     prune_cache(cache_dir, suffix);
-    printf("mods: %zu files in use (%zu with archives), %zu left out, %.2f s\n",
-           registered, converted, failed, elapsed(&start));
+    printf("mods: %d of %d loaded, %zu files in use (%zu with archives), "
+           "%zu left out, %.2f s\n",
+           accepted, mod_count, registered, converted, failed,
+           elapsed(&start));
     free(files);
     free(index);
     free(cache_dir);
@@ -537,4 +568,6 @@ void host_mods_load(const TggConvert* ctx)
     free(disc);
     /* The entries stay allocated: the overlay's open callback reads
      * their host paths for as long as the game runs */
+
+    tgg_mods_init();
 }

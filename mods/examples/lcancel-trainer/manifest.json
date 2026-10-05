@@ -1,0 +1,9 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.lcancel-trainer",
+  "name": "L-cancel trainer",
+  "version": "0.2.0",
+  "entry": "mod.so",
+  "netplay": "cosmetic",
+  "license": "GPL-3.0-or-later"
+}

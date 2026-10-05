@@ -1,13 +1,27 @@
 cmake_minimum_required(VERSION 3.25)
 project(tgg-melee LANGUAGES C CXX)
 
-set(CMAKE_C_STANDARD 11)
+# Optimized with debug info unless asked otherwise, so the build type, not
+# the -O2 Nix's fortify hardening adds, decides how the game is compiled.
+# RelWithDebInfo keeps assertions (aurora's assert()s) on: no -DNDEBUG.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
+        "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
+endif()
+foreach(lang C CXX)
+    string(REPLACE "-DNDEBUG" "" CMAKE_${lang}_FLAGS_RELWITHDEBINFO
+        "${CMAKE_${lang}_FLAGS_RELWITHDEBINFO}")
+endforeach()
+
+set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+enable_testing()
 
 set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
+set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
 
 # The game, from the decompilation: game/cmake/MeleeConfig.cmake defines the
@@ -127,6 +141,7 @@ add_executable(tgg-melee
     host/parallel.c
     host/paths.c
     host/sdk/audio.c
+    host/sdk/clock.cpp
     host/sdk/gx.cpp
     host/sdk/misc.c
     host/sdk/os.c
@@ -148,6 +163,23 @@ target_link_libraries(tgg-melee PRIVATE
 # (and the allocator shims, which both forward to malloc). Keep the first.
 target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
 add_dependencies(tgg-melee tgg_data)
+
+# Mods (mods/): the game is compiled so mods can hook it, the executable
+# loads them and exports what they link against, and the build writes the
+# SDK they build against to tgg-melee-sdk/.
+add_subdirectory(mods)
+tgg_mod_game(melee tgg-melee NAME tgg-melee)
+
+# The example mods build against the SDK as their own projects would.
+foreach(example lcancel-trainer landing-lag-x2)
+    add_test(NAME example-${example}
+        COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
+            "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"
+            "${CMAKE_BINARY_DIR}/examples/${example}"
+            --build-generator "${CMAKE_GENERATOR}"
+            --build-options "-DTGG_SDK=${CMAKE_BINARY_DIR}/tgg-melee-sdk"
+                "-DTGG_MODS_DIR=${CMAKE_BINARY_DIR}/examples/mods")
+endforeach()
 
 install(TARGETS tgg-melee RUNTIME DESTINATION bin)
 install(FILES ${TGG_DATA_FILES} DESTINATION bin)
