@@ -144,7 +144,17 @@ static const float atanf_lookup[] = {
     0.0,
 };
 
-#ifdef __MWERKS__
+// On PC too: the game's atan2f, acosf and asinf call it (as melee_atanf)
+#if defined(__MWERKS__) || defined(TARGET_PC)
+#ifdef TARGET_PC
+// PowerPC fnmsubs: -(a * b - c), rounded once, as the console computes it
+static inline float pc_fnmsubs(float a, float b, float c)
+{
+    return -fmaf(a, b, -c);
+}
+#define __fnmsubs pc_fnmsubs
+#endif
+
 float atanf(float x)
 {
     float const silver_ratio = 2.4142136573791504f;

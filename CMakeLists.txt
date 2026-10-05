@@ -66,6 +66,14 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/pobj.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/sislib_font.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/video.c")
+# The console's own math (MSL), which the game computes with on PC too, as
+# melee_sinf and the rest (host/compat/melee_math.h): the same functions,
+# and the same bits, on every platform
+target_sources(melee PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/math.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/math_1.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/math_data.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c")
 
 # The converter (host/convert, a Rust staticlib over game/tools/dat-cli).
 # A custom target runs cargo, which decides what to rebuild; it needs no

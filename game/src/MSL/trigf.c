@@ -11,6 +11,10 @@ const f32 tmp_float[] = { 0.25f, 0.0232393741608f, 1.70555722434e-7f,
                           1.86736494323e-11f };
 f32 __four_over_pi_m1[] = { 0.0f, 0.0f, 0.0f, 0.0f };
 
+#ifdef TARGET_PC
+// The console runs this from .ctors; on PC it's a constructor
+__attribute__((constructor))
+#endif
 void __sinit_trigf_c(void)
 {
     __four_over_pi_m1[0] = tmp_float[0];
