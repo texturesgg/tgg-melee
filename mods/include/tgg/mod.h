@@ -128,9 +128,14 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
 #define TGG_DECLS_SECTION_ "tggdecls"
 #endif
 
+/* Records are named by line and __COUNTER__: the line keeps the names apart
+ * where __COUNTER__ restarts, as in clangd, which parses the headers apart
+ * from the file. */
+#define TGG_DECL_NAME_ TGG_CAT_(TGG_CAT_(tgg_decl_, __LINE__), TGG_CAT_(_, __COUNTER__))
+
 #define TGG_RECORD_(kind, name, fn)                                            \
     __attribute__((used, section(TGG_DECLS_SECTION_), aligned(8))) static const \
-        tgg_decl TGG_CAT_(tgg_decl_, __COUNTER__) = {                          \
+        tgg_decl TGG_DECL_NAME_ = {                                            \
             TGG_DECL_MAGIC, (kind), name, (const void*) (fn)}
 
 #define TGG_DECLARED_(sym)                                                     \
@@ -235,7 +240,7 @@ const void* tgg_original_(const char* symbol);
  * State in game memory (fighters, TGG_GAME_SYMBOL data) needs nothing. */
 #define TGG_STATE(var)                                                         \
     __attribute__((used, section(TGG_DECLS_SECTION_), aligned(8))) static      \
-        const tgg_state_decl TGG_CAT_(tgg_decl_, __COUNTER__) = {              \
+        const tgg_state_decl TGG_DECL_NAME_ = {                                \
             TGG_DECL_MAGIC, TGG_KIND_STATE, #var, sizeof(var), (void*) &(var)}
 
 /* The mod's init function, at most one per mod. It runs once, in load
