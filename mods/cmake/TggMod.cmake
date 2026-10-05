@@ -68,6 +68,12 @@ function(tgg_use_sdk dir)
         message(FATAL_ERROR "tgg_use_sdk: ${name} was built with ${compiler} for "
             "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours}")
     endif()
+    # The SDK's options (-ftrivial-auto-var-init) need GCC 12. The layout
+    # doesn't depend on the GCC version: the x86-64 ABI fixes it.
+    if(CMAKE_C_COMPILER_VERSION VERSION_LESS 12)
+        message(FATAL_ERROR "tgg_use_sdk: mods build with GCC 12 or later; this is GCC "
+            "${CMAKE_C_COMPILER_VERSION}")
+    endif()
     foreach(field include_dirs definitions options force_includes libraries)
         set(${field})
         string(JSON n LENGTH "${json}" ${field})

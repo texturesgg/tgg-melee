@@ -58,8 +58,8 @@ a draft GitHub release (`.github/workflows/release.yml`):
   source in `game/`. Mods build against it with `-DTGG_SDK=<the unpacked folder>`.
 - `tgg-melee-<version>-x86_64-linux-debug.tar.gz`: the debug info, `tgg-melee.debug`.
   Unpack it over the game and gdb finds it.
-- `release.json` (the version, layout id, and each archive's size and SHA-256) and
-  `SHA256SUMS`.
+- `release.json` (the version, layout id, the GCC and nixpkgs revision it was built with,
+  and each archive's size and SHA-256) and `SHA256SUMS`.
 
 Versions are the tags, `v0.x.y`. A release that changes the layout id is a new minor
 version, and a patch release keeps it, so mods built for 0.3.0 load on 0.3.2.

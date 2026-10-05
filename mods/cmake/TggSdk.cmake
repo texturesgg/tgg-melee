@@ -7,6 +7,7 @@
 #   tgg-game-sdk.json     what a mod is compiled with (docs/package-format.md)
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
+#   examples/             the example mods, the template among them
 #   symbols.txt           the game's symbols (written by tgg-symbols)
 #   include/tgg/          the mod API, layout.h with the layout id, and
 #                         glibc.h, which every mod source is compiled with
@@ -128,6 +129,22 @@ foreach(header mod.h events.h glibc.h)
 endforeach()
 file(COPY_FILE "${mod_cmake}" "${sdk}/TggMod.cmake" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${check_cmake}" "${sdk}/TggCheck.cmake" ONLY_IF_DIFFERENT)
+
+# The example mods, the template among them, to start from without the
+# repository. Only what the examples have: copies of removed files go.
+file(GLOB_RECURSE example_files RELATIVE "${examples}" "${examples}/*")
+set(kept_examples)
+foreach(file IN LISTS example_files)
+    get_filename_component(sub "${sdk}/examples/${file}" DIRECTORY)
+    file(MAKE_DIRECTORY "${sub}")
+    file(COPY_FILE "${examples}/${file}" "${sdk}/examples/${file}" ONLY_IF_DIFFERENT)
+    list(APPEND kept_examples "${sdk}/examples/${file}")
+endforeach()
+file(GLOB_RECURSE present "${sdk}/examples/*")
+list(REMOVE_ITEM present ${kept_examples})
+if(present)
+    file(REMOVE ${present})
+endif()
 write_if_changed("${sdk}/include/tgg/layout.h"
 "/* Written by the ${name} build: the game layout and target mods are built for. */
 #ifndef TGG_LAYOUT_H
@@ -164,6 +181,7 @@ write_if_changed("${sdk}/tgg-game-sdk.json"
   \"version\": \"${version}\",
   \"game_abi\": \"${abi}\",
   \"compiler\": \"${compiler}\",
+  \"compiler_version\": \"${compiler_version}\",
   \"processor\": \"${processor}\",
   \"target\": \"${target}\",
   \"include_dirs\": ${include_dirs},

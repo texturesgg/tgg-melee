@@ -124,10 +124,10 @@ pack "$dist/$sdk_name.tar.gz" "$dist" "$sdk_name"
 pack "$dist/$name-debug.tar.gz" "$dist/debug" "$name"
 rm -rf "${dist:?}/$name" "${dist:?}/$sdk_name" "$dist/debug"
 
-python3 - "$dist" "$version" "$commit" "$api" "$api_version" "$abi" "$target" "$glibc" \
+python3 - "$dist" "$sdk_json" "$version" "$commit" "$api" "$api_version" "$abi" "$target" "$glibc" \
     "$name.tar.gz" "$sdk_name.tar.gz" "$name-debug.tar.gz" <<'EOF'
 import hashlib, json, os, sys
-dist, version, commit, api, api_version, abi, target, glibc, *archives = sys.argv[1:]
+dist, sdk_json, version, commit, api, api_version, abi, target, glibc, *archives = sys.argv[1:]
 def describe(name):
     data = open(os.path.join(dist, name), "rb").read()
     return {"name": name, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
@@ -140,6 +140,11 @@ release = {
     "game_abi": abi,
     "target": target,
     "glibc": glibc,
+    # The compiler the game was built with: the nixpkgs revision flake.lock pins
+    "toolchain": {
+        "gcc": json.load(open(sdk_json))["compiler_version"],
+        "nixpkgs": json.load(open("flake.lock"))["nodes"]["nixpkgs"]["locked"]["rev"],
+    },
     "files": dict(zip(["game", "sdk", "debug"], map(describe, archives))),
 }
 with open(os.path.join(dist, "release.json"), "w") as f:

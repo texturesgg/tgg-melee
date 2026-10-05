@@ -82,6 +82,7 @@ tgg-game-sdk.json     what a mod is compiled with, below
 symbols.txt           the game's symbols, below
 TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 TggCheck.cmake        the check tgg_add_mod runs on each library it builds
+examples/             the example mods, the template among them
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
@@ -98,6 +99,7 @@ A build tool reads `tgg-game-sdk.json`:
   "version": "0.1.0",
   "game_abi": "9a90bcd78a9a2256",
   "compiler": "GNU",
+  "compiler_version": "15.3.0",
   "processor": "x86_64",
   "target": "x86_64-linux-gnu",
   "include_dirs": ["include/game/0", "include/game/1", "game", "include/game/3", "include"],
@@ -116,6 +118,7 @@ A build tool reads `tgg-game-sdk.json`:
 | `version` | the game's version (`dev` for a build that isn't a release) |
 | `game_abi` | the layout id; `include/tgg/layout.h` defines it for mods |
 | `compiler`, `processor`, `target` | build with the same |
+| `compiler_version` | the GCC the game was built with. Any GCC from 12 on builds mods that fit: the x86-64 ABI fixes the layout |
 | `include_dirs` | in order: the game's include directories (the first holds the port's `stdbool.h`; `game` is the game's source), then `include`, which holds `tgg/` |
 | `definitions` | `NAME` or `NAME=value` |
 | `options` | compiler options; none names a file |
