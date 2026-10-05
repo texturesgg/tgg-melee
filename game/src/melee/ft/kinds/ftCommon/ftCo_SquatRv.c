@@ -26,7 +26,11 @@
 #include <melee/ft/inlines.h>
 #include <melee/ft/types.h>
 
+#ifdef TARGET_PC
 #include <tgg/check.h>
+#else
+#define TGG_CHECK(gobj, kind, vanilla) (vanilla)
+#endif
 
 /* 0D6620 */ static void ftCo_SquatRv_Enter(Fighter_GObj* gobj);
 

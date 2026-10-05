@@ -58,7 +58,11 @@
 #include <sysdolphin/baselib/mtx.h>
 #include <sysdolphin/baselib/random.h>
 
+#ifdef TARGET_PC
 #include <tgg/check.h>
+#else
+#define TGG_CHECK(gobj, kind, vanilla) (vanilla)
+#endif
 
 int ftCo_803C5520[2][4][3] = {
     {

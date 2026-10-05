@@ -94,6 +94,7 @@ set(opts [==[${opts}]==])
         COMMAND tgg-symbols "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --exports "${bin}/exports.list"
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
+            --export tgg_in_match
         DEPENDS ${game} tgg-symbols
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)

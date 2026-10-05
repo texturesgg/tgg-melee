@@ -113,6 +113,11 @@ else()
 endif()
 set(MELEE_DWARF_ELF "${TGG_DEFAULT_DWARF}" CACHE FILEPATH
     "The decomp's DWARF build (melee.elf), to export the types from")
+if(MELEE_DWARF_ELF AND NOT MELEE_DWARF_ELF STREQUAL TGG_OWN_DWARF)
+    message(WARNING "The converter's types come from ${MELEE_DWARF_ELF}, not this "
+        "tree's own DWARF build, so type changes here won't reach the pack. "
+        "Reconfigure with -UMELEE_DWARF_ELF to use ${TGG_OWN_DWARF}.")
+endif()
 set(TGG_SYMBOLS_SRC "${CMAKE_CURRENT_SOURCE_DIR}/game/config/GALE01/dat_symbols.txt")
 set(TGG_DATA_FILES "${CMAKE_BINARY_DIR}/dat_symbols.txt")
 add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/dat_symbols.txt"

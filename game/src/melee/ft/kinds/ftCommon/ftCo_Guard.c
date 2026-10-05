@@ -39,7 +39,11 @@
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/jobj.h>
 
+#ifdef TARGET_PC
 #include <tgg/check.h>
+#else
+#define TGG_CHECK(gobj, kind, vanilla) (vanilla)
+#endif
 
 /* 091BC4 */ static void ftCo_80091BC4(Fighter* fp);
 /* 091E78 */ static void ftCo_80091E78(Fighter_GObj* gobj, float);

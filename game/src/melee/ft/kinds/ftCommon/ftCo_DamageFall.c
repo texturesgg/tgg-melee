@@ -23,7 +23,11 @@
 #include <melee/ft/ftcommon.h>
 #include <melee/ft/types.h>
 
+#ifdef TARGET_PC
 #include <tgg/check.h>
+#else
+#define TGG_CHECK(gobj, kind, vanilla) (vanilla)
+#endif
 
 void ftCo_80090574(Fighter_GObj* gobj)
 {
