@@ -1,0 +1,16 @@
+[package]
+name = "tgg-convert"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+melee-dat = { path = "../../game/tools/dat-cli" }
+sha2 = "0.10"
+
+[profile.release]
+# A panic while converting a mod's file is caught and reported, not fatal
+panic = "unwind"

@@ -63,6 +63,33 @@ pub struct NativeArchive {
     pub disc_size: u32,
     /// The archive in the native layout.
     pub bytes: Vec<u8>,
+    pub quality: Quality,
+}
+
+/// What the conversion could not do for an archive (`convert::Stats`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Quality {
+    /// Relocated words outside anything typed, copied as they are.
+    pub raw_relocs: u64,
+    /// Pointers into the middle of an object.
+    pub interior: u64,
+    /// Non-zero pointer fields that aren't relocated.
+    pub unrelocated: u64,
+    pub ambiguous_unions: u64,
+    pub overlaps: u64,
+    /// Bytes read as wider scalars that nothing typed.
+    pub untyped_bytes: u64,
+}
+
+impl Quality {
+    /// How many places the conversion left as they were.
+    pub fn problems(&self) -> u64 {
+        self.raw_relocs
+            + self.interior
+            + self.unrelocated
+            + self.ambiguous_unions
+            + self.overlaps
+    }
 }
 
 impl Project {
@@ -183,25 +210,34 @@ impl Project {
         bytes: &[u8],
     ) -> Result<Vec<NativeArchive>> {
         let name = name.trim_start_matches('/');
-        if !ARCHIVE_FILES.iter().any(|glob| archive_glob(glob, name)) {
+        if !is_archive_file(name) {
             return Ok(Vec::new());
         }
         let mut converted = Vec::new();
         self.walk_file(name, bytes, |w| {
             if w.rooted {
-                let bytes = Converter::new(
+                let archive = Converter::new(
                     &self.graph,
                     &self.canonical,
                     w.archive,
                     &w.result,
                 )
-                .convert()
-                .to_bytes();
+                .convert();
+                let s = &archive.stats;
+                let quality = Quality {
+                    raw_relocs: s.raw_relocs as u64,
+                    interior: s.interior as u64,
+                    unrelocated: s.unrelocated as u64,
+                    ambiguous_unions: s.ambiguous_unions as u64,
+                    overlaps: s.overlaps as u64,
+                    untyped_bytes: s.untyped_bytes,
+                };
                 converted.push(NativeArchive {
                     name: w.name,
                     hash: pack::hash(w.bytes),
                     disc_size: w.bytes.len() as u32,
-                    bytes,
+                    bytes: archive.to_bytes(),
+                    quality,
                 });
             }
             Ok(())
@@ -280,7 +316,26 @@ impl Project {
     }
 }
 
+/// Whether a file of this name holds archives (`ARCHIVE_FILES`): what
+/// `Project::convert_file` converts.
+pub fn is_archive_file(name: &str) -> bool {
+    ARCHIVE_FILES.iter().any(|glob| archive_glob(glob, name))
+}
+
 /// Whether `name` matches `glob`, a `*` followed by a suffix.
 fn archive_glob(glob: &str, name: &str) -> bool {
     glob.strip_prefix('*').is_some_and(|suffix| name.ends_with(suffix))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn archives_by_name() {
+        assert!(is_archive_file("PlMrNr.dat"));
+        assert!(is_archive_file("sub/GrTe.usd"));
+        assert!(!is_archive_file("smash2.sem"));
+        assert!(!is_archive_file("MvOpen.thp"));
+    }
 }

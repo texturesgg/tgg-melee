@@ -2,12 +2,16 @@
   description = "tgg-melee: a native Melee port built from the decompilation";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  # The Rust toolchain, at the nixpkgs revision game/flake.lock pins, so the
+  # converter library builds with the toolchain the decomp's tools use
+  inputs.nixpkgs-rust.url = "github:NixOS/nixpkgs/0e251e24a4f24e036a084b6b4b2d2491af4167f4";
 
   outputs =
-    { nixpkgs, ... }:
+    { nixpkgs, nixpkgs-rust, ... }:
     let
       system = "x86_64-linux";
       pkgs = import nixpkgs { inherit system; };
+      rustPkgs = import nixpkgs-rust { inherit system; };
       # Libraries aurora's SDL3 and Dawn open at runtime.
       runtimeLibs = with pkgs; [
         libx11
@@ -51,6 +55,9 @@
             mesa
             libGL
             libxtst
+            # The converter (host/convert) and the melee-dat tool
+            rustPkgs.cargo
+            rustPkgs.rustc
           ]
           ++ runtimeLibs;
 
