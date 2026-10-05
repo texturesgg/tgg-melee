@@ -127,6 +127,7 @@ int main(int argc, char* argv[])
     }
 
     host_input_script_open();
+    host_clock_init();
     host_os_init();
     host_vi_begin();
     return melee_main();

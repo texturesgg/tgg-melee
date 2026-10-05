@@ -16,7 +16,8 @@
  *
  * With TGG_SYNC_DISC=1, disc reads finish at the next frame boundary, so
  * the frames a script names line up with the game however busy the machine
- * is.
+ * is, and the OS clock follows the retrace count (sdk/clock.cpp), so the game
+ * runs the same ticks per retrace as on an idle one.
  */
 #include <dolphin/pad.h>
 
