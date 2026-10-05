@@ -1049,14 +1049,25 @@ impl<'a> Walker<'a> {
             if let DatTag::ScriptEnd(ends) = tag {
                 script.ends.extend(ends);
             }
+            if let DatTag::ScriptSubLength(sub) = tag {
+                script.sublengths.push(sub.clone());
+            }
         }
         Some(script)
     }
 
     /// The length in words of a script command, from `DAT_SCRIPT`'s own
-    /// lengths or else its table in the code.
-    fn command_length(&self, script: &Script, opcode: u8) -> Option<u64> {
-        let opcode = u64::from(opcode);
+    /// lengths or else its table in the code. A
+    /// `DAT_SCRIPT_SUBLENGTH` overrides it for some values of a field of the
+    /// command's first word.
+    fn command_length(&self, script: &Script, word: u32) -> Option<u64> {
+        let opcode = u64::from(word >> 26);
+        for sub in &script.sublengths {
+            let value = u64::from(word >> sub.shift) & sub.mask;
+            if sub.opcode == opcode && sub.values.contains(&value) {
+                return Some(sub.length);
+            }
+        }
         let first = script.lengths.len() as u64;
         if opcode < first {
             return script.lengths.get(opcode as usize).copied();
@@ -1115,7 +1126,7 @@ impl<'a> Walker<'a> {
                     break;
                 };
                 let opcode = first >> 2;
-                let Some(length) = self.command_length(script, opcode) else {
+                let Some(length) = self.command_length(script, self.word(at)) else {
                     self.issue(Issue::UnknownCommand {
                         at,
                         opcode,
