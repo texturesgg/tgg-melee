@@ -23,6 +23,8 @@
 #include <melee/ft/types.h>
 #include <melee/mp/mpcoll.h>
 
+#include <tgg/check.h>
+
 bool ftCo_80099F1C(Fighter_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
@@ -50,11 +52,29 @@ bool ftCo_80099F9C(Fighter_GObj* gobj)
     return false;
 }
 
+#ifdef TARGET_PC
+/* ftCo_80099F1C, with its stick check open to mods. */
+static bool ftCo_PlatformDropInput(Fighter_GObj* gobj)
+{
+    Fighter* fp = gobj->user_data;
+    return TGG_CHECK(gobj, TGG_CHECK_PLATFORM_DROP,
+                     fp->input.lstick[0].y <= -p_ftCommonData->x464) &&
+           fp->active_timer.lstick.y < p_ftCommonData->x468 &&
+           mpColl_IsOnPlatform(&fp->coll_data);
+}
+#endif
+
 bool ftCo_8009A080(Fighter_GObj* gobj)
 {
     u8 _[8];
     Fighter* fp = gobj->user_data;
+#ifdef TARGET_PC
+    if (fp->input.held_buttons[0] & HSD_PAD_LR &&
+        ftCo_PlatformDropInput(gobj))
+    {
+#else
     if (fp->input.held_buttons[0] & HSD_PAD_LR && ftCo_80099F1C(gobj)) {
+#endif
         ftCo_8009A228(gobj);
         return true;
     }

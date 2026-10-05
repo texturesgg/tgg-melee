@@ -23,6 +23,8 @@
 #include <melee/ft/ftcommon.h>
 #include <melee/ft/types.h>
 
+#include <tgg/check.h>
+
 void ftCo_80090574(Fighter_GObj* gobj)
 {
     ft_80081DD4(gobj);
@@ -122,7 +124,8 @@ void ftCo_DamageFall_IASA(HSD_GObj* gobj)
         RETURN_IF(ftCo_800D705C(gobj));
         RETURN_IF(ftCo_800CB870(gobj));
         if (ABS(fp->input.lstick[0].x) >= p_ftCommonData->x210 &&
-            fp->active_timer.lstick.x < p_ftCommonData->x214)
+            TGG_CHECK(gobj, TGG_CHECK_TUMBLE_FALL,
+                      fp->active_timer.lstick.x < p_ftCommonData->x214))
         {
             ftCo_Fall_Enter(gobj);
             return;

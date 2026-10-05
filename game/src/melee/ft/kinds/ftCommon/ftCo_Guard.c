@@ -39,6 +39,8 @@
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/jobj.h>
 
+#include <tgg/check.h>
+
 /* 091BC4 */ static void ftCo_80091BC4(Fighter* fp);
 /* 091E78 */ static void ftCo_80091E78(Fighter_GObj* gobj, float);
 /* 092158 */ static void ftCo_80092158(Fighter_GObj* gobj, int arg1,
@@ -721,7 +723,9 @@ void ftCo_80093240(Fighter_GObj* gobj)
         if ((fp->input.lstick[0].x < 0 ? -fp->input.lstick[0].x
                                        : fp->input.lstick[0].x) >=
                 p_ftCommonData->sdi_min_stick_mag &&
-            fp->active_timer.lstick.x < p_ftCommonData->sdi_stick_window)
+            TGG_CHECK(gobj, TGG_CHECK_SHIELD_SDI,
+                      fp->active_timer.lstick.x <
+                          p_ftCommonData->sdi_stick_window))
         {
             float scl = p_ftCommonData->x4C0 * (fp->input.lstick[0].x *
                                                 p_ftCommonData->sdi_pos_scale);

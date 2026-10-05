@@ -60,6 +60,30 @@ typedef struct tgg_turn {
     int smash;
 } tgg_turn;
 
+/* The game's own input checks a mod may overrule. */
+typedef enum tgg_check_kind {
+    /* In hitlag, a stick past the SDI magnitude moves the fighter if it moved
+     * within the SDI window. pass is the window test. */
+    TGG_CHECK_SDI,
+    /* The same on a shield in hitlag, along the floor, from the x axis alone. */
+    TGG_CHECK_SHIELD_SDI,
+    /* In tumble, a sideways stick past the threshold ends it if it crossed
+     * within the window. pass is the window test. */
+    TGG_CHECK_TUMBLE_FALL,
+    /* In the crouch's release, the stick no longer held down enough: pass is
+     * the stick above the threshold. */
+    TGG_CHECK_SQUAT_RELEASE,
+    /* Shield held, a stick down drops through a platform: pass is the stick
+     * at or below the threshold. */
+    TGG_CHECK_PLATFORM_DROP,
+} tgg_check_kind;
+
+typedef struct tgg_check {
+    tgg_check_kind kind;
+    /* What the game decided; a subscriber may change it. */
+    int pass;
+} tgg_check;
+
 /* Every event: its phase, name, parameters and arguments. */
 #define TGG_EVENT_LIST(X)                                                      \
     /* Each logic frame, before the game's objects run, in every scene. */    \
@@ -82,6 +106,10 @@ typedef struct tgg_turn {
      * facing is already the direction it is turning to, and the turn state   \
      * and animation are as the game left them this frame. */                 \
     X(SIM, fighter_turn, (Fighter_GObj* gobj, tgg_turn* turn), (gobj, turn))   \
+    /* The game is about to decide one of its input checks (tgg_check_kind), at \
+     * the point it does so: its earlier conditions have held, its fighter's   \
+     * input and timers are as the game sees them. */                          \
+    X(SIM, fighter_check, (Fighter_GObj* gobj, tgg_check* check), (gobj, check)) \
     /* Before damage is added to a fighter's percent. Changing the amount     \
      * changes the percent added; knockback still comes from the hit. Damage  \
      * the game ignores (while the fighter can't take it) isn't reported. */  \
