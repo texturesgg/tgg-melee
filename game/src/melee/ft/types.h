@@ -913,6 +913,9 @@ struct ftKbCopyHat;
      (ftData::kind == Ft_Kind_Luigi) * FTDATA_ITEM_KIND_LUIGI - 1)
 /// @}
 
+/// Game & Watch's visibility lookups, one per model.
+typedef FtPartsVisLookup* FtPartsVisLookupGw DAT_COUNT(11);
+
 /// One entry of #ftData::x48_items, chosen by the fighter (#ftData::kind,
 /// bound at the archive root) and the slot (#ftData::slot, its index):
 /// usually an #Article, but some fighters keep a joint or their own struct
@@ -930,9 +933,9 @@ typedef union ftData_Item {
     /// #ftParts_8007487C).
     struct ftKbCopyHat* purin_hat DAT_IF(ftData::kind == Ft_Kind_Purin &&
                                          ftData::slot == 1);
-    /// Game & Watch 10: the visibility lookup `ftGw_...` copies into
-    /// `fp->x5AC.xC[4]`.
-    FtPartsVisLookup* gamewatch_vis
+    /// Game & Watch 10: the visibility lookups `ftGw_...` copies into
+    /// `fp->x5AC.xC[4]`, one per model (Game & Watch has 11).
+    FtPartsVisLookupGw gamewatch_vis
         DAT_IF(ftData::kind == Ft_Kind_GameWatch && ftData::slot == 10);
     /// Kirby 4 (#ftKb_SpecialN_800F5898), Link and CLink 6
     /// (#ftParts_800753D4) and Yoshi 3 (#ftYs_SpecialN_8012CDD4): an
