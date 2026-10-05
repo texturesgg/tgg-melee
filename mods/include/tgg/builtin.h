@@ -13,14 +13,14 @@
  *     #define TGG_BUILTIN_MODULE ucf
  *     #include "tgg/builtin.h"
  *     ...
- *     TGG_BUILTIN("tgg.ucf", "0.84.0", TGG_GAMEPLAY, "TGG_UCF");
+ *     TGG_BUILTIN("tgg.ucf", "0.84.0", "TGG_UCF");
  *
  * TGG_BUILTIN_MODULE is a C identifier and names the section the module's
  * records go in. A module is on unless its
  * environment variable is "0", "off", "no" or "false", and a module that is
- * off isn't loaded at all (a mod may then replace what it would have). A
- * gameplay module enters the mod-set id, which peers compare, by its id and
- * version; a cosmetic one doesn't.
+ * off isn't loaded at all (a mod may then replace what it would have). Like
+ * any mod with code, a module enters the mod-set id, which peers compare, by
+ * its id and version.
  */
 #ifndef TGG_BUILTIN_H
 #define TGG_BUILTIN_H
@@ -33,9 +33,6 @@
 extern "C" {
 #endif
 
-#define TGG_COSMETIC 0
-#define TGG_GAMEPLAY 1
-
 /* One TGG_BUILTIN record: where a module's records are and what to call it. */
 typedef struct tgg_builtin {
     const char* id;      /* "tgg.ucf": the id a manifest would have */
@@ -44,7 +41,6 @@ typedef struct tgg_builtin {
     const tgg_decl* first;
     const tgg_decl* end;
     const char* self; /* the address tgg_log tells the module by */
-    int gameplay;
 } tgg_builtin;
 
 #ifdef TGG_BUILTIN_MODULE
@@ -55,13 +51,13 @@ static const char tgg_self_ = 0;
 #define TGG_BUILTIN_END_ TGG_CAT_(__stop_tggdecls_, TGG_BUILTIN_MODULE)
 
 /* The module's one record. */
-#define TGG_BUILTIN(id, version, gameplay, env)                                \
+#define TGG_BUILTIN(id, version, env)                              \
     extern const tgg_decl TGG_BUILTIN_BEGIN_[] __attribute__((visibility("hidden"))); \
     extern const tgg_decl TGG_BUILTIN_END_[] __attribute__((visibility("hidden")));   \
     __attribute__((used, section("tggbuiltins"), aligned(8))) static const     \
         tgg_builtin TGG_CAT_(tgg_builtin_, TGG_BUILTIN_MODULE) = {             \
             (id), (version), (env), TGG_BUILTIN_BEGIN_, TGG_BUILTIN_END_,      \
-            &tgg_self_, (gameplay)}
+            &tgg_self_}
 #endif
 
 #ifdef __cplusplus

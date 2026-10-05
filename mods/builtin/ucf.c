@@ -291,4 +291,4 @@ static void on_check(Fighter_GObj* gobj, tgg_check* check)
 }
 TGG_ON(fighter_check, on_check);
 
-TGG_BUILTIN("tgg.ucf", "0.84.0", TGG_GAMEPLAY, "TGG_UCF");
+TGG_BUILTIN("tgg.ucf", "0.84.0", "TGG_UCF");

@@ -21,6 +21,22 @@ static void expect(int ok, const char* what)
     }
 }
 
+static int index_of(const char* id)
+{
+    for (int i = 0; i < tgg_mods_count(); i++) {
+        if (strcmp(tgg_mods_id(i), id) == 0 && !tgg_mods_refused(i)) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int counted(const char* id)
+{
+    const int i = index_of(id);
+    return i >= 0 && tgg_mods_counted(i);
+}
+
 static int loaded(const char* id)
 {
     const int* order;
@@ -41,7 +57,14 @@ int main(int argc, char** argv)
     }
     setenv("TGG_TEST_OFF", "off", 1);
     tgg_mods_scan(argv[1]);
+    /* What the port's host does for a file that can affect play */
+    for (int i = 0; i < tgg_mods_count(); i++) {
+        if (strcmp(tgg_mods_id(i), "test.n-stage") == 0) {
+            tgg_mods_mark_counted(i);
+        }
+    }
     tgg_mods_resolve();
+    tgg_mods_allow_skip(true);
     tgg_mods_load();
     tgg_mods_init();
 
@@ -69,6 +92,17 @@ int main(int argc, char** argv)
         "conflicting mods, mods built for another layout, mods with a missing import or an "
         "unknown event, and mods depending on a refused mod are refused");
     expect(loaded("test.j-skin") >= 0, "a mod of files alone loads, with no library");
+    expect(counted("test.builtin") && counted("test.a-stack") && counted("test.k-events") &&
+               counted("test.e-core"),
+        "every mod with code is counted, a built-in module included, whatever it does");
+    expect(!counted("test.j-skin"), "a mod of files alone that can't affect play is free");
+    expect(counted("test.n-stage"), "a mod of files alone with a file that affects play is counted");
+    expect(counted("test.p-art"), "a mod a counted mod depends on is counted");
+    int refused_netplay = 0;
+    for (int i = 0; i < tgg_mods_count(); i++) {
+        refused_netplay += strcmp(tgg_mods_id(i), "test.r-netplay") == 0 && tgg_mods_refused(i);
+    }
+    expect(refused_netplay == 1, "a manifest with the removed netplay field is refused");
     g_trace[0] = '\0';
 
     long (*volatile through_pointer)(long, long, long, long, long, long, long, long, long, long) =
@@ -94,7 +128,7 @@ int main(int argc, char** argv)
         "a static function is hooked and static data written, by file:name");
     expect(game2_level() == 7, "a static named in another file is left alone");
 
-    expect(strlen(tgg_mods_set_id()) == 16, "loaded gameplay mods give a mod-set id");
+    expect(strlen(tgg_mods_set_id()) == 16, "the counted mods give a mod-set id");
 
     g_trace[0] = '\0';
     tgg_damage dmg = {5.0f, NULL};
@@ -121,6 +155,25 @@ int main(int argc, char** argv)
                state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2,
         "an accepted mod's or built-in module's declared state is listed, a refused mod's is "
         "not");
+
+    /* The synctest's per-mod check: one mod's hooks and handlers are skipped */
+    g_trace[0] = '\0';
+    tgg_mods_set_skip(index_of("test.a-stack"));
+    add_many(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
+    expect(strcmp(g_trace, "d.before:385;orig:385;") == 0,
+        "a skipped mod's before and after hooks are not called, the others' are");
+    expect(mix(1.5f, 2.25, 3, 4.5f) == 1759.5,
+        "a skipped mod's replacement is not called: the original runs");
+    expect(*(const long*) state[2].ptr == 2, "a skipped mod's state is left alone");
+    tgg_mods_set_skip(index_of("test.builtin"));
+    expect(answer(5) == 6, "a skipped built-in module's replacement is not called either");
+    tgg_mods_set_skip(index_of("test.k-events"));
+    tgg_damage skipped = {5.0f, NULL};
+    tgg_emit_fighter_damage(NULL, &skipped);
+    expect(skipped.amount == 5.0f, "a skipped mod's event handler is not called");
+    tgg_mods_set_skip(-1);
+    expect(answer(5) == 16 && mix(1.5f, 2.25, 3, 4.5f) == 1759.75,
+        "everything is called again once no mod is skipped");
 
     if (failures == 0) {
         fprintf(stderr, "PASS\n");

@@ -7,6 +7,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/mod.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -42,9 +43,12 @@ typedef struct tgg_hook {
     const void* body;      /* first instruction after the pad */
     const void* replace;   /* a mod's replacement, or NULL */
     const char* replaced_by;
+    int replace_mod;       /* the loader's index of the replacing mod */
     const void** before;
+    int* before_mod;       /* per entry: the loader's index of its mod */
     int n_before;
     const void** after;
+    int* after_mod;
     int n_after;
 } tgg_hook;
 
@@ -61,9 +65,14 @@ TGG_HIDDEN void tgg_dispatch_c(tgg_hook* hook, tgg_regs* r);
  * compiler made for some callers. NULL with *why set otherwise. */
 TGG_HIDDEN uint8_t* tgg_hook_pad(const char* symbol, const char** why);
 TGG_HIDDEN void tgg_hook_add(int kind, uint8_t* pad, const char* symbol, const void* fn,
-    const char* mod_id);
-/* Writes every added hook into the game. */
-TGG_HIDDEN void tgg_hooks_apply(void);
+    int mod, const char* mod_id);
+/* Writes every added hook into the game. With skippable set, a hook that only
+ * replaces goes through the dispatcher too, so tgg_skipped_mod can skip it. */
+TGG_HIDDEN void tgg_hooks_apply(bool skippable);
+
+/* The one mod whose hooks and event handlers are not called, by the loader's
+ * index, or -1 for none (loader.c). A skipped replacement calls the original. */
+TGG_HIDDEN extern int tgg_skipped_mod;
 
 /* The executable the runtime is linked into: the game. */
 TGG_HIDDEN const void* tgg_game_base(void);
@@ -79,8 +88,7 @@ TGG_HIDDEN const char* tgg_game_symbol_clone(const char* symbol);
 /* Events (events.c). */
 /* The id of the event named name, or -1. */
 TGG_HIDDEN int tgg_event_id(const char* name);
-TGG_HIDDEN int tgg_event_adjusts(int id);
-TGG_HIDDEN void tgg_event_subscribe(int id, const void* fn);
+TGG_HIDDEN void tgg_event_subscribe(int id, const void* fn, int mod);
 /* The runtime's own simulation state, which rolls back with the game. */
 TGG_HIDDEN const tgg_state_decl* tgg_events_state(void);
 

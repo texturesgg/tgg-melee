@@ -9,4 +9,4 @@ static void init(void)
 }
 TGG_INIT(init);
 
-TGG_BUILTIN("test.off", "1.0.0", TGG_GAMEPLAY, "TGG_TEST_OFF");
+TGG_BUILTIN("test.off", "1.0.0", "TGG_TEST_OFF");

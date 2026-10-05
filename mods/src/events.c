@@ -30,6 +30,7 @@ static const struct {
 
 static struct {
     const void** fns;
+    int* mods; /* per subscriber: the loader's index of its mod */
     int n;
 } g_subscribers[TGG_EVENT_COUNT];
 
@@ -47,22 +48,19 @@ int tgg_event_id(const char* name)
     return -1;
 }
 
-void tgg_event_subscribe(int id, const void* fn)
+void tgg_event_subscribe(int id, const void* fn, int mod)
 {
-    const void** grown =
-        realloc(g_subscribers[id].fns, (size_t) (g_subscribers[id].n + 1) * sizeof *grown);
-    if (grown == NULL) {
+    const size_t n = (size_t) g_subscribers[id].n + 1;
+    const void** grown = realloc(g_subscribers[id].fns, n * sizeof *grown);
+    int* grown_mods = realloc(g_subscribers[id].mods, n * sizeof *grown_mods);
+    if (grown == NULL || grown_mods == NULL) {
         abort();
     }
-    grown[g_subscribers[id].n++] = fn;
+    grown[n - 1] = fn;
+    grown_mods[n - 1] = mod;
+    g_subscribers[id].n++;
     g_subscribers[id].fns = grown;
-}
-
-/* An event whose parameters include a tgg_* struct a subscriber may change. */
-int tgg_event_adjusts(int id)
-{
-    const char* p = k_events[id].params;
-    return strstr(p, "tgg_") != NULL && strstr(p, "const tgg_") == NULL;
+    g_subscribers[id].mods = grown_mods;
 }
 
 const tgg_state_decl* tgg_events_state(void)
@@ -86,7 +84,9 @@ int tgg_in_match(void)
         }                                                                      \
         if (g_subscribers[id].n != 0 && !(k_events[id].present && tgg_resim())) { \
             for (int i = 0; i < g_subscribers[id].n; i++) {                    \
-                ((tgg_event_##name##_fn*) g_subscribers[id].fns[i]) args;      \
+                if (g_subscribers[id].mods[i] != tgg_skipped_mod) {            \
+                    ((tgg_event_##name##_fn*) g_subscribers[id].fns[i]) args;  \
+                }                                                              \
             }                                                                  \
         }                                                                      \
         if (id == TGG_EVENT_match_end) {                                       \

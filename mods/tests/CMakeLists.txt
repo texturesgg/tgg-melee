@@ -12,7 +12,10 @@
 #   g-static:    hooks a static function, writes static data, by file:name
 #   h-ambiguous: names a static two files have -> refused whole
 #   i-dependent: depends on b-conflict -> refused with it
-#   j-skin:      files only, no library
+#   j-skin:      files only, no library, nothing that affects play: not counted
+#   n-stage:     files only, marked as having a file that affects play: counted
+#   p-art:       files only; k-events depends on it, so it is counted
+#   r-netplay:   its manifest has the removed "netplay" field -> refused whole
 #   k-events:    doubles fighter_damage, counts frames
 #   l-noevent:   subscribes to an event the game doesn't have -> refused
 #   m-answer:    replaces what a built-in module replaces -> refused whole
@@ -32,6 +35,7 @@ set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/mods")
 set(depends_aa-user "\"test.e-core\": \"^1.0\"")
 set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
+set(depends_k-events "\"test.p-art\": \"*\"")
 foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
         i-dependent k-events l-noevent m-answer)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
@@ -39,7 +43,7 @@ foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-stati
     # which a sloppy parser would mistake for the key.
     file(WRITE "${manifest}"
         "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.2.0\", "
-        "\"netplay\": \"gameplay\", \"depends\": {${depends_${name}}}, "
+        "\"depends\": {${depends_${name}}}, "
         "\"hooks\": {\"before\": [\"id\"]}}\n")
     tgg_add_mod(${name} SOURCES mod_${name}.c MANIFEST "${manifest}")
     add_dependencies(tgg-mods-test tgg-mod-${name})
@@ -47,11 +51,24 @@ endforeach()
 
 # A mod of files alone: no library, no layout.
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/manifest.json"
-    "{\"api\": \"tgg-melee/0\", \"id\": \"test.j-skin\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
+    "{\"api\": \"tgg-melee/0\", \"id\": \"test.j-skin\", \"version\": \"1.0.0\"}\n")
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/files/Sub/skin.dat" "skin\n")
+
+# More mods of files alone: n-stage, which the test marks as having a file that
+# can affect play (the host does that from the disc path), and p-art, which
+# k-events depends on.
+foreach(name n-stage p-art)
+    file(WRITE "${TGG_MODS_DIR}/test.${name}/manifest.json"
+        "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.0.0\"}\n")
+    file(WRITE "${TGG_MODS_DIR}/test.${name}/files/x.dat" "x\n")
+endforeach()
+
+# A manifest that still has the removed "netplay" field is refused.
+file(WRITE "${TGG_MODS_DIR}/test.r-netplay/manifest.json"
+    "{\"api\": \"tgg-melee/0\", \"id\": \"test.r-netplay\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
 
 # A folder named by a built-in module's id is refused.
 file(WRITE "${TGG_MODS_DIR}/test.builtin/manifest.json"
-    "{\"api\": \"tgg-melee/0\", \"id\": \"test.builtin\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
+    "{\"api\": \"tgg-melee/0\", \"id\": \"test.builtin\", \"version\": \"1.0.0\"}\n")
 
 add_test(NAME mods COMMAND tgg-mods-test "${TGG_MODS_DIR}")

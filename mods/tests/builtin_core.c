@@ -21,4 +21,4 @@ static void init(void)
 }
 TGG_INIT(init);
 
-TGG_BUILTIN("test.builtin", "2.0.0", TGG_GAMEPLAY, NULL);
+TGG_BUILTIN("test.builtin", "2.0.0", NULL);
