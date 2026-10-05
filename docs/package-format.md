@@ -11,9 +11,10 @@ A mod's library carries one record per declaration in a section named
 `tggdecls`. The macros in `tgg/mod.h` emit them; every source file also emits
 the layout id, target and API version. Records are 136 bytes, little-endian
 and 8-byte aligned. An entry whose magic is 0 is padding a linker may insert;
-readers skip it. The section's bounds come from the file's section headers,
-which is how the loader reads the records before loading the library, and
-where the loaded copy is found after.
+readers skip it. The section's bounds come from the file's section headers (an
+ELF section's size; a PE section's virtual size, since the file pads it), which is
+how the loader reads the records before loading the library, and where the loaded copy is
+found after. The library is a shared object on Linux and a DLL on Windows.
 
 | Offset | Size | Field |
 |---|---|---|
@@ -65,10 +66,11 @@ The build derives the id: the first 16 hex digits of a SHA-256 over
   on the path, its path within it and its contents (the code in `game/`
   doesn't count);
 - the game's compile definitions and options, without the flags only the game
-  gets (entry pads, `-fPIC`, the inlining flags);
-- the compiler family, target processor and pointer size;
+  gets (entry pads, `-fPIC` on Linux, the inlining flags);
+- the compiler family, target processor (`x86_64` whatever the platform calls it) and pointer size;
 - the target triple: the C compiler's `-dumpmachine`, without a vendor field
-  of `unknown` or `pc`, e.g. `x86_64-linux-gnu`.
+  of `unknown` or `pc`, e.g. `x86_64-linux-gnu`. MinGW's `x86_64-w64-mingw32` is
+  `x86_64-windows-gnu`.
 
 Any change to a game header gives a new id, and mods must be rebuilt.
 
@@ -133,7 +135,7 @@ A build tool reads `tgg-game-sdk.json`:
 | `options` | compiler options; none names a file |
 | `force_includes` | headers every source is compiled with (`-include`) |
 | `libraries` | libraries every mod links (`-l`) |
-| `glibc` | the oldest glibc the game runs on: no mod may need a newer symbol version |
+| `glibc` | the oldest glibc the game runs on: no mod may need a newer symbol version (empty on Windows) |
 | `symbols` | the symbol list, below |
 
 A mod is every `src/**/*.c` of its repository, in sorted order, compiled with
@@ -143,6 +145,12 @@ character other than `A-Z`, `a-z`, `0-9` and `_` replaced by `_`, and a `_` in
 front if it starts with a digit (CMake's `MAKE_C_IDENTIFIER`). It turns the
 mod's own `TGG_API` declarations into exports. `TggMod.cmake` does this for
 CMake projects.
+
+On Windows the same fields describe the Windows SDK: the target is `x86_64-windows-gnu`,
+`force_includes` is `game_imports.h` alone, `libraries` is empty and `glibc` is empty. A mod is
+built with the MinGW-w64 GCC the game is built with, `-shared` and the same flags but without
+`-fPIC`, into a DLL with no exports, `mod.dll`, which links the C runtime the game links
+(msvcrt) and no other library.
 
 `tgg/glibc.h` binds calls to glibc functions that newer glibc releases gave
 new symbol versions (`acosf`, and `strtol` under `_GNU_SOURCE`) to their
@@ -193,7 +201,7 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `id` | author | 1 to 64 of `a-z`, `0-9`, `.`, `-`, `_`; names the installed folder |
 | `name` | author | shown to players |
 | `version` | author | a [semantic version](https://semver.org); enters the mod-set id as written |
-| `entry` | author | the library's file name; default `mod.so` when that file exists. A mod without a library ships files alone |
+| `entry` | author | the library's file name; default `mod.so` (`mod.dll` on Windows) when that file exists. A mod without a library ships files alone |
 | `depends` | author | `{ "mod-id": "range" }` for every mod this one needs, imports included |
 | `description`, `license` | author | optional |
 | `game_abi`, `target` | packer | the library's layout id and target triple |

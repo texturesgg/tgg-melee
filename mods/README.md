@@ -13,6 +13,7 @@ builtin/                the modules built into the executable (UCF, unlocks)
 src/                    the core: loader, hook table, events and symbols, the same on every platform
 src/platform.h          what the core needs from a platform
 src/linux/              the Linux backend: ELF files, dlopen, mprotect, the System V dispatcher
+src/windows/            the Windows backend: PE and COFF files, LoadLibrary, VirtualProtect, the Microsoft x64 dispatcher
 src/arch/               what the processor decides: how a function's entry pad becomes a jump
 cmake/                  how the port's build marks the game and writes the SDK
 tools/tgg_symbols.c     the game's symbol list, the table the loader hands mods, and the mods' header, from its objects
@@ -71,7 +72,21 @@ interface a platform answers:
 the hook into r11 (free at a function's entry in both x86-64 conventions) and jumps to the
 dispatcher, and turns the pad into a jump. The Linux backend is `src/linux/`: `elf.c` reads
 the records and the symbol table, `os.c` does the rest, `sysv_x86_64.S` is the dispatcher.
-`CMakeLists.txt` picks the backend directory for the platform.
+The Windows backend is `src/windows/`: `pe.c` reads the records from a DLL's `tggdecls`
+section (its virtual size, since the file pads it) and the static symbols from the COFF
+symbol table of the running executable (a symbol's value is relative to its section),
+`os.c` loads with `LoadLibraryEx` and allocates stubs with `VirtualAlloc` at addresses near the
+game, and `win64_x86_64.S` is the dispatcher: four integer and four floating-point argument
+registers, the 32 bytes of shadow space, and unwind directives so the crash handler can walk
+through it. `CMakeLists.txt` picks the backend directory for the platform.
+
+The built-in modules need to find their records. Linux's linker defines `__start_` and
+`__stop_` symbols for a section named by a C identifier. PE has none, so each module brackets
+its records with two padding records (magic 0, which readers skip) in `.tggd$<module>$a` and
+`$z`, with the records in `$m`: the linker sorts input sections named with a `$` by what
+follows it and joins them into one. The list of modules is bracketed the same way in `.tggb`.
+Every marker is `aligned(8)`, since the compiler gives larger objects more alignment than
+that, which would leave gaps the readers' stride doesn't expect.
 
 The tests (`tests/`) use only `tgg_mods.h`, so they run against whatever backend is built.
 
@@ -121,6 +136,19 @@ the executable with a table of the game's global functions and variables (less t
 and libm define), which the loader fills mods' slots from; the executable exports nothing for
 mods to link against. It keeps its symbol table, which the loader reads the first time a mod
 names a static.
+
+On Windows (MinGW GCC) there is no interposition, since every global binds to its own
+definition, so `-fPIC` does nothing and exported functions could be inlined into their callers.
+`-fno-inline-functions -fno-early-inlining` go with the flags above to keep them out of line.
+`symbols.txt` still marks what the compiler inlined, from the objects' DWARF, and the
+loader still warns about it. The executable keeps its COFF symbol table (a stripped one
+has no statics to find).
+
+`tgg-symbols` runs on the machine that builds, so a cross build compiles it with the host's
+compiler. It reads COFF objects as well as ELF: the symbols come from the COFF symbol table,
+and the DWARF goes into an ELF file made in memory with the debug sections (libdw reads ELF
+only). It takes `--abi win64` for what returns through a hidden pointer there (a struct that
+isn't 1, 2, 4 or 8 bytes).
 
 ## How a mod reaches the game
 
@@ -213,10 +241,15 @@ The cost is about 5.5 million instructions a frame, mostly copying MEM1 twice
 
 ## Limits
 
-- Linux x86-64 only so far. Another platform needs its own backend (below).
+- Linux and Windows on x86-64. Another platform needs its own backend (above); macOS needs a
+  Mach-O reader, `dlopen`, `mach_vm_protect` and `MAP_JIT` or the entitlement for patching text,
+  and an AArch64 dispatcher, entry pads and stub writer in `src/arch/`.
 - Hooks see at most eight stack arguments, variadic functions included. Long-double
   returns are not carried.
-- A function that returns a struct in memory (larger than 16 bytes, or with a packed or
-  long double field) takes a hidden pointer as its first argument, so before and after hooks
-  on it are refused; a replacement has the real signature and is unaffected.
+- A function that returns a struct in memory (on Linux larger than 16 bytes, or with a packed
+  or long double field; on Windows any struct that isn't 1, 2, 4 or 8 bytes) takes a hidden
+  pointer as its first argument, so before and after hooks on it are refused; a replacement
+  has the real signature and is unaffected.
+- On Windows `long` is 32 bits, so a hook's arguments are laid out as the game's code has them
+  there, and a mod's code is MinGW GCC like the game's.
 - There's no sandbox: mods are native code.

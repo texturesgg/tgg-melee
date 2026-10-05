@@ -118,6 +118,11 @@ The build also checks the mod: one that calls something the game doesn't have (l
 GameCube SDK function such as `OSReport`), or needs a newer glibc than the game runs on,
 fails to build and says why, instead of being refused when the game starts.
 
+The Windows build of the port has its own SDK, written by its build (`x86_64-windows-gnu` in
+the layout id). A mod for it is built with MinGW-w64 GCC, the compiler the port uses there, and
+comes out as `mod.dll` instead of `mod.so`. The code is the same C; only the build differs. A
+Windows build isn't released yet.
+
 For your editor, the build writes `build/compile_commands.json`, and the template's
 `.clangd` points clangd at it, so completion and go-to-definition reach into the game's
 source in the SDK. The SDK's own `compile_flags.txt` does the same for the game's files
