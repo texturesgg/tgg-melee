@@ -29,10 +29,10 @@
 #include <sysdolphin/baselib/random.h>
 
 struct grShrineRoute_YakumonoParam {
-    void* x0;
-    void* x4;
-    void* x8;
-    void* xC;
+    union ColorOverlay_x8_t* x0 DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x4 DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x8 DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* xC DAT_OVERLAY_SCRIPT;
     int x10;
     f32 x14;
     f32 x18;
