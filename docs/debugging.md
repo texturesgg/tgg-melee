@@ -51,6 +51,8 @@ other mod, carries on. What the messages mean:
 | `can't hook X: it is static in more than one file; name it file.c:symbol` | Use `"file.c:X"`. |
 | `can't hook X: it has no entry pad (it isn't game code, or isn't a function)` | Only the game's own functions can be hooked ([hooks](hooks.md#what-cant-be-hooked)). |
 | `can't hook X: it has a copy the compiler made (...) that some callers use instead` | Hook its callers instead. |
+| `can't hook X with TGG_BEFORE: it returns a struct through a hidden pointer, ...` | The same for `TGG_AFTER`. Use `TGG_REPLACE` for this function ([hooks](hooks.md#what-cant-be-hooked)). |
+| `can't hook X: it has no out-of-line body: the compiler inlined all N of its call sites` | Nothing is left to hook. Hook its callers. |
 | `conflicts with X: both replace F` | Only one mod can replace a function. Turn one off, or turn the built-in module off (`TGG_UCF=0`). |
 | `depends on X, which isn't installed` | Install X, or fix the id in `depends`. |
 | `depends on X ^1.0, and 2.1.0 is installed` | Install a version in range, or change the range. |
@@ -73,7 +75,9 @@ whose name starts with a dot is skipped silently.
   the hook is in a source file that wasn't built.
 - The game may not call that function where you think it does. Read the caller in
   the game's source (the SDK's `game/` folder) and hook further up.
-- The compiler may have inlined the call ([hooks](hooks.md#what-cant-be-hooked)).
+- The compiler may have inlined the call ([hooks](hooks.md#what-cant-be-hooked)). The log
+  says `warning, X has N call sites the compiler inlined` when it did, and `symbols.txt`
+  marks the function `inlined`.
 - A plain `_NAMED` string can mean a different function than you expect. Use `file.c:name`.
 
 ## gdb
