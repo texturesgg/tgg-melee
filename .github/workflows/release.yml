@@ -45,7 +45,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+          # v0.2.0-rc.1 and the like are prereleases: the mirror skips latest.json
+          pre=; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag $pre \
             --title "tgg-melee ${GITHUB_REF_NAME#v}" \
             --notes "Game layout $(python3 -c 'import json; print(json.load(open("dist/release.json"))["game_abi"])')" \
             dist/*.tar.gz dist/release.json dist/SHA256SUMS
