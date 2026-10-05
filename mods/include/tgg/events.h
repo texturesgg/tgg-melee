@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * tgg-melee events: named points in the game where it calls into mods. A mod
+ * subscribes with a record, type-checked against the event:
+ *
+ *     static void on_damage(Fighter_GObj* gobj, tgg_damage* dmg)
+ *     {
+ *         dmg->amount *= 1.5f;
+ *     }
+ *     TGG_ON(fighter_damage, on_damage);
+ *
+ * Subscribers run in mod load order, which puts a mod after the mods it
+ * depends on. Subscriptions are fixed when the mods load.
+ *
+ * SIM events run inside the logic tick, and again when the port re-runs
+ * frames after a rollback: they're part of the simulation, so a subscriber
+ * keeps its state in game memory or TGG_STATE and draws randomness from the
+ * game's RNG. PRESENT events run once per displayed frame and never while
+ * frames are re-run, so a mod that only logs or draws uses them and never
+ * thinks about rollback.
+ *
+ * A const pointer parameter is for reading. A pointer to a tgg_* struct may
+ * be changed, and each subscriber sees the previous one's change.
+ */
+#ifndef TGG_EVENTS_H
+#define TGG_EVENTS_H
+
+#include "tgg/mod.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* As the game declares them (sysdolphin/baselib/forward.h, melee/ft/forward.h,
+ * melee/mn/forward.h). */
+typedef struct HSD_GObj HSD_GObj;
+typedef struct HSD_GObj Fighter_GObj;
+typedef struct StartMeleeData StartMeleeData;
+
+/* Damage about to be added to a fighter's percent. */
+typedef struct tgg_damage {
+    /* The percent to add; 0 cancels it. */
+    float amount;
+    /* The object whose hit dealt it (a fighter, an item, a stage hazard), or
+     * NULL for damage that isn't a hit, such as a timed effect's. */
+    HSD_GObj* source;
+} tgg_damage;
+
+/* Every event: its phase, name, parameters and arguments. */
+#define TGG_EVENT_LIST(X)                                                      \
+    /* Each logic frame, before the game's objects run, in every scene. */    \
+    X(SIM, tick, (void), ())                                                   \
+    /* Once per displayed frame, before the next one starts. */               \
+    X(PRESENT, frame, (void), ())                                              \
+    /* A match (any mode) is set up, before its first frame. */               \
+    X(SIM, match_start, (const StartMeleeData* data), (data))                  \
+    /* A match scene is leaving, after GAME! or a quit. */                    \
+    X(SIM, match_end, (void), ())                                              \
+    /* A fighter appears: at the start of a match, and after each KO. */      \
+    X(SIM, fighter_spawn, (Fighter_GObj* gobj), (gobj))                        \
+    /* After a fighter's update each frame. */                                \
+    X(SIM, fighter_update, (Fighter_GObj* gobj), (gobj))                       \
+    /* Before damage is added to a fighter's percent. Changing the amount     \
+     * changes the percent added; knockback still comes from the hit. Damage  \
+     * the game ignores (while the fighter can't take it) isn't reported. */  \
+    X(SIM, fighter_damage, (Fighter_GObj* gobj, tgg_damage* dmg), (gobj, dmg))  \
+    /* After that damage was added, with what was added. */                    \
+    X(SIM, fighter_damaged, (Fighter_GObj* gobj, const tgg_damage* dmg), (gobj, dmg))
+
+#define TGG_EVENT_TYPE_(phase, name, params, args) typedef void tgg_event_##name##_fn params;
+TGG_EVENT_LIST(TGG_EVENT_TYPE_)
+#undef TGG_EVENT_TYPE_
+
+#define TGG_ON(event, fn)                                                      \
+    _Static_assert(__builtin_types_compatible_p(__typeof__(&(fn)),             \
+        tgg_event_##event##_fn*), "TGG_ON: " #fn " must have the type of the " \
+        #event " event");                                                      \
+    TGG_RECORD_(TGG_KIND_EVENT, #event, fn)
+
+/* Nonzero from match_start until match_end. */
+int tgg_in_match(void);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

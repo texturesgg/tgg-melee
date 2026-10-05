@@ -2,6 +2,7 @@
  * does, then checks what loaded and how hooks behave. */
 #include "host.h"
 
+#include "tgg/emit.h"
 #include "tgg_mods.h"
 
 #include <stdio.h>
@@ -52,9 +53,9 @@ int main(int argc, char** argv)
         "mods load in id order");
     expect(loaded("test.b-conflict") < 0 && loaded("test.c-layout") < 0 &&
                loaded("test.f-orphan") < 0 && loaded("test.h-ambiguous") < 0 &&
-               loaded("test.i-dependent") < 0,
-        "conflicting mods, mods built for another layout, mods with a missing import, and "
-        "mods depending on a refused mod are refused");
+               loaded("test.i-dependent") < 0 && loaded("test.l-noevent") < 0,
+        "conflicting mods, mods built for another layout, mods with a missing import or an "
+        "unknown event, and mods depending on a refused mod are refused");
     expect(loaded("test.j-skin") >= 0, "a mod of files alone loads, with no library");
     g_trace[0] = '\0';
 
@@ -82,10 +83,27 @@ int main(int argc, char** argv)
 
     expect(strlen(tgg_mods_set_id()) == 16, "loaded gameplay mods give a mod-set id");
 
+    g_trace[0] = '\0';
+    tgg_damage dmg = {5.0f, NULL};
+    tgg_emit_fighter_damage(NULL, &dmg);
+    expect(dmg.amount == 10.0f && strcmp(g_trace, "k.damage:5;") == 0,
+        "an event reaches its subscriber, which can change what it's given");
+    g_trace[0] = '\0';
+    tgg_mods_set_resim(true);
+    tgg_emit_frame();
+    tgg_mods_set_resim(false);
+    tgg_emit_frame();
+    expect(strcmp(g_trace, "k.frame;") == 0, "a PRESENT event doesn't run while frames are re-run");
+    tgg_emit_match_start(NULL);
+    const int during = tgg_in_match();
+    tgg_emit_match_end();
+    expect(during && !tgg_in_match(), "tgg_in_match is set from match_start to match_end");
+
     const tgg_state_region* state;
     const int n_state = tgg_mods_state(&state);
-    expect(n_state == 1 && strcmp(state[0].name, "test.a-stack:calls") == 0 &&
-               state[0].len == sizeof(long) && *(const long*) state[0].ptr == 2,
+    expect(n_state == 2 && strcmp(state[0].name, "tgg:in_match") == 0 &&
+               strcmp(state[1].name, "test.a-stack:calls") == 0 &&
+               state[1].len == sizeof(long) && *(const long*) state[1].ptr == 2,
         "an accepted mod's declared state is listed, a refused mod's is not");
 
     if (failures == 0) {

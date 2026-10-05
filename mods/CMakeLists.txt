@@ -6,6 +6,7 @@ include(cmake/TggGame.cmake)
 
 # OBJECT, so the runtime functions only mods call always reach the link.
 add_library(tgg_mods OBJECT
+    src/events.c
     src/hooks.c
     src/loader.c
     src/sha256.c

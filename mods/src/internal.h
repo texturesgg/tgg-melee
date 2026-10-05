@@ -76,6 +76,14 @@ TGG_HIDDEN const void* tgg_game_symbol(const char* symbol, const char** why);
  * it has none. A .cold part is not a copy: callers still enter by the name. */
 TGG_HIDDEN const char* tgg_game_symbol_clone(const char* symbol);
 
+/* Events (events.c). */
+/* The id of the event named name, or -1. */
+TGG_HIDDEN int tgg_event_id(const char* name);
+TGG_HIDDEN int tgg_event_adjusts(int id);
+TGG_HIDDEN void tgg_event_subscribe(int id, const void* fn);
+/* The runtime's own simulation state, which rolls back with the game. */
+TGG_HIDDEN const tgg_state_decl* tgg_events_state(void);
+
 /* Log lines (loader.c): "mods: ..." on stdout. */
 TGG_HIDDEN void tgg_mods_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
 

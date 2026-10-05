@@ -588,6 +588,15 @@ static void check_records(mod* m)
             }
             break;
         }
+        case TGG_KIND_EVENT: {
+            const int id = tgg_event_id(d->symbol);
+            if (id < 0) {
+                refuse(m, "subscribes to %s, which isn't an event of this game", d->symbol);
+            } else if (tgg_event_adjusts(id)) {
+                m->gameplay = true; /* it may change what the game does */
+            }
+            break;
+        }
         case TGG_KIND_SYMBOL:
             if (tgg_game_symbol(d->symbol, &why) == NULL) {
                 refuse(m, "can't find %s: it %s", d->symbol, why);
@@ -999,6 +1008,17 @@ static bool load_one(mod* m)
     return true;
 }
 
+/* Lists a variable rollback saves and restores, as "owner:name". */
+static void add_state(const char* owner, const tgg_state_decl* s)
+{
+    char* name = NULL;
+    if (asprintf(&name, "%s:%s", owner, s->name) < 0) {
+        abort();
+    }
+    g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
+    g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size};
+}
+
 void tgg_mods_load(void)
 {
     int kept = 0;
@@ -1013,6 +1033,7 @@ void tgg_mods_load(void)
     }
     g_n_order = kept;
 
+    add_state("tgg", tgg_events_state());
     for (int i = 0; i < g_n_order; i++) {
         mod* m = &g_mods[g_order[i]];
         for (int r = 0; r < m->n_records; r++) {
@@ -1020,14 +1041,10 @@ void tgg_mods_load(void)
             if (d->kind == TGG_KIND_BEFORE || d->kind == TGG_KIND_AFTER ||
                 d->kind == TGG_KIND_REPLACE) {
                 tgg_hook_add((int) d->kind, m->pads[r], d->symbol, d->fn, m->id);
+            } else if (d->kind == TGG_KIND_EVENT) {
+                tgg_event_subscribe(tgg_event_id(d->symbol), d->fn);
             } else if (d->kind == TGG_KIND_STATE) {
-                const tgg_state_decl* s = (const tgg_state_decl*) d;
-                char* name = NULL;
-                if (asprintf(&name, "%s:%s", m->id, s->name) < 0) {
-                    abort();
-                }
-                g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
-                g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size};
+                add_state(m->id, (const tgg_state_decl*) d);
             }
         }
         tgg_mods_log("%s %s (%s)", m->id, m->version, m->gameplay ? "gameplay" : "cosmetic");

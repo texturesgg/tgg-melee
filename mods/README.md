@@ -10,6 +10,8 @@ This directory is the mod runtime and its SDK:
 
 ```text
 include/tgg/mod.h     the API a mod is written against
+include/tgg/events.h  the events mods subscribe to
+include/tgg/emit.h    how the port's own code emits them (not in the SDK)
 src/                  the loader, the hook table and the x86-64 dispatcher
 cmake/                how the port's build marks the game and writes the SDK
 tools/tgg_symbols.c   the game's symbol list and export list, from its objects
@@ -104,6 +106,37 @@ name is refused. The SDK's `symbols.txt` lists every name a mod can use. The
 executable keeps its symbol table, which the loader reads the first time a mod
 names a static.
 
+### Events
+
+An event is a point in the game where it calls into mods (`tgg/events.h`).
+A mod subscribes with a record, type-checked against the event:
+
+```c
+#include "tgg/events.h"
+
+static void on_damaged(Fighter_GObj* gobj, const tgg_damage* dmg) { /* ... */ }
+TGG_ON(fighter_damaged, on_damaged);
+```
+
+| Event | Phase | When |
+|---|---|---|
+| `tick` | sim | each logic frame, before the game's objects run, in every scene |
+| `frame` | present | once per displayed frame |
+| `match_start` | sim | a match of any mode is set up |
+| `match_end` | sim | a match scene is leaving |
+| `fighter_spawn` | sim | a fighter appears (match start, after a KO) |
+| `fighter_update` | sim | after each fighter's update |
+| `fighter_damage` | sim | before damage is added to a fighter's percent; adjustable |
+| `fighter_damaged` | sim | after it was added |
+
+Subscribers run in load order, and the lists are fixed when the mods load. A
+`const` pointer is for reading; a pointer to a `tgg_*` struct may be changed,
+and each subscriber sees the previous one's change. A mod subscribing to an
+event it may change (`fighter_damage`) counts as gameplay. SIM events run
+again when frames are re-run after a rollback; PRESENT events don't. An event
+nobody subscribes to costs the game a check of a count. `tgg_in_match()` is
+nonzero from `match_start` to `match_end`.
+
 ### Mods that build on each other
 
 A core mod declares its API once, in a header it ships under `include/`:
@@ -177,7 +210,10 @@ bytes. Any other build tool can read the SDK's `tgg-game-sdk.json` instead.
 A compiled mod fits only the game layout it was built against: any change to a
 game header gives a new layout id, and mods are rebuilt for it.
 
-`examples/` holds two mods:
+`examples/` holds three mods:
+
+- `damage-log` is cosmetic. It logs each match and every hit's damage, from
+  three events, with a hit count in `TGG_STATE`.
 
 - `lcancel-trainer` is cosmetic. It logs whether each aerial landing was
   L-canceled.

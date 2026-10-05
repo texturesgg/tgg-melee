@@ -55,6 +55,11 @@ set(include_dirs)
 set(kept)
 set(n 0)
 foreach(dir IN LISTS includes)
+    # The mod API has its own place in the SDK, below.
+    cmake_path(COMPARE "${dir}" EQUAL "${mods_include}" is_api)
+    if(is_api)
+        continue()
+    endif()
     file(GLOB_RECURSE headers RELATIVE "${dir}" "${dir}/*.h")
     list(SORT headers)
     foreach(header IN LISTS headers)
@@ -88,7 +93,10 @@ string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
 set(api_version "${api_major}.${CMAKE_MATCH_1}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
-file(COPY_FILE "${mods_include}/tgg/mod.h" "${sdk}/include/tgg/mod.h" ONLY_IF_DIFFERENT)
+foreach(header mod.h events.h)
+    file(COPY_FILE "${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}"
+        ONLY_IF_DIFFERENT)
+endforeach()
 file(COPY_FILE "${mod_cmake}" "${sdk}/TggMod.cmake" ONLY_IF_DIFFERENT)
 write_if_changed("${sdk}/include/tgg/layout.h"
 "/* Written by the ${name} build: the game layout and target mods are built for. */

@@ -13,6 +13,8 @@
 #   h-ambiguous: names a static two files have -> refused whole
 #   i-dependent: depends on b-conflict -> refused with it
 #   j-skin:      files only, no library
+#   k-events:    doubles fighter_damage, counts frames
+#   l-noevent:   subscribes to an event the game doesn't have -> refused
 add_library(test-game STATIC game.c game2.c)
 target_include_directories(test-game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 # The game's bool, as the port has it (tgg/mod.h checks it).
@@ -27,7 +29,7 @@ set(depends_aa-user "\"test.e-core\": \"^1.0\"")
 set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
-        i-dependent)
+        i-dependent k-events l-noevent)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.

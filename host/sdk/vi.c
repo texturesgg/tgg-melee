@@ -15,6 +15,7 @@
 
 #include "host.h"
 #include <aurora/aurora.h>
+#include <tgg/emit.h>
 #include <aurora/event.h>
 #include <dolphin/dvd.h>
 #include <dolphin/vi.h>
@@ -186,6 +187,7 @@ static void handle_events(void)
 void VIWaitForRetrace(void)
 {
     stats_frame_end();
+    tgg_emit_frame();
     if (in_frame) {
         aurora_end_frame();
         in_frame = false;

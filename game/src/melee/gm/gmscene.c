@@ -22,6 +22,10 @@
 #include <sysdolphin/baselib/perf.h>
 #include <sysdolphin/baselib/sobjlib.h>
 
+#ifdef TARGET_PC
+#include <tgg/emit.h>
+#endif
+
 /* 479D30 */ static HSD_GObjLibInitDataType gobj_init_data;
 /* 479D58 */ static struct gm_80479D58_t gm_80479D58;
 /* 4D672C */ HSD_GObj* gm_804D672C;
@@ -344,6 +348,9 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
             if (temp_r25->unk_10.pre_gobj_proc != NULL) {
                 temp_r25->unk_10.pre_gobj_proc();
             }
+#ifdef TARGET_PC
+            tgg_emit_tick();
+#endif
             HSD_GObj_RunProcs();
             if (temp_r25->unk_0 != -2) {
                 temp_r25->unk_0++;

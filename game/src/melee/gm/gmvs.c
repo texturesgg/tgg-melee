@@ -47,6 +47,10 @@
 #include <sysdolphin/baselib/controller.h>
 #include <sysdolphin/baselib/gobjproc.h>
 
+#ifdef TARGET_PC
+#include <tgg/emit.h>
+#endif
+
 static u32 lbl_803D5620[] = {
     0x7C859,
     0x7C85A,
@@ -2048,6 +2052,9 @@ void fn_8016E730(StartMeleeData* arg0)
     if (!arg0->rules.x1_4) {
         Stage_80225074(fn_8016E5C0(arg0));
     }
+#ifdef TARGET_PC
+    tgg_emit_match_start(arg0);
+#endif
 }
 
 void gm_Scene_Vs_OnEnter(void* arg0)
@@ -2094,6 +2101,9 @@ void gm_Scene_Vs_OnExit(void* user_data)
     VsSceneController* tmp = &controller;
     int i;
 
+#ifdef TARGET_PC
+    tgg_emit_match_end();
+#endif
     if (controller.state.match_over == 0) {
         data->xC = controller.state.x24C;
         data->xC.is_teams = controller.start.is_teams;
