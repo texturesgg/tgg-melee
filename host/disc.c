@@ -86,6 +86,9 @@ uint8_t* host_disc_read(const char* path, size_t* size)
         data = malloc(length + 32);
         if (data != NULL) {
             s32 got = length == 0 ? 0 : DVDReadPrio(&file, data, (s32) length, 0, 2);
+            /* The read's completion is delivered to the game thread's next
+             * interrupt check; deliver it now, before `file` goes away */
+            aurora_dvd_deliver();
             if (got < (s32) length) {
                 free(data);
                 data = NULL;

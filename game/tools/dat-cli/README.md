@@ -31,6 +31,7 @@ melee-dat types dump -n HSD_Joint   # a type as the tool sees it
 melee-dat types duplicates  # records with the same layout under different names
 melee-dat types unhoisted   # dat types declared in .c files
 melee-dat types export -o types.bin # the types, for --types
+melee-dat convert --pack native.pack  # every archive, in one pack
 ```
 
 Run with `cargo run -rqp melee-dat -- <command> --dwarf build/ppc-dwarf/melee.elf`,
@@ -280,7 +281,11 @@ Known problems and coverage gaps are in `TODO.md`.
 - `src/cmd/`: the commands.
 - `src/config.rs`: `dat.yml`.
 - `src/interop/dwarf.rs`: DWARF reader.
-- `src/interop/dwarf/cache.rs`: the compact types file (`types export`).
+- `src/interop/dwarf/cache.rs`: the compact types file (`types export`):
+  the types, plus the globals of the code that annotation expressions read.
+- `src/project.rs`: the types and symbols together, walking and converting
+  a file (`Project::convert_file`, the library API programs link).
+- `src/pack.rs`: the pack format `convert --pack` writes.
 - `src/interop/dwarf/canonical.rs`: dedupes types across compile units.
 - `src/interop/dwarf/render.rs`: types as C.
 - `src/interop/dwarf/annotation.rs`, `expr.rs`: annotation and expression parsers.

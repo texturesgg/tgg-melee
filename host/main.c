@@ -60,6 +60,9 @@ static bool vanilla_pack(const TggConvert* ctx, bool rebuild)
 
 int main(int argc, char* argv[])
 {
+    /* Progress and mod messages show as they happen, to a file too */
+    setvbuf(stdout, NULL, _IOLBF, 0);
+
     /* --build-pack: make the pack of converted archives and exit. A pack
      * that is current is made again. */
     bool build_only = false;
