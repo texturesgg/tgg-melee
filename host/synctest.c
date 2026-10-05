@@ -15,6 +15,10 @@
  *   - the converted archives the game has loaded, which it writes into;
  *   - the variables mods declared with TGG_STATE, and the runtime's own.
  *
+ * A frame that posts or delivers a disc, ARAM or card request, or sets,
+ * cancels or fires an alarm, changes state outside these regions, so it is
+ * run once and not compared.
+ *
  * The checksum covers values the simulation decides and peers can compare:
  * each fighter's position, velocity, percent, action and animation frame,
  * each item's kind, state, position and velocity, the RNG seed, and every
@@ -22,6 +26,7 @@
  * between machines.
  */
 #include <melee/ft/forward.h>
+#include <melee/gm/gmvs.h>
 #include <melee/ft/types.h>
 #include <melee/it/forward.h>
 #include <melee/it/types.h>
@@ -29,6 +34,7 @@
 #include <sysdolphin/baselib/random.h>
 
 #include <aurora/aurora.h>
+#include <dolphin/dvd.h>
 #include <dolphin/os.h>
 #include <dolphin/vi.h>
 
@@ -61,7 +67,8 @@ static struct {
     size_t count;
     size_t capacity;
     unsigned frames;
-    unsigned skipped;
+    unsigned skipped_display;
+    unsigned skipped_async;
     unsigned mismatches;
 } st;
 
@@ -132,8 +139,9 @@ static void restore(void)
 
 /* FNV-1a over the checksum's values; each part is hashed apart so a
  * mismatch can say which part differs. */
-enum { PART_RNG, PART_FIGHTERS, PART_ITEMS, PART_MODS, PART_COUNT };
-static const char* const part_names[PART_COUNT] = { "rng", "fighters", "items",
+enum { PART_FRAME, PART_RNG, PART_FIGHTERS, PART_ITEMS, PART_MODS, PART_COUNT };
+static const char* const part_names[PART_COUNT] = { "frame counter", "rng",
+                                                    "fighters", "items",
                                                     "mod state" };
 
 static void mix(uint64_t* h, const void* data, size_t len)
@@ -149,6 +157,8 @@ static void checksum(uint64_t out[PART_COUNT])
     for (int i = 0; i < PART_COUNT; i++) {
         out[i] = 0xcbf29ce484222325ull;
     }
+    const u32 frame = gm_GetFrameCount();
+    mix(&out[PART_FRAME], &frame, sizeof(frame));
     mix(&out[PART_RNG], HSD_RandSeedPtr, sizeof(*HSD_RandSeedPtr));
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; g != NULL;
          g = g->next)
@@ -206,26 +216,40 @@ void host_sim_step(void (*step)(void))
         return;
     }
     uint64_t first[PART_COUNT], again[PART_COUNT];
-    /* Alarms (disc and memory card completions) wait for the frame
-     * boundary, and the GX draw-done interrupt for the end of the hold,
-     * so nothing changes game state inside a frame that is rolled back */
+    /* A disc read still running would write game memory while the frame is
+     * rolled back */
+    aurora_dvd_wait_idle();
+    /* GX draw-done callbacks (aurora's FIFO thread) wait for the end of the
+     * hold, so nothing else changes game state inside the frame */
     host_hold_interrupts(true);
     save();
-    u32 retrace = VIGetRetraceCount();
+    const u32 retrace = VIGetRetraceCount();
+    const u32 posts = aurora_async_posts();
+    const unsigned activity = host_async_activity();
     step();
     if (VIGetRetraceCount() != retrace) {
         /* The frame waited for the display (a load at a match's start):
          * the retrace callbacks moved the pad, display and disc state the
          * host keeps too, so the frame can't be run again */
         host_hold_interrupts(false);
-        st.skipped++;
+        st.skipped_display++;
+        return;
+    }
+    if (aurora_async_posts() != posts || host_async_activity() != activity) {
+        /* A disc, ARAM or card request was posted or completed, or an alarm
+         * set, cancelled or fired: state the host keeps outside the saved
+         * regions moved, and a second run wouldn't see the same events */
+        host_hold_interrupts(false);
+        st.skipped_async++;
         return;
     }
     checksum(first);
     restore();
+    host_hold_alarms(true);
     tgg_mods_set_resim(true);
     step();
     tgg_mods_set_resim(false);
+    host_hold_alarms(false);
     host_hold_interrupts(false);
     checksum(again);
     st.frames++;
@@ -245,8 +269,11 @@ void host_synctest_report(void)
 {
     if (st.enabled) {
         fprintf(stderr,
-                "synctest: %u frames re-run, %u mismatched, %u skipped (they "
-                "waited for the display)\n",
-                st.frames, st.mismatches, st.skipped);
+                "synctest: %u frames re-run, %u mismatched, %u skipped "
+                "(%u waited for the display, %u moved disc, ARAM, card or "
+                "alarm state)\n",
+                st.frames, st.mismatches,
+                st.skipped_display + st.skipped_async, st.skipped_display,
+                st.skipped_async);
     }
 }

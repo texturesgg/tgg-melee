@@ -33,11 +33,10 @@ void host_os_init(void)
     is_game_thread = 1;
 }
 
-/* Set while synctest runs a frame it may run again, so nothing outside the
- * frame changes game state in it: alarms wait for the frame boundary, and
- * interrupt callbacks from other threads (GX draw done) wait for the hold
- * to end */
+/* Set while synctest runs a frame it may run again (see host.h) */
 static int held;
+static int alarms_held;
+static unsigned activity;
 #define DEFERRED_MAX 64
 static void (*deferred[DEFERRED_MAX])(void);
 static int deferred_count;
@@ -55,6 +54,16 @@ void host_hold_interrupts(bool hold)
         deferred_count = 0;
     }
     OSRestoreInterrupts(intr);
+}
+
+void host_hold_alarms(bool hold)
+{
+    alarms_held = hold;
+}
+
+unsigned host_async_activity(void)
+{
+    return activity;
 }
 
 bool host_interrupt_deferred(void (*callback)(void))
@@ -75,7 +84,7 @@ bool host_interrupt_deferred(void (*callback)(void))
 static void deliver_alarms(void)
 {
     static __thread int delivering;
-    if (is_game_thread && !delivering && !held) {
+    if (is_game_thread && !delivering && !alarms_held) {
         delivering = 1;
         host_run_alarms();
         delivering = 0;
@@ -126,6 +135,7 @@ void OSCancelAlarm(OSAlarm* alarm)
 {
     BOOL intr = OSDisableInterrupts();
     if (alarm->handler != NULL) {
+        activity++;
         if (alarm->prev != NULL) {
             alarm->prev->next = alarm->next;
         } else if (alarms == alarm) {
@@ -143,6 +153,7 @@ void OSCancelAlarm(OSAlarm* alarm)
 static void insert_alarm(OSAlarm* alarm, OSTime fire, OSAlarmHandler handler)
 {
     BOOL intr = OSDisableInterrupts();
+    activity++;
     if (alarm->handler != NULL) {
         OSCancelAlarm(alarm);
     }
@@ -175,15 +186,16 @@ void host_run_alarms(void)
 {
     /* ARAM transfers, memory-card calls and disc reads finish here, as
      * their interrupts would */
-    aurora_arq_deliver();
-    aurora_card_deliver();
-    aurora_dvd_deliver();
+    activity += (unsigned) aurora_arq_deliver();
+    activity += (unsigned) aurora_card_deliver();
+    activity += (unsigned) aurora_dvd_deliver();
 
     OSTime now = OSGetTime();
     BOOL intr = OSDisableInterrupts();
     for (OSAlarm* a = alarms; a != NULL;) {
         OSAlarm* next = a->next;
         if (a->fire <= now) {
+            activity++;
             OSAlarmHandler handler = a->handler;
             if (a->period > 0) {
                 /* Catch up on missed periods, up to a point, so periodic
@@ -205,7 +217,9 @@ void host_run_alarms(void)
         }
         a = next;
     }
-    host_audio_pump();
+    if (!held) {
+        host_audio_pump();
+    }
     OSRestoreInterrupts(intr);
 }
 

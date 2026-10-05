@@ -267,22 +267,27 @@ The `mods` test loads eleven mods into a stand-in game marked by the same
 
 The `example-*` tests build each example against the SDK the build wrote.
 
-## Synctest (unfinished)
+## Synctest
 
 `TGG_SYNCTEST=1` runs each logic frame of a match twice, from a saved state,
 and compares checksums (`host/synctest.c`). It saves the game's `.data` and
 `.bss` (between `host/game_begin.c` and `host/game_end.c`), MEM1, the
-converted archives, the host's sound voices and every `TGG_STATE` variable,
-and holds interrupts while a frame runs: alarms wait for the frame
-boundary and the GX draw-done callback for the end of the hold.
+converted archives, the host's sound voices and every `TGG_STATE` variable.
+The checksum covers the frame counter, the RNG seed, each fighter's and
+item's simulation values and every `TGG_STATE` variable, and reports which
+part differs.
 
-It doesn't get through a match yet. Holding alarms deadlocks a frame that
-waits for an ARAM transfer (a fighter's entry animation loading motion data,
-`lbArq_80014BD0`), since the transfer completes as an alarm. The next step
-is to let alarms run and skip a frame in which anything was delivered, which
-needs `aurora_arq_deliver`, `aurora_dvd_deliver` and `aurora_card_deliver`
-to report whether they delivered anything. A frame that waits for the display
-is already skipped.
+A frame runs with GX draw-done callbacks (aurora's FIFO thread) held until it
+ends, and no audio mixed. Alarms and disc, ARAM and card completions run, so a
+frame that waits for a transfer finishes. A frame in which one was posted or
+delivered, or an alarm set, cancelled or fired (aurora's `aurora_async_posts`
+and the `aurora_*_deliver` return values, `host_async_activity`), moved state
+outside the saved regions: it isn't rolled back or compared. A frame that
+waits for the display is skipped the same way. The re-run delivers nothing.
+Roughly one frame in ten is skipped, mostly fighter and item loads.
+
+The cost is about 5.5 million instructions a frame, mostly copying MEM1 twice
+(`TGG_FRAME_STATS` reports it).
 
 ## Limits
 
