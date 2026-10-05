@@ -5,6 +5,10 @@
 
 #include "gm_unsplit.h"
 #include "gmmain_lib.h"
+
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 #include "types.h"
 #include <dolphin/card.h>
 #include <dolphin/dvd.h>
@@ -165,6 +169,12 @@ int main(void)
     HSD_InitComponent();
     GXSetMisc(1, 8);
     *HSD_RandSeedPtr = OSGetTick();
+#ifdef TARGET_PC
+    /* TGG_RNG_SEED=<n> makes item spawns and other rolls repeatable. */
+    if (getenv("TGG_RNG_SEED") != NULL) {
+        *HSD_RandSeedPtr = (u32) strtoul(getenv("TGG_RNG_SEED"), NULL, 0);
+    }
+#endif
     lbAudioAx_8002838C();
     lb_80019AAC(&gmMain_8015FD24);
     HSD_VISetUserPostRetraceCallback(&gmMain_8015FDA0);

@@ -459,6 +459,13 @@ void HSD_SisLib_803A6048(size_t size)
 {
     int i;
 
+#ifdef TARGET_PC
+    /* The pool holds text structures made of pointers, 8 bytes here and 4 on
+     * the GameCube; the 4-player results screen overflows the original size.
+     */
+    size *= 2;
+#endif
+
     HSD_SisLib_804D7968 = size;
     used_head = NULL;
     HSD_SisLib_804D796C = free_head = HSD_MemAlloc(HSD_SisLib_804D7968);
