@@ -66,7 +66,7 @@ would have. Until there is a settings page, the variables are the only switch:
 
 | Module | On by default | Turn it off | What it does |
 |---|---|---|---|
-| `tgg.ucf` 0.84.0 | yes | `TGG_UCF=0` | UCF: the dashback and shield drop fixes, and the stick's 1.0 cardinals. Gameplay |
+| `tgg.ucf` 0.84.0 | yes | `TGG_UCF=0` | UCF, as Slippi's build of 0.84 has it: dashback, shield drop (and its extended form), the pad buffer's 1.0 cardinals, SDI and shield SDI, tumble, and the crouch release fix. Gameplay |
 | `tgg.unlocks` 1.0.0 | yes | `TGG_UNLOCK_ALL=0` | a new save starts with every character, stage, unlockable and trophy flag unlocked. Cosmetic |
 
 A variable set to `0`, `off`, `no` or `false` (any case) turns its module off.
@@ -74,13 +74,13 @@ A gameplay module is part of the mod-set id by its id and version, so peers
 with UCF on and off, or on different UCF versions, don't match; a cosmetic one
 isn't. The log lists each built-in module as `built in`.
 
-`tgg.ucf` follows [AltimorTASDK/ucf](https://github.com/AltimorTASDK/ucf)'s
-dashback, shield drop and pad buffer (cardinals) codes, which implement UCF
-0.84; its other codes (SDI, shield SDI, tumble wiggle, dbooc, extended shield
-drop) aren't part of it. It keeps the raw stick history of each controller port
-in `TGG_STATE`, subscribes to `fighter_input` and `fighter_turn`, and replaces the
-two spot dodge checks (`ftCo_80099794`, `ftCo_8009980C`), so a mod replacing
-either is refused while it is on.
+`tgg.ucf` follows the eight codes of Slippi's UCF 0.84 (UCF Dashback, DBOOC SquatRv Fix,
+Pad Buffer + 1.0 Cardinals, SDI, Shield Drop, Shield Drop Extended, Shield SDI and
+Tumble), with their thresholds, frame windows and order against the game's own
+code. Not included: the CSS indicator text. It keeps the raw stick history of each
+controller port in `TGG_STATE`, subscribes to `fighter_input`, `fighter_turn` and
+`fighter_check`, and replaces the two spot dodge checks (`ftCo_80099794`,
+`ftCo_8009980C`), so a mod replacing either is refused while it is on.
 
 A module declares itself with `TGG_BUILTIN_MODULE` (a C identifier naming its
 section of records) and one `TGG_BUILTIN(id, version, TGG_GAMEPLAY or
@@ -163,13 +163,14 @@ TGG_ON(fighter_damaged, on_damaged);
 | `fighter_input` | sim | a fighter's input was read and is about to be acted on; adjustable |
 | `fighter_update` | sim | after each fighter's update |
 | `fighter_turn` | sim | a tilt turn that hasn't turned yet checks its input; adjustable |
+| `fighter_check` | sim | the game is about to decide one of its input checks (SDI, tumble, crouch release, platform drop); adjustable |
 | `fighter_damage` | sim | before damage is added to a fighter's percent; adjustable |
 | `fighter_damaged` | sim | after it was added |
 
 Subscribers run in load order, and the lists are fixed when the mods load. A
 `const` pointer is for reading; a pointer to a `tgg_*` struct may be changed,
 and each subscriber sees the previous one's change. A mod subscribing to an
-event it may change (`fighter_input`, `fighter_turn`, `fighter_damage`) counts as gameplay. SIM events run
+event it may change (`fighter_input`, `fighter_turn`, `fighter_check`, `fighter_damage`) counts as gameplay. SIM events run
 again when frames are re-run after a rollback; PRESENT events don't. An event
 nobody subscribes to costs the game a check of a count. `tgg_in_match()` is
 nonzero from `match_start` to `match_end`.

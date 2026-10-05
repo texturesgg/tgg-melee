@@ -63,7 +63,7 @@ writes the same bytes.
 | `TGG_MELEE_ISO` | the disc image, if not given as an argument |
 | `TGG_NATIVE_PACK` | the pack, default `$XDG_DATA_HOME/tgg-melee/native.pack` (`~/.local/share/...`) |
 | `TGG_MODS_DIR` | the mods directory, default `<data dir>/tgg-melee/mods` |
-| `TGG_UCF` | `0` turns off the built-in UCF module (dashback and shield drop fixes), on by default |
+| `TGG_UCF` | `0` turns off the built-in UCF module (the Slippi 0.84 codes), on by default |
 | `TGG_UNLOCK_ALL` | `0` turns off the built-in unlocks module, which starts a new save with everything unlocked, on by default |
 | `TGG_CACHE_DIR` | the cache, default `$XDG_CACHE_HOME/tgg-melee` (`~/.cache/...`) |
 | `TGG_TYPES`, `TGG_SYMBOLS` | the converter's inputs, default beside the executable |
