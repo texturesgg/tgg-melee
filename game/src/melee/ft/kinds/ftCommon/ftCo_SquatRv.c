@@ -26,12 +26,16 @@
 #include <melee/ft/inlines.h>
 #include <melee/ft/types.h>
 
+#include <tgg/check.h>
+
 /* 0D6620 */ static void ftCo_SquatRv_Enter(Fighter_GObj* gobj);
 
 bool ftCo_SquatRv_CheckInput(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->input.lstick[0].y > -p_ftCommonData->x94) {
+    if (TGG_CHECK(gobj, TGG_CHECK_SQUAT_RELEASE,
+                  fp->input.lstick[0].y > -p_ftCommonData->x94))
+    {
         ftCo_SquatRv_Enter(gobj);
         return true;
     }

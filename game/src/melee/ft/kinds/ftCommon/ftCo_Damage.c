@@ -58,6 +58,8 @@
 #include <sysdolphin/baselib/mtx.h>
 #include <sysdolphin/baselib/random.h>
 
+#include <tgg/check.h>
+
 int ftCo_803C5520[2][4][3] = {
     {
         { 81, 78, 75 },
@@ -508,8 +510,9 @@ void ftCo_Damage_OnEveryHitlag(Fighter_GObj* gobj)
     if (fp->allow_sdi &&
         VEC2_SQ_LEN(fp->input.lstick[0]) >=
             SQ(p_ftCommonData->sdi_min_stick_mag) &&
-        (fp->active_timer.lstick.x < p_ftCommonData->sdi_stick_window ||
-         fp->active_timer.lstick.y < p_ftCommonData->sdi_stick_window))
+        TGG_CHECK(gobj, TGG_CHECK_SDI,
+                  fp->active_timer.lstick.x < p_ftCommonData->sdi_stick_window ||
+                      fp->active_timer.lstick.y < p_ftCommonData->sdi_stick_window))
     {
         float scaled_lstick_x =
             fp->input.lstick[0].x * p_ftCommonData->sdi_pos_scale;
