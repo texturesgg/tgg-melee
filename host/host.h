@@ -68,9 +68,10 @@ HostPackStatus host_archives_check(const TggConvert* ctx, const char* path);
 bool host_archives_build(const TggConvert* ctx, const char* path);
 
 /* mods.c */
-/* Scans the mods directory: registers the mods' files with the disc,
- * converts their archives (cached) and maps them ahead of the vanilla
- * pack. Must run before the game reads the disc. */
+/* Loads the mods: reads their manifests and records, converts their
+ * archives (cached) and maps them ahead of the vanilla pack, loads their
+ * libraries and patches their hooks, registers their files with the disc
+ * and runs their init functions. Must run before the game reads the disc. */
 void host_mods_load(const TggConvert* ctx);
 
 /* dol.c */

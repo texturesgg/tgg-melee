@@ -68,17 +68,25 @@ writes the same bytes.
 
 ### Mods
 
-Each folder of the mods directory is a mod, and its name is its id:
+Each folder of the mods directory holding a `manifest.json` is a mod, and
+its name is its id:
 
 ```text
+mods/<id>/manifest.json
+mods/<id>/mod.so              native code that hooks game functions
 mods/<id>/files/<disc path>   replaces that disc file, e.g. files/PlMrNr.dat
 mods/<id>/assets/<path>       a new file, at /mods/<id>/<path> on the disc
 ```
 
-Mods load in the bytewise order of their ids. When more than one replaces a
-file, the later one wins and the log says which file lost. Paths compare
-without case; a `files/` path the disc doesn't have is refused (new files go in
-`assets/`). Files are served to the game through aurora's disc overlay.
+[`mods/README.md`](mods/README.md) covers writing, building and loading mods
+with code; the build writes the SDK mods build against to
+`<build>/tgg-melee-sdk`.
+
+Mods load in the bytewise order of their ids, after the mods they depend on.
+When more than one replaces a file, the later one wins and the log says which
+file lost. Paths compare without case; a `files/` path the disc doesn't have
+is refused (new files go in `assets/`). Files are served to the game through
+aurora's disc overlay.
 
 At startup each `.dat` and `.usd` in a mod is converted through the library
 and kept in `<cache>/mods/` by the SHA-256 of the file (plus the converter
