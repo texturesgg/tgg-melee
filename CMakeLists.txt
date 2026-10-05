@@ -19,14 +19,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_testing()
 
-# The mod runtime (mods/) is POSIX and x86-64 System V only so far; a Windows
-# build runs without it (README.md)
-if(WIN32)
-    set(_tgg_mods_default OFF)
-else()
-    set(_tgg_mods_default ON)
-endif()
-option(TGG_MODS "Build the mod runtime and the built-in modules (UCF, unlocks)" ${_tgg_mods_default})
+# The mod runtime (mods/): a core and one backend per platform (Linux and
+# Windows, x86-64 so far)
+option(TGG_MODS "Build the mod runtime and the built-in modules (UCF, unlocks)" ON)
 
 if(WIN32)
     # Dawn, nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them
@@ -328,7 +323,12 @@ else()
 endif()
 
 if(TGG_MODS)
-    # The example mods build against the SDK as their own projects would.
+    # The example mods build against the SDK as their own projects would, with
+    # the toolchain this build uses.
+    set(TGG_EXAMPLE_BUILD_OPTIONS)
+    if(CMAKE_TOOLCHAIN_FILE)
+        list(APPEND TGG_EXAMPLE_BUILD_OPTIONS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+    endif()
     foreach(example damage-log lcancel-trainer landing-lag-x2 template)
     add_test(NAME example-${example}
         COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
@@ -336,7 +336,8 @@ if(TGG_MODS)
             "${CMAKE_BINARY_DIR}/examples/${example}"
             --build-generator "${CMAKE_GENERATOR}"
             --build-options "-DTGG_SDK=${CMAKE_BINARY_DIR}/tgg-melee-sdk"
-                "-DTGG_MODS_DIR=${CMAKE_BINARY_DIR}/examples/mods")
+                "-DTGG_MODS_DIR=${CMAKE_BINARY_DIR}/examples/mods"
+                ${TGG_EXAMPLE_BUILD_OPTIONS})
     endforeach()
 endif()
 

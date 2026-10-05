@@ -55,7 +55,11 @@ int main(int argc, char** argv)
         fprintf(stderr, "usage: tgg-mods-test <mods dir>\n");
         return 2;
     }
+#ifdef _WIN32
+    _putenv_s("TGG_TEST_OFF", "off");
+#else
     setenv("TGG_TEST_OFF", "off", 1);
+#endif
     tgg_mods_scan(argv[1]);
     /* What the port's host does for a file that can affect play */
     for (int i = 0; i < tgg_mods_count(); i++) {

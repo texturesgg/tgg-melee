@@ -25,19 +25,26 @@
 # GCC from making private copies of statics or inlining small functions and
 # functions called once, so hooks see the calls. GCC's early inliner still
 # inlines trivial functions; symbols.txt marks the functions it did that to.
+# MinGW has no interposition (-fPIC does nothing there, every global binds to
+# its own definition), so the same effect takes the flags that turn off the
+# rest of what inlines a function that isn't declared inline.
 
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS" "BUILTIN;PRIVATE_INCLUDES")
     set(hook_flags
-        -fPIC
         -fpatchable-function-entry=5,0
         -fno-ipa-sra
         -fno-ipa-cp-clone
         -fno-partial-inlining
         -fno-inline-functions-called-once
         -fno-inline-small-functions)
+    if(WIN32)
+        list(APPEND hook_flags -fno-inline-functions -fno-early-inlining)
+    else()
+        list(APPEND hook_flags -fPIC)
+    endif()
     if(NOT arg_NAME)
         message(FATAL_ERROR "tgg_mod_game(${game} ${exe}): NAME is required")
     endif()
@@ -55,6 +62,7 @@ function(tgg_mod_game game exe)
     set_target_properties(${game} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
     tgg_target_triple(target)
+    tgg_processor(processor)
     # The game's include path, definitions and options as the compiler sees
     # them, usage requirements included, without the hook flags.
     set(includes "$<TARGET_PROPERTY:${game},INCLUDE_DIRECTORIES>")
@@ -66,6 +74,11 @@ function(tgg_mod_game game exe)
     # The oldest glibc release builds run on (TGG_PORTABLE), and so the newest
     # symbol version a mod may ask glibc for.
     set(glibc 2.34)
+    set(TGG_SDK_LIBRARIES_VALUE m)
+    if(WIN32)
+        set(glibc "")
+        set(TGG_SDK_LIBRARIES_VALUE "")
+    endif()
     file(GENERATE OUTPUT "${bin}/sdk-inputs.cmake" CONTENT
 "set(sdk [==[${sdk}]==])
 set(bin [==[${bin}]==])
@@ -75,6 +88,7 @@ set(source [==[${arg_SOURCE}]==])
 set(docs [==[${arg_DOCS}]==])
 set(builtin [==[${arg_BUILTIN}]==])
 set(glibc [==[${glibc}]==])
+set(libraries [==[${TGG_SDK_LIBRARIES_VALUE}]==])
 set(mods_include [==[${mods_include}]==])
 set(private_includes [==[${arg_PRIVATE_INCLUDES}]==])
 set(mod_cmake [==[${here}/TggMod.cmake]==])
@@ -83,7 +97,7 @@ set(imports_cmake [==[${here}/TggImports.cmake]==])
 set(compiler [==[${CMAKE_C_COMPILER_ID}]==])
 set(compiler_version [==[${CMAKE_C_COMPILER_VERSION}]==])
 set(examples [==[${here}/../examples]==])
-set(processor [==[${CMAKE_SYSTEM_PROCESSOR}]==])
+set(processor [==[${processor}]==])
 set(pointer [==[${CMAKE_SIZEOF_VOID_P}]==])
 set(target [==[${target}]==])
 set(includes [==[${includes}]==])
@@ -104,17 +118,41 @@ set(opts [==[${opts}]==])
     # so mods keep calling the C library's own powf and __assert.
     file(MAKE_DIRECTORY "${sdk}/include/tgg")
     file(GENERATE OUTPUT "${bin}/header-dirs.txt" CONTENT "$<JOIN:${includes},\n>\n")
-    if(NOT TARGET tgg-symbols)
-        add_executable(tgg-symbols "${here}/../tools/tgg_symbols.c")
-        # elfutils, for the game's DWARF
-        find_library(TGG_DW_LIBRARY dw REQUIRED)
-        find_library(TGG_ELF_LIBRARY elf REQUIRED)
-        find_path(TGG_DW_INCLUDE elfutils/libdw.h REQUIRED)
-        target_include_directories(tgg-symbols PRIVATE "${TGG_DW_INCLUDE}")
-        target_link_libraries(tgg-symbols PRIVATE "${TGG_DW_LIBRARY}" "${TGG_ELF_LIBRARY}")
+    # tgg-symbols runs on the machine that builds, whatever the game is built
+    # for: a cross build compiles it with the host's compiler.
+    if(CMAKE_CROSSCOMPILING)
+        set(symbols_tool "${CMAKE_BINARY_DIR}/tgg-symbols-host")
+        if(NOT TARGET tgg-symbols)
+            find_program(TGG_HOST_CC NAMES gcc cc REQUIRED)
+            add_custom_command(OUTPUT "${symbols_tool}"
+                COMMAND "${TGG_HOST_CC}" -O1 -o "${symbols_tool}"
+                    "${here}/../tools/tgg_symbols.c" -ldw -lelf
+                DEPENDS "${here}/../tools/tgg_symbols.c"
+                COMMENT "Building tgg-symbols for this machine"
+                VERBATIM)
+            add_custom_target(tgg-symbols DEPENDS "${symbols_tool}")
+        endif()
+    else()
+        if(NOT TARGET tgg-symbols)
+            add_executable(tgg-symbols "${here}/../tools/tgg_symbols.c")
+            # elfutils, for the game's DWARF
+            find_library(TGG_DW_LIBRARY dw REQUIRED)
+            find_library(TGG_ELF_LIBRARY elf REQUIRED)
+            find_path(TGG_DW_INCLUDE elfutils/libdw.h REQUIRED)
+            target_include_directories(tgg-symbols PRIVATE "${TGG_DW_INCLUDE}")
+            target_link_libraries(tgg-symbols PRIVATE "${TGG_DW_LIBRARY}" "${TGG_ELF_LIBRARY}")
+        endif()
+        set(symbols_tool tgg-symbols)
+    endif()
+    if(WIN32)
+        set(abi win64)
+        set(libraries libmsvcrt.a libmingwex.a libmingw32.a)
+    else()
+        set(abi sysv)
+        set(libraries libc.so.6 libm.so.6)
     endif()
     set(exclude)
-    foreach(lib libc.so.6 libm.so.6)
+    foreach(lib ${libraries})
         execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-file-name=${lib}
             OUTPUT_VARIABLE path OUTPUT_STRIP_TRAILING_WHITESPACE)
         if(IS_ABSOLUTE "${path}")
@@ -123,9 +161,9 @@ set(opts [==[${opts}]==])
     endforeach()
     add_custom_command(
         OUTPUT "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${bin}/hookinfo.c"
-        COMMAND tgg-symbols "$<TARGET_FILE:${game}>"
+        COMMAND ${symbols_tool} "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --imports "${sdk}/include/tgg/game_imports.h"
-            --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
+            --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c" --abi ${abi}
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
             --export tgg_in_match
         DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt"
@@ -159,8 +197,17 @@ set(opts [==[${opts}]==])
     set(TGG_SDK_INCLUDES "${includes};${sdk}/include" PARENT_SCOPE)
     set(TGG_SDK_DEFINITIONS "${defs}" PARENT_SCOPE)
     set(TGG_SDK_OPTIONS "${opts}" PARENT_SCOPE)
-    set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/glibc.h" PARENT_SCOPE)
-    set(TGG_SDK_LIBRARIES m PARENT_SCOPE)
+    if(glibc)
+        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/glibc.h" PARENT_SCOPE)
+    else()
+        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h" PARENT_SCOPE)
+    endif()
+    if(WIN32)
+        set(TGG_SDK_LIBRARIES "" PARENT_SCOPE)
+    else()
+        set(TGG_SDK_LIBRARIES m PARENT_SCOPE)
+    endif()
+
     set(TGG_SDK_GLIBC ${glibc} PARENT_SCOPE)
     set(TGG_SDK_SYMBOLS "${sdk}/symbols.txt" PARENT_SCOPE)
     set(TGG_SDK_TARGET ${arg_NAME}-sdk PARENT_SCOPE)

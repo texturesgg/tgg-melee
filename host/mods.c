@@ -21,8 +21,8 @@
 #define _GNU_SOURCE
 #include <aurora/dvd.h>
 
+#include <ctype.h>
 #include <dirent.h>
-#include <fnmatch.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -76,6 +76,32 @@ typedef struct Scan {
  * lbColl_80008428 call lb_8000B1CC with the bone). Effects and sound banks
  * stay out of the list because nothing shows they can't reach the
  * simulation. */
+/* Whether name matches pattern, ignoring case; '*' is any run of characters and
+ * '?' any one. */
+static bool glob_nocase(const char* pattern, const char* name)
+{
+    if (*pattern == '\0') {
+        return *name == '\0';
+    }
+    if (*pattern == '*') {
+        for (const char* rest = name;; rest++) {
+            if (glob_nocase(pattern + 1, rest)) {
+                return true;
+            }
+            if (*rest == '\0') {
+                return false;
+            }
+        }
+    }
+    if (*name == '\0') {
+        return false;
+    }
+    if (*pattern != '?' && tolower((unsigned char) *pattern) != tolower((unsigned char) *name)) {
+        return false;
+    }
+    return glob_nocase(pattern + 1, name + 1);
+}
+
 static bool is_free_path(const char* disc_path)
 {
     static const char* const patterns[] = {
@@ -86,7 +112,7 @@ static bool is_free_path(const char* disc_path)
     }
     const char* name = disc_path + 1;
     for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
-        if (fnmatch(patterns[i], name, FNM_CASEFOLD) == 0) {
+        if (glob_nocase(patterns[i], name)) {
             return true;
         }
     }
@@ -100,8 +126,7 @@ static bool is_costume_candidate(const char* disc_path)
         return false;
     }
     const char* name = disc_path + 1;
-    return fnmatch("Pl*.dat", name, FNM_CASEFOLD) == 0 ||
-           fnmatch("Pl*.usd", name, FNM_CASEFOLD) == 0;
+    return glob_nocase("Pl*.dat", name) || glob_nocase("Pl*.usd", name);
 }
 
 static char* join(const char* a, const char* b, const char* c)
@@ -116,14 +141,37 @@ static char* join(const char* a, const char* b, const char* c)
     return out;
 }
 
-static int by_bytes(const struct dirent** a, const struct dirent** b)
+static int by_bytes(const void* a, const void* b)
 {
-    return strcmp((*a)->d_name, (*b)->d_name);
+    return strcmp(*(char* const*) a, *(char* const*) b);
 }
 
-static int visible(const struct dirent* e)
+/* The names in a folder that don't start with a dot, in byte order, each
+ * malloc'd, in a malloc'd array; -1 when the folder can't be read. */
+static int list_visible(const char* dir, char*** names)
 {
-    return e->d_name[0] != '.';
+    DIR* d = opendir(dir);
+    if (d == NULL) {
+        return -1;
+    }
+    char** list = NULL;
+    int n = 0;
+    for (struct dirent* e; (e = readdir(d)) != NULL;) {
+        if (e->d_name[0] == '.') {
+            continue;
+        }
+        char** grown = realloc(list, (size_t) (n + 1) * sizeof(*list));
+        char* name = strdup(e->d_name);
+        if (grown == NULL || name == NULL) {
+            abort();
+        }
+        list = grown;
+        list[n++] = name;
+    }
+    closedir(d);
+    qsort(list, (size_t) n, sizeof(*list), by_bytes);
+    *names = list;
+    return n;
 }
 
 static bool is_dir(const char* path)
@@ -153,12 +201,11 @@ static Entry* add_entry(Scan* scan)
 static void scan_tree(Scan* scan, int mod, bool asset, const char* dir,
                       const char* rel)
 {
-    struct dirent** names = NULL;
-    int n = scandir(dir, &names, visible, by_bytes);
+    char** names = NULL;
+    int n = list_visible(dir, &names);
     for (int i = 0; i < n; i++) {
-        char* path = join(dir, names[i]->d_name, NULL);
-        char* sub = rel[0] != '\0' ? join(rel, names[i]->d_name, NULL)
-                                   : strdup(names[i]->d_name);
+        char* path = join(dir, names[i], NULL);
+        char* sub = rel[0] != '\0' ? join(rel, names[i], NULL) : strdup(names[i]);
         struct stat st;
         if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
             scan_tree(scan, mod, asset, path, sub);

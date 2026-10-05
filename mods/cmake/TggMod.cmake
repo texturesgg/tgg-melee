@@ -11,7 +11,7 @@
 #
 # tgg_add_mod(<name> [SOURCES <files>...] [MANIFEST <manifest.json>])
 #   Builds a mod into ${TGG_MODS_DIR}/<id>/, ready to copy into the game's
-#   mods folder: mod.so, the manifest, and the mod's files/, assets/ and
+#   mods folder: mod.so (mod.dll on Windows), the manifest, and the mod's files/, assets/ and
 #   include/ folders when it has them. The defaults follow a mod repository's
 #   layout: every src/**/*.c, sorted, and manifest.json. The sources are
 #   compiled to objects, TggImports.cmake writes the import object that gives
@@ -29,7 +29,8 @@ option(TGG_MOD_DEBUG "Build mods with -O0 -g, for debugging" OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # The C compiler's target triple, without the vendor field when it says
-# nothing (unknown, pc): x86_64-linux-gnu.
+# nothing (unknown, pc): x86_64-linux-gnu. MinGW's x86_64-w64-mingw32 is
+# x86_64-windows-gnu, as the other toolchains for it name it.
 function(tgg_target_triple out)
     if(CMAKE_C_COMPILER_TARGET)
         set(triple "${CMAKE_C_COMPILER_TARGET}")
@@ -39,6 +40,9 @@ function(tgg_target_triple out)
         if(failed OR NOT triple)
             message(FATAL_ERROR "${CMAKE_C_COMPILER} -dumpmachine failed")
         endif()
+    endif()
+    if(triple MATCHES "^([^-]+)-(w64|pc)-mingw32$")
+        set(triple "${CMAKE_MATCH_1}-windows-gnu")
     endif()
     string(REPLACE "-" ";" parts "${triple}")
     list(LENGTH parts n)
@@ -50,6 +54,15 @@ function(tgg_target_triple out)
     endif()
     list(JOIN parts "-" triple)
     set(${out} "${triple}" PARENT_SCOPE)
+endfunction()
+
+# The processor under the name every platform gives it: Windows says AMD64.
+function(tgg_processor out)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
+        set(${out} x86_64 PARENT_SCOPE)
+    else()
+        set(${out} "${CMAKE_SYSTEM_PROCESSOR}" PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(tgg_use_sdk dir)
@@ -65,8 +78,9 @@ function(tgg_use_sdk dir)
         message(FATAL_ERROR "tgg_use_sdk: '${dir}' is a ${api} SDK; this file is for tgg-melee/0")
     endif()
     tgg_target_triple(ours)
+    tgg_processor(ours_processor)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL compiler
-       OR NOT CMAKE_SYSTEM_PROCESSOR STREQUAL processor OR NOT ours STREQUAL target)
+       OR NOT ours_processor STREQUAL processor OR NOT ours STREQUAL target)
         message(FATAL_ERROR "tgg_use_sdk: ${name} was built with ${compiler} for "
             "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours}")
     endif()
@@ -174,11 +188,15 @@ function(tgg_add_mod name)
 
     # The copy runs after a link, so a manifest edit has to relink the mod.
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
-    add_custom_command(TARGET ${target} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
-            -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=${TGG_SDK_GLIBC}"
-            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggCheck.cmake"
-        VERBATIM)
+    # A DLL links against nothing it can't find: a name the game doesn't
+    # have fails the link, and there are no symbol versions to check.
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
+                -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=${TGG_SDK_GLIBC}"
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggCheck.cmake"
+            VERBATIM)
+    endif()
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
         VERBATIM)

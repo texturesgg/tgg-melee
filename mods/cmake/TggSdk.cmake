@@ -125,7 +125,11 @@ string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
 set(api_version "${api_major}.${CMAKE_MATCH_1}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
-foreach(header mod.h events.h glibc.h import.h)
+set(headers mod.h events.h import.h)
+if(glibc)
+    list(APPEND headers glibc.h)
+endif()
+foreach(header IN LISTS headers)
     file(COPY_FILE "${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}"
         ONLY_IF_DIFFERENT)
 endforeach()
@@ -220,6 +224,12 @@ write_if_changed("${sdk}/compile_flags.txt" "${flags}\n-Wno-unknown-attributes\n
 json_list(include_dirs ${include_dirs})
 json_list(definitions ${defs})
 json_list(options ${options})
+set(force_includes "include/tgg/game_imports.h")
+if(glibc)
+    list(APPEND force_includes "include/tgg/glibc.h")
+endif()
+json_list(force_includes ${force_includes})
+json_list(libraries ${libraries})
 write_if_changed("${sdk}/tgg-game-sdk.json"
 "{
   \"api\": \"tgg-melee/${api_major}\",
@@ -234,8 +244,8 @@ write_if_changed("${sdk}/tgg-game-sdk.json"
   \"include_dirs\": ${include_dirs},
   \"definitions\": ${definitions},
   \"options\": ${options},
-  \"force_includes\": [\"include/tgg/game_imports.h\", \"include/tgg/glibc.h\"],
-  \"libraries\": [\"m\"],
+  \"force_includes\": ${force_includes},
+  \"libraries\": ${libraries},
   \"glibc\": \"${glibc}\",
   \"symbols\": \"symbols.txt\"
 }

@@ -30,6 +30,11 @@ if(TGG_MODS_BACKEND STREQUAL linux)
         src/linux/elf.c
         src/linux/os.c
         src/linux/sysv_x86_64.S)
+elseif(TGG_MODS_BACKEND STREQUAL windows)
+    target_sources(tgg_mods PRIVATE
+        src/windows/pe.c
+        src/windows/os.c
+        src/windows/win64_x86_64.S)
 endif()
 target_include_directories(tgg_mods PUBLIC include src)
 target_include_directories(tgg_mods PRIVATE src/${TGG_MODS_BACKEND})

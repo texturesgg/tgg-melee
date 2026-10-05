@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The port without the mod runtime (-DTGG_MODS=OFF, the Windows build so far):
+ * The port without the mod runtime (-DTGG_MODS=OFF):
  * what the game, main and the synctest call of it, answering as a runtime
  * with no mods and no hooks would. The event emitters are mods/src/events.c.
  */

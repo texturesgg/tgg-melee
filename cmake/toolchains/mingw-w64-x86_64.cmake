@@ -44,3 +44,11 @@ endif()
 # definition of IReference<boolean> breaks abseil's time zone code under GCC
 string(APPEND CMAKE_C_FLAGS_INIT " -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006")
 string(APPEND CMAKE_CXX_FLAGS_INIT " -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006")
+
+# ctest runs the cross build's programs (the mod runtime's tests) under Wine
+# when it is installed
+find_program(TGG_WINE wine NO_CMAKE_FIND_ROOT_PATH)
+if(TGG_WINE)
+    set(CMAKE_CROSSCOMPILING_EMULATOR
+        "${CMAKE_CURRENT_LIST_DIR}/../../scripts/wine-run.sh;${CMAKE_BINARY_DIR}/wine-prefix")
+endif()
