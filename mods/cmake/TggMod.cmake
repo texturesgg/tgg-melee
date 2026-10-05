@@ -109,7 +109,9 @@ function(tgg_add_mod name)
         OUTPUT_NAME mod
         C_VISIBILITY_PRESET hidden
         LIBRARY_OUTPUT_DIRECTORY "${out}")
-    target_include_directories(${target} PRIVATE ${TGG_SDK_INCLUDES})
+    # SYSTEM: GCC warns about the game's own headers (scalar storage order),
+    # and a mod's build should show only the mod's warnings.
+    target_include_directories(${target} SYSTEM PRIVATE ${TGG_SDK_INCLUDES})
     # A provider's own TGG_API declarations become exports (tgg/mod.h).
     string(MAKE_C_IDENTIFIER "${id}" self)
     target_compile_definitions(${target} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
