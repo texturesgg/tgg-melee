@@ -377,7 +377,10 @@ bool itLinkarrow_UnkMotion0_Anim(HSD_GObj* gobj)
                 if (ftLk_SpecialN_IsActiveAnd2071b6(
                         item->xDD4_itemVar.linkarrow.xE0) != 0)
                 {
+/* Logic98_Destroyed needs xE0 to clear the fighter's arrow_gobj. */
+#ifndef TARGET_PC
                     item->xDD4_itemVar.linkarrow.xE0 = NULL;
+#endif
                     return true;
                 }
                 break;
@@ -386,7 +389,10 @@ bool itLinkarrow_UnkMotion0_Anim(HSD_GObj* gobj)
                 if (ftKb_SpecialNLk800FB470(
                         item->xDD4_itemVar.linkarrow.xE0) != 0)
                 {
+/* Logic98_Destroyed needs xE0 to clear the fighter's arrow_gobj. */
+#ifndef TARGET_PC
                     item->xDD4_itemVar.linkarrow.xE0 = NULL;
+#endif
                     return true;
                 }
                 break;

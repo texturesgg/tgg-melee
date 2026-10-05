@@ -49,7 +49,7 @@ struct grVenom_YakumonoParam {
     f32 x2C;
     char x30[0x34 - 0x30];
     f32 x34;
-    void* x38;
+    union ColorOverlay_x8_t* x38 DAT_OVERLAY_SCRIPT;
 };
 
 #ifdef TARGET_PC

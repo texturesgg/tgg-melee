@@ -175,17 +175,22 @@ void gmVsMelee_ExitSss(GameModeState* state, VsModeData* vs,
 #ifdef TARGET_PC
 /// Off-screen runs pick the rules without the menus: TGG_VS_MODE=<MatchKind>
 /// (1 is stock), TGG_VS_STOCKS=<n>, TGG_VS_TEAMS=1 (even slots against odd),
-/// TGG_VS_ITEMS=<frequency> (4 is very high, every item enabled).
+/// TGG_VS_ITEMS=<frequency> (4 is very high, every item enabled),
+/// TGG_VS_TIME=<minutes> (the time limit of a time match).
 static void gmVsMelee_ApplyHostRules(VsModeData* vs)
 {
     const char* mode = getenv("TGG_VS_MODE");
     const char* stocks = getenv("TGG_VS_STOCKS");
     const char* teams = getenv("TGG_VS_TEAMS");
     const char* items = getenv("TGG_VS_ITEMS");
+    const char* time = getenv("TGG_VS_TIME");
     ssize_t i;
 
     if (mode != NULL) {
         vs->start.rules.match_kind = atoi(mode);
+    }
+    if (time != NULL) {
+        vs->start.rules.time_limit = atoi(time);
     }
     if (items != NULL) {
         vs->start.rules.item_freq = atoi(items);

@@ -24,8 +24,8 @@
  * @copydoc ::grBattle_YakumonoParam::bg_curr_color_overlay
  */
 struct grBattle_YakumonoParam {
-    void* bg_curr_color_overlay;
-    void* bg_prev_color_overlay;
+    union ColorOverlay_x8_t* bg_curr_color_overlay DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* bg_prev_color_overlay DAT_OVERLAY_SCRIPT;
 };
 
 /* 219C98 */ static void grBattle_OnDemoInit(int);

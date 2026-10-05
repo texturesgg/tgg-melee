@@ -433,6 +433,14 @@ struct lb_80014638_arg1_t {
 };
 ASSERT_SIZE(struct lb_80014638_arg1_t, 0x14);
 
+/// A script of #lb_80014258 that #grMaterial_801C9604 starts: the generic
+/// commands and #lb_803BA248 (lengths as in #Fighter_804D653C_t), ending at
+/// opcode 10. Opcodes 21 and up are the stage's own and none is used.
+#define DAT_OVERLAY_SCRIPT                                                    \
+    DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, \
+                       2, 2, 1)                                           \
+    DAT_SCRIPT_END(0, 10)
+
 struct Fighter_804D653C_t {
     /// Script of #lb_80014258: opcodes below 10 are the generic
     /// #Command_Execute commands, 10..20 are #lb_803BA248 and 21..23 the

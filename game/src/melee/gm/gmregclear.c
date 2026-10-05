@@ -61,7 +61,8 @@ struct lbl_80472D28_t {
     /* +7C */ HSD_Text* x7C;
     /* +80 */ HSD_Text* x80;
     /* +84 */ HSD_Text* x84;
-    /* +88 */ char pad_88[0x38];
+    /* +88 */ HSD_Text* x88[7]; ///< the HSD_Text array that starts at x84
+    /* +A4 */ s32 xA4[7];       ///< the s32 array after those 8 pointers
     /* +C0 */ u16 xC0;
     /* +C2 */ u16 pad_C2;
     /* +C4 */ u32 xC4;
@@ -274,6 +275,14 @@ s32 fn_8017F2A4(HSD_Text** arg0, f32 farg0, f32 farg1)
     PAD_STACK(8);
 }
 
+/* The 7 s32 follow the 8 HSD_Text pointers at arg0 (0x20 bytes past arg0 only
+ * with 4-byte pointers). */
+#ifdef TARGET_PC
+#define VAL_SLOT(p, i) (((s32*) (arg0 + 8))[i])
+#else
+#define VAL_SLOT(p, i) ((p)[8])
+#endif
+
 s32 fn_8017F47C(HSD_Text** arg0, int arg1)
 {
     u8 mask;
@@ -299,13 +308,13 @@ s32 fn_8017F47C(HSD_Text** arg0, int arg1)
             break;
         }
 
-        if (p[8] != val) {
+        if (VAL_SLOT(p, i) != val) {
             if (val < 0) {
                 HSD_SisLib_803A70A0(*arg0, i, "%s%d", "－", -val);
             } else {
                 HSD_SisLib_803A70A0(*arg0, i, "%d", val);
             }
-            p[8] = val;
+            VAL_SLOT(p, i) = val;
         }
 
         prev_idx = idx;
