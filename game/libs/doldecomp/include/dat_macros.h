@@ -73,6 +73,14 @@
 /// for an interpreter that stops at something other than opcode 0.
 #define DAT_SCRIPT_END(...) DAT_TAG("script_end(" #__VA_ARGS__ ")")
 
+/// Beside #DAT_SCRIPT or #DAT_SCRIPT_LENGTHS: command `opcode` is `length`
+/// words when `(first word >> shift) & mask` is one of the listed values, for
+/// a handler that reads a sub-command and advances by it. The command's
+/// other values keep the length of the opcode list.
+#define DAT_SCRIPT_SUBLENGTH(opcode, shift, mask, length, ...) \
+    DAT_TAG("script_sublength(" #opcode ", " #shift ", " #mask ", " #length \
+            ", " #__VA_ARGS__ ")")
+
 /// On a typedef of @c u8 or @c u16: the bytes are data of one format the
 /// archive doesn't break down further, such as an animation's keyframe
 /// stream or a palette. It is kept in the console's byte order, whatever the

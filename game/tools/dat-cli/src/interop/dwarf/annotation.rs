@@ -37,6 +37,8 @@ pub enum DatTag {
     Script(Script),
     /// `DAT_SCRIPT_END`: the opcodes that end the member's scripts.
     ScriptEnd(Vec<u64>),
+    /// `DAT_SCRIPT_SUBLENGTH`: a command longer for some sub-commands.
+    ScriptSubLength(SubLength),
 }
 
 /// How to read a `DAT_SCRIPT` command script.
@@ -49,6 +51,21 @@ pub struct Script {
     pub lengths: Vec<u64>,
     /// Opcodes that end a script (`DAT_SCRIPT_END`); opcode 0 when empty.
     pub ends: Vec<u64>,
+    /// Commands whose length depends on a field of their first word
+    /// (`DAT_SCRIPT_SUBLENGTH`).
+    pub sublengths: Vec<SubLength>,
+}
+
+/// A command that is longer for some values of a field of its first word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubLength {
+    pub opcode: u64,
+    /// The field is `(word >> shift) & mask`.
+    pub shift: u32,
+    pub mask: u64,
+    /// The command's length in words when the field is one of `values`.
+    pub length: u64,
+    pub values: Vec<u64>,
 }
 
 /// The name argument of an archive loader call.
@@ -84,9 +101,22 @@ fn tag(input: &mut &str) -> ModalResult<DatTag> {
                 table: None,
                 lengths,
                 ends: Vec::new(),
+                sublengths: Vec::new(),
             })
         }),
         "script_end" => args(numbers).map(DatTag::ScriptEnd),
+        "script_sublength" => args(numbers).verify_map(|n| {
+            if n.len() < 5 {
+                return None;
+            }
+            Some(DatTag::ScriptSubLength(SubLength {
+                opcode: n[0],
+                shift: n[1] as u32,
+                mask: n[2],
+                length: n[3],
+                values: n[4..].to_vec(),
+            }))
+        }),
         _ => fail,
     }
     .parse_next(input)
@@ -130,6 +160,7 @@ fn script(input: &mut &str) -> ModalResult<Script> {
         table: Some(table.to_owned()),
         lengths,
         ends: Vec::new(),
+        sublengths: Vec::new(),
     })
 }
 
@@ -259,6 +290,7 @@ mod tests {
                 table: Some("lengths".into()),
                 lengths: vec![1, 2, 1],
                 ends: Vec::new(),
+                sublengths: Vec::new(),
             }))
         );
         assert_eq!(
@@ -267,11 +299,22 @@ mod tests {
                 table: None,
                 lengths: vec![1, 2],
                 ends: Vec::new(),
+                sublengths: Vec::new(),
             }))
         );
         assert_eq!(
             DatTag::parse("dat:script_end(10)"),
             Some(DatTag::ScriptEnd(vec![10]))
+        );
+        assert_eq!(
+            DatTag::parse("dat:script_sublength(16, 18, 255, 3, 0, 1)"),
+            Some(DatTag::ScriptSubLength(SubLength {
+                opcode: 16,
+                shift: 18,
+                mask: 255,
+                length: 3,
+                values: vec![0, 1],
+            }))
         );
         assert_eq!(DatTag::parse("dat:extent"), Some(DatTag::Extent));
         assert_eq!(DatTag::parse("dat:blob"), Some(DatTag::Blob));
