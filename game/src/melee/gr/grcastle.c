@@ -32,11 +32,25 @@
 #include <sysdolphin/baselib/psstructs.h>
 #include <sysdolphin/baselib/random.h>
 
+/// A #Ground seen through the fields the touched callbacks use. The callbacks
+/// receive the Ground itself, so on PC the padding comes from where
+/// #grCastle_GroundVars10 puts them in it (pointers are 8 bytes there).
 struct unkCastle {
+#ifdef TARGET_PC
+#define UNK_CASTLE_OFF(member)                                               \
+    (offsetof(Ground, u) + offsetof(struct grCastle_GroundVars10, member))
+    u8 _pad[UNK_CASTLE_OFF(x10C)];
+    HSD_GObj* x10C[5];
+    u8 _pad2[UNK_CASTLE_OFF(state) - UNK_CASTLE_OFF(x10C) -
+             5 * sizeof(HSD_GObj*)];
+    u8 x134[5];
+#undef UNK_CASTLE_OFF
+#else
     /* 0x000 */ u8 _pad[0x10C];
     /* 0x10C */ HSD_GObj* x10C[5];
     /* 0x120 */ u8 _pad2[0x134 - 0x120];
     /* 0x134 */ u8 x134[5];
+#endif
 };
 
 /* 1CF750 */ static void grCastle_801CF750(void* user_data, int joint_id,
