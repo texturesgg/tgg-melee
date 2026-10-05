@@ -1,0 +1,18 @@
+# Examples
+
+Each folder is laid out the way a mod's own repository would be, with a README on how to
+build and run it.
+
+| Example | Shows | Class |
+|---|---|---|
+| [template](template) | the smallest useful mod: `TGG_INIT` and one event. Copy it to start | cosmetic |
+| [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` | cosmetic |
+| [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state | cosmetic |
+| [landing-lag-x2](landing-lag-x2) | replacing a game function and calling the original | gameplay |
+
+The modules built into the port ([`mods/builtin`](../builtin)) are written the same way and
+are bigger examples: `unlocks.c` is one after hook, and `ucf.c` uses three events, two
+replacements and per-controller state.
+
+The port's build checks that every example builds against its SDK
+(`ctest --test-dir build -R example`).
