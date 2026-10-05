@@ -31,8 +31,8 @@ target_compile_options(melee PRIVATE
     -fno-fast-math)
 
 # Port-only SDK entry points the game calls (host/sdk/*). host/dolphin/thp/
-# thp.h forwards to the decomp's own THP header, which aurora has no
-# equivalent of, without putting the decomp's whole SDK header directory on
+# thp.h forwards to the decomp's own THP header, which differs from
+# aurora's, without putting the decomp's whole SDK header directory on
 # the include path.
 set(PORT_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/host")
 target_include_directories(melee PRIVATE ${PORT_INCLUDES})
@@ -71,6 +71,6 @@ target_link_libraries(tgg-melee PRIVATE
     -Wl,--whole-archive melee -Wl,--no-whole-archive
     melee_game_headers
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
-    aurora::si aurora::mtx aurora::os aurora::dvd aurora::card
+    aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
     ${AURORA_SDL3_TARGET}
     m)
