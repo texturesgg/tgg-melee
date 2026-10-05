@@ -4,6 +4,8 @@
 #define TGG_HOST_H
 
 #include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
 
 /* sdk/os.c */
 void host_os_init(void);
@@ -16,9 +18,60 @@ void host_run_alarms(void);
  * called with interrupts masked, where the AX interrupt would have run. */
 void host_audio_pump(void);
 
+/* paths.c */
+/* Where the port keeps things. Each returns a string that stays valid. */
+/* Next to the executable, or $TGG_TYPES / $TGG_SYMBOLS: what the converter
+ * runs from */
+const char* host_types_path(void);
+const char* host_symbols_path(void);
+/* $TGG_NATIVE_PACK, else native.pack in the data directory */
+const char* host_pack_path(void);
+/* $TGG_MODS_DIR, else mods in the data directory */
+const char* host_mods_dir(void);
+/* $TGG_CACHE_DIR, else tgg-melee in $XDG_CACHE_HOME or ~/.cache */
+const char* host_cache_dir(void);
+/* mkdir -p */
+bool host_mkdirs(const char* path);
+/* mkdir -p of the directory a file goes in */
+bool host_mkdirs_for(const char* file);
+
+/* parallel.c */
+/* Runs fn(0..count-1) on as many threads as there are CPUs (or
+ * $TGG_THREADS) and returns when all are done. */
+void host_parallel(size_t count, void (*fn)(size_t index, void* user),
+                   void* user);
+
+/* disc.c */
+typedef struct HostDiscFile {
+    char* path; /* "/dir/name", as the disc spells it */
+} HostDiscFile;
+/* Every file on the disc, before any overlay is registered. */
+bool host_disc_list(HostDiscFile** files, size_t* count);
+/* A disc file's contents (malloc'd); may be called from several threads. */
+uint8_t* host_disc_read(const char* path, size_t* size);
+
 /* archives.c */
-/* Maps the pack of converted archives HSD_ArchiveParse reads from. */
-bool host_archives_open(const char* path);
+typedef struct TggConvert TggConvert;
+typedef enum HostPackStatus {
+    HOST_PACK_OK,
+    HOST_PACK_MISSING,
+    HOST_PACK_STALE, /* made by another converter or other types */
+    HOST_PACK_BAD,
+} HostPackStatus;
+/* Maps a pack of converted archives for HSD_ArchiveParse to look in; packs
+ * mapped later are looked in first. */
+HostPackStatus host_archives_map(const TggConvert* ctx, const char* path);
+/* Whether `path` is a pack made by this converter, without mapping it. */
+HostPackStatus host_archives_check(const TggConvert* ctx, const char* path);
+/* Converts every archive on the disc into a pack at `path`, in parallel,
+ * printing progress. */
+bool host_archives_build(const TggConvert* ctx, const char* path);
+
+/* mods.c */
+/* Scans the mods directory: registers the mods' files with the disc,
+ * converts their archives (cached) and maps them ahead of the vanilla
+ * pack. Must run before the game reads the disc. */
+void host_mods_load(const TggConvert* ctx);
 
 /* dol.c */
 /* Copies what the game keeps in its executable (the fonts) from the disc's

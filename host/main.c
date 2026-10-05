@@ -6,8 +6,10 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "host.h"
+#include "convert/tgg_convert.h"
 
 /* gmmain.c: the game's main(), renamed on the PC */
 int melee_main(void);
@@ -25,30 +27,66 @@ static void log_message(AuroraLogLevel level, const char* module,
     }
 }
 
-/* The pack of converted archives: $TGG_NATIVE_PACK, else the user's data
- * directory */
-static const char* pack_path(void)
+/* Makes sure the pack of the disc's converted archives is there and made by
+ * this converter, building it from the disc if not */
+static bool vanilla_pack(const TggConvert* ctx, bool rebuild)
 {
-    static char path[4096];
-    const char* env = getenv("TGG_NATIVE_PACK");
-    if (env != NULL) {
-        return env;
+    const char* pack = host_pack_path();
+    HostPackStatus status =
+        rebuild ? HOST_PACK_STALE : host_archives_check(ctx, pack);
+    if (status != HOST_PACK_OK) {
+        switch (status) {
+        case HOST_PACK_MISSING:
+            printf("archives: no converted archives yet, making them from "
+                   "the disc\n");
+            break;
+        case HOST_PACK_STALE:
+            printf("archives: %s, making it again from the disc\n",
+                   rebuild ? "rebuilding as asked"
+                           : "the converted archives are from another "
+                             "converter or other types");
+            break;
+        default:
+            printf("archives: can't read %s, making it again from the disc\n",
+                   pack);
+            break;
+        }
+        if (!host_archives_build(ctx, pack)) {
+            return false;
+        }
     }
-    const char* data = getenv("XDG_DATA_HOME");
-    if (data != NULL) {
-        snprintf(path, sizeof(path), "%s/tgg-melee/native.pack", data);
-    } else {
-        snprintf(path, sizeof(path), "%s/.local/share/tgg-melee/native.pack",
-                 getenv("HOME"));
-    }
-    return path;
+    return true;
 }
 
 int main(int argc, char* argv[])
 {
-    const char* iso = argc > 1 ? argv[1] : getenv("TGG_MELEE_ISO");
+    /* --build-pack: make the pack of converted archives and exit. A pack
+     * that is current is made again. */
+    bool build_only = false;
+    const char* iso = getenv("TGG_MELEE_ISO");
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--build-pack") == 0) {
+            build_only = true;
+        } else if (argv[i][0] != '-') {
+            iso = argv[i];
+        }
+    }
     if (iso == NULL) {
-        fprintf(stderr, "usage: tgg-melee <Melee NTSC 1.02 disc image>\n");
+        fprintf(stderr,
+                "usage: tgg-melee [--build-pack] <Melee NTSC 1.02 disc image>\n");
+        return 1;
+    }
+
+    char err[512];
+    TggConvert* convert = tgg_convert_open(host_types_path(),
+                                           host_symbols_path(), err,
+                                           sizeof(err));
+    if (convert == NULL) {
+        fprintf(stderr,
+                "tgg-melee: can't read the types the converter needs: %s\n"
+                "(types.bin and dat_symbols.txt belong beside the program; "
+                "see the README)\n",
+                err);
         return 1;
     }
 
@@ -59,20 +97,26 @@ int main(int argc, char* argv[])
         .mem1Size = MEM1_DEFAULT_SIZE,
         .mem2Size = ARAM_DEFAULT_SIZE,
     };
-    aurora_initialize(argc, argv, &config);
+    if (!build_only) {
+        aurora_initialize(argc, argv, &config);
+    }
 
     if (!aurora_dvd_open(iso)) {
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);
         return 1;
     }
-    const char* pack = pack_path();
-    if (!host_archives_open(pack)) {
-        fprintf(stderr,
-                "tgg-melee: can't read the converted archives at %s\n"
-                "(melee-dat convert --pack writes them)\n",
-                pack);
+    if (!vanilla_pack(convert, build_only)) {
         return 1;
     }
+    if (build_only) {
+        return 0;
+    }
+    if (host_archives_map(convert, host_pack_path()) != HOST_PACK_OK) {
+        fprintf(stderr, "tgg-melee: can't read the converted archives at %s\n",
+                host_pack_path());
+        return 1;
+    }
+    host_mods_load(convert);
 
     if (!host_dol_load()) {
         fprintf(stderr, "tgg-melee: can't read the game's fonts from the disc\n");
