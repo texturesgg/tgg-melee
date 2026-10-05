@@ -10,7 +10,7 @@
  *                      without loading it, and refuses what can't load in
  *                      this build;
  *   (host)             converts each mod's files, refusing a mod whose
- *                      gameplay files don't convert (tgg_mods_refuse);
+ *                      files that count toward netplay don't convert (tgg_mods_refuse);
  *   tgg_mods_resolve   fixes the load order and refuses what can't load
  *                      together: dependencies, conflicting replacements,
  *                      missing imports, and anything depending on a refused
@@ -40,9 +40,16 @@ const char* tgg_mods_path(int mod);
 bool tgg_mods_builtin(int mod);
 bool tgg_mods_refused(int mod);
 void tgg_mods_refuse(int mod, const char* why);
-/* The host found the mod changes play (it overrides a gameplay file), so
- * it counts as gameplay whatever its manifest says. */
-void tgg_mods_mark_gameplay(int mod);
+/* The host found a file of the mod that can affect play (an override of a
+ * file other than the few kinds netplay peers may differ on), so the mod
+ * counts toward the mod-set id even without code. */
+void tgg_mods_mark_counted(int mod);
+/* Whether the mod is in the mod-set id: any mod with code (a built-in module
+ * included), a mod of files alone with a file that can affect play, and what
+ * a counted mod depends on. Final after tgg_mods_load. */
+bool tgg_mods_counted(int mod);
+/* Whether the mod has code: a library, or a built-in module. */
+bool tgg_mods_has_code(int mod);
 
 void tgg_mods_resolve(void);
 /* The accepted mods in load order, as indices; valid after
@@ -51,14 +58,15 @@ int tgg_mods_order(const int** order);
 
 void tgg_mods_load(void);
 
-/* A gameplay file the overlay serves, for the mod-set id. */
-void tgg_mods_add_gameplay_file(const char* disc_path, const uint8_t sha256[32]);
+/* A file the overlay serves that enters the mod-set id: a file that can affect
+ * play, and every file of a counted mod. */
+void tgg_mods_add_counted_file(const char* disc_path, const uint8_t sha256[32]);
 
 void tgg_mods_init(void);
 
-/* 16 hex digits over the gameplay mods in load order (built-in modules
- * included, by id and version) and the gameplay files they serve; empty when
- * there are none. Valid after tgg_mods_init. */
+/* 16 hex digits over the counted mods in load order (built-in modules
+ * included, by id and version) and the counted files; empty when there are
+ * none. Valid after tgg_mods_init. */
 const char* tgg_mods_set_id(void);
 
 /* Variables accepted mods declared with TGG_STATE, which rollback saves
@@ -72,5 +80,13 @@ int tgg_mods_state(const tgg_state_region** regions);
 
 /* Set while the port re-runs frames; tgg_resim() returns it. */
 void tgg_mods_set_resim(bool resim);
+
+/* The synctest's per-mod check. Before tgg_mods_load, allow_skip makes every
+ * hook skippable (a hook that only replaces then goes through the dispatcher
+ * instead of a direct jump). After, set_skip names a mod, by index, whose
+ * hooks and event handlers aren't called until it is set to -1; a skipped
+ * replacement calls the original. */
+void tgg_mods_allow_skip(bool allow);
+void tgg_mods_set_skip(int mod);
 
 #endif

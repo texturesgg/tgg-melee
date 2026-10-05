@@ -55,7 +55,7 @@ Do:
 - Keep state in game memory or `TGG_STATE` variables.
 - Use the game's RNG for anything random: `HSD_Randi(n)` and `HSD_Randf()`, from
   `sysdolphin/baselib/random.h`. It's part of the game's state, so it rolls back. Calling it
-  changes the game's own sequence of rolls, which makes the mod gameplay.
+  changes the game's own sequence of rolls.
 - Use the game's math. The SDK's `math.h` maps `sinf`, `cosf`, `tanf`, `atanf`, `atan2f`,
   `acosf`, `asinf`, `powf`, `expf`, `logf` and `frexp` to the game's own versions, so your
   mod gets the same results as the game on every machine. `sqrtf`, `fabsf`, `fmaf`,
@@ -119,6 +119,33 @@ synctest: frame 1834: fighters differ after the re-run
 `fighters`, `items` or `rng` with your mod loaded, and not without it, usually means
 simulation code read something that wasn't restored: a variable you didn't declare, the
 clock, or `rand()`.
+
+### Which mod changes the game
+
+Every frame also gets one more re-run with one mod left out: its hooks and event handlers
+aren't called, and a replacement it made falls back to the game's own function. The mod left
+out changes with each frame, going through the mods with code in load order, and the result
+is compared with the first run, leaving out the mod's own `TGG_STATE` variables. If the game
+came out different, that mod changes the game, and synctest says so once:
+
+```text
+synctest: tgg.landing-lag-x2 changes the game at frame 1834: fighters
+```
+
+The summary lists every mod with the number of frames checked:
+
+```text
+synctest: tgg.landing-lag-x2 changes the game (first at frame 1834: fighters), 211 frames checked
+synctest: tgg.damage-log doesn't change the game, 210 frames checked
+```
+
+This is for you, as the author. A mod that should only display things and gets named has a
+hook or handler that writes game memory. It doesn't block anything, and every mod with code
+counts toward the mod-set id either way. A mod that changes the game only now and then
+(a hit, a landing) is only caught on a frame where it was both left out and doing its thing,
+so play long enough for that. A mod whose own variables feed another mod's gets named when
+the other one's `mod state` differs. The mod's own `TGG_INIT`, exports and variables stay as
+they are; only the hooks and handlers are left out.
 
 Frames that load files, or otherwise touch the disc, memory card or timers, aren't re-run.
 That's the "skipped" count, mostly fighter and item loads.

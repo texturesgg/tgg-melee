@@ -104,17 +104,22 @@ const void* tgg_original_(const char* symbol)
     return pad != NULL ? pad + TGG_PAD_SIZE : NULL;
 }
 
-static void append(const void*** list, int* n, const void* fn)
+static void append(const void*** list, int** mods, int* n, const void* fn, int mod)
 {
     const void** grown = realloc(*list, (size_t) (*n + 1) * sizeof **list);
-    if (grown == NULL) {
+    int* grown_mods = realloc(*mods, (size_t) (*n + 1) * sizeof **mods);
+    if (grown == NULL || grown_mods == NULL) {
         abort();
     }
-    grown[(*n)++] = fn;
+    grown[*n] = fn;
+    grown_mods[*n] = mod;
+    (*n)++;
     *list = grown;
+    *mods = grown_mods;
 }
 
-void tgg_hook_add(int kind, uint8_t* pad, const char* symbol, const void* fn, const char* mod_id)
+void tgg_hook_add(int kind, uint8_t* pad, const char* symbol, const void* fn, int mod,
+    const char* mod_id)
 {
     tgg_hook* h = hook_for_pad(pad);
     if (h == NULL) {
@@ -130,11 +135,12 @@ void tgg_hook_add(int kind, uint8_t* pad, const char* symbol, const void* fn, co
         h->body = pad + TGG_PAD_SIZE;
     }
     if (kind == TGG_KIND_BEFORE) {
-        append(&h->before, &h->n_before, fn);
+        append(&h->before, &h->before_mod, &h->n_before, fn, mod);
     } else if (kind == TGG_KIND_AFTER) {
-        append(&h->after, &h->n_after, fn);
+        append(&h->after, &h->after_mod, &h->n_after, fn, mod);
     } else {
         h->replace = fn;
+        h->replace_mod = mod;
         h->replaced_by = mod_id;
     }
 }
@@ -142,13 +148,18 @@ void tgg_hook_add(int kind, uint8_t* pad, const char* symbol, const void* fn, co
 void tgg_dispatch_c(tgg_hook* h, tgg_regs* r)
 {
     for (int i = 0; i < h->n_before; i++) {
-        tgg_call(h->before[i], r);
+        if (h->before_mod[i] != tgg_skipped_mod) {
+            tgg_call(h->before[i], r);
+        }
     }
-    tgg_call(h->replace != NULL ? h->replace : h->body, r);
+    const bool replaced = h->replace != NULL && h->replace_mod != tgg_skipped_mod;
+    tgg_call(replaced ? h->replace : h->body, r);
     uint8_t ret[48]; /* ret_rax through ret_xmm1 */
     memcpy(ret, &r->ret_rax, sizeof ret);
     for (int i = 0; i < h->n_after; i++) {
-        tgg_call(h->after[i], r);
+        if (h->after_mod[i] != tgg_skipped_mod) {
+            tgg_call(h->after[i], r);
+        }
     }
     memcpy(&r->ret_rax, ret, sizeof ret);
 }
@@ -208,7 +219,7 @@ static int patch_pad(uint8_t* pad, const uint8_t* stub)
     return 0;
 }
 
-void tgg_hooks_apply(void)
+void tgg_hooks_apply(bool skippable)
 {
     static int applied;
     if (applied || g_n_hooks == 0) {
@@ -225,7 +236,7 @@ void tgg_hooks_apply(void)
     for (int i = 0; i < g_n_hooks; i++) {
         tgg_hook* h = &g_hooks[i];
         uint8_t* stub = stubs + (size_t) i * TGG_STUB_SIZE;
-        if (h->n_before == 0 && h->n_after == 0) {
+        if (h->n_before == 0 && h->n_after == 0 && !skippable) {
             put_abs_jump(stub, h->replace);
         } else {
             /* movabs $hook, %r11; then into the dispatcher */

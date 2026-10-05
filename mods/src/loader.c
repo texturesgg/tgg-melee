@@ -42,7 +42,10 @@ typedef struct mod {
     char version[64];
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
-    bool gameplay;
+    /* Netplay class: a counted mod is part of the mod-set id (see classify) */
+    bool counted;
+    const char* why_counted; /* a literal, or NULL while free */
+    char needed_by[TGG_ID_MAX + 1]; /* for a counted dependency */
     bool builtin;      /* compiled into the executable: no library, no folder */
     const char* self;  /* a built-in module's address for tgg_log */
     char* refused; /* why, or NULL */
@@ -65,15 +68,17 @@ static mod* g_mods;
 static int g_n_mods;
 static int* g_order;
 static int g_n_order;
+static bool g_skippable;
+int tgg_skipped_mod = -1;
 static tgg_state_region* g_state;
 static int g_n_state;
 static bool g_resim;
 
-typedef struct gameplay_file {
+typedef struct counted_file {
     char* path;
     uint8_t sha256[32];
-} gameplay_file;
-static gameplay_file* g_files;
+} counted_file;
+static counted_file* g_files;
 static int g_n_files;
 
 static void* xrealloc(void* p, size_t n)
@@ -257,7 +262,7 @@ typedef struct {
     char id[TGG_ID_MAX + 2];
     char version[64];
     char entry[128];
-    char netplay[32];
+    bool has_netplay; /* the removed field: refused */
     dep* deps;
     int n_deps;
 } manifest;
@@ -331,7 +336,7 @@ static int manifest_field(json* j, const char* key, void* user)
     } else if (strcmp(key, "entry") == 0) {
         field = m->entry, cap = sizeof m->entry;
     } else if (strcmp(key, "netplay") == 0) {
-        field = m->netplay, cap = sizeof m->netplay;
+        m->has_netplay = true;
     }
     if (field == NULL || j->p >= j->end || *j->p != '"') {
         return 1;
@@ -524,6 +529,15 @@ static void refuse(mod* m, const char* fmt, ...)
     tgg_mods_log("%s: refused, %s", m->id, why);
 }
 
+/* Puts a mod in the mod-set id, keeping the first reason. */
+static void count(mod* m, const char* why)
+{
+    if (!m->counted) {
+        m->counted = true;
+        m->why_counted = why;
+    }
+}
+
 /* Checks every record against this build: the layout, target and API, and
  * every game symbol it names. */
 static void check_records(mod* m)
@@ -602,8 +616,6 @@ static void check_records(mod* m)
             const int id = tgg_event_id(d->symbol);
             if (id < 0) {
                 refuse(m, "subscribes to %s, which isn't an event of this game", d->symbol);
-            } else if (tgg_event_adjusts(id)) {
-                m->gameplay = true; /* it may change what the game does */
             }
             break;
         }
@@ -621,7 +633,6 @@ static void check_records(mod* m)
                 break;
             }
             if (d->kind == TGG_KIND_REPLACE) {
-                m->gameplay = true; /* a replacement changes play */
                 for (int e = 0; e < i; e++) {
                     if (m->records[e].kind == TGG_KIND_REPLACE && m->pads[e] == m->pads[i]) {
                         refuse(m, "replaces %s twice", d->symbol);
@@ -687,6 +698,11 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         refuse(m, "its manifest is for \"%s\"; this game reads %s", mf.api, TGG_MANIFEST_API);
         return true;
     }
+    if (mf.has_netplay) {
+        refuse(m, "its manifest has a \"netplay\" field, which this game no longer reads: it works "
+                  "out whether a mod counts toward the mod-set id itself, so remove the field");
+        return true;
+    }
     if (strcmp(mf.id, name) != 0) {
         refuse(m, "the folder must be named by the mod's id, \"%s\"", mf.id);
         return true;
@@ -701,7 +717,6 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     snprintf(m->version, sizeof m->version, "%s", mf.version);
-    m->gameplay = strcmp(mf.netplay, "cosmetic") != 0;
     for (int i = 0; i < m->n_deps; i++) {
         if (!valid_id(m->deps[i].id) || in_range(m->deps[i].range, "0.0.0") < 0) {
             refuse(m, "depends on \"%s\": \"%s\" isn't a version range", m->deps[i].id,
@@ -726,6 +741,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     m->lib = file;
+    count(m, "code");
     uint8_t* lib = read_file(file, TGG_LIB_MAX, &size);
     if (lib == NULL) {
         refuse(m, "can't read %s", named ? mf.entry : "mod.so");
@@ -776,7 +792,7 @@ static void add_builtin(const tgg_builtin* b)
     snprintf(m->version, sizeof m->version, "%s", b->version);
     m->builtin = true;
     m->self = b->self;
-    m->gameplay = b->gameplay != 0;
+    count(m, "code");
     m->n_records = (int) (b->end - b->first);
     m->live = b->first;
     m->records = xrealloc(NULL, (size_t) m->n_records * sizeof *m->records);
@@ -874,9 +890,19 @@ void tgg_mods_refuse(int i, const char* why)
     refuse(&g_mods[i], "%s", why);
 }
 
-void tgg_mods_mark_gameplay(int i)
+void tgg_mods_mark_counted(int i)
 {
-    g_mods[i].gameplay = true;
+    count(&g_mods[i], "files that can affect play");
+}
+
+bool tgg_mods_counted(int i)
+{
+    return g_mods[i].counted;
+}
+
+bool tgg_mods_has_code(int i)
+{
+    return g_mods[i].builtin || g_mods[i].lib != NULL;
 }
 
 /* ---- Load order ------------------------------------------------------------ */
@@ -1110,6 +1136,30 @@ static void add_state(const char* owner, const tgg_state_decl* s)
     g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size};
 }
 
+/* Which mods enter the mod-set id. Every mod with code does, since native code
+ * can do anything and even a display-only mod can give one player information
+ * the other lacks. A mod of files alone does when the host found a file of it
+ * that can affect play (tgg_mods_mark_counted). Either way, so does every mod
+ * a counted mod depends on, since its code may read them. Dependencies come
+ * first in the order: one pass from the end reaches dependencies of
+ * dependencies. */
+static void classify(void)
+{
+    for (int i = g_n_order - 1; i >= 0; i--) {
+        const mod* m = &g_mods[g_order[i]];
+        if (!m->counted) {
+            continue;
+        }
+        for (int k = 0; k < m->n_deps; k++) {
+            mod* dep = find_mod(m->deps[k].id, strlen(m->deps[k].id));
+            if (dep != NULL && !dep->counted) {
+                count(dep, "a dependency of ");
+                snprintf(dep->needed_by, sizeof dep->needed_by, "%s", m->id);
+            }
+        }
+    }
+}
+
 void tgg_mods_load(void)
 {
     int kept = 0;
@@ -1123,6 +1173,7 @@ void tgg_mods_load(void)
         }
     }
     g_n_order = kept;
+    classify();
 
     add_state("tgg", tgg_events_state());
     for (int i = 0; i < g_n_order; i++) {
@@ -1131,22 +1182,26 @@ void tgg_mods_load(void)
             const tgg_decl* d = &m->live[r];
             if (d->kind == TGG_KIND_BEFORE || d->kind == TGG_KIND_AFTER ||
                 d->kind == TGG_KIND_REPLACE) {
-                tgg_hook_add((int) d->kind, m->pads[r], d->symbol, d->fn, m->id);
+                tgg_hook_add((int) d->kind, m->pads[r], d->symbol, d->fn, g_order[i], m->id);
             } else if (d->kind == TGG_KIND_EVENT) {
-                tgg_event_subscribe(tgg_event_id(d->symbol), d->fn);
+                tgg_event_subscribe(tgg_event_id(d->symbol), d->fn, g_order[i]);
             } else if (d->kind == TGG_KIND_STATE) {
                 add_state(m->id, (const tgg_state_decl*) d);
             }
         }
-        tgg_mods_log("%s %s (%s%s)", m->id, m->version, m->builtin ? "built in, " : "",
-            m->gameplay ? "gameplay" : "cosmetic");
+        if (m->counted) {
+            tgg_mods_log("%s %s (%scounted: %s%s)", m->id, m->version,
+                m->builtin ? "built in, " : "", m->why_counted, m->needed_by);
+        } else {
+            tgg_mods_log("%s %s (free: data only)", m->id, m->version);
+        }
     }
-    tgg_hooks_apply();
+    tgg_hooks_apply(g_skippable);
 }
 
 /* ---- Init and identity ----------------------------------------------------- */
 
-void tgg_mods_add_gameplay_file(const char* disc_path, const uint8_t sha256[32])
+void tgg_mods_add_counted_file(const char* disc_path, const uint8_t sha256[32])
 {
     g_files = xrealloc(g_files, (size_t) (g_n_files + 1) * sizeof *g_files);
     g_files[g_n_files].path = xstrdup(disc_path);
@@ -1156,26 +1211,16 @@ void tgg_mods_add_gameplay_file(const char* disc_path, const uint8_t sha256[32])
 
 static int by_path(const void* a, const void* b)
 {
-    return strcmp(((const gameplay_file*) a)->path, ((const gameplay_file*) b)->path);
+    return strcmp(((const counted_file*) a)->path, ((const counted_file*) b)->path);
 }
 
 static char g_set_id[17];
 
-/* A gameplay mod depends on how the mods it depends on behave, so they
- * count too, cosmetic or not. Dependencies come first in the order: one
- * pass from the end reaches dependencies of dependencies. */
 static void compute_set_id(void)
 {
     int counted = 0;
-    for (int i = g_n_order - 1; i >= 0; i--) {
-        const mod* m = &g_mods[g_order[i]];
-        if (!m->gameplay) {
-            continue;
-        }
-        counted++;
-        for (int k = 0; k < m->n_deps; k++) {
-            find_mod(m->deps[k].id, strlen(m->deps[k].id))->gameplay = true;
-        }
+    for (int i = 0; i < g_n_order; i++) {
+        counted += g_mods[g_order[i]].counted;
     }
     if (counted == 0 && g_n_files == 0) {
         return;
@@ -1185,7 +1230,7 @@ static void compute_set_id(void)
     char names[400] = "";
     for (int i = 0; i < g_n_order; i++) {
         const mod* m = &g_mods[g_order[i]];
-        if (!m->gameplay) {
+        if (!m->counted) {
             continue;
         }
         const size_t used = strlen(names);
@@ -1204,7 +1249,7 @@ static void compute_set_id(void)
     for (int i = 0; i < 8; i++) {
         snprintf(g_set_id + 2 * i, 3, "%02x", digest[i]);
     }
-    tgg_mods_log("mod-set id %s, from %s%s%d gameplay files", g_set_id, names,
+    tgg_mods_log("mod-set id %s, from %s%s%d counted files", g_set_id, names,
         names[0] != '\0' ? " and " : "", g_n_files);
 }
 
@@ -1230,4 +1275,18 @@ int tgg_mods_state(const tgg_state_region** regions)
 {
     *regions = g_state;
     return g_n_state;
+}
+
+/* ---- Skipping one mod --------------------------------------------------------
+ * The synctest's per-mod check re-runs a frame without one mod's hooks and
+ * event handlers (host/synctest.c). */
+
+void tgg_mods_allow_skip(bool allow)
+{
+    g_skippable = allow;
+}
+
+void tgg_mods_set_skip(int mod)
+{
+    tgg_skipped_mod = mod;
 }

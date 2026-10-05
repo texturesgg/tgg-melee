@@ -4,7 +4,7 @@
  * Shows an after hook: it runs after the game's own ftCo_LandingAir_IASA,
  * with the same arguments, and reads what the game left behind.
  *
- * Cosmetic: it only reads fighter state.
+ * It only reads fighter state.
  */
 #include "tgg/mod.h"
 

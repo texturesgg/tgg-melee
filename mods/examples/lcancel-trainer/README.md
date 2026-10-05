@@ -7,7 +7,7 @@ Logs whether each aerial landing was L-canceled. It shows:
 - reading fighter state and the controller from the game's own structs
 - `TGG_INIT`, which runs once before the game starts
 
-It's cosmetic. It only reads.
+It only reads, but like every mod with code it counts toward the mod-set id.
 
 ## Build and run
 

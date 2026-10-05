@@ -4,7 +4,7 @@
  * TGG_STATE so it rolls back with the game. tgg_log drops lines while frames
  * are re-run, so the mod needs no rollback checks of its own.
  *
- * Cosmetic: it only reads what the events give it.
+ * It only reads what the events give it.
  */
 #include "tgg/events.h"
 

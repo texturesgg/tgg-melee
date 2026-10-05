@@ -6,8 +6,10 @@
  *
  * It runs after the game sets up a save from scratch (a memory card with no
  * save, or erasing it) with the game's own unlock-everything calls, the ones
- * its debug build runs. A save that was loaded keeps what it has. It is save
- * data, not match logic, so it's cosmetic: it isn't part of the mod-set id.
+ * its debug build runs. A save that was loaded keeps what it has. It touches
+ * only save data, but like every built-in module it counts toward the mod-set
+ * id: peers with it on and off don't match, because nothing proves a save
+ * can't reach play.
  */
 #define TGG_BUILTIN_MODULE unlocks
 #include "tgg/builtin.h"
@@ -33,4 +35,4 @@ static void after_save_reset(int block, int from_card)
 }
 TGG_AFTER(gmMainLib_8015F600, after_save_reset);
 
-TGG_BUILTIN("tgg.unlocks", "1.0.0", TGG_COSMETIC, "TGG_UNLOCK_ALL");
+TGG_BUILTIN("tgg.unlocks", "1.0.0", "TGG_UNLOCK_ALL");

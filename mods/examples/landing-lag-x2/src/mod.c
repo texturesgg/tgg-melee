@@ -5,7 +5,7 @@
  * while the landing should still lock the fighter, and otherwise calls the
  * game's function through TGG_ORIGINAL.
  *
- * Gameplay: it changes how matches play, so it's part of the mod-set id.
+ * It changes how matches play.
  */
 #include "tgg/mod.h"
 

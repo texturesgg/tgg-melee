@@ -19,6 +19,15 @@
  * cancels or fires an alarm, changes state outside these regions, so it is
  * run once and not compared.
  *
+ * Per-mod check, an author tool: every frame also gets a re-run with one mod's
+ * hooks and event handlers skipped, a different mod each frame in load order
+ * (tgg_mods_set_skip), compared with the first run apart from the skipped
+ * mod's own TGG_STATE. A difference means that mod changes the game, which
+ * a mod in the mod-set id may do and one that should be display-only must
+ * not; it is reported once per mod and gates nothing. The state is restored
+ * again before the re-run that all mods take part in, so the match goes on
+ * from the frame as it was played.
+ *
  * The checksum covers values the simulation decides and peers can compare:
  * each fighter's position, velocity, percent, action and animation frame,
  * each item's kind, state, position and velocity, the RNG seed, and every
@@ -70,6 +79,13 @@ static struct {
     unsigned skipped_display;
     unsigned skipped_async;
     unsigned mismatches;
+    /* The mods with code, whose hooks the per-mod check skips in turn */
+    int mods[64];
+    unsigned changed_frame[64]; /* the first frame a mod changed the game */
+    const char* changed_part[64];
+    unsigned checked[64];
+    int n_mods;
+    unsigned cycle;
 } st;
 
 static void add_region(uint8_t* ptr, size_t len, void* user)
@@ -152,7 +168,15 @@ static void mix(uint64_t* h, const void* data, size_t len)
     }
 }
 
-static void checksum(uint64_t out[PART_COUNT])
+/* A TGG_STATE region of mod id is named "id:variable". */
+static int owned_by(const char* name, const char* id)
+{
+    const size_t n = id != NULL ? strlen(id) : 0;
+    return n != 0 && strncmp(name, id, n) == 0 && name[n] == ':';
+}
+
+/* skip_id: a mod whose own state is left out, for the per-mod check */
+static void checksum(uint64_t out[PART_COUNT], const char* skip_id)
 {
     for (int i = 0; i < PART_COUNT; i++) {
         out[i] = 0xcbf29ce484222325ull;
@@ -191,7 +215,32 @@ static void checksum(uint64_t out[PART_COUNT])
     const tgg_state_region* state;
     int n = tgg_mods_state(&state);
     for (int i = 0; i < n; i++) {
-        mix(&out[PART_MODS], state[i].ptr, state[i].len);
+        if (!owned_by(state[i].name, skip_id)) {
+            mix(&out[PART_MODS], state[i].ptr, state[i].len);
+        }
+    }
+}
+
+bool host_synctest_enabled(void)
+{
+    static int known = -1;
+    if (known < 0) {
+        const char* env = getenv("TGG_SYNCTEST");
+        known = env != NULL && env[0] == '1';
+    }
+    return known;
+}
+
+/* The mods with code, in load order. */
+static void list_mods(void)
+{
+    const int* order;
+    const int n = tgg_mods_order(&order);
+    st.n_mods = 0;
+    for (int i = 0; i < n && st.n_mods < (int) (sizeof st.mods / sizeof st.mods[0]); i++) {
+        if (tgg_mods_has_code(order[i])) {
+            st.mods[st.n_mods++] = order[i];
+        }
     }
 }
 
@@ -200,8 +249,7 @@ void host_sim_step(void (*step)(void))
     static int initialized;
     if (!initialized) {
         initialized = 1;
-        const char* env = getenv("TGG_SYNCTEST");
-        st.enabled = env != NULL && env[0] == '1';
+        st.enabled = host_synctest_enabled();
         if (st.enabled) {
             fprintf(stderr,
                     "synctest: on; game data %zu bytes, bss %zu bytes, MEM1 "
@@ -243,15 +291,50 @@ void host_sim_step(void (*step)(void))
         st.skipped_async++;
         return;
     }
-    checksum(first);
+    if (st.n_mods == 0) {
+        list_mods();
+    }
+    /* The per-mod check: this frame skips mod number st.cycle in load order */
+    const int skip = st.n_mods != 0 ? st.mods[st.cycle++ % (unsigned) st.n_mods] : -1;
+    const char* skip_id = skip >= 0 ? tgg_mods_id(skip) : NULL;
+    checksum(first, NULL);
+    uint64_t first_skip[PART_COUNT], again_skip[PART_COUNT];
+    if (skip >= 0) {
+        checksum(first_skip, skip_id);
+    }
     restore();
     host_hold_alarms(true);
     tgg_mods_set_resim(true);
+    if (skip >= 0) {
+        tgg_mods_set_skip(skip);
+        step();
+        tgg_mods_set_skip(-1);
+        checksum(again_skip, skip_id);
+        restore();
+    }
     step();
     tgg_mods_set_resim(false);
     host_hold_alarms(false);
     host_hold_interrupts(false);
-    checksum(again);
+    checksum(again, NULL);
+    if (skip >= 0) {
+        int slot = 0;
+        while (st.mods[slot] != skip) {
+            slot++;
+        }
+        st.checked[slot]++;
+        for (int i = 0; i < PART_COUNT; i++) {
+            if (first_skip[i] != again_skip[i]) {
+                if (st.changed_part[slot] == NULL) {
+                    st.changed_part[slot] = part_names[i];
+                    st.changed_frame[slot] = VIGetRetraceCount();
+                    fprintf(stderr, "synctest: %s changes the game at frame %u: %s\n", skip_id,
+                            st.changed_frame[slot], part_names[i]);
+                }
+                break;
+            }
+        }
+    }
     st.frames++;
     for (int i = 0; i < PART_COUNT; i++) {
         if (first[i] != again[i]) {
@@ -275,5 +358,15 @@ void host_synctest_report(void)
                 st.frames, st.mismatches,
                 st.skipped_display + st.skipped_async, st.skipped_display,
                 st.skipped_async);
+        for (int i = 0; i < st.n_mods; i++) {
+            if (st.changed_part[i] != NULL) {
+                fprintf(stderr, "synctest: %s changes the game (first at frame %u: %s), %u frames checked\n",
+                        tgg_mods_id(st.mods[i]), st.changed_frame[i], st.changed_part[i],
+                        st.checked[i]);
+            } else {
+                fprintf(stderr, "synctest: %s doesn't change the game, %u frames checked\n",
+                        tgg_mods_id(st.mods[i]), st.checked[i]);
+            }
+        }
     }
 }

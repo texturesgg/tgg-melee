@@ -106,6 +106,8 @@ void host_mods_load(const TggConvert* ctx);
  * match, it saves the game's state, runs the frame, restores the state,
  * runs it again as a re-run frame, and compares the two. */
 void host_sim_step(void (*step)(void));
+/* Whether TGG_SYNCTEST=1 is set. */
+bool host_synctest_enabled(void);
 /* Prints the synctest summary, if it ran. */
 void host_synctest_report(void);
 

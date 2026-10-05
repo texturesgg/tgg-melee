@@ -4,6 +4,5 @@
   "name": "Landing lag x2",
   "version": "0.1.0",
   "entry": "mod.so",
-  "netplay": "gameplay",
   "license": "GPL-3.0-or-later"
 }

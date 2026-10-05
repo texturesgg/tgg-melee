@@ -41,8 +41,7 @@ my-costume/
   "api": "tgg-melee/0",
   "id": "my-costume",
   "name": "My costume",
-  "version": "1.0.0",
-  "netplay": "cosmetic"
+  "version": "1.0.0"
 }
 ```
 
@@ -84,15 +83,16 @@ means the converter found nothing it could convert in it.
 When a file fails to convert outright (it isn't an archive, or it's damaged), what happens
 depends on the file:
 
-- A fighter, stage or item file (`Pl??.dat`, `PlCo.dat`, `Pl??AJ.dat`, `Gr*.dat`,
-  `Gr*.usd`, `It*.dat`, `It*.usd`), or any archive in the mod's own `assets/`: the whole
-  mod is refused. It can't run as made.
-- Anything else, like a costume or a menu file: just that file is left out, and the game
-  keeps the disc's.
+- Any file that can affect play (everything except the menu and trophy files below, so
+  costumes, fighters, stages and items among them), or any archive in the mod's own
+  `assets/`: the whole mod is refused. It can't run as made.
+- A menu or trophy file (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`): just that file is
+  left out, and the game keeps the disc's.
 
 ```text
 mods: my-stage: refused, my-stage/files/GrNBa.dat didn't convert: ...
-mods: my-costume/files/PlMrNr.dat: ...; left out
+mods: my-costume: refused, my-costume/files/PlMrNr.dat didn't convert: ...
+mods: my-menu/files/MnSlChr.usd: ...; left out
 ```
 
 ## When two mods replace the same file
@@ -109,6 +109,16 @@ with a dot.
 
 ## Files and netplay
 
-Replacing a fighter, stage or item file (the list above) changes how a match plays, so
-the mod counts as gameplay whatever its manifest says, and the replaced file is part of the
-mod-set id. Costumes, menus, effects and music are cosmetic.
+A mod of files alone only has to match between players when one of its files can affect
+play. Menu and trophy files (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`, in the disc's root)
+can't: only menu code loads them, outside a match. Every other file can, so a mod that
+replaces one counts toward the mod-set id and the file is part of it.
+
+That includes costumes. A costume file (`PlMrNr.dat`) has the fighter's skeleton in it, and
+the game measures hit and hurt boxes from the skeleton's bones, so a costume with a different
+skeleton changes what hits what. The game can't tell a costume with only new textures from
+one that moves bones, so it counts them all. The same goes for effects and sound files:
+nothing shows they can't reach a match, so they count.
+
+If the mod has code, all of it counts, whatever its files are. See [manifest and
+packaging](manifest.md#what-counts-for-netplay).

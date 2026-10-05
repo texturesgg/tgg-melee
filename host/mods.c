@@ -13,9 +13,9 @@
  * registered with aurora's disc overlay, so every way the game reads a file
  * sees them. The archives in them are converted to the native layout here,
  * through the converter library, and kept in the cache by the SHA-256 of
- * the file. A mod whose fighter, stage or item file, or own archive, doesn't
- * convert is refused whole; a costume or other cosmetic file that doesn't
- * keeps the disc's. A refused mod's library is never loaded and its files
+ * the file. A mod whose own archive, or any file but a menu or trophy one,
+ * doesn't convert is refused whole; a menu or trophy file that doesn't keeps
+ * the disc's. A refused mod's library is never loaded and its files
  * are never served.
  */
 #define _GNU_SOURCE
@@ -60,17 +60,25 @@ typedef struct Scan {
     size_t capacity;
 } Scan;
 
-/* Disc files the simulation reads: fighters' data and animations, stages,
- * items. A mod overriding one plays differently, even if it says it's
- * cosmetic. */
-static bool is_gameplay_path(const char* disc_path)
+/* Disc files netplay peers may differ on: the menus and the trophy gallery.
+ * Only menu code and the trophy gallery load them, outside a match, and what
+ * the menus choose reaches a match as fighter, stage and costume numbers.
+ * Every other file can affect play, so a mod overriding one counts toward the
+ * mod-set id, and so does the file. Costumes (PlMrNr.dat) are among them: a
+ * costume archive holds the fighter's joint tree, whose rest transforms place
+ * the bones that hit and hurt capsules are measured from
+ * (ftColl_8007AD18 and lbColl_80008428 call lb_8000B1CC with the bone). Effects
+ * and sound banks stay out of the list because nothing shows they can't reach
+ * the simulation. */
+static bool is_free_path(const char* disc_path)
 {
     static const char* const patterns[] = {
-        "PlCo.dat", "Pl??.dat", "Pl??AJ.dat", "Gr*.dat",
-        "Gr*.usd",  "It*.dat",  "It*.usd",
+        "Mn*.dat", "Mn*.usd", "Ty*.dat", "Ty*.usd",
     };
-    const char* name = strrchr(disc_path, '/');
-    name = name != NULL ? name + 1 : disc_path;
+    if (strchr(disc_path + 1, '/') != NULL) {
+        return false; /* only the disc's root holds the menu and trophy archives */
+    }
+    const char* name = disc_path + 1;
     for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
         if (fnmatch(patterns[i], name, FNM_CASEFOLD) == 0) {
             return true;
@@ -455,26 +463,27 @@ void host_mods_load(const TggConvert* ctx)
     Job job = { ctx, scan.entries, index, cache_dir, suffix };
     host_parallel(jobs, convert_entry, &job);
 
-    /* A mod whose gameplay file or own archive didn't convert can't run as
-     * made, so it's refused whole; a cosmetic override that didn't convert
-     * leaves the disc's file in its place. A mod overriding a gameplay
-     * file changes play, whatever its manifest says. */
+    /* A mod whose own archive or a file that can affect play didn't convert
+     * can't run as made, so it's refused whole; a menu or trophy override that
+     * didn't convert leaves the disc's file in its place. A mod overriding a
+     * file that can affect play counts toward the mod-set id. */
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
-        if (!e->ok && (e->asset || is_gameplay_path(e->disc_path))) {
+        if (!e->ok && (e->asset || !is_free_path(e->disc_path))) {
             char why[700];
             snprintf(why, sizeof(why), "%s didn't convert: %s", e->label,
                      e->error);
             tgg_mods_refuse(e->mod, why);
         }
-        if (!e->asset && is_gameplay_path(e->disc_path)) {
-            tgg_mods_mark_gameplay(e->mod);
+        if (!e->asset && !is_free_path(e->disc_path)) {
+            tgg_mods_mark_counted(e->mod);
         }
     }
 
     /* The load order, and what can't load together; then the libraries
      * load and the hooks go in */
     tgg_mods_resolve();
+    tgg_mods_allow_skip(host_synctest_enabled());
     tgg_mods_load();
 
     /* Only accepted mods' files are served, and the later mod in load
@@ -542,8 +551,10 @@ void host_mods_load(const TggConvert* ctx)
         if (e->convertible) {
             converted++;
         }
-        if (!e->asset && is_gameplay_path(e->disc_path)) {
-            tgg_mods_add_gameplay_file(e->disc_path, e->sha256);
+        /* Every file of a counted mod enters the id: its code may read any of
+         * them */
+        if (tgg_mods_counted(e->mod) || (!e->asset && !is_free_path(e->disc_path))) {
+            tgg_mods_add_counted_file(e->disc_path, e->sha256);
         }
     }
     if (registered != 0) {
