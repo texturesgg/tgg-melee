@@ -467,7 +467,7 @@ void _tyList_80313774(void)
     TyListState* state = &_tyList_804A2AC0;
     TyModeState* mode = (TyModeState*) Toy_804A284C;
     TyDisplayData* disp = Toy_sbss_804D6EE0;
-    ToyED8Data* archive = Toy_sbss_804D6ED8;
+    TyArchiveData* archive = (TyArchiveData*) Toy_sbss_804D6ED8;
     TyListGobjEntry* state_tail = &_tyList_804A2D6C;
     TyListArg* entry;
     HSD_JObj* root_jobj;
@@ -543,7 +543,7 @@ void _tyList_80313774(void)
         entry->jobjs[2] = HSD_JObjGetChild(entry->jobjs[0]);
         Toy_80306A48(entry->jobjs[0], NULL,
                      "ToyFigureListBase_Top_matanim_joint", NULL,
-                     archive->archive, 0);
+                     archive->data, 0);
         entry->texts[0] = HSD_SisLib_803A5ACC(0, _tyList_804D6EE8, 0.0f, 0.0f,
                                               17.2f, 640.0f, 64.0f);
         entry->texts[1] = HSD_SisLib_803A5ACC(0, _tyList_804D6EE8, 0.0f, 0.0f,
@@ -967,7 +967,7 @@ void _tyList_8031457C(void)
 void tyList_803147C4(void)
 {
     TyListState* state;
-    ToyED8Data* archive;
+    TyArchiveData* archive;
     LightList** jobj;
     u8 new_var;
     HSD_GObj** gobj;
@@ -976,18 +976,18 @@ void tyList_803147C4(void)
     _tyList_8031457C();
     memzero(&_tyList_804A2D84, sizeof(_tyList_804A2D84));
     {
-        ToyED8Data* loaded_archive = Toy_sbss_804D6ED8;
-        ToyED8Data* archive_data = loaded_archive;
+        TyArchiveData* loaded_archive = (TyArchiveData*) Toy_sbss_804D6ED8;
+        TyArchiveData* archive_data = loaded_archive;
         archive = archive_data;
     }
     gobj = _tyList_804A2D84;
 
-    if (archive->archive == NULL) {
+    if (archive->data == NULL) {
         OSReport("*** BG data aren't being loaded!\n");
         OSPanic(__FILE__, 1590, "");
     }
 
-    jobj = HSD_ArchiveGetPublicAs(LightList*, archive->archive,
+    jobj = HSD_ArchiveGetPublicAs(LightList*, archive->data,
                                   "ScMenFigure_scene_lights");
     if (jobj != NULL) {
         *gobj = GObj_Create(2, 3, 0);
@@ -1008,12 +1008,12 @@ void _tyList_803148E4(s32 arg0)
 {
     TyListState* state = &_tyList_804A2AC0;
     TyListGobjEntry* entry = &_tyList_804A2D6C;
-    ToyED8Data* archive;
+    TyArchiveData* archive;
     HSD_GObj** gobj_2C4;
     PAD_STACK(8);
 
     gobj_2C4 = _tyList_804A2D84;
-    archive = Toy_sbss_804D6ED8;
+    archive = (TyArchiveData*) Toy_sbss_804D6ED8;
 
     if (Toy_GetTrophyTotal() != 0) {
         if (arg0 != 0) {
@@ -1057,11 +1057,11 @@ void _tyList_803148E4(s32 arg0)
         HSD_SisLib_803A5E70();
     }
 
-    if (archive->x0 != NULL) {
+    if (archive->gobj != NULL) {
         if (arg0 != 0) {
-            HSD_GObjFree(archive->x0);
+            HSD_GObjFree(archive->gobj);
         }
-        archive->x0 = NULL;
+        archive->gobj = NULL;
     }
 
     if (*gobj_2C4 != NULL && arg0 != 0) {

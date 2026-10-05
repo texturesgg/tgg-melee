@@ -5432,6 +5432,7 @@ static inline void toy_make_gobj(void)
     tg3->x4 = 1;
 }
 
+#ifdef TARGET_PC
 static inline void toy_sobj_loop(ToyED8Data* tg2, HSD_SObjDesc** syms)
 {
     s32 i;
@@ -5454,9 +5455,14 @@ void Toy_80310324(void)
     Toy26B8* toy;
     ToyED8Data* tg;
     ToyED8Data* tg2;
+#ifdef TARGET_PC
     ToyCameraControl* tg4;
+#else
+    ToyGlobalsS_* tg4;
+#endif
     Toy6E68* tg5;
     TyDisplayData* tg6;
+    ToyListEntry* sub;
     HSD_SObjDesc* syms[3];
     UNK_T sym[1];
     s32 var_r0;
@@ -5523,10 +5529,12 @@ void Toy_80310324(void)
         toy_toggle_flag(toy);
 
         tg6 = Toy_sbss_804D6EE0;
-        _Toy_803084A0(tg6->selected_entry->trophy_id);
+        sub = tg6->selected_entry;
+        _Toy_803084A0(sub->trophy_id);
 
         tg6 = Toy_sbss_804D6EE0;
-        Toy_803083D8(tg->jobj_table[8], tg6->selected_entry->trophy_id);
+        sub = tg6->selected_entry;
+        Toy_803083D8(tg->jobj_table[8], sub->trophy_id);
 
         toy_make_gobj();
     }
@@ -5544,6 +5552,118 @@ void Toy_80310324(void)
     _Toy_803075E8(tg4->x10);
     HSD_PadRenewStatus();
 }
+#else
+static inline void toy_sobj_loop(ToyGlobalsS_* tg2, HSD_SObjDesc** syms)
+{
+    s32 i;
+    HSD_SObj* sobj;
+    s32 one;
+    f32 two;
+
+    two = 2.0f;
+    one = 1;
+    for (i = 0; i < 3; i++) {
+        sobj = HSD_SObjLib_803A477C(tg2->x8, syms[i], 0, 0, 0x80, 0);
+        sobj->x1C = two;
+        sobj->x20 = two;
+        sobj->x40 = one;
+    }
+}
+
+void Toy_80310324(void)
+{
+    Toy26B8* toy;
+    ToyGlobalsS_* tg;
+    ToyGlobalsS_* tg2;
+    ToyGlobalsS_* tg4;
+    ToyGlobalsS_* tg5;
+    ToyGlobalsS_* tg6;
+    ToySubStructS_* sub;
+    HSD_SObjDesc* syms[3];
+    UNK_T sym[1];
+    s32 var_r0;
+    HSD_SObj* sobj;
+
+    toy = (void*) &_Toy_804A26B8;
+    tg = (ToyGlobalsS_*) Toy_sbss_804D6ED8;
+
+    _Toy_8030663C();
+    Toy_803067BC(toy->x195, toy->x196);
+
+    if (tg->x50 == NULL) {
+        tg->x50 = lbArchive_LoadSymbols(
+            lbLang_IsSavedLanguageJP() ? "TyMnView.dat" : "TyMnView.usd",
+            sym + 4, _Toy_803FDEA0[0], NULL);
+    }
+
+    memzero(_Toy_sbss_804D6E68, sizeof(*_Toy_sbss_804D6E68));
+    _Toy_8030FA50();
+    memzero(Toy_sbss_804D6ED4, sizeof(*Toy_sbss_804D6ED4));
+    Toy_80306D70(0);
+    _Toy_80307018();
+
+    if ((tg2 = (ToyGlobalsS_*) Toy_sbss_804D6ED8)->x54 == NULL) {
+        tg2->x54 = lbArchive_LoadSymbols(
+            "TyMnBg.dat", &syms[0], _Toy_803FE038[0], &syms[1],
+            _Toy_803FE038[1], &syms[2], _Toy_803FE038[2], 0);
+
+        tg2->x8 = GObj_Create(4, 5, 0);
+        GObj_SetupGXLink(tg2->x8, HSD_SObjLib_803A49E0, 0x32, 0);
+
+        toy_sobj_loop(tg2, syms);
+    }
+
+    _Toy_803075E8(0);
+    Toy_80307470(0);
+    _Toy_803078E4();
+
+    sobj = Toy_sbss_804D6ED8->gobj2->hsd_obj;
+    while (sobj != NULL) {
+        sobj->x40 = 9;
+        sobj = sobj->next;
+    }
+
+    if (gm_IsCurrently1PMode() != 0 ||
+        gm_GetCurrentGameMode() == GM_TOY_LOTTERY)
+    {
+        var_r0 = toy->trophy_count;
+    } else {
+        var_r0 = *gmMainLib_GetTrophyCount();
+    }
+
+    if (var_r0 != 0) {
+        memzero(&toy->x3F0_u.anim, sizeof(toy->x3F0_u.anim));
+        _Toy_8030FE48(Toy_sbss_804D6EE0, 0);
+        tg6 = (ToyGlobalsS_*) Toy_sbss_804D6EE0;
+        Toy_803087F4(tg6->x140);
+
+        toy_toggle_flag(toy);
+
+        tg6 = (ToyGlobalsS_*) Toy_sbss_804D6EE0;
+        sub = tg6->x140;
+        _Toy_803084A0(sub->x10);
+
+        tg6 = (ToyGlobalsS_*) Toy_sbss_804D6EE0;
+        sub = tg6->x140;
+        Toy_803083D8(tg->x30, sub->x10);
+
+        toy_make_gobj();
+    }
+
+    _Toy_80307828(0);
+
+    tg5 = (ToyGlobalsS_*) _Toy_sbss_804D6E68;
+    tg5->x58 = 0x95E;
+
+    _Toy_8030715C(0.0f, 0.0f);
+
+    tg4 = (ToyGlobalsS_*) Toy_sbss_804D6ED4;
+    tg4->x10 = 0;
+    Toy_80306D70(tg4->x10);
+    _Toy_803075E8(tg4->x10);
+    HSD_PadRenewStatus();
+}
+#endif
 
 void Toy_80310660(s32 arg0)
 {
@@ -6137,7 +6257,7 @@ void Toy_Scene_OnEnter(void* arg0)
     memzero(Toy_sbss_804D6EDC, sizeof(*Toy_sbss_804D6EDC) * TY_TROPHY_COUNT);
     memzero(_Toy_sbss_804D6E64, sizeof(*_Toy_sbss_804D6E64) * TY_TROPHY_COUNT);
     memzero(Toy_sbss_804D6EE0, sizeof(*Toy_sbss_804D6EE0));
-    memzero(_Toy_sbss_804D6E6C, 8);
+    memzero(_Toy_sbss_804D6E6C, sizeof(*_Toy_sbss_804D6E6C));
 
     Toy_8031263C();
 

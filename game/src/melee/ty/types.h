@@ -110,6 +110,36 @@ struct TyDspEntry {
 };
 ASSERT_SIZE(struct TyDspEntry, 0x10);
 
+// The console build reads the trophy-screen globals through these padded
+// views in Toy_80310324 so its register allocation matches; PC uses the
+// shared structs above.
+#ifndef TARGET_PC
+struct ToySubStructS_ {
+    u8 pad0[0x10];
+    s16 x10;
+};
+struct ToyGlobalsS_ {
+    HSD_GObj* x0;
+    u8 x4;
+    HSD_GObj* x8;
+    HSD_GObj* xC;
+    s32 x10;
+    u8 pad14[0x1C];
+    void* x30;
+    u8 pad34[0x1C];
+    void* x50;
+    HSD_Archive* x54;
+    s32 x58;
+    u8 pad0[0x140 - 0x5C];
+    ToySubStructS_* x140;
+    void* x144;
+    void* x148;
+    void* x14C;
+    void* x150;
+    s16 x154;
+};
+#endif
+
 // A view of ToyCameraControl (Toy_sbss_804D6ED4): x0 is x00, x4 is x04 and xC
 // is the archive, so the pointer members keep their offsets on PC.
 struct TyFiguponED4 {
@@ -501,6 +531,13 @@ struct ToyED8Data {
     /* +54 */ HSD_Archive* x54;
     /* +58 */ HSD_Archive* x58;
 };
+// The first and archive members of ToyED8Data.
+struct TyArchiveData {
+    HSD_GObj* gobj;
+    u8 pad[offsetof(ToyED8Data, archive) - sizeof(HSD_GObj*)];
+    void* data;
+};
+
 struct TyFiguponInner {
     u8 pad[0x4D];
     u8 x4D;
