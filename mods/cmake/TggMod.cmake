@@ -121,6 +121,8 @@ function(tgg_add_mod name)
         add_dependencies(${target} ${TGG_SDK_TARGET})
     endif()
 
+    # The copy runs after a link, so a manifest edit has to relink the mod.
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
         VERBATIM)
