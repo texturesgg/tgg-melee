@@ -12,9 +12,14 @@ set -euo pipefail
 
 prefix=${1:?usage: wine-run.sh <prefix dir> <program.exe> [arguments...]}
 shift
-mkdir -p "$prefix/home"
-exec timeout -s KILL "${TGG_WINE_TIMEOUT:-120}" env -i PATH="$PATH" HOME="$prefix/home" \
+# No sound and no controllers: Wine's audio drivers are off, and bwrap hides
+# input devices and the user's runtime dir (PipeWire, PulseAudio).
+mkdir -p "$prefix/home" "$prefix/run" && chmod 700 "$prefix/run"
+exec timeout -s KILL "${TGG_WINE_TIMEOUT:-120}" bwrap --dev-bind / / --tmpfs /dev/input \
+    --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs "/run/user/$(id -u)" \
+    env -i PATH="$PATH" HOME="$prefix/home" \
     WINEPREFIX="$prefix/wine" WINEDEBUG="${WINEDEBUG:--all}" \
-    WINEDLLOVERRIDES="mscoree,mshtml=" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}" \
+    WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv,winealsa.drv,wineoss.drv=" \
+    XDG_RUNTIME_DIR="$prefix/run" \
     DISPLAY="${DISPLAY:-}" LD_LIBRARY_PATH="${TGG_WINE_LD_LIBRARY_PATH:-}" \
     wine "$@"

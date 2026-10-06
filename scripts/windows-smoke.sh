@@ -30,11 +30,17 @@ passthrough=()
 while IFS= read -r entry; do
     passthrough+=("$entry")
 done < <(env | grep '^TGG_' | grep -v '^TGG_\(MINGW\|WINE\|LVP\|SMOKE\)' || true)
-timeout -s ABRT "${TGG_SMOKE_TIMEOUT:-300}" env -i PATH="$PATH" HOME="$dir/home" \
+# Off-screen runs make no sound and see no controllers: Wine's audio drivers
+# are off, and bwrap hides input devices and the user's runtime dir (PipeWire,
+# PulseAudio)
+mkdir -p "$dir/run" && chmod 700 "$dir/run"
+timeout -s ABRT "${TGG_SMOKE_TIMEOUT:-300}" bwrap --dev-bind / / --tmpfs /dev/input \
+    --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs "/run/user/$(id -u)" \
+    env -i PATH="$PATH" HOME="$dir/home" \
     XDG_DATA_HOME="$dir/home/data" XDG_CACHE_HOME="$dir/home/cache" \
-    XDG_CONFIG_HOME="$dir/home/config" XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}" \
+    XDG_CONFIG_HOME="$dir/home/config" XDG_RUNTIME_DIR="$dir/run" \
     WINEPREFIX="$dir/prefix" WINEDEBUG="${WINEDEBUG:--all}" \
-    WINEDLLOVERRIDES="mscoree,mshtml=" DISPLAY="$DISPLAY" \
+    WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv,winealsa.drv,wineoss.drv=" DISPLAY="$DISPLAY" \
     LD_LIBRARY_PATH="${TGG_WINE_LD_LIBRARY_PATH:-}" \
     VK_ICD_FILENAMES="${TGG_LVP_ICD:-}" SDL_AUDIODRIVER=dummy TGG_CPU_GPU=1 \
     LP_NUM_THREADS=2 TGG_SYNC_DISC=1 TGG_SKIP_INTRO=1 TGG_BACKEND="${TGG_BACKEND:-null}" \
