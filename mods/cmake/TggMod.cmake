@@ -115,6 +115,30 @@ function(tgg_use_sdk dir)
     set(TGG_SDK_TARGET "" PARENT_SCOPE)
 endfunction()
 
+# The checker for a mod's use of game function addresses (tools/tgg_fnaddr.c),
+# built once per project for the machine that builds: a cross build compiles
+# it with the host's compiler. The SDK has the source in tools/, the
+# repository beside cmake/.
+function(tgg_fnaddr_tool out)
+    set(here "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+    if(EXISTS "${here}/tools/tgg_fnaddr.c")
+        set(source "${here}/tools/tgg_fnaddr.c")
+    else()
+        set(source "${here}/../tools/tgg_fnaddr.c")
+    endif()
+    set(tool "${CMAKE_BINARY_DIR}/tgg-fnaddr-host${CMAKE_HOST_EXECUTABLE_SUFFIX}")
+    if(NOT TARGET tgg-fnaddr)
+        find_program(TGG_HOST_CC NAMES cc gcc clang REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+        add_custom_command(OUTPUT "${tool}"
+            COMMAND "${TGG_HOST_CC}" -O1 -o "${tool}" "${source}"
+            DEPENDS "${source}"
+            COMMENT "Building tgg-fnaddr for this machine"
+            VERBATIM)
+        add_custom_target(tgg-fnaddr DEPENDS "${tool}")
+    endif()
+    set(${out} "${tool}" PARENT_SCOPE)
+endfunction()
+
 function(tgg_add_mod name)
     cmake_parse_arguments(PARSE_ARGV 1 arg "" "MANIFEST" "SOURCES")
     if(NOT DEFINED TGG_SDK_INCLUDES)
@@ -147,10 +171,15 @@ function(tgg_add_mod name)
     set(objects ${target}-objects)
     set(imports "${CMAKE_CURRENT_BINARY_DIR}/${target}-imports.c")
     add_library(${objects} OBJECT ${arg_SOURCES})
+    # The same pass warns where a mod takes a game function's address
+    # (tools/tgg_fnaddr.c), since comparing it with the game's pointer fails.
+    tgg_fnaddr_tool(fnaddr)
     add_custom_command(OUTPUT "${imports}"
         COMMAND ${CMAKE_COMMAND} -D "nm=${CMAKE_NM}" -D "objects=$<TARGET_OBJECTS:${objects}>"
             -D "out=${imports}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
+        COMMAND "${fnaddr}" $<TARGET_OBJECTS:${objects}>
         DEPENDS $<TARGET_OBJECTS:${objects}> "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
+            tgg-fnaddr "${fnaddr}"
         COMMAND_EXPAND_LISTS
         VERBATIM)
     add_library(${target} MODULE $<TARGET_OBJECTS:${objects}> "${imports}")

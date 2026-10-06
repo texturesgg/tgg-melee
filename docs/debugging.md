@@ -81,6 +81,22 @@ whose name starts with a dot is skipped silently.
   marks the function `inlined`.
 - A plain `_NAMED` string can mean a different function than you expect. Use `file.c:name`.
 
+## A comparison that's never true
+
+If a mod checks a function pointer the game stored and the check never matches, look at the
+build output for a line like this:
+
+```text
+warning: src/mod.c (in on_frame): takes the address of ftCo_Wait_Anim; comparing it with a pointer the game stored won't match, use TGG_IS_GAME_FN(ptr, ftCo_Wait_Anim), or TGG_GAME_FN(ftCo_Wait_Anim) for the game's own address (passing it to the game as a callback is fine)
+```
+
+A game function's name in your mod is a small jump to the real function, so `==` against the
+game's pointer is false. Swap the comparison for `TGG_IS_GAME_FN(ptr, f)` and the warning goes
+away ([hooks](hooks.md#a-game-functions-address)). If you're only passing the function to the
+game as a callback, the warning is harmless, and `TGG_GAME_FN(f)` is the way to quiet it. The
+build prints one line per place, with the file and function from the object's symbols (the
+section when there are none). It only prints when the mod's objects are rebuilt.
+
 ## gdb
 
 The port builds with debug info. Build your mod with it too (`TGG_MOD_DEBUG=ON` builds it

@@ -85,6 +85,7 @@ symbols.txt           the game's symbols, below
 TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 TggCheck.cmake        the check tgg_add_mod runs on each library it builds
 TggImports.cmake      what tgg_add_mod runs between compiling a mod and linking it
+tools/tgg_fnaddr.c    the check for game function addresses, built for the host
 examples/             the example mods, the template among them
 docs/                 these docs
 builtin/              the sources of the game's built-in modules, as worked examples
@@ -167,6 +168,28 @@ it for CMake projects. The loader fills the slots from its own table, so the onl
 symbols a library keeps are the C library's. A library loads only if the game has every symbol
 it names, and no glibc version it needs is newer than `glibc`. `TggCheck.cmake` checks that
 nothing else is undefined and the versions after each build, and a library that fails is
+
+A game function's address in a mod is the import object's jump, so comparing it with a
+pointer the game stored is silently false. The build warns where a mod takes one
+(`tools/tgg_fnaddr.c`, built for the host and run on the mod's objects with the import step;
+the SDK ships its source in `tools/`). The rule, for a reimplementation: read every
+relocation of each object in a section that is loaded (ELF `SHF_ALLOC`; COFF not discardable,
+which leaves out debug info) whose symbol is named `tgg_fn_<name>`. It is a call, and silent,
+when all of these hold: the section is code (ELF `SHF_EXECINSTR`; COFF `CNT_CODE` or
+`MEM_EXECUTE`); the relocation is 32-bit PC-relative (ELF `R_X86_64_PC32`, `PLT32`,
+`GOTPCREL`, `GOTPCRELX`, `REX_GOTPCRELX`; COFF `IMAGE_REL_AMD64_REL32`, never `REL32_1` to
+`REL32_5`, which carry an immediate after the field); and the bytes before the field are
+`e8` or `e9` (call, jmp), `0f 80` to `0f 8f` (jcc), or `ff 15` or `ff 25` (call or jmp
+through the GOT). Anything else takes the address, one warning each: a `lea` or `mov` in
+code, an absolute relocation (ELF `R_X86_64_64`, `32`, `32S`; COFF `ADDR64`, `ADDR32`,
+`ADDR32NB`) in code or data, a static table or initializer. The line names the source file
+(the ELF `FILE` symbol, the COFF `.file` record) and the function or object around the
+site (the symbol that covers the offset, the nearest one before it in COFF), the section
+when there is none, then the game function and what to do. A mod avoids the warning with
+`TGG_IS_GAME_FN(ptr, f)` or `TGG_GAME_FN(f)` (`tgg/mod.h`), which read the slot
+`tgg_gf_<name>`, so they leave no `tgg_fn_` relocation. `TggImports.cmake` collects
+`tgg_gf_` names as imports as well as `tgg_fn_`. The warning is not an error, and the
+build's examples and template have none.
 deleted.
 
 `symbols.txt` lists the game's functions and variables, one per line: `func`

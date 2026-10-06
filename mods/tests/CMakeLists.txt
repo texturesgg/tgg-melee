@@ -27,8 +27,8 @@
 #   v-gone:      before hook on a static GCC inlined at every call site -> refused whole
 #   w-imports:   takes a game function in a static initializer and reads, writes and
 #                addresses a game variable, through its import object
-#   x-identity:  compares a game function with a pointer the game stored: == is false, TGG_SAME_FN
-#                is true; passes a callback to the game
+#   x-identity:  compares a game function with a pointer the game stored: == is false, TGG_SAME_FN,
+#                TGG_IS_GAME_FN and TGG_GAME_FN are true; passes a callback to the game
 # and two built-in modules: test.builtin (builtin_core.c) loads before them, and
 # test.off (builtin_off.c) is turned off by its environment variable.
 add_library(test-game STATIC game.c game2.c)
@@ -85,3 +85,28 @@ file(WRITE "${TGG_MODS_DIR}/test.builtin/manifest.json"
     "{\"api\": \"tgg-melee/0\", \"id\": \"test.builtin\", \"version\": \"1.0.0\"}\n")
 
 add_test(NAME mods COMMAND tgg-mods-test "${TGG_MODS_DIR}")
+
+# tgg-fnaddr's warning for taking a game function's address: the stand-in mods
+# for it only build, and are not loaded by the test above.
+#   fa-call:      calls, and passes its own function as a callback -> no site
+#   fa-code:      takes an address in code -> 1 site
+#   fa-table:     takes two in a static table -> 2 sites
+#   fa-compare:   compares with a pointer the game stored -> 1 site
+#   fa-silenced:  TGG_IS_GAME_FN and TGG_GAME_FN -> no site
+set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/fnaddr-mods")
+set(names_fa-call)
+set(names_fa-code answer)
+set(names_fa-table answer plain)
+set(names_fa-compare plain)
+set(names_fa-silenced)
+tgg_fnaddr_tool(fnaddr)
+foreach(name fa-call fa-code fa-table fa-compare fa-silenced)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json"
+        "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.0.0\"}\n")
+    tgg_add_mod(${name} SOURCES mod_${name}.c
+        MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
+    add_test(NAME fnaddr-${name}
+        COMMAND ${CMAKE_COMMAND} -D "tool=${fnaddr}"
+            -D "object=$<TARGET_OBJECTS:tgg-mod-${name}-objects>"
+            -D "names=${names_${name}}" -P "${CMAKE_CURRENT_SOURCE_DIR}/fnaddr.cmake")
+endforeach()
