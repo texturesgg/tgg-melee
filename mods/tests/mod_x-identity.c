@@ -13,7 +13,9 @@ static int triple_cb(int x)
 
 static void init(void)
 {
-    trace("x:eq=%d,same=%d,cb=%d,sf=%d", g_stored == plain, TGG_SAME_FN(g_stored, plain),
+    trace("x:eq=%d,same=%d,is=%d,real=%d,cb=%d,sf=%d", g_stored == plain,
+        TGG_SAME_FN(g_stored, plain), TGG_IS_GAME_FN(g_stored, plain),
+        TGG_GAME_FN(plain) == (void*) g_stored,
         apply(triple_cb, 5), static_fn(1));
 }
 TGG_INIT(init);

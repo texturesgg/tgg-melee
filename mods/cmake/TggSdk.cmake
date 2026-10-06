@@ -7,6 +7,7 @@
 #   tgg-game-sdk.json     what a mod is compiled with (docs/package-format.md)
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
+#   tools/tgg_fnaddr.c    the check for game function addresses, built for the host
 #   examples/             the example mods, the template among them
 #   docs/                 the mod-maker docs, when the game has them
 #   builtin/              the sources of the game's built-in modules
@@ -136,6 +137,8 @@ endforeach()
 file(COPY_FILE "${mod_cmake}" "${sdk}/TggMod.cmake" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${check_cmake}" "${sdk}/TggCheck.cmake" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
+file(MAKE_DIRECTORY "${sdk}/tools")
+file(COPY_FILE "${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c" ONLY_IF_DIFFERENT)
 
 # The example mods, the template among them, to start from without the
 # repository. Only what the examples have: copies of removed files go.

@@ -73,7 +73,7 @@ int main(int argc, char** argv)
     tgg_mods_init();
 
     fprintf(stderr, "init trace: %s\n", g_trace);
-    expect(strcmp(g_trace, "core.init;e.init;aa.init:42;x:eq=0,same=1,cb=15,sf=6;") == 0,
+    expect(strcmp(g_trace, "core.init;e.init;aa.init:42;x:eq=0,same=1,is=1,real=1,cb=15,sf=6;") == 0,
         "a mod loads after the mod it depends on, its import set before its init; a refused "
         "mod's library never loads; a built-in module's init runs first, and a module that is "
         "off doesn't run at all");
@@ -139,7 +139,7 @@ int main(int argc, char** argv)
     expect(g_counter == 122,
         "a mod reaches a game function through a static initializer, and a game variable by "
         "value and by address, through slots the loader filled");
-    expect(strstr(g_trace, "x:eq=0,same=1,cb=15,sf=6;") != NULL,
+    expect(strstr(g_trace, "x:eq=0,same=1,is=1,real=1,cb=15,sf=6;") != NULL,
         "a game function in a mod is its jump: == against the game's pointer fails, TGG_SAME_FN "
         "matches; a callback reaches the game");
     g_trace[0] = '\0';

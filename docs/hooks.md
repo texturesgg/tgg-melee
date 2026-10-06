@@ -70,20 +70,34 @@ load with `undefined symbol`).
 Two things differ from plain C. First, a function's address in your mod is a small jump to the
 game's function. Calling it through a pointer works, and so does passing it to the game as a
 callback, but `==` against a function pointer the game stored is false even when it's the same
-function. This is the usual way a mod gets it wrong, and nothing warns you:
+function. This is the usual way a mod gets it wrong:
 
 ```c
-if (fp->anim_cb == ftCo_Wait_Anim) { ... }            /* never true */
-if (TGG_SAME_FN(fp->anim_cb, ftCo_Wait_Anim)) { ... } /* what you meant */
+if (fp->anim_cb == ftCo_Wait_Anim) { ... }                 /* never true */
+if (TGG_IS_GAME_FN(fp->anim_cb, ftCo_Wait_Anim)) { ... }   /* what you meant */
 ```
-
-Use `TGG_SAME_FN(a, b)` for any comparison where one side is a game function (state
-callbacks, `gobj->proc`, table entries). It also works between two game functions and between
-pointers that aren't game functions.
 
 Second, a game variable can't be named in a static initializer (`static int* p =
 &game_variable;`): set a pointer in `TGG_INIT` instead. Variables no header declares aren't
 reachable by name at all; use `TGG_GAME_SYMBOL`, below.
+
+### A game function's address
+
+The build warns where your mod takes a game function's address, one line per place (the file
+and the function it's in), because comparing is the one thing that goes wrong. A call isn't
+flagged, and passing the function to the game as a callback is fine, but the build can't tell
+that from a comparison. Two macros in `tgg/mod.h` get the real address without the jump, so
+nothing warns:
+
+- `TGG_IS_GAME_FN(ptr, f)` is true when `ptr` is the game's function `f`, whatever got it
+  there (the game, or another mod's jump to it). Use it for state callbacks, `gobj->proc`
+  and table entries.
+- `TGG_GAME_FN(f)` is the game's own address of `f`, read at run time (so not in a static
+  initializer). Use it to compare, or to store `f` in a game structure.
+
+`f` is the function's name, and the compiler checks it. `TGG_SAME_FN(a, b)` is for two
+pointers that aren't game function names (a stored pointer against another stored pointer);
+writing a game function's name in it takes the jump's address and warns.
 
 ## Static functions and data
 

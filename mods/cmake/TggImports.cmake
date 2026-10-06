@@ -7,7 +7,8 @@
 # The sources are compiled with game_imports.h, which renames each game
 # function tgg_fn_<name> and turns each game variable into a pointer
 # tgg_gd_<name>, so what a mod uses of the game is exactly the undefined names
-# with those prefixes in its objects. The file defines each, with a record the
+# with those prefixes in its objects (tgg_gf_<name> too, the slot TGG_GAME_FN
+# reads without taking the jump's address). The file defines each, with a record the
 # loader reads.
 foreach(var nm objects out)
     if(NOT DEFINED ${var})
@@ -26,8 +27,9 @@ foreach(object IN LISTS objects)
     string(REPLACE "\n" ";" lines "${undefined}")
     foreach(line IN LISTS lines)
         # A Mach-O symbol carries a leading underscore.
-        if(line MATCHES "^ *U _?tgg_fn_([A-Za-z0-9_]+)$")
-            list(APPEND functions "${CMAKE_MATCH_1}")
+        # tgg_gf_<name> is the slot itself, which TGG_GAME_FN reads.
+        if(line MATCHES "^ *U _?tgg_(fn|gf)_([A-Za-z0-9_]+)$")
+            list(APPEND functions "${CMAKE_MATCH_2}")
         elseif(line MATCHES "^ *U _?tgg_gd_([A-Za-z0-9_]+)$")
             list(APPEND variables "${CMAKE_MATCH_1}")
         endif()
