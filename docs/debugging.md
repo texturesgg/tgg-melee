@@ -87,15 +87,15 @@ If a mod checks a function pointer the game stored and the check never matches, 
 build output for a line like this:
 
 ```text
-warning: src/mod.c (in on_frame): takes the address of ftCo_Wait_Anim; comparing it with a pointer the game stored won't match, use TGG_IS_GAME_FN(ptr, ftCo_Wait_Anim), or TGG_GAME_FN(ftCo_Wait_Anim) for the game's own address (passing it to the game as a callback is fine)
+warning: src/mod.c (in on_frame): uses ftCo_Wait_Anim as a value; inside a mod that's a local trampoline, so comparing it with a pointer the game stored won't match. Use TGG_GAME_FN(ftCo_Wait_Anim) (calling it, or passing it to the game as a callback, is fine)
 ```
 
 A game function's name in your mod is a small jump to the real function, so `==` against the
-game's pointer is false. Swap the comparison for `TGG_IS_GAME_FN(ptr, f)` and the warning goes
-away ([hooks](hooks.md#a-game-functions-address)). If you're only passing the function to the
-game as a callback, the warning is harmless, and `TGG_GAME_FN(f)` is the way to quiet it. The
-build prints one line per place, with the file and function from the object's symbols (the
-section when there are none). It only prints when the mod's objects are rebuilt.
+game's pointer is false. Swap the function for `TGG_GAME_FN(f)` in the comparison and the
+warning goes away ([hooks](hooks.md#a-game-functions-address)). If you're only calling it or
+passing it to the game as a callback, the warning is harmless, and `TGG_GAME_FN(f)` quiets it
+anyway. The build prints one line per place, with the file and function from the object's
+symbols (the section when there are none). It only prints when the mod's objects are rebuilt.
 
 ## gdb
 

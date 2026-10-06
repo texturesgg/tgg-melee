@@ -238,50 +238,23 @@ const void* tgg_original_(const char* symbol);
 /* A game function's address in a mod is the mod's own jump to it
  * (tgg/import.h), so comparing it with a pointer the game stored, or with
  * another mod's, doesn't match with ==, and the build warns where a mod takes
- * one (tools/tgg_fnaddr.c). Two ways to say what you mean:
+ * one (tools/tgg_fnaddr.c). Whenever you need a game function as a value
+ * rather than a call (comparing it with a pointer the game stored, storing it
+ * in a game structure, putting it in a table), write TGG_GAME_FN(f): the
+ * game's own address of f, read from its slot, so plain == works:
  *
- *     TGG_GAME_FN(f)           the game's own address of the function f, read
- *                              from its slot: compare it, store it in a game
- *                              structure. Only at run time, not in a static
- *                              initializer (the address isn't known until load).
- *     TGG_IS_GAME_FN(ptr, f)   whether ptr is the game's function f, however
- *                              ptr got here:
+ *     if (fp->anim_cb == TGG_GAME_FN(ftCo_Wait_Anim)) { ... }
  *
- *         if (TGG_IS_GAME_FN(fp->anim_cb, ftCo_Wait_Anim)) { ... }
- *
- * Neither takes the jump's address, so the build has nothing to warn about.
- * f is a game function's name, which the compiler checks. */
+ * Run time only, not in a static initializer (the address isn't known until
+ * load): set those in TGG_INIT. Calling f, or passing it to the game as a
+ * callback, needs nothing. f is a game function's name, which the compiler
+ * checks. */
 #define TGG_GAME_FN(f)                                                         \
     (__extension__({                                                           \
         extern void* tgg_gf_##f __attribute__((visibility("hidden")));         \
         (void) sizeof(&f);                                                     \
         (void*) tgg_gf_##f;                                                    \
     }))
-
-/* Whether two function pointers are the same function, for pointers that
- * aren't a game function's name: it follows a jump of that kind to the
- * game's function first, and compares anything else as it is. Writing a game
- * function's name here takes its jump's address (and warns); use
- * TGG_IS_GAME_FN for that. */
-#if defined(__x86_64__)
-static inline const void* tgg_fn_target_(const void* f)
-{
-    const unsigned char* p = (const unsigned char*) f;
-    if (p != 0 && p[0] == 0xf3 && p[1] == 0x0f && p[2] == 0x1e && p[3] == 0xfa) {
-        p += 4; /* endbr64 */
-    }
-    if (p != 0 && p[0] == 0xff && p[1] == 0x25) { /* jmp *disp32(%rip) */
-        int disp;
-        __builtin_memcpy(&disp, p + 2, sizeof disp);
-        return *(const void* const*) (p + 6 + disp);
-    }
-    return f;
-}
-#define TGG_SAME_FN(a, b)                                                      \
-    (tgg_fn_target_((const void*) (a)) == tgg_fn_target_((const void*) (b)))
-#define TGG_IS_GAME_FN(ptr, f)                                                 \
-    (tgg_fn_target_((const void*) (ptr)) == TGG_GAME_FN(f))
-#endif
 
 /* Game state a mod keeps in its own variable: the port saves and restores
  * it with the game's memory, so it rolls back with everything else. Any

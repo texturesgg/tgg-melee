@@ -17,9 +17,8 @@
  *     that is only known at load.
  *
  * A game function's address in the mod is the jump, so == against a pointer
- * the game stored is false: TGG_IS_GAME_FN and TGG_GAME_FN (tgg/mod.h) say
- * what was meant, and the build warns where a mod takes one
- * (tools/tgg_fnaddr.c).
+ * the game stored is false: write TGG_GAME_FN(f) (tgg/mod.h) for the game's
+ * own address. The build warns where a mod takes one (tools/tgg_fnaddr.c).
  *
  * The build then reads the undefined tgg_fn_ and tgg_gd_ names from the mod's
  * objects and writes the import object, one line each of

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * tgg-fnaddr: warns where a mod takes the address of a game function.
+ * tgg-fnaddr: warns where a mod uses a game function as a value.
  *
  *   tgg-fnaddr <object>...
  *
@@ -10,7 +10,7 @@
  * tgg_fn_<name>. A call or jump is fine; anything else takes the address, and
  * gets one line on stderr:
  *
- *   warning: mod.c (in init): takes the address of ftCo_Wait_Anim; ...
+ *   warning: mod.c (in init): uses ftCo_Wait_Anim as a value; ... Use TGG_GAME_FN(ftCo_Wait_Anim)
  *
  * The rule (docs/package-format.md): a relocation against tgg_fn_<name> in a
  * section that is loaded is a call when it is a 32-bit PC-relative one (ELF
@@ -67,10 +67,10 @@ static void report(const File* f, const Site* s)
         fprintf(stderr, " (section %s)", s->section);
     }
     fprintf(stderr,
-        ": takes the address of %s; comparing it with a pointer the game stored won't match, "
-        "use TGG_IS_GAME_FN(ptr, %s), or TGG_GAME_FN(%s) for the game's own address "
-        "(passing it to the game as a callback is fine)\n",
-        s->name, s->name, s->name);
+        ": uses %s as a value; inside a mod that's a local trampoline, so comparing it "
+        "with a pointer the game stored won't match. Use TGG_GAME_FN(%s) (calling it, or "
+        "passing it to the game as a callback, is fine)\n",
+        s->name, s->name);
 }
 
 static uint16_t rd16(const unsigned char* p)
