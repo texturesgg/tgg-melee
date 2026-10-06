@@ -24,6 +24,10 @@ int call_bump(int x);
 
 /* Returns x + 1. */
 int answer(int x);
+/* Not hooked by any test mod; the game stores a pointer to it, and a function takes a callback. */
+int plain(int x);
+extern int (*g_stored)(int);
+int apply(int (*cb)(int), int x);
 
 /* Calls game.c's static scaled(x), which multiplies by game.c's static
  * level. */
