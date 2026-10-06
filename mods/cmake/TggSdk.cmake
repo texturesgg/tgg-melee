@@ -23,7 +23,8 @@
 # own private directories (by its directory's place on the include path, its
 # path within it and its contents), the game's definitions and options, the
 # compiler family, the target processor, the pointer size and the target
-# triple. Any change to a game header gives a new id, and mods are rebuilt
+# triple, and the mod API headers and mod build scripts. Any change to a
+# game header or to how mods are built gives a new id, and mods are rebuilt
 # for it.
 include("${inputs}")
 
@@ -124,6 +125,18 @@ list(APPEND include_dirs include)
 
 string(APPEND layout "defs ${defs}\nopts ${options}\n"
     "${compiler} ${processor} ${pointer}\ntarget ${target}\n")
+# The mod API and how mods are built and linked against the game: a mod built
+# with another version of these doesn't fit this game, even when the game's
+# own headers are the same. Hashed as written, before the docs links get their
+# version.
+file(GLOB api_headers "${mods_include}/tgg/*.h")
+list(SORT api_headers)
+foreach(file IN LISTS api_headers ITEMS "${mod_cmake}" "${check_cmake}" "${imports_cmake}"
+        "${fnaddr_source}")
+    file(SHA256 "${file}" digest)
+    get_filename_component(name "${file}" NAME)
+    string(APPEND layout "api/${name} ${digest}\n")
+endforeach()
 string(SHA256 abi "${layout}")
 string(SUBSTRING "${abi}" 0 16 abi)
 
