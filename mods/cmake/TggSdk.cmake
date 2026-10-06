@@ -12,8 +12,8 @@
 #   docs/                 the mod-maker docs, when the game has them
 #   builtin/              the sources of the game's built-in modules
 #   symbols.txt           the game's symbols (written by tgg-symbols)
-#   include/tgg/          the mod API, layout.h with the layout id, and
-#                         glibc.h, which every mod source is compiled with
+#   include/tgg/          the mod API, layout.h with the layout id, docs.h with the
+#                         docs URL, and glibc.h, which every mod source is compiled with
 #   compile_flags.txt     the flags, for clangd and other editors reading the SDK
 #   game/                 the game's source directory, whole: headers and code
 #   include/game/<n>/     every header of the game's other include directories
@@ -35,6 +35,14 @@ function(write_if_changed path content)
         endif()
     endif()
     file(WRITE "${path}" "${content}")
+endfunction()
+
+# Copies a text file the SDK ships, with this release's docs version in the links that say
+# "latest".
+function(copy_with_docs from to)
+    file(READ "${from}" text)
+    string(REPLACE "textures.gg/docs/mods/latest/" "textures.gg/docs/mods/${docs_version}/" text "${text}")
+    write_if_changed("${to}" "${text}")
 endfunction()
 
 function(json_list out)
@@ -119,6 +127,17 @@ string(APPEND layout "defs ${defs}\nopts ${options}\n"
 string(SHA256 abi "${layout}")
 string(SUBSTRING "${abi}" 0 16 abi)
 
+# The docs these headers and the port's messages link to: https://textures.gg/docs/mods/<version>/<page>,
+# the release's major.minor. A build without a release version (dev, or anything that
+# isn't X.Y...) links to "latest". The headers in the repository say "latest"; the SDK's
+# copies get the version.
+if(version MATCHES "^([0-9]+)\\.([0-9]+)")
+    set(docs_version "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}")
+else()
+    set(docs_version "latest")
+endif()
+set(docs_url "https://textures.gg/docs/mods/${docs_version}")
+
 file(READ "${mods_include}/tgg/mod.h" mod_h)
 string(REGEX MATCH "#define TGG_API_MAJOR ([0-9]+)" _ "${mod_h}")
 set(api_major "${CMAKE_MATCH_1}")
@@ -131,14 +150,21 @@ if(glibc)
     list(APPEND headers glibc.h)
 endif()
 foreach(header IN LISTS headers)
-    file(COPY_FILE "${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}"
-        ONLY_IF_DIFFERENT)
+    copy_with_docs("${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}")
 endforeach()
-file(COPY_FILE "${mod_cmake}" "${sdk}/TggMod.cmake" ONLY_IF_DIFFERENT)
-file(COPY_FILE "${check_cmake}" "${sdk}/TggCheck.cmake" ONLY_IF_DIFFERENT)
+write_if_changed("${sdk}/include/tgg/docs.h"
+"/* Written by the ${name} build: where the mod docs for this release are. */
+#ifndef TGG_DOCS_H
+#define TGG_DOCS_H
+/* ${docs_url}/<page>#<anchor> is a docs page of this release. */
+#define TGG_DOCS_URL \"${docs_url}\"
+#endif
+")
+copy_with_docs("${mod_cmake}" "${sdk}/TggMod.cmake")
+copy_with_docs("${check_cmake}" "${sdk}/TggCheck.cmake")
 file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
 file(MAKE_DIRECTORY "${sdk}/tools")
-file(COPY_FILE "${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c" ONLY_IF_DIFFERENT)
+copy_with_docs("${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c")
 
 # The example mods, the template among them, to start from without the
 # repository. Only what the examples have: copies of removed files go.
@@ -260,6 +286,7 @@ const char tgg_game_abi[] = \"${abi}\";
 const char tgg_game_target[] = \"${target}\";
 const char tgg_game_version[] = \"${version}\";
 const char tgg_game_api_version[] = \"${api_version}\";
+const char tgg_game_docs_url[] = \"${docs_url}\";
 
 /* Read from the executable by installers: the manifest API, the layout id,
  * the game's name, the target and the game's version, each NUL-terminated.

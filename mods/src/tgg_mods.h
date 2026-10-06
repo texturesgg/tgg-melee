@@ -46,6 +46,11 @@ const char* tgg_mods_refusal(int mod);
 /* The last warning a mod got at load (a hook that misses some calls), or NULL. */
 const char* tgg_mods_warning(int mod);
 void tgg_mods_refuse(int mod, const char* why);
+
+/* The docs for this release, "https://textures.gg/docs/mods/<major.minor>" (latest in a dev
+ * build), which messages that need the reader to look further link to as "(see <url>/page#anchor)".
+ * Written by the build (game_info.c). */
+extern const char tgg_game_docs_url[];
 /* The host found a file of the mod that can affect play (an override of a
  * file other than the kinds netplay peers may differ on), so the mod counts
  * toward the mod-set id even without code. `why` is what the log says. */

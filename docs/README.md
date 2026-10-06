@@ -14,6 +14,12 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
 - [Package format](package-format.md): the bytes behind it all, for tools
 
+Online, these pages are at `https://textures.gg/docs/mods/<version>/<page>`, where
+`<version>` is a release's major.minor (`0.1`) and `<page>` is a file here without `.md`
+(`hooks`, `writing-mods`), with `#anchor`s from the headings. The headers, the loader's
+messages and the build's messages link there, and a dev build says `latest`. The SDK's
+headers (`tgg/docs.h` has `TGG_DOCS_URL`) carry the version of the release they came from.
+
 The [examples](../mods/examples) are small mods to read and copy, and `template` is the
 one to start from. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
 `mod.h` and `events.h`.

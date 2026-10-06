@@ -12,7 +12,7 @@ At startup the loader says what it did:
 
 ```text
 mods: loading from /home/you/.local/share/tgg-melee/mods
-mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794
+mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794 (see https://textures.gg/docs/mods/0.1/hooks#before-after-replace)
 mods: tgg.ucf 0.84.0 (built in, counted: code)
 mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.lcancel-trainer 0.2.0 (counted: code)
@@ -39,7 +39,8 @@ re-run are dropped, so you see each one once.
 ## Refused mods
 
 A refused mod's code never runs and its files aren't used. The rest of the game, and every
-other mod, carries on. What the messages mean:
+other mod, carries on. Each message ends with `(see <url>)`, a link to the page
+that explains it (this one, or the page for what went wrong). What the messages mean:
 
 | The log says | What to do |
 |---|---|
@@ -87,7 +88,7 @@ If a mod checks a function pointer the game stored and the check never matches, 
 build output for a line like this:
 
 ```text
-warning: src/mod.c (in on_frame): uses ftCo_Wait_Anim as a value; inside a mod that's a local trampoline, so comparing it with a pointer the game stored won't match. Use TGG_GAME_FN(ftCo_Wait_Anim) (calling it, or passing it to the game as a callback, is fine)
+warning: src/mod.c (in on_frame): uses ftCo_Wait_Anim as a value; inside a mod that's a local trampoline, so comparing it with a pointer the game stored won't match. Use TGG_GAME_FN(ftCo_Wait_Anim) (calling it, or passing it to the game as a callback, is fine) (see https://textures.gg/docs/mods/0.1/hooks#a-game-functions-address)
 ```
 
 A game function's name in your mod is a small jump to the real function, so `==` against the

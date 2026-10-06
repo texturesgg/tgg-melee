@@ -529,7 +529,8 @@ void host_mods_load(const TggConvert* ctx)
         Entry* e = &scan.entries[i];
         if (e->disc_path == NULL) {
             printf("mods: %s: not a file on the disc, refused (new files go in "
-                   "assets/)\n", e->label);
+                   "assets/) (see %s/files-and-assets#new-files-assets)\n",
+                   e->label, tgg_game_docs_url);
             continue;
         }
         scan.entries[kept++] = *e;
@@ -626,8 +627,8 @@ void host_mods_load(const TggConvert* ctx)
         if (i + 1 < scan.count &&
             strcmp(e->disc_path, scan.entries[i + 1].disc_path) == 0)
         {
-            printf("mods: %s: %s lost to %s\n", e->disc_path, e->label,
-                   scan.entries[i + 1].label);
+            printf("mods: %s: %s lost to %s (see %s/files-and-assets#when-two-mods-replace-the-same-file)\n",
+                   e->disc_path, e->label, scan.entries[i + 1].label, tgg_game_docs_url);
             continue;
         }
         scan.entries[kept++] = *e;
@@ -647,11 +648,13 @@ void host_mods_load(const TggConvert* ctx)
             e->ok = false;
         }
         if (e->warning[0] != '\0') {
-            printf("mods: %s: %s\n", e->label, e->warning);
+            printf("mods: %s: %s (see %s/files-and-assets#dat-files)\n", e->label,
+                   e->warning, tgg_game_docs_url);
         }
         if (!e->ok) {
             /* The disc's file stays in its place */
-            printf("mods: %s: %s; left out\n", e->label, e->error);
+            printf("mods: %s: %s; left out (see %s/files-and-assets#what-gets-refused)\n",
+                   e->label, e->error, tgg_game_docs_url);
             failed++;
             continue;
         }
