@@ -50,6 +50,9 @@ typedef struct {
     char name[256];      /* the game function */
 } Site;
 
+/* The docs for this: the SDK's copy of this file has its release's version in place of "latest". */
+#define TGG_DOCS_FNADDR "https://textures.gg/docs/mods/latest/hooks#a-game-functions-address"
+
 static int warned;
 
 static void report(const File* f, const Site* s)
@@ -69,8 +72,8 @@ static void report(const File* f, const Site* s)
     fprintf(stderr,
         ": uses %s as a value; inside a mod that's a local trampoline, so comparing it "
         "with a pointer the game stored won't match. Use TGG_GAME_FN(%s) (calling it, or "
-        "passing it to the game as a callback, is fine)\n",
-        s->name, s->name);
+        "passing it to the game as a callback, is fine) (see %s)\n",
+        s->name, s->name, TGG_DOCS_FNADDR);
 }
 
 static uint16_t rd16(const unsigned char* p)

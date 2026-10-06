@@ -68,7 +68,8 @@ endfunction()
 function(tgg_use_sdk dir)
     set(file "${dir}/tgg-game-sdk.json")
     if(NOT EXISTS "${file}")
-        message(FATAL_ERROR "tgg_use_sdk: no SDK in '${dir}'")
+        message(FATAL_ERROR "tgg_use_sdk: no SDK in '${dir}' "
+            "(see https://textures.gg/docs/mods/latest/getting-started#your-first-mod)")
     endif()
     file(READ "${file}" json)
     foreach(field api name compiler processor target)
@@ -82,13 +83,15 @@ function(tgg_use_sdk dir)
     if(NOT CMAKE_C_COMPILER_ID STREQUAL compiler
        OR NOT ours_processor STREQUAL processor OR NOT ours STREQUAL target)
         message(FATAL_ERROR "tgg_use_sdk: ${name} was built with ${compiler} for "
-            "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours}")
+            "${target}; this project uses ${CMAKE_C_COMPILER_ID} for ${ours} "
+            "(see https://textures.gg/docs/mods/latest/writing-mods#building)")
     endif()
     # The SDK's options (-ftrivial-auto-var-init) need GCC 12. The layout
     # doesn't depend on the GCC version: the x86-64 ABI fixes it.
     if(CMAKE_C_COMPILER_VERSION VERSION_LESS 12)
         message(FATAL_ERROR "tgg_use_sdk: mods build with GCC 12 or later; this is GCC "
-            "${CMAKE_C_COMPILER_VERSION}")
+            "${CMAKE_C_COMPILER_VERSION} "
+            "(see https://textures.gg/docs/mods/latest/getting-started#what-you-need)")
     endif()
     foreach(field include_dirs definitions options force_includes libraries)
         set(${field})

@@ -497,31 +497,54 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
     return buf;
 }
 
-static void refuse(mod* m, const char* fmt, ...)
+/* Every refusal and warning ends with the docs page that explains it, "(see <url>)".
+ * doc is "page#anchor" of docs/ (docs/debugging.md has the table). */
+#define DOC_REFUSED "debugging#refused-mods"
+#define DOC_HOOKS "hooks#what-cant-be-hooked"
+#define DOC_STATICS "hooks#static-functions-and-data"
+#define DOC_REPLACE "hooks#before-after-replace"
+#define DOC_EVENTS "events#every-event"
+#define DOC_ID "manifest#ids"
+#define DOC_MANIFEST "manifest#manifest-and-packaging"
+#define DOC_DEPENDS "manifest#dependencies"
+#define DOC_NETPLAY "manifest#what-counts-for-netplay"
+#define DOC_API "writing-mods#mods-that-build-on-each-other"
+
+/* The reason, then the link, in one line. */
+static void with_link(char* out, size_t size, const char* doc, const char* fmt, va_list ap)
+{
+    char text[512];
+    vsnprintf(text, sizeof text, fmt, ap);
+    snprintf(out, size, "%s (see %s/%s)", text, tgg_game_docs_url, doc);
+}
+
+static void refuse_at(mod* m, const char* doc, const char* fmt, ...)
 {
     if (m->refused != NULL) {
         return;
     }
-    char why[512];
+    char why[640];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(why, sizeof why, fmt, ap);
+    with_link(why, sizeof why, doc, fmt, ap);
     va_end(ap);
     m->refused = xstrdup(why);
     tgg_mods_log("%s: refused, %s", m->id, why);
 }
 
-static void warn(mod* m, const char* fmt, ...)
+static void warn_at(mod* m, const char* doc, const char* fmt, ...)
 {
-    char what[512];
+    char what[640];
     va_list ap;
     va_start(ap, fmt);
-    vsnprintf(what, sizeof what, fmt, ap);
+    with_link(what, sizeof what, doc, fmt, ap);
     va_end(ap);
     free(m->warning);
     m->warning = xstrdup(what);
     tgg_mods_log("%s: warning, %s", m->id, what);
 }
+
+#define refuse(m, ...) refuse_at((m), DOC_REFUSED, __VA_ARGS__)
 
 /* Puts a mod in the mod-set id, keeping the first reason. */
 static void count(mod* m, const char* why)
@@ -590,12 +613,12 @@ static void check_records(mod* m)
         }
         case TGG_KIND_EXPORT:
             if (d->symbol[0] == '\0' || strchr(d->symbol, '/') != NULL) {
-                refuse(m, "exports a malformed name \"%s\"", d->symbol);
+                refuse_at(m, DOC_API, "exports a malformed name \"%s\"", d->symbol);
             }
             for (int e = 0; e < i; e++) {
                 if (m->records[e].kind == TGG_KIND_EXPORT &&
                     strcmp(m->records[e].symbol, d->symbol) == 0) {
-                    refuse(m, "exports %s twice", d->symbol);
+                    refuse_at(m, DOC_API, "exports %s twice", d->symbol);
                 }
             }
             break;
@@ -609,13 +632,13 @@ static void check_records(mod* m)
         case TGG_KIND_EVENT: {
             const int id = tgg_event_id(d->symbol);
             if (id < 0) {
-                refuse(m, "subscribes to %s, which isn't an event of this game", d->symbol);
+                refuse_at(m, DOC_EVENTS, "subscribes to %s, which isn't an event of this game", d->symbol);
             }
             break;
         }
         case TGG_KIND_SYMBOL:
             if (tgg_game_symbol(d->symbol, &why) == NULL) {
-                refuse(m, "can't find %s: it %s", d->symbol, why);
+                refuse_at(m, DOC_STATICS, "can't find %s: it %s", d->symbol, why);
             }
             break;
         case TGG_KIND_BEFORE:
@@ -623,7 +646,7 @@ static void check_records(mod* m)
         case TGG_KIND_REPLACE:
             m->pads[i] = tgg_hook_pad(d->symbol, &why);
             if (m->pads[i] == NULL) {
-                refuse(m, "can't hook %s: it %s", d->symbol, why);
+                refuse_at(m, DOC_HOOKS, "can't hook %s: it %s", d->symbol, why);
                 break;
             }
             {
@@ -631,14 +654,14 @@ static void check_records(mod* m)
                 unsigned sites;
                 tgg_game_hookinfo(d->symbol, &sret, &sites);
                 if (sret && d->kind != TGG_KIND_REPLACE) {
-                    refuse(m,
+                    refuse_at(m, DOC_HOOKS,
                         "can't hook %s with %s: it returns a struct through a hidden pointer, "
                         "which shifts its arguments; use TGG_REPLACE",
                         d->symbol, d->kind == TGG_KIND_BEFORE ? "TGG_BEFORE" : "TGG_AFTER");
                     break;
                 }
                 if (sites > 0) {
-                    warn(m, "%s has %u call site%s the compiler inlined; the hook doesn't run "
+                    warn_at(m, DOC_HOOKS, "%s has %u call site%s the compiler inlined; the hook doesn't run "
                             "for %s",
                         d->symbol, sites, sites == 1 ? "" : "s", sites == 1 ? "it" : "them");
                 }
@@ -646,7 +669,7 @@ static void check_records(mod* m)
             if (d->kind == TGG_KIND_REPLACE) {
                 for (int e = 0; e < i; e++) {
                     if (m->records[e].kind == TGG_KIND_REPLACE && m->pads[e] == m->pads[i]) {
-                        refuse(m, "replaces %s twice", d->symbol);
+                        refuse_at(m, DOC_REPLACE, "replaces %s twice", d->symbol);
                     }
                 }
             }
@@ -679,7 +702,8 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
     free(file);
     if (text == NULL) {
-        tgg_mods_log("%s: no manifest.json; skipped", name);
+        tgg_mods_log("%s: no manifest.json; skipped (see %s/debugging#refused-mods)", name,
+            tgg_game_docs_url);
         free(path);
         return false;
     }
@@ -691,35 +715,35 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     m->deps = mf.deps;
     m->n_deps = mf.n_deps;
     if (parsed != 0) {
-        refuse(m, "its manifest.json is not valid JSON");
+        refuse_at(m, DOC_MANIFEST, "its manifest.json is not valid JSON");
         return true;
     }
     if (strcmp(mf.api, TGG_MANIFEST_API) != 0) {
-        refuse(m, "its manifest is for \"%s\"; this game reads %s", mf.api, TGG_MANIFEST_API);
+        refuse_at(m, DOC_MANIFEST, "its manifest is for \"%s\"; this game reads %s", mf.api, TGG_MANIFEST_API);
         return true;
     }
     if (mf.has_netplay) {
-        refuse(m, "its manifest has a \"netplay\" field, which this game no longer reads: it works "
+        refuse_at(m, DOC_NETPLAY, "its manifest has a \"netplay\" field, which this game no longer reads: it works "
                   "out whether a mod counts toward the mod-set id itself, so remove the field");
         return true;
     }
     if (strcmp(mf.id, name) != 0) {
-        refuse(m, "the folder must be named by the mod's id, \"%s\"", mf.id);
+        refuse_at(m, DOC_ID, "the folder must be named by the mod's id, \"%s\"", mf.id);
         return true;
     }
     if (!valid_id(mf.id)) {
-        refuse(m, "an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'");
+        refuse_at(m, DOC_ID, "an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'");
         return true;
     }
     version v;
     if (!parse_version(mf.version, &v)) {
-        refuse(m, "its manifest needs a version, such as \"1.0.0\"");
+        refuse_at(m, DOC_MANIFEST, "its manifest needs a version, such as \"1.0.0\"");
         return true;
     }
     snprintf(m->version, sizeof m->version, "%s", mf.version);
     for (int i = 0; i < m->n_deps; i++) {
         if (!valid_id(m->deps[i].id) || in_range(m->deps[i].range, "0.0.0") < 0) {
-            refuse(m, "depends on \"%s\": \"%s\" isn't a version range", m->deps[i].id,
+            refuse_at(m, DOC_DEPENDS, "depends on \"%s\": \"%s\" isn't a version range", m->deps[i].id,
                 m->deps[i].range);
             return true;
         }
@@ -846,7 +870,7 @@ int tgg_mods_scan(const char* dir)
                 const mod* taken = find_mod(m->id, strlen(m->id));
                 g_n_mods++;
                 if (taken != NULL && taken->builtin) {
-                    refuse(m, "its id is the built-in module %s", taken->id);
+                    refuse_at(m, DOC_ID, "its id is the built-in module %s", taken->id);
                 }
             }
         }
@@ -894,7 +918,7 @@ const char* tgg_mods_warning(int i)
 
 void tgg_mods_refuse(int i, const char* why)
 {
-    refuse(&g_mods[i], "%s", why);
+    refuse_at(&g_mods[i], "files-and-assets#what-gets-refused", "%s", why);
 }
 
 void tgg_mods_mark_counted(int i, const char* why)
@@ -987,11 +1011,11 @@ static bool refuse_unmet(mod* m)
         const dep* d = &m->deps[k];
         const mod* other = find_mod(d->id, strlen(d->id));
         if (other == NULL) {
-            refuse(m, "depends on %s, which isn't installed", d->id);
+            refuse_at(m, DOC_DEPENDS, "depends on %s, which isn't installed", d->id);
         } else if (other->refused != NULL) {
-            refuse(m, "depends on %s, which was refused", d->id);
+            refuse_at(m, DOC_DEPENDS, "depends on %s, which was refused", d->id);
         } else if (in_range(d->range, other->version) != 1) {
-            refuse(m, "depends on %s %s, and %s is installed", d->id, d->range, other->version);
+            refuse_at(m, DOC_DEPENDS, "depends on %s %s, and %s is installed", d->id, d->range, other->version);
         } else {
             continue;
         }
@@ -1010,13 +1034,13 @@ static void refuse_conflicts(mod* m)
             const size_t len = (size_t) (slash - d->symbol);
             const mod* provider = find_mod(d->symbol, len);
             if (find_dep(m, d->symbol, len) == NULL || provider == NULL) {
-                refuse(m, "imports %s without depending on %.*s", d->symbol, (int) len, d->symbol);
+                refuse_at(m, DOC_API, "imports %s without depending on %.*s", d->symbol, (int) len, d->symbol);
             } else if (!exports(provider, slash + 1)) {
                 const char* other = other_major(provider, slash + 1);
                 if (other != NULL) {
-                    refuse(m, "imports %s, and %s exports %s", d->symbol, provider->id, other);
+                    refuse_at(m, DOC_API, "imports %s, and %s exports %s", d->symbol, provider->id, other);
                 } else {
-                    refuse(m, "imports %s, which %s doesn't export", d->symbol, provider->id);
+                    refuse_at(m, DOC_API, "imports %s, which %s doesn't export", d->symbol, provider->id);
                 }
             }
         } else if (d->kind == TGG_KIND_REPLACE) {
@@ -1024,7 +1048,7 @@ static void refuse_conflicts(mod* m)
                 const mod* o = &g_mods[g_order[k]];
                 for (int r = 0; r < o->n_records; r++) {
                     if (o->records[r].kind == TGG_KIND_REPLACE && o->pads[r] == m->pads[i]) {
-                        refuse(m, "conflicts with %s: both replace %s", o->id, d->symbol);
+                        refuse_at(m, DOC_REPLACE, "conflicts with %s: both replace %s", o->id, d->symbol);
                     }
                 }
             }
@@ -1071,7 +1095,7 @@ void tgg_mods_resolve(void)
     }
     for (int i = 0; i < g_n_mods; i++) {
         if (g_mods[i].refused == NULL && !ordered(&g_mods[i])) {
-            refuse(&g_mods[i], "its dependencies depend on it");
+            refuse_at(&g_mods[i], DOC_DEPENDS, "its dependencies depend on it");
         }
     }
 }
@@ -1099,7 +1123,7 @@ static bool load_one(mod* m)
     for (int k = 0; k < m->n_deps; k++) {
         const mod* d = find_mod(m->deps[k].id, strlen(m->deps[k].id));
         if (!d->loaded) {
-            refuse(m, "depends on %s, which didn't load", d->id);
+            refuse_at(m, DOC_DEPENDS, "depends on %s, which didn't load", d->id);
             return false;
         }
     }

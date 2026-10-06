@@ -16,6 +16,7 @@
 
 const char tgg_game_abi[] = "none";
 const char tgg_game_api_version[] = "none";
+const char tgg_game_docs_url[] = "https://textures.gg/docs/mods/latest";
 const char tgg_game_target[] = "x86_64-windows-gnu (no mods)";
 const char tgg_game_version[] = TGG_VERSION_STRING;
 

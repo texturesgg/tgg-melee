@@ -7,6 +7,8 @@
  * loading it, so a mod that's going to be refused never runs, and tools
  * read the same records to list a mod's hooks without running it.
  *
+ * Docs: https://textures.gg/docs/mods/latest/writing-mods
+ *
  *     static void on_landing(Fighter_GObj* gobj) { ... }
  *     TGG_AFTER(ftCo_LandingAir_IASA, on_landing);
  *
@@ -58,15 +60,22 @@ _Static_assert(sizeof(bool) == 4, "build with the SDK's include path and -std=gn
 extern "C" {
 #endif
 
-/* The API this header is, carried in every mod as a record. A mod built
- * against a newer minor, or another major, doesn't load. */
+/** The mod API's major version, carried in every mod as a record. A mod built
+ * against another major doesn't load. */
 #define TGG_API_MAJOR 0
+/** The mod API's minor version, carried in every mod as a record. A mod built
+ * against a newer minor than the game has doesn't load.
+ * See https://textures.gg/docs/mods/latest/package-format#records */
 #define TGG_API_MINOR 1
 
 /* "TGG1", little-endian: the first field of every record. */
 #define TGG_DECL_MAGIC 0x31474754u
 #define TGG_DECL_SYMBOL_SIZE 120
 
+/** What a record in a mod's "tggdecls" section says. The macros in this header
+ * write them, so a mod never does. Tools read them to list a mod's hooks
+ * without running it.
+ * See https://textures.gg/docs/mods/latest/package-format#records */
 enum tgg_decl_kind {
     TGG_KIND_BEFORE = 1,
     TGG_KIND_AFTER = 2,
@@ -92,7 +101,9 @@ enum tgg_decl_kind {
     TGG_KIND_API_VERSION = 14,
 };
 
-/* 136 bytes on LP64; the layout is part of the package format. */
+/** One record: a fixed 136 bytes on LP64. The layout is part of the package
+ * format.
+ * See https://textures.gg/docs/mods/latest/package-format#records */
 typedef struct tgg_decl {
     uint32_t magic;
     uint32_t kind;
@@ -146,28 +157,111 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
 #define TGG_DECLARED_(sym)                                                     \
     _Static_assert(sizeof(&(sym)) != 0, "")
 
+/**
+ * Runs `fn` before the game function `sym`, with the same arguments.
+ *
+ * `fn` takes the hooked function's parameters and returns void. Every before
+ * hook runs, in mod load order, then the function (or its replacement), then
+ * every after hook. A before hook can't change the arguments or skip the
+ * call. To do that, use TGG_REPLACE.
+ *
+ * `sym` must be declared by a game header you include, so a misspelled name
+ * fails to compile. Static functions are hooked with TGG_BEFORE_NAMED.
+ *
+ * Hooks on game logic run again when the port re-runs frames after a
+ * rollback, so keep your state in game memory or TGG_STATE. The hook changes
+ * the game's behavior for everyone, so every code mod counts toward the
+ * mod-set id that players compare before a netplay match.
+ *
+ * @code
+ * static void on_landing(Fighter_GObj* gobj) { tgg_log("landed"); }
+ * TGG_BEFORE(ftCo_LandingAir_IASA, on_landing);
+ * @endcode
+ *
+ * See https://textures.gg/docs/mods/latest/hooks#before-after-replace
+ */
 #define TGG_BEFORE(sym, fn)                                                    \
     TGG_DECLARED_(sym);                                                        \
     TGG_RECORD_(TGG_KIND_BEFORE, #sym, fn)
 
+/**
+ * Runs `fn` after the game function `sym` returns, with the same arguments.
+ *
+ * `fn` takes the hooked function's parameters and returns void. The caller
+ * still sees the return value of the function (or its replacement). Use it to
+ * adjust what the function did, like a fighter's fields once its update ran.
+ * A function that returns a struct larger than 16 bytes can't take a before or
+ * after hook (use TGG_REPLACE).
+ *
+ * Hooks on game logic run again when frames are re-run after a rollback, and
+ * every code mod counts toward the mod-set id for netplay.
+ *
+ * See https://textures.gg/docs/mods/latest/hooks#before-after-replace
+ */
 #define TGG_AFTER(sym, fn)                                                     \
     TGG_DECLARED_(sym);                                                        \
     TGG_RECORD_(TGG_KIND_AFTER, #sym, fn)
 
+/**
+ * Replaces the game function `sym` with `fn`, which has exactly its type (the
+ * compiler checks).
+ *
+ * Callers get `fn`'s return value. To keep the game's behavior and change
+ * only part of it, call the original with TGG_ORIGINAL(sym). Only one mod can
+ * replace a function: a second one is refused, and so is one replacing what a
+ * built-in module replaces (UCF replaces `ftCo_80099794`). Before and after
+ * hooks still run around the replacement.
+ *
+ * @code
+ * static void landing(Fighter_GObj* gobj)
+ * {
+ *     if (skip) return;
+ *     TGG_ORIGINAL(ftCo_Landing_IASA)(gobj);
+ * }
+ * TGG_REPLACE(ftCo_Landing_IASA, landing);
+ * @endcode
+ *
+ * It changes how the game plays, so every code mod counts toward the mod-set
+ * id for netplay.
+ *
+ * See https://textures.gg/docs/mods/latest/hooks#before-after-replace
+ */
 #define TGG_REPLACE(sym, fn)                                                   \
     _Static_assert(                                                            \
         __builtin_types_compatible_p(__typeof__(&(sym)), __typeof__(&(fn))),   \
         "TGG_REPLACE: " #fn " must have the type of " #sym);                   \
     TGG_RECORD_(TGG_KIND_REPLACE, #sym, fn)
 
+/**
+ * The record under TGG_API in the mod that provides a function: offers `fn`
+ * to other mods as `name`. Prefer TGG_API in a header.
+ * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ */
 #define TGG_EXPORT(name, fn) TGG_RECORD_(TGG_KIND_EXPORT, #name, fn)
 
+/**
+ * The record under TGG_API in a mod that uses another's function: `var` is a
+ * function pointer the port fills before TGG_INIT runs. `provider` is the
+ * providing mod's id, and the mod must list it in its manifest's "depends".
+ * Prefer TGG_API in a header.
+ * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ */
 #define TGG_IMPORT(var, provider, name)                                        \
     _Static_assert(sizeof(var) == sizeof(void*), "TGG_IMPORT: " #var           \
         " must be a function pointer");                                        \
     TGG_RECORD_(TGG_KIND_IMPORT, provider "/" #name, &(var))
 
-/* A mod's API, declared once in a header the provider ships. The provider's
+/**
+ * Names a provider in TGG_API: `token`, `id`, `major`.
+ * `token` is the provider's mod id with every character that can't be in a C
+ * name turned into `_` ("ref.core" is `ref_core`), `id` is the mod id as a
+ * string, and `major` is the API's major version.
+ * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ */
+#define TGG_PROVIDER(token, id, major) token, id, major
+
+/**
+ * A mod's API, declared once in a header the provider ships. The provider's
  * id and the API's major version are named once:
  *
  *     // ref_core.h
@@ -182,8 +276,14 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * that can't be in a C identifier turned into '_'; the build defines
  * TGG_SELF_<token> as 1 in the provider. Records carry the name as
  * "register_clone@1": a mod built against another major version doesn't
- * load. */
-#define TGG_PROVIDER(token, id, major) token, id, major
+ * load.
+ *
+ * A mod that uses the API lists the provider in its manifest's "depends".
+ * Change `major` when a signature changes, so mods built against the old one
+ * are refused instead of calling it wrong.
+ *
+ * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ */
 #define TGG_API(provider, ret, fn, params) TGG_API_(provider, ret, fn, params)
 #define TGG_API_(token, id, major, ret, fn, params)                            \
     TGG_CAT_(TGG_API_SELF_, TGG_IS_ONE_(TGG_CAT_(TGG_SELF_, token)))           \
@@ -212,17 +312,37 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  *     TGG_GAME_SYMBOL(icons, "mncharsel.c:icons");
  *
  * TGG_GAME_SYMBOL sets the pointer before any TGG_INIT runs. */
+/** TGG_BEFORE by name, for a static function or one no header declares:
+ * "file.c:symbol". No compile-time check: get `fn`'s signature right yourself.
+ * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
 #define TGG_BEFORE_NAMED(name, fn) TGG_RECORD_(TGG_KIND_BEFORE, name, fn)
+/** TGG_AFTER by name: "file.c:symbol". No compile-time check.
+ * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
 #define TGG_AFTER_NAMED(name, fn) TGG_RECORD_(TGG_KIND_AFTER, name, fn)
+/** TGG_REPLACE by name: "file.c:symbol". No compile-time check, so the type
+ * of `fn` must match the game function's. Reach the original with
+ * TGG_ORIGINAL_NAMED.
+ * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
 #define TGG_REPLACE_NAMED(name, fn) TGG_RECORD_(TGG_KIND_REPLACE, name, fn)
+/**
+ * Points the pointer `var` at a game variable (or any game symbol) that no
+ * header declares, by name: "file.c:symbol" for a static, or the plain name.
+ * The pointer is set before any TGG_INIT runs, so use it from there on.
+ * The type of the pointer is yours to get right.
+ *
+ * Reading it is free. Writing game data is part of the simulation, so it
+ * rolls back with the game, and every code mod counts toward the mod-set id
+ * for netplay.
+ *
+ * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data
+ */
 #define TGG_GAME_SYMBOL(var, name)                                             \
     _Static_assert(sizeof(var) == sizeof(void*), "TGG_GAME_SYMBOL: " #var      \
         " must be a pointer");                                                 \
     TGG_RECORD_(TGG_KIND_SYMBOL, name, &(var))
 
-/* The hooked function itself, skipping every hook and replacement. NULL if
- * the symbol is not a hookable function of the game. Each use site looks it
- * up once. */
+/** What TGG_ORIGINAL looks up. Don't call it. NULL if the symbol isn't a
+ * hookable function of the game. */
 const void* tgg_original_(const char* symbol);
 #define TGG_ORIGINAL_ONCE_(name)                                               \
     ({                                                                         \
@@ -232,10 +352,28 @@ const void* tgg_original_(const char* symbol);
         }                                                                      \
         tgg_original_fn_;                                                      \
     })
+/**
+ * The game function `sym` itself, skipping every hook and replacement, as a
+ * function pointer of its type. A replacement that calls it keeps the game's
+ * behavior and changes only what it needs to. It works anywhere in the mod,
+ * not only in the replacement. Each use site looks it up once.
+ *
+ * @code
+ * TGG_ORIGINAL(ftCo_Landing_IASA)(gobj);
+ * @endcode
+ *
+ * See https://textures.gg/docs/mods/latest/hooks#calling-the-original
+ */
 #define TGG_ORIGINAL(sym) ((__typeof__(&(sym))) TGG_ORIGINAL_ONCE_(#sym))
+/** TGG_ORIGINAL by name, cast to the function pointer type `type`:
+ * `TGG_ORIGINAL_NAMED(void (*)(Fighter_GObj*), "ftCo_Attack1.c:checkAttack11")`.
+ * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
 #define TGG_ORIGINAL_NAMED(type, name) ((type) TGG_ORIGINAL_ONCE_(name))
 
-/* A game function's address in a mod is the mod's own jump to it
+/**
+ * The game's own address of the game function `f`, to use as a value.
+ *
+ * A game function's address in a mod is the mod's own jump to it
  * (tgg/import.h), so comparing it with a pointer the game stored, or with
  * another mod's, doesn't match with ==, and the build warns where a mod takes
  * one (tools/tgg_fnaddr.c). Whenever you need a game function as a value
@@ -248,7 +386,10 @@ const void* tgg_original_(const char* symbol);
  * Run time only, not in a static initializer (the address isn't known until
  * load): set those in TGG_INIT. Calling f, or passing it to the game as a
  * callback, needs nothing. f is a game function's name, which the compiler
- * checks. */
+ * checks.
+ *
+ * See https://textures.gg/docs/mods/latest/hooks#a-game-functions-address
+ */
 #define TGG_GAME_FN(f)                                                         \
     (__extension__({                                                           \
         extern void* tgg_gf_##f __attribute__((visibility("hidden")));         \
@@ -256,38 +397,64 @@ const void* tgg_original_(const char* symbol);
         (void*) tgg_gf_##f;                                                    \
     }))
 
-/* Game state a mod keeps in its own variable: the port saves and restores
- * it with the game's memory, so it rolls back with everything else. Any
- * variable the simulation reads across frames must be declared:
+/**
+ * Declares a variable of the mod's own as game state: the port saves and
+ * restores it with the game's memory, so it rolls back with everything else.
+ * Any variable the simulation reads across frames must be declared.
  *
  *     static struct { int combo; float meter[4]; } state;
  *     TGG_STATE(state);
  *
- * State in game memory (fighters, TGG_GAME_SYMBOL data) needs nothing. */
+ * State in game memory (fighters, TGG_GAME_SYMBOL data) needs nothing, and
+ * neither do constants, tables filled once in TGG_INIT, or variables only
+ * presentation code uses. Without it, a variable the simulation reads drifts
+ * after a rollback and desyncs netplay. Keep plain values in it (counts,
+ * frames, floats, indexes), not addresses: store a player index, not a
+ * Fighter*.
+ *
+ * See https://textures.gg/docs/mods/latest/state-and-rollback#what-rolls-back
+ */
 #define TGG_STATE(var)                                                         \
     __attribute__((used, section(TGG_DECLS_SECTION_), aligned(8))) static      \
         const tgg_state_decl TGG_DECL_NAME_ = {                                \
             TGG_DECL_MAGIC, TGG_KIND_STATE, #var, sizeof(var), (void*) &(var)}
 
-/* The mod's init function, at most one per mod. It runs once, in load
- * order, after every accepted mod's hooks are in place and its imports and
- * game symbols are set, before the game starts:
+/**
+ * The mod's init function `fn`, `void fn(void)`, at most one per mod. It runs
+ * once, in load order, after every accepted mod's hooks are in place and its
+ * imports and game symbols are set, before the game starts. Set up anything
+ * that needs a game address here (TGG_GAME_FN values, pointers to game data).
  *
  *     static void init(void) { tgg_log("online"); }
  *     TGG_INIT(init);
+ *
+ * See https://textures.gg/docs/mods/latest/writing-mods#what-a-mod-looks-like
  */
 #define TGG_INIT(fn)                                                           \
     _Static_assert(__builtin_types_compatible_p(__typeof__(&(fn)),             \
         void (*)(void)), "TGG_INIT: " #fn " must be void " #fn "(void)");      \
     TGG_RECORD_(TGG_KIND_INIT, "", fn)
 
-/* Nonzero while the port re-runs frames after a rollback. Hooks still run
+/**
+ * Nonzero while the port re-runs frames after a rollback. Hooks still run
  * then and must update game state as before, but should skip effects
- * outside the game, such as sound, which already happened. */
+ * outside the game, such as sound or writing a file, which already happened.
+ * tgg_log already drops its lines then.
+ * See https://textures.gg/docs/mods/latest/state-and-rollback#re-runs
+ */
 int tgg_resim(void);
 
-/* Writes one line to the game's log, after the mod's id. Lines written
- * while the port re-runs frames are dropped. */
+/**
+ * Writes one line to the game's log, after the mod's id, with printf
+ * formatting. Lines written while the port re-runs frames are dropped, so
+ * each shows once.
+ *
+ * @code
+ * tgg_log("combo %d", n);   // my-mod: combo 3
+ * @endcode
+ *
+ * See https://textures.gg/docs/mods/latest/debugging#the-log
+ */
 #define tgg_log(...) tgg_log_(&tgg_self_, __VA_ARGS__)
 void tgg_log_(const void* self, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
