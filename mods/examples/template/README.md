@@ -1,39 +1,36 @@
-# Mod template
+# My mod
 
-The smallest useful mod, to copy and start from. It logs a line when the game starts and
-one each time a fighter appears.
+A starting point for a tgg-melee mod. It logs a line when the game starts and one each
+time a fighter appears.
 
 ```text
 manifest.json    the mod's id, name and version
-CMakeLists.txt   builds src/ against tgg-melee's SDK
 src/mod.c        the code
+CMakeLists.txt   builds src/ against the SDK, if you'd rather use CMake than tgg
 .clangd          points clangd at the build's compile_commands.json
 ```
 
 ## Make it yours
 
-Copy the folder out of the tgg-melee repository, then give the mod an id of its own in
-`manifest.json`: 1 to 64 characters of `a-z`, `0-9`, `.`, `-` and `_`. The id names the
-installed folder and is how the log and other mods refer to it.
-
-```sh
-cp -r ~/tgg-melee/mods/examples/template ~/my-mod
-cd ~/my-mod
-```
+Give the mod an id of its own in `manifest.json`: 1 to 64 characters of `a-z`, `0-9`,
+`.`, `-` and `_`, like `yourname.my-mod`. The id names the installed folder and is how the
+log and other mods refer to it.
 
 ## Build and run
 
-From a `nix develop` shell of tgg-melee ([getting started](../../../docs/getting-started.md)):
-
 ```sh
-cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk
-cmake --build build
-TGG_MODS_DIR=$PWD/build/mods ~/tgg-melee/build/tgg-melee ~/melee.iso
+tgg mod dev            # build, put it in the game's mods folder, run the game
+tgg mod dev --watch    # same, and rebuild and restart each time you save
+tgg mod build          # a release build, packed into build/
 ```
 
 The log shows `my-mod: hello` at startup and `my-mod: P1 spawned` when a match starts.
-
 Add `.c` files under `src/` as the mod grows: every `src/**/*.c` is built in.
 
-Editors that use clangd (VS Code with the clangd extension, Zed, Neovim) get completion and
-go-to-definition across the mod and the game after the first build.
+## Where to look next
+
+- The docs came with the SDK: `$(tgg sdk path)/docs`. Start with `writing-mods.md`.
+- The game's own source is in `$(tgg sdk path)/game`, to read and search for what to
+  change.
+- Editors that use clangd (VS Code with the clangd extension, Zed, Neovim) get completion
+  and go-to-definition across your mod and the game after the first build.

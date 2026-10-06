@@ -1,5 +1,6 @@
 /* A starting point for a mod. Give it your own id in manifest.json, then
- * swap what's below for your own code. docs/writing-mods.md covers the rest.
+ * swap what's below for your own code. The docs are in your SDK: run
+ * `tgg sdk path` and open docs/writing-mods.md there.
  *
  * It only logs.
  */
