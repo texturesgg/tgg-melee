@@ -204,6 +204,21 @@ compiler inlined, followed by `sites=N` with their count (a hook on it loads wit
 warning). The flags come in the order `copied`, `sret`, `inlined sites=N`, `local`. A
 function the compiler inlined at every call has no line at all.
 
+### What tgg relies on
+
+`tgg mod build` and `tgg mod dev` don't compile mods themselves. They write a small CMake
+project and build it with the SDK's own `TggMod.cmake`, so each SDK builds mods its own
+way. That makes these parts of the SDK a contract with every released `tgg`:
+
+- `tgg_use_sdk(<sdk dir>)` and `tgg_add_mod(<target> MANIFEST <manifest.json> SOURCES
+  <files>...)`, with `cmake_minimum_required(VERSION 3.25)` enough to use them.
+- `TGG_MODS_DIR` read as a normal CMake variable, and the built library landing in
+  `${TGG_MODS_DIR}/<id>/<library>` (`mod.so`, or `mod.dll` on Windows).
+- `TGG_MOD_DEBUG=ON` for a debug build.
+- `compile_commands.json` written to the build directory.
+
+Changing any of these needs a matching change to `tgg`.
+
 ## Port section
 
 The executable has a section named `tgg_port` holding five NUL-terminated
