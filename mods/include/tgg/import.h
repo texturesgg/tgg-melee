@@ -16,6 +16,9 @@
  *     included, except a static initializer, which can't hold an address
  *     that is only known at load.
  *
+ * A game function's address in the mod is the jump, so == against a pointer
+ * the game stored is false: TGG_SAME_FN (tgg/mod.h) compares them.
+ *
  * The build then reads the undefined tgg_fn_ and tgg_gd_ names from the mod's
  * objects and writes the import object, one line each of
  *

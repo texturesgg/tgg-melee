@@ -67,12 +67,23 @@ functions the game calls (`OS*`, `VI*`, `GX*`, `PAD*`) are the port's, and mods 
 them: a mod calling one compiles, but fails the build's check (and the game refuses it at
 load with `undefined symbol`).
 
-Two things differ from plain C. A function's address in your mod is a small jump to the game's
-function: calling it through a pointer works, passing it to the game as a callback works,
-but comparing it with a function pointer the game stored doesn't match. And a game variable
-can't be named in a static initializer (`static int* p = &game_variable;`): set a pointer in
-`TGG_INIT` instead. Variables no header declares aren't reachable by name at all; use
-`TGG_GAME_SYMBOL`, below.
+Two things differ from plain C. First, a function's address in your mod is a small jump to the
+game's function. Calling it through a pointer works, and so does passing it to the game as a
+callback, but `==` against a function pointer the game stored is false even when it's the same
+function. This is the usual way a mod gets it wrong, and nothing warns you:
+
+```c
+if (fp->anim_cb == ftCo_Wait_Anim) { ... }            /* never true */
+if (TGG_SAME_FN(fp->anim_cb, ftCo_Wait_Anim)) { ... } /* what you meant */
+```
+
+Use `TGG_SAME_FN(a, b)` for any comparison where one side is a game function (state
+callbacks, `gobj->proc`, table entries). It also works between two game functions and between
+pointers that aren't game functions.
+
+Second, a game variable can't be named in a static initializer (`static int* p =
+&game_variable;`): set a pointer in `TGG_INIT` instead. Variables no header declares aren't
+reachable by name at all; use `TGG_GAME_SYMBOL`, below.
 
 ## Static functions and data
 

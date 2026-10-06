@@ -88,3 +88,16 @@ int call_bump(int x)
     g_sink = twice(x);
     return bump(x) + g_bump(x);
 }
+
+/* A pointer the game stores, and a function that takes a callback. */
+int plain(int x)
+{
+    return x + 5;
+}
+
+int (*g_stored)(int) = plain;
+
+int apply(int (*cb)(int), int x)
+{
+    return cb(x);
+}

@@ -235,6 +235,32 @@ const void* tgg_original_(const char* symbol);
 #define TGG_ORIGINAL(sym) ((__typeof__(&(sym))) TGG_ORIGINAL_ONCE_(#sym))
 #define TGG_ORIGINAL_NAMED(type, name) ((type) TGG_ORIGINAL_ONCE_(name))
 
+/* Whether two function pointers are the same function. A game function's
+ * address in a mod is the mod's own jump to it (tgg/import.h), so comparing
+ * one with a pointer the game stored, or with another mod's, doesn't match
+ * with ==. This follows a jump of that kind to the game's function first, and
+ * compares anything else as it is:
+ *
+ *     if (TGG_SAME_FN(fp->anim_cb, ftCo_Wait_Anim)) { ... }
+ */
+#if defined(__x86_64__)
+static inline const void* tgg_fn_target_(const void* f)
+{
+    const unsigned char* p = (const unsigned char*) f;
+    if (p != 0 && p[0] == 0xf3 && p[1] == 0x0f && p[2] == 0x1e && p[3] == 0xfa) {
+        p += 4; /* endbr64 */
+    }
+    if (p != 0 && p[0] == 0xff && p[1] == 0x25) { /* jmp *disp32(%rip) */
+        int disp;
+        __builtin_memcpy(&disp, p + 2, sizeof disp);
+        return *(const void* const*) (p + 6 + disp);
+    }
+    return f;
+}
+#define TGG_SAME_FN(a, b)                                                      \
+    (tgg_fn_target_((const void*) (a)) == tgg_fn_target_((const void*) (b)))
+#endif
+
 /* Game state a mod keeps in its own variable: the port saves and restores
  * it with the game's memory, so it rolls back with everything else. Any
  * variable the simulation reads across frames must be declared:

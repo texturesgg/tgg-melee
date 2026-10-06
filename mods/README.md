@@ -177,7 +177,10 @@ runs. The loader finds a symbol by name in that table (a binary search), or in t
 symbol table for a static.
 
 A function's address in a mod is its jump, not the game's function, so comparing a mod's
-`foo` with a function pointer the game stored doesn't match. Calling it does.
+`foo` with a function pointer the game stored doesn't match with `==`. Calling it does, and so does
+`TGG_SAME_FN(a, b)` (`tgg/mod.h`), which follows such a jump to the game's function before it
+compares. It reads the jump's own bytes (`jmp *slot(%rip)`, the same on both platforms), so a mod
+needs nothing from the loader for it.
 
 GCC's early inliner still inlines trivial functions, and a call the compiler inlined never
 reaches the entry pad. The loader refuses a hook on a static the compiler also copied
