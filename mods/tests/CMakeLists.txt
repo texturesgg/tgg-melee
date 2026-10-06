@@ -27,8 +27,8 @@
 #   v-gone:      before hook on a static GCC inlined at every call site -> refused whole
 #   w-imports:   takes a game function in a static initializer and reads, writes and
 #                addresses a game variable, through its import object
-#   x-identity:  compares a game function with a pointer the game stored: == is false, TGG_SAME_FN,
-#                TGG_IS_GAME_FN and TGG_GAME_FN are true; passes a callback to the game
+#   x-identity:  compares a game function with a pointer the game stored: == is false,
+#                TGG_GAME_FN is true; passes a callback to the game
 # and two built-in modules: test.builtin (builtin_core.c) loads before them, and
 # test.off (builtin_off.c) is turned off by its environment variable.
 add_library(test-game STATIC game.c game2.c)
@@ -92,7 +92,7 @@ add_test(NAME mods COMMAND tgg-mods-test "${TGG_MODS_DIR}")
 #   fa-code:      takes an address in code -> 1 site
 #   fa-table:     takes two in a static table -> 2 sites
 #   fa-compare:   compares with a pointer the game stored -> 1 site
-#   fa-silenced:  TGG_IS_GAME_FN and TGG_GAME_FN -> no site
+#   fa-silenced:  TGG_GAME_FN -> no site
 set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/fnaddr-mods")
 set(names_fa-call)
 set(names_fa-code answer)

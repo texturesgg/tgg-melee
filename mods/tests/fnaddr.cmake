@@ -2,8 +2,8 @@
 #
 #   cmake -D tool=<tgg-fnaddr> -D object=<mod.o> -D "names=<game functions>" -P fnaddr.cmake
 #
-# Each site is one warning line naming the game function whose address is
-# taken; names lists them in order, none for a mod that takes none.
+# Each site is one warning line naming the game function used as a value; names
+# lists them in order, none for a mod that uses none.
 execute_process(COMMAND "${tool}" "${object}"
     RESULT_VARIABLE failed ERROR_VARIABLE text OUTPUT_VARIABLE out)
 if(failed OR NOT "${out}" STREQUAL "")
@@ -11,9 +11,9 @@ if(failed OR NOT "${out}" STREQUAL "")
 endif()
 string(REPLACE ";" "," text "${text}")
 set(found)
-string(REGEX MATCHALL "warning: [^\n]*takes the address of [A-Za-z_0-9]+" lines "${text}")
+string(REGEX MATCHALL "warning: [^\n]*uses [A-Za-z_0-9]+ as a value" lines "${text}")
 foreach(line IN LISTS lines)
-    string(REGEX REPLACE ".*takes the address of ([A-Za-z_0-9]+)" "\\1" name "${line}")
+    string(REGEX REPLACE ".*uses ([A-Za-z_0-9]+) as a value" "\\1" name "${line}")
     list(APPEND found "${name}")
 endforeach()
 list(SORT found)

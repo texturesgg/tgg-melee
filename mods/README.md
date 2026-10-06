@@ -179,11 +179,9 @@ symbol table for a static.
 
 A function's address in a mod is its jump, not the game's function, so comparing a mod's
 `foo` with a function pointer the game stored doesn't match with `==`. Calling it does, and so does
-`TGG_SAME_FN(a, b)` (`tgg/mod.h`), which follows such a jump to the game's function before it
-compares. It reads the jump's own bytes (`jmp *slot(%rip)`, the same on both platforms), so a mod
-needs nothing from the loader for it. `TGG_IS_GAME_FN(ptr, f)` and `TGG_GAME_FN(f)` read the slot
-(`tgg_gf_<name>`) instead, so they take no jump's address, and the build warns where a mod does
-(`tools/tgg_fnaddr.c`, run with the import step; `docs/package-format.md` has the rule).
+`TGG_GAME_FN(f)` (`tgg/mod.h`), which reads the slot (`tgg_gf_<name>`) for the game's own
+address. The build warns where a mod uses the function as a value (`tools/tgg_fnaddr.c`, run
+with the import step; `docs/package-format.md` has the rule).
 
 GCC's early inliner still inlines trivial functions, and a call the compiler inlined never
 reaches the entry pad. The loader refuses a hook on a static the compiler also copied

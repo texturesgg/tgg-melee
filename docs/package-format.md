@@ -180,14 +180,14 @@ when all of these hold: the section is code (ELF `SHF_EXECINSTR`; COFF `CNT_CODE
 `GOTPCREL`, `GOTPCRELX`, `REX_GOTPCRELX`; COFF `IMAGE_REL_AMD64_REL32`, never `REL32_1` to
 `REL32_5`, which carry an immediate after the field); and the bytes before the field are
 `e8` or `e9` (call, jmp), `0f 80` to `0f 8f` (jcc), or `ff 15` or `ff 25` (call or jmp
-through the GOT). Anything else takes the address, one warning each: a `lea` or `mov` in
+through the GOT). Anything else uses the function as a value, one warning each: a `lea` or `mov` in
 code, an absolute relocation (ELF `R_X86_64_64`, `32`, `32S`; COFF `ADDR64`, `ADDR32`,
 `ADDR32NB`) in code or data, a static table or initializer. The line names the source file
 (the ELF `FILE` symbol, the COFF `.file` record) and the function or object around the
 site (the symbol that covers the offset, the nearest one before it in COFF), the section
 when there is none, then the game function and what to do. A mod avoids the warning with
-`TGG_IS_GAME_FN(ptr, f)` or `TGG_GAME_FN(f)` (`tgg/mod.h`), which read the slot
-`tgg_gf_<name>`, so they leave no `tgg_fn_` relocation. `TggImports.cmake` collects
+`TGG_GAME_FN(f)` (`tgg/mod.h`), which reads the slot `tgg_gf_<name>`, so it leaves no
+`tgg_fn_` relocation. `TggImports.cmake` collects
 `tgg_gf_` names as imports as well as `tgg_fn_`. The warning is not an error, and the
 build's examples and template have none.
 deleted.
