@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -77,4 +78,40 @@ void host_aligned_free(void* p)
 void host_install_crash_handler(void)
 {
     /* The system's core dump says more than a handler would */
+}
+
+static volatile sig_atomic_t g_exit_signal;
+
+static void on_exit_signal(int sig)
+{
+    if (g_exit_signal != 0) {
+        _exit(128 + sig); /* asked twice */
+    }
+    g_exit_signal = sig;
+    /* The game thread leaves at its next frame; if it is somewhere that
+     * never gets there, this ends the process. */
+    alarm(3);
+}
+
+static void on_exit_alarm(int sig)
+{
+    (void) sig;
+    _exit(128 + g_exit_signal);
+}
+
+void host_install_exit_handler(void)
+{
+    struct sigaction action;
+    memset(&action, 0, sizeof action);
+    sigemptyset(&action.sa_mask);
+    action.sa_handler = on_exit_signal;
+    sigaction(SIGTERM, &action, NULL);
+    sigaction(SIGINT, &action, NULL);
+    action.sa_handler = on_exit_alarm;
+    sigaction(SIGALRM, &action, NULL);
+}
+
+bool host_exit_requested(void)
+{
+    return g_exit_signal != 0;
 }

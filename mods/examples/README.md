@@ -9,6 +9,7 @@ build and run it.
 | [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` |
 | [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state |
 | [landing-lag-x2](landing-lag-x2) | replacing a game function and calling the original |
+| [multi-file](multi-file) | a mod split across source files |
 
 The modules built into the port ([`mods/builtin`](../builtin)) are written the same way and
 are bigger examples: `unlocks.c` is one after hook, and `ucf.c` uses three events, two

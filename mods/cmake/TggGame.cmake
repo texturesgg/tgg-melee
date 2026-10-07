@@ -145,6 +145,26 @@ set(opts [==[${opts}]==])
         endif()
         set(symbols_tool tgg-symbols)
     endif()
+    # tgg-statics fills the executable's table of statics once it is linked
+    # (tools/tgg_statics.c); like tgg-symbols it runs on the machine that builds.
+    if(CMAKE_CROSSCOMPILING)
+        set(statics_tool "${CMAKE_BINARY_DIR}/tgg-statics-host")
+        if(NOT TARGET tgg-statics)
+            find_program(TGG_HOST_CC NAMES gcc cc REQUIRED)
+            add_custom_command(OUTPUT "${statics_tool}"
+                COMMAND "${TGG_HOST_CC}" -O1 -o "${statics_tool}"
+                    "${here}/../tools/tgg_statics.c"
+                DEPENDS "${here}/../tools/tgg_statics.c"
+                COMMENT "Building tgg-statics for this machine"
+                VERBATIM)
+            add_custom_target(tgg-statics DEPENDS "${statics_tool}")
+        endif()
+    else()
+        if(NOT TARGET tgg-statics)
+            add_executable(tgg-statics "${here}/../tools/tgg_statics.c")
+        endif()
+        set(statics_tool tgg-statics)
+    endif()
     if(WIN32)
         set(abi win64)
         set(libraries libmsvcrt.a libmingwex.a libmingw32.a)
@@ -162,16 +182,19 @@ set(opts [==[${opts}]==])
     endforeach()
     add_custom_command(
         OUTPUT "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${bin}/hookinfo.c"
+               "${bin}/statics.c"
         COMMAND ${symbols_tool} "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --imports "${sdk}/include/tgg/game_imports.h"
-            --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c" --abi ${abi}
+            --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
+            --statics "${bin}/statics.c" --abi ${abi}
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
             --export tgg_in_match
         DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt"
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)
     add_custom_target(${arg_NAME}-symbols ALL
-        DEPENDS "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${bin}/hookinfo.c")
+        DEPENDS "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${bin}/hookinfo.c"
+                "${bin}/statics.c")
     # The SDK is whole once its symbols are written: mods built here check
     # their libraries against them.
     add_dependencies(${arg_NAME}-sdk ${arg_NAME}-symbols)
@@ -189,10 +212,17 @@ set(opts [==[${opts}]==])
         add_dependencies(${exe} ${builtin})
     endif()
 
-    target_sources(${exe} PRIVATE "${bin}/game_info.c" "${bin}/hookinfo.c")
+    target_sources(${exe} PRIVATE "${bin}/game_info.c" "${bin}/hookinfo.c"
+        "${bin}/statics.c")
     target_link_libraries(${exe} PRIVATE tgg_mods)
-    # The executable keeps its symbol table: statics are found by name in it.
-    add_dependencies(${exe} ${arg_NAME}-sdk ${arg_NAME}-symbols)
+    # The executable's table of statics (statics.c) gets its addresses after
+    # each link, from the symbol table the link leaves in the file. The loader
+    # reads the table, so a release can strip the symbol table.
+    add_dependencies(${exe} ${arg_NAME}-sdk ${arg_NAME}-symbols tgg-statics)
+    add_custom_command(TARGET ${exe} POST_BUILD
+        COMMAND ${statics_tool} "$<TARGET_FILE:${exe}>"
+        COMMENT "Filling the ${arg_NAME} table of statics"
+        VERBATIM)
 
     # Mods built here (tgg_add_mod) use the game's headers in place.
     set(TGG_SDK_INCLUDES "${includes};${sdk}/include" PARENT_SCOPE)

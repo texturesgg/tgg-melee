@@ -43,6 +43,14 @@ void host_aligned_free(void* p);
  * module+offset) on stderr before the process ends. */
 void host_install_crash_handler(void);
 
+/* Asks the process to leave cleanly on SIGTERM and SIGINT (Ctrl-C, Ctrl-Break,
+ * closing the console and shutting down on Windows): host_exit_requested turns
+ * true, and the game thread leaves at its next frame. A process that doesn't
+ * leave within a few seconds is ended. Call it after the graphics library
+ * starts, which sets handlers of its own. */
+void host_install_exit_handler(void);
+bool host_exit_requested(void);
+
 /* Makes one directory. True if it exists afterwards. */
 bool host_mkdir(const char* path);
 

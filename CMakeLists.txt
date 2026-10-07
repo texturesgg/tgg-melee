@@ -329,7 +329,7 @@ if(TGG_MODS)
     if(CMAKE_TOOLCHAIN_FILE)
         list(APPEND TGG_EXAMPLE_BUILD_OPTIONS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
     endif()
-    foreach(example damage-log lcancel-trainer landing-lag-x2 template)
+    foreach(example damage-log lcancel-trainer landing-lag-x2 multi-file template)
     add_test(NAME example-${example}
         COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
             "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"

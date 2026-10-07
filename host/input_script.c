@@ -6,7 +6,8 @@
  *     <frame> [P2|P3|P4] [buttons and sticks...]
  *
  * Each line sets a port's state (port 1 unless P2-P4 is given) from that
- * frame (the retrace count) until the next line for that port. Buttons
+ * frame (the retrace count) until the next line for that port. Lines may be in
+ * any order: they are sorted by frame (lines for one frame keep their order). Buttons
  * are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
  * are SX=<n> SY=<n> CX=<n> CY=<n> (-128..127). A line with no buttons
  * releases everything. A line that is only MARK=<label> changes no input and
@@ -73,6 +74,21 @@ static void parse_token(const char* token, PADStatus* status)
     }
 }
 
+/* Lines run in frame order whichever port they are for; lines for one frame keep
+ * the order they have in the file. An insertion sort is stable. */
+static void sort_steps(void)
+{
+    for (int i = 1; i < step_count; i++) {
+        const typeof(steps[0]) step = steps[i];
+        int k = i;
+        while (k > 0 && steps[k - 1].frame > step.frame) {
+            steps[k] = steps[k - 1];
+            k--;
+        }
+        steps[k] = step;
+    }
+}
+
 void host_input_script_open(void)
 {
     const char* path = getenv("TGG_INPUT_SCRIPT");
@@ -112,6 +128,7 @@ void host_input_script_open(void)
         step_count++;
     }
     fclose(file);
+    sort_steps();
 }
 
 void host_input_script_frame(unsigned frame)

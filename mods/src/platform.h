@@ -32,18 +32,6 @@
 const char* tgg_plat_read_records(
     const uint8_t* file, size_t size, tgg_decl** records, int* n, uint64_t* addr);
 
-/* A function or variable of the executable that is local to its source file. */
-typedef struct tgg_local_symbol {
-    const char* file; /* the source file's name, no directory */
-    const char* name;
-    const void* addr; /* where it is in this process */
-    bool func;
-} tgg_local_symbol;
-
-/* Every static function and variable of the executable, from its symbol table, in
- * the table's order, or NULL when it has none. Read once, on first use. */
-const tgg_local_symbol* tgg_plat_exe_locals(size_t* n);
-
 /* ---- Loading --------------------------------------------------------------- */
 
 /* The file name of a mod's library when its manifest names none: mod.so, mod.dll. */

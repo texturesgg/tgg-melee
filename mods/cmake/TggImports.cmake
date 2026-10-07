@@ -2,7 +2,10 @@
 # the mod uses their addresses (tgg/import.h). tgg_add_mod runs it after the
 # mod's sources are compiled:
 #
-#   cmake -D nm=<nm> -D "objects=<a.o;b.o>" -D out=<imports.c> -P TggImports.cmake
+#   cmake -D nm=<nm> -D "objects=<a.o|b.o>" -D out=<imports.c> -P TggImports.cmake
+#
+# The objects are joined with | because a list would split into separate arguments
+# on the way here.
 #
 # The sources are compiled with game_imports.h, which renames each game
 # function tgg_fn_<name> and turns each game variable into a pointer
@@ -16,6 +19,7 @@ foreach(var nm objects out)
     endif()
 endforeach()
 
+string(REPLACE "|" ";" objects "${objects}")
 set(functions)
 set(variables)
 foreach(object IN LISTS objects)

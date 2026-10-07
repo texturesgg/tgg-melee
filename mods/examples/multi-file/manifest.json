@@ -1,0 +1,8 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.multi-file",
+  "name": "Multi-file",
+  "version": "0.2.0",
+  "description": "Sums each player's damage taken over a match. An example of a mod split across source files.",
+  "license": "GPL-3.0-or-later"
+}

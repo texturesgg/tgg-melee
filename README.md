@@ -88,7 +88,7 @@ Until there's a settings screen, these are environment variables:
 | Variable | Meaning |
 | --- | --- |
 | `TGG_UCF` | `0` turns off the built-in UCF (Slippi's UCF 0.84: dashback, shield drop, the 1.0 cardinals, SDI, tumble and the crouch release fix). On by default |
-| `TGG_UNLOCK_ALL` | `0` turns off the built-in unlocks: a new save starts with every character, stage and trophy unlocked. On by default |
+| `TGG_UNLOCK_ALL` | `0` turns off the built-in unlocks: every character, stage and trophy is unlocked, in a new save and in one that is loaded (the log says when a loaded save gained something). On by default |
 | `TGG_MELEE_ISO` | the disc image, if not given as an argument |
 | `TGG_MODS_DIR` | the mods folder, default `~/.local/share/tgg-melee/mods` |
 | `TGG_NATIVE_PACK` | the converted archives, default `~/.local/share/tgg-melee/native.pack` |

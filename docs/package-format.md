@@ -45,7 +45,7 @@ A game symbol in kinds 1-3 and 7 is a plain name or `file.c:name`. A plain
 name means the symbol the game exports, or else the one static with that name;
 if more than one file has a static with that name, the mod is refused.
 `file.c:name` is the static `name` in the source file `file.c`, named without
-its directory as in the executable's symbol table. The loader refuses a mod
+its directory, as the game's source files are named. The loader refuses a mod
 that names a symbol the game doesn't have, and a hook on a static the compiler
 also copied for some callers (a local `name.constprop.N`, `name.isra.N` or
 `name.part.N` in its file), since the hook would miss those calls. Kind 7
