@@ -178,7 +178,7 @@ function(tgg_add_mod name)
     # (tools/tgg_fnaddr.c), since comparing it with the game's pointer fails.
     tgg_fnaddr_tool(fnaddr)
     add_custom_command(OUTPUT "${imports}"
-        COMMAND ${CMAKE_COMMAND} -D "nm=${CMAKE_NM}" -D "objects=$<TARGET_OBJECTS:${objects}>"
+        COMMAND ${CMAKE_COMMAND} -D "nm=${CMAKE_NM}" -D "objects=$<JOIN:$<TARGET_OBJECTS:${objects}>,|>"
             -D "out=${imports}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
         COMMAND "${fnaddr}" $<TARGET_OBJECTS:${objects}>
         DEPENDS $<TARGET_OBJECTS:${objects}> "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
