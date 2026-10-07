@@ -17,7 +17,10 @@
  *
  * A frame that posts or delivers a disc, ARAM or card request, or sets,
  * cancels or fires an alarm, changes state outside these regions, so it is
- * run once and not compared.
+ * run once and not compared. So is a frame whose re-run reaches an ARAM copy
+ * the first run didn't (the per-mod re-run below can: without a mod's changes
+ * the game may load an animation): a copy a fighter waits for is delivered at
+ * once, the only completion a re-run delivers.
  *
  * Per-mod check, an author tool: every frame also gets a re-run with one mod's
  * hooks and event handlers skipped, a different mod each frame in load order
@@ -302,6 +305,9 @@ void host_sim_step(void (*step)(void))
     if (skip >= 0) {
         checksum(first_skip, skip_id);
     }
+    unsigned moved = 0;
+    const u32 posts_rerun = aurora_async_posts();
+    host_resim_arq_delivered();
     restore();
     host_hold_alarms(true);
     tgg_mods_set_resim(true);
@@ -309,13 +315,22 @@ void host_sim_step(void (*step)(void))
         tgg_mods_set_skip(skip);
         step();
         tgg_mods_set_skip(-1);
+        moved += host_resim_arq_delivered();
         checksum(again_skip, skip_id);
         restore();
     }
     step();
+    moved += host_resim_arq_delivered();
     tgg_mods_set_resim(false);
     host_hold_alarms(false);
     host_hold_interrupts(false);
+    if (moved != 0 || aurora_async_posts() != posts_rerun) {
+        /* A re-run reached an ARAM copy the first run didn't (a mod left out
+         * changed what the game did): it was delivered at once, and what the
+         * re-runs saw can't be compared */
+        st.skipped_async++;
+        return;
+    }
     checksum(again, NULL);
     if (skip >= 0) {
         int slot = 0;

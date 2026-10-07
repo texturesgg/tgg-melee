@@ -90,14 +90,35 @@ bool host_interrupt_deferred(void (*callback)(void))
     return defer;
 }
 
+/* ARAM transfers finished while alarms were held (see host_resim_arq_delivered) */
+static unsigned resim_arq;
+
 static void deliver_alarms(void)
 {
     static __thread int delivering;
-    if (is_game_thread && !delivering && !alarms_held) {
-        delivering = 1;
-        host_run_alarms();
-        delivering = 0;
+    if (!is_game_thread || delivering) {
+        return;
     }
+    delivering = 1;
+    if (alarms_held) {
+        /* A re-run may reach a synchronous ARAM copy the first run didn't
+         * (a mod left out of the frame changed what the game did), which
+         * spins until the transfer is delivered. Everything else waits for
+         * the hold to end. */
+        const unsigned delivered = (unsigned) aurora_arq_deliver();
+        resim_arq += delivered;
+        activity += delivered;
+    } else {
+        host_run_alarms();
+    }
+    delivering = 0;
+}
+
+unsigned host_resim_arq_delivered(void)
+{
+    const unsigned delivered = resim_arq;
+    resim_arq = 0;
+    return delivered;
 }
 
 BOOL OSDisableInterrupts(void)

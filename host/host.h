@@ -20,12 +20,17 @@ void host_run_alarms(void);
  * and disc, ARAM and card completions, still run, each counted by
  * host_async_activity along with every alarm set or cancelled. */
 void host_hold_interrupts(bool hold);
-/* While held, re-enabling interrupts delivers nothing at all: for the re-run
- * of a frame in which host_async_activity didn't change. */
+/* While held, re-enabling interrupts delivers nothing but ARAM transfers, which a
+ * synchronous copy waits for (host_resim_arq_delivered): for the re-run of a
+ * frame in which host_async_activity didn't change. */
 void host_hold_alarms(bool hold);
 /* Counts what happened outside the game's own state: alarms set, cancelled
  * or fired, and disc, ARAM and card completions delivered. */
 unsigned host_async_activity(void);
+/* The ARAM transfers delivered while alarms were held, since the last call. A
+ * re-run that delivers one has done something the first run didn't, and isn't
+ * compared. */
+unsigned host_resim_arq_delivered(void);
 /* For an interrupt callback another thread calls, with interrupts
  * disabled: true when interrupts are held, and the callback is queued to
  * run when the hold ends. */
