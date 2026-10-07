@@ -151,3 +151,36 @@ void host_install_crash_handler(void)
     SetUnhandledExceptionFilter(crash_filter);
     signal(SIGABRT, abort_handler);
 }
+
+static volatile LONG g_exit_requested;
+
+/* Runs on a thread of its own. A console close or logoff ends the process when
+ * this returns, so it waits for the game thread to leave, and ends the process
+ * itself if it doesn't. */
+static BOOL WINAPI on_console_event(DWORD event)
+{
+    switch (event) {
+    case CTRL_C_EVENT:
+    case CTRL_BREAK_EVENT:
+    case CTRL_CLOSE_EVENT:
+    case CTRL_LOGOFF_EVENT:
+    case CTRL_SHUTDOWN_EVENT:
+        if (InterlockedExchange(&g_exit_requested, 1) != 0) {
+            _exit(1); /* asked twice */
+        }
+        Sleep(3000);
+        _exit(1);
+    default:
+        return FALSE;
+    }
+}
+
+void host_install_exit_handler(void)
+{
+    SetConsoleCtrlHandler(on_console_event, TRUE);
+}
+
+bool host_exit_requested(void)
+{
+    return g_exit_requested != 0;
+}

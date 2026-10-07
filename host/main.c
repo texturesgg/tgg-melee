@@ -139,6 +139,7 @@ int main(int argc, char* argv[])
     if (!build_only) {
         aurora_initialize(argc, argv, &config);
     }
+    host_install_exit_handler();
 
     if (!aurora_dvd_open(iso)) {
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);

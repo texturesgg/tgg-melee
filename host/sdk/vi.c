@@ -194,6 +194,10 @@ void host_vi_begin(void)
 
 static void handle_events(void)
 {
+    if (host_exit_requested()) {
+        aurora_shutdown();
+        exit(0);
+    }
     for (const AuroraEvent* event = aurora_update();
          event != NULL && event->type != AURORA_NONE; event++)
     {
