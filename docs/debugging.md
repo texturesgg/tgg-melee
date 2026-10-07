@@ -18,6 +18,7 @@ mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.lcancel-trainer 0.2.0 (counted: code)
 mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
 mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
+mods: gmMainLib_8015FA34: 0 before, 1 after
 mods: gmMainLib_8015F600: 0 before, 1 after
 mods: ftCo_LandingAir_IASA: 0 before, 1 after
 mods: 3 of 4 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
@@ -127,7 +128,8 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 
 | Variable | Does |
 |---|---|
-| `TGG_SKIP_INTRO=1` | skips the opening movie |
+| `TGG_SKIP_INTRO=1` | skips the opening movie, and on a home with no save makes one, so nobody has to press A at the memory card prompts |
+| `TGG_BOOT_MATCH=<p1>,<p2>,<stage>` | starts a VS match without any menus ([below](#starting-a-match-without-the-menus)) |
 | `TGG_INPUT_SCRIPT=<file>` | plays controller input from a file (below) |
 | `TGG_EXIT_FRAME=<n>` | exits when the game reaches displayed frame n, printing the synctest report |
 | `TGG_SYNC_DISC=1` | finishes disc reads on the next frame, so scripts land on the same frames on a busy machine |
@@ -155,9 +157,39 @@ An input script is one line per change:
 ```
 
 Each line sets a controller's state from that frame (displayed frames since startup) until
-the next line for the same controller: port 1 unless `P2` to `P4` is given. Buttons are
+the next line for the same controller: port 1 unless `P2` to `P4` is given. The lines can be in
+any order: they are sorted by frame when the file is read, and lines for one frame keep their
+order in the file. Buttons are
 `A B X Y Z L R START UP DOWN LEFT RIGHT`, and `SX`, `SY`, `CX`, `CY` set the sticks
 (-128 to 127). A line with no buttons lets go of everything, and `#` starts a comment.
+
+### Starting a match without the menus
+
+`TGG_BOOT_MATCH` goes from the boot straight into a VS match: no title screen, no character
+or stage select. It takes the two fighters and the stage, as `TGG_FORCE_STAGE` names stages:
+
+```sh
+TGG_BOOT_MATCH=fox,marth,31 build/tgg-melee ~/melee.iso
+```
+
+A fighter is a character name (`fox`, `falco`, `marth`, `puff`, `doc`, `ganon`, `popo` and
+the rest) or its `CharacterKind` number (`melee/ft/forward.h`). It is a human on the
+controller of its number, or a CPU with `:cpu` after it (`fox:cpu`) and a level from 1 to 9
+(`fox:cpu5`, level 9 otherwise). A third and fourth fighter can follow the stage:
+`fox,marth,31,falco,peach`. The `TGG_VS_*` rules above apply, so
+`TGG_VS_MODE=1 TGG_VS_STOCKS=1` is a one-stock match. A fresh home works too: it makes its
+save without a button press.
+
+This is a vanilla match, so it tells you whether something that goes wrong under synctest is
+your mod or the game:
+
+```sh
+TGG_BOOT_MATCH=fox:cpu,marth:cpu,31 TGG_SYNCTEST=1 TGG_EXIT_FRAME=3000 build/tgg-melee ~/melee.iso
+```
+
+To leave a run that is still going, send it SIGTERM or press Ctrl-C (on Windows, Ctrl-C or
+close the console). The game leaves at its next frame, or within three seconds if it is
+stuck somewhere that never gets there.
 
 ## Crashes
 

@@ -120,6 +120,20 @@ synctest: frame 1834: fighters differ after the re-run
 simulation code read something that wasn't restored: a variable you didn't declare, the
 clock, or `rand()`.
 
+A frame that moves things outside the game's own state (a disc read, an ARAM copy, a card
+call, an alarm) runs once and isn't compared, and the summary counts those as skipped. That
+includes a frame where the re-run needs an ARAM copy the first run didn't, which happens when
+a mod changes what the game does and a fighter then loads an animation: the copy is done at
+once and the frame is skipped, so synctest never waits on it.
+
+To tell whether a problem is your mod or the game, run the same check on a vanilla match with
+`TGG_BOOT_MATCH` ([debugging](debugging.md#starting-a-match-without-the-menus)), without your
+mod:
+
+```sh
+TGG_BOOT_MATCH=fox:cpu,marth:cpu,31 TGG_SYNCTEST=1 TGG_EXIT_FRAME=3000 build/tgg-melee ~/melee.iso
+```
+
 ### Which mod changes the game
 
 Every frame also gets one more re-run with one mod left out: its hooks and event handlers

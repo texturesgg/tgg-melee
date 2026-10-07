@@ -91,6 +91,7 @@ mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: my-mod 0.1.0 (counted: code)
 mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
 mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
+mods: gmMainLib_8015FA34: 0 before, 1 after
 mods: gmMainLib_8015F600: 0 before, 1 after
 mods: 3 of 3 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 my-mod: hello
