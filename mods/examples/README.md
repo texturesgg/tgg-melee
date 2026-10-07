@@ -5,7 +5,7 @@ build and run it.
 
 | Example | Shows |
 |---|---|
-| [template](template) | the smallest useful mod: `TGG_INIT` and one event. Copy it to start |
+| [template](template) | the smallest useful mod: `TGG_INIT` and one event. `tgg mod new` starts from it |
 | [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` |
 | [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state |
 | [landing-lag-x2](landing-lag-x2) | replacing a game function and calling the original |

@@ -2,9 +2,9 @@
 
 tgg-melee has a mod loader built in. Mods are C code written against the game's own
 source, plus game files if they need them, and they load when the game starts. Start with
-[getting started](getting-started.md): it gets a mod of your own running in the game.
+[getting started](getting-started.md): it installs the game with `tgg` and gets a mod of your own running in it.
 
-- [Getting started](getting-started.md): build the port, run it, build and install a mod
+- [Getting started](getting-started.md): install the game and the SDK, make a mod, run it, change it
 - [Writing mods](writing-mods.md): events, hooks and state, and when to use which
 - [Events](events.md): every event, when it runs, and what you can change
 - [Hooks](hooks.md): before, after and replace; statics; what can't be hooked
@@ -13,6 +13,7 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
 - [Package format](package-format.md): the bytes behind it all, for tools
+- [Building the port](building-the-port.md): for people working on the port itself, not for making mods
 
 Online, these pages are at `https://textures.gg/docs/mods/<version>/<page>`, where
 `<version>` is a release's major.minor (`0.1`) and `<page>` is a file here without `.md`

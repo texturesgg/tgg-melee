@@ -132,7 +132,8 @@ mods/
   .me.old-thing/         skipped: starts with a dot, so it's off
 ```
 
-`tgg_add_mod` builds a mod into exactly this shape, in `build/mods/<id>/`.
+`tgg_add_mod` builds a mod into exactly this shape, in `mods/<id>/` of its build folder, and
+`tgg mod install` puts a package in the mods folder in this shape.
 
 ## Packages
 

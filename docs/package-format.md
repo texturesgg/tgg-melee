@@ -76,8 +76,9 @@ Any change to a game header gives a new id, and mods must be rebuilt.
 
 ## SDK
 
-The build writes the SDK to `<build>/tgg-melee-sdk/`, and each release ships it as an
-archive of its own. Every path in it is relative to the folder, so the folder can move:
+The port's build writes the SDK to `<build>/tgg-melee-sdk/`, and each release ships it as an
+archive of its own, which `tgg sdk install` unpacks to `~/.local/share/tgg/sdks/<layout id>/`
+(`tgg sdk path` prints it). Every path in it is relative to the folder, so the folder can move:
 
 ```text
 tgg-game-sdk.json     what a mod is compiled with, below
