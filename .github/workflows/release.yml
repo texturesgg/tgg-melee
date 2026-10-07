@@ -53,8 +53,8 @@ jobs:
             dist/*.tar.gz dist/release.json dist/SHA256SUMS
 
   # tgg-melee/<version>/<file> for each file, then tgg-melee/latest.json last
-  # (not for prereleases), so a client never sees a version whose files
-  # aren't there yet. A version's files never change.
+  # (latest-prerelease.json for a prerelease), so a client never sees a version
+  # whose files aren't there yet. A version's files never change.
   mirror:
     if: github.event_name == 'release'
     runs-on: ubuntu-24.04
@@ -82,7 +82,6 @@ jobs:
           done
           put "$v/release.json" dist/release.json application/json "public, max-age=31536000, immutable"
           put "$v/SHA256SUMS" dist/SHA256SUMS text/plain "public, max-age=31536000, immutable"
-          if [ "$PRERELEASE" != true ]; then
-            printf '{"version": "%s"}\n' "$v" > latest.json
-            put latest.json latest.json application/json "public, max-age=300"
-          fi
+          if [ "$PRERELEASE" = true ]; then pointer=latest-prerelease.json; else pointer=latest.json; fi
+          printf '{"version": "%s"}\n' "$v" > "$pointer"
+          put "$pointer" "$pointer" application/json "public, max-age=300"
