@@ -78,6 +78,71 @@ Don't:
 Presentation code (the `frame` event, logging, anything that only reports) can do whatever
 it likes.
 
+## Pointers, input and settings
+
+### Pointers into the game's memory
+
+The note above says to keep addresses out of `TGG_STATE`, and for a pointer you made up
+(into your own variables, say) that's the rule. A pointer to something the game allocated,
+like a `HSD_GObj*` or a text object, is a case worth knowing the details of today:
+
+- It's fine for rollback. The game's heaps are saved and restored with the state, so the
+  object is still there after a restore, at the same address, and a re-run allocates in the
+  same places. Offline and under synctest this works.
+- The checksum hashes the variable's bytes, so the address is part of it. An address can
+  differ between two machines, and there's no way to leave one variable out of the checksum
+  yet. That only matters once there's netplay to compare checksums.
+- A pointer to an object that's been freed dangles, as it would anywhere.
+
+So for now it's okay to keep a game-heap pointer in `TGG_STATE` if you only run offline,
+and the safer habit is to keep something that finds the object again (a player index, a
+slot) and look it up in simulation code each frame. Plain values in `TGG_STATE` always work.
+
+### Controller input
+
+The pad array `HSD_PadGameStatus[port]` (`sysdolphin/baselib/controller.h`) is safe to read
+in simulation code. The game renews it from the controller once per logic frame, before it
+runs that frame's objects and your hooks, and the frame is then run (and re-run) from the
+state it was in. The array is part of the game's own memory, so a re-run sees exactly the
+same buttons and sticks, `trigger`, `release` and `last_button` included, as the first run
+of that frame. That is the input the frame is simulated with.
+
+What to read, in order of preference:
+
+- The events and the game's own fields: `fighter_input` hands you the sticks the fighter
+  will use, and `Fighter` has its input fields. They're the same data after the game has
+  looked at it (UCF, a CPU's controller).
+- `HSD_PadGameStatus[port]` for a menu or a mode of your own, like "press A to roll".
+- Not `HSD_PadMasterStatus`, `HSD_PadCopyStatus` or the raw queue. They're the controller side
+  of the pipeline, which the game renews outside the frame; `HSD_PadGameStatus` is the copy
+  made for the frame.
+- In the `frame` event (presentation), anything goes, but nothing you read there may flow
+  back into simulation code.
+
+### Settings
+
+There's no settings API yet. A mod that wants a switch (a turn count, a seed, a test mode)
+reads an environment variable, once, in `TGG_INIT`, and keeps the result in a plain
+variable:
+
+```c
+static int turns = 10;
+
+static void init(void)
+{
+    const char* value = getenv("MY_MOD_TURNS");
+    if (value != NULL) {
+        turns = atoi(value);
+    }
+}
+TGG_INIT(init);
+```
+
+Simulation code then reads `turns`, which never changes after startup, so it's the same in
+a re-run. Don't call `getenv` from simulation code (that's the rule above), and give the
+variables your mod's own prefix. Players have to set a setting the same way for a match to
+agree, since nothing sends it to the other side.
+
 ## Re-runs
 
 During a re-run, sim events and hooks run again, and that's how they stay correct. Present
@@ -99,7 +164,7 @@ Run a match with your mod and synctest on. `TGG_EXIT_FRAME` ends the run at a fr
 prints the report:
 
 ```sh
-TGG_SYNCTEST=1 TGG_EXIT_FRAME=4000 build/tgg-melee ~/melee.iso
+TGG_SYNCTEST=1 TGG_EXIT_FRAME=4000 tgg mod dev
 ```
 
 ```text

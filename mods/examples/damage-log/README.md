@@ -11,17 +11,17 @@ mod-set id.
 
 ## Build and run
 
-From a `nix develop` shell of tgg-melee ([getting started](../../../docs/getting-started.md)),
-in this folder:
+With `tgg` set up ([getting started](https://textures.gg/docs/mods/0.1/getting-started)), copy
+the example out of the SDK and run it:
 
 ```sh
-cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk
-cmake --build build
-TGG_MODS_DIR=$PWD/build/mods ~/tgg-melee/build/tgg-melee ~/melee.iso
+tgg mod new damage-log --example damage-log --id tgg.damage-log
+cd damage-log
+tgg mod dev
 ```
 
-`TGG_MODS_DIR` runs the game with this mod alone, without installing it.
-
+`tgg mod dev` builds it and runs the game with it loaded, and takes it out again when the
+game closes.
 ## What to look for
 
 Play a VS match. The log shows:
@@ -34,5 +34,5 @@ tgg.damage-log: P2 took 7.0%, now at 7.0% (hit 1)
 tgg.damage-log: match end after 12 hits
 ```
 
-Try `TGG_SYNCTEST=1` too ([state and rollback](../../../docs/state-and-rollback.md)): every
+Try `TGG_SYNCTEST=1` too ([state and rollback](https://textures.gg/docs/mods/0.1/state-and-rollback)): every
 frame runs twice, the second time with `tgg_log` muted, and you still get each line once.

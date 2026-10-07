@@ -10,37 +10,23 @@ To make mods, see [docs/](docs/README.md).
 ## What you need
 
 - Linux on x86-64
-- [Nix](https://nixos.org/download/) with flakes turned on, which brings the compiler and
-  every library
 - a Melee NTSC 1.02 disc image (`GALE01`, revision 2)
 
 ## Building
 
-```sh
-git clone --recurse-submodules https://github.com/texturesgg/tgg-melee
-cd tgg-melee
-nix develop --command bash -c \
-  'cmake -S . -B build -G Ninja && ninja -C build dwarf && ninja -C build'
-```
-
-`ninja -C build dwarf` builds `game/` once more for its type information (`nix build
-./game#melee-dwarf`), which the port converts the game's files with. Rebuild it after
-changing types or `DAT_*` annotations; the build warns when a game header is newer than it.
-`nix build` only sees files git tracks, so `git add` new files first.
-
-The build writes `build/tgg-melee`, the two files it needs beside it (`types.bin` and
-`dat_symbols.txt`), and `build/tgg-melee-sdk`, the SDK mods build against.
-
-## Running
+To play or make mods you don't build anything. Install `tgg`, run `tgg port install`, and
+see [getting started](docs/getting-started.md). To work on the port itself you need
+[Nix](https://nixos.org/download/) with flakes turned on, which brings the compiler and
+every library. It's all in [docs/building-the-port.md](docs/building-the-port.md); in short, in
+`nix develop`:
 
 ```sh
-nix develop --command build/tgg-melee ~/melee.iso
+cmake -S . -B build -G Ninja && ninja -C build dwarf && ninja -C build
+build/tgg-melee ~/melee.iso
 ```
 
 The first run converts the disc's archives for the port (a few seconds) and keeps them in
-`~/.local/share/tgg-melee/native.pack`. `tgg-melee --build-pack <disc image>` makes the
-pack and exits. Saves are in `~/.local/share/tgg-melee/USA/`.
-
+`~/.local/share/tgg-melee/native.pack`. Saves are in `~/.local/share/tgg-melee/USA/`.
 Controllers go through SDL, the official GameCube adapter included. The game's log goes
 to the terminal.
 

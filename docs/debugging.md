@@ -2,10 +2,11 @@
 
 ## The log
 
-Everything the game prints goes to the terminal you started it from. To keep a copy:
+Everything the game prints goes to the terminal you started it from, whether that was
+`tgg mod dev` or `tgg port run`. To keep a copy:
 
 ```sh
-build/tgg-melee ~/melee.iso 2>&1 | tee game.log
+tgg mod dev 2>&1 | tee game.log
 ```
 
 At startup the loader says what it did:
@@ -44,7 +45,7 @@ that explains it (this one, or the page for what went wrong). What the messages 
 
 | The log says | What to do |
 |---|---|
-| `built for game layout X, this game is Y; rebuild it` | The port changed since you built the mod. Rebuild the mod against the current `build/tgg-melee-sdk`. |
+| `built for game layout X, this game is Y; rebuild it` | The game you're running isn't the one the mod was built for. `tgg mod build` and `tgg mod dev` use the SDK of the game in use (`tgg port list` shows which), so rebuild. If you build with CMake, point `-DTGG_SDK` at `$(tgg sdk path)` again. |
 | `built against mod API X, this game has Y` | The same: rebuild against the current SDK. |
 | `its library wasn't built against this game's SDK` | Build with `tgg_add_mod` from the SDK, or include `tgg/mod.h` in at least one source file. |
 | `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't have, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. `tgg_add_mod` catches this when it builds the mod. |
@@ -100,15 +101,16 @@ symbols (the section when there are none). It only prints when the mod's objects
 
 ## gdb
 
-The port builds with debug info. Build your mod with it too (`TGG_MOD_DEBUG=ON` builds it
-with `-O0 -g` instead of `-O2`), and run the game under gdb (`nix shell nixpkgs#gdb` if you
-don't have it):
+Install the game's debug info once (`tgg port install <version> --debug`), and run the
+game under gdb with your mod built for it:
 
 ```sh
-cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk -DTGG_MOD_DEBUG=ON
-cmake --build build
-gdb --args ~/tgg-melee/build/tgg-melee ~/melee.iso
+tgg mod dev --gdb
 ```
+
+`tgg mod dev` already builds with `-O0 -g`, so you get your mod's source lines too. You
+need gdb itself (`tgg doctor` says if it's missing). It starts gdb with the game and your
+disc image loaded and waits at the prompt.
 
 The game loads your mod itself once it's running, so gdb doesn't know its functions yet when
 you set a breakpoint. Turn on pending breakpoints:
@@ -120,6 +122,36 @@ you set a breakpoint. Turn on pending breakpoints:
 ```
 
 Backtraces show your mod's frames and the game's together, with source lines for both.
+If you build with CMake, `-DTGG_MOD_DEBUG=ON` is the same `-O0 -g` build, and
+`tgg mod build --debug` does it for a package.
+
+## Running on NixOS
+
+The released game finds X11, Wayland and Vulkan with `dlopen`, so nothing complains until it
+starts and says `No available video device`. On most distros a desktop has these libraries.
+On NixOS they aren't on the loader's path, so put them there, in your mod's dev shell for
+instance:
+
+```nix
+LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (with pkgs; [
+  vulkan-loader libX11 libXext libXcursor libXi libXrandr libxkbcommon
+]);
+```
+
+Use the same nixpkgs as `tgg doctor` names (it's the revision the game was built with), so
+the libraries and the game agree on glibc.
+
+With no GPU, or on a headless machine, a software Vulkan driver works. Point the loader at
+Mesa's lavapipe, and tell the game it's allowed to use it:
+
+```sh
+export VK_ICD_FILENAMES=$(nix build --no-link --print-out-paths nixpkgs#mesa)/share/vulkan/icd.d/lvp_icd.x86_64.json
+export TGG_CPU_GPU=1
+```
+
+`TGG_CPU_GPU=1` is what lets the game use a software Vulkan device like lavapipe on any
+machine. Without it the game skips it and tries OpenGL ES instead. `LP_NUM_THREADS=2` keeps
+lavapipe from taking every core.
 
 ## Running without a controller
 
@@ -148,16 +180,36 @@ An input script is one line per change:
 120 START
 130
 2000 SX=127
-2030 A SX=127
-2034
 2000 P2 B
 2004 P2
+2030 A SX=127
+2034
 ```
 
 Each line sets a controller's state from that frame (displayed frames since startup) until
 the next line for the same controller: port 1 unless `P2` to `P4` is given. Buttons are
 `A B X Y Z L R START UP DOWN LEFT RIGHT`, and `SX`, `SY`, `CX`, `CY` set the sticks
 (-128 to 127). A line with no buttons lets go of everything, and `#` starts a comment.
+
+A few things to know:
+
+- Put the lines in frame order across all controllers, not just per controller. The script is
+  read top to bottom, so a line for frame 300 after a line for frame 2000 isn't applied until
+  frame 2000.
+- A controller's first input only connects it (the CSS shows its cursor). A button held from
+  that frame does nothing, so give the controller a line a few frames earlier, like `120 P2`.
+- A fresh data folder has no save, so the game stops at the memory card prompt, "Create Game
+  Data?", and waits for A. Let a script press it once and the save is made for every run
+  after that. This one presses A every 40 frames:
+
+  ```sh
+  awk 'BEGIN { for (f = 60; f < 700; f += 40) { print f " A"; print f + 4 } }' > card.txt
+  TGG_SKIP_INTRO=1 TGG_INPUT_SCRIPT=card.txt TGG_EXIT_FRAME=900 tgg mod dev
+  ```
+
+The game reads these variables from the environment, so `tgg mod dev` and `tgg port run`
+pass them on: `TGG_SKIP_INTRO=1 tgg mod dev`. `SDL_AUDIODRIVER=dummy` mutes
+the game.
 
 ## Crashes
 

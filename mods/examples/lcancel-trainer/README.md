@@ -11,15 +11,17 @@ It only reads, but like every mod with code it counts toward the mod-set id.
 
 ## Build and run
 
-From a `nix develop` shell of tgg-melee ([getting started](../../../docs/getting-started.md)),
-in this folder:
+With `tgg` set up ([getting started](https://textures.gg/docs/mods/0.1/getting-started)), copy
+the example out of the SDK and run it:
 
 ```sh
-cmake -S . -B build -G Ninja -DTGG_SDK=$HOME/tgg-melee/build/tgg-melee-sdk
-cmake --build build
-TGG_MODS_DIR=$PWD/build/mods ~/tgg-melee/build/tgg-melee ~/melee.iso
+tgg mod new lcancel-trainer --example lcancel-trainer --id tgg.lcancel-trainer
+cd lcancel-trainer
+tgg mod dev
 ```
 
+`tgg mod dev` builds it and runs the game with it loaded, and takes it out again when the
+game closes.
 ## What to look for
 
 `tgg.lcancel-trainer: online` at startup. Then go to Training mode and land some aerials:

@@ -45,8 +45,9 @@ my-costume/
 }
 ```
 
-There's nothing to build: put the folder in the mods folder
-(`~/.local/share/tgg-melee/mods/my-costume`) and start the game.
+There's nothing to compile: put the folder in the mods folder
+(`~/.local/share/tgg-melee/mods/my-costume`) and start the game. Or run `tgg mod build` in it,
+which packs it into a zip, and `tgg mod install` that.
 
 ## New files: assets/
 

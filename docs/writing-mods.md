@@ -4,7 +4,7 @@ A mod is C code built into a library (`mod.so`) that the game loads at startup, 
 optional game files. The code is written against the game itself: the port is the
 [doldecomp/melee](https://github.com/doldecomp/melee) decompilation compiled for PC, and the
 functions and structs in its source are what a mod calls, reads and changes. The SDK
-carries that source in its `game/` folder (in this repository it's [`game/src`](../game/src)),
+carries that source in its `game/` folder (`$(tgg sdk path)/game`; in this repository it's [`game/src`](../game/src)),
 exactly as the build you're modding has it.
 
 ## The three tools
@@ -100,7 +100,9 @@ changes the game.
 
 ## Building
 
-Build with the SDK the port's build writes to `build/tgg-melee-sdk`, as the template does:
+`tgg mod build` and `tgg mod dev` build a mod against the SDK of the game you have installed
+(`tgg sdk install`, then `tgg sdk path` prints its folder), with no build file of your own.
+If you drive CMake yourself, the template's `CMakeLists.txt` does the same:
 
 ```cmake
 set(TGG_SDK "" CACHE PATH "tgg-melee's mod SDK")
@@ -109,9 +111,10 @@ tgg_use_sdk("${TGG_SDK}")
 tgg_add_mod(my-mod)
 ```
 
-`tgg_add_mod` compiles every `src/**/*.c` with the game's include path, definitions and
-options, and puts the mod, its manifest and its `files/`, `assets/` and `include/` folders
-in `build/mods/<id>/`, ready to install. The SDK folder can be copied anywhere. Other build
+Configure it with `-DTGG_SDK=$(tgg sdk path)`. `tgg_add_mod` compiles every `src/**/*.c` with
+the game's include path, definitions and options, and puts the mod, its manifest and its
+`files/`, `assets/` and `include/` folders in `mods/<id>/` of the build folder, ready to
+install. The SDK folder can be copied anywhere. Other build
 tools can read its `tgg-game-sdk.json` ([package format](package-format.md#sdk)).
 
 The build also checks the mod: one that calls something the game doesn't have (like a
