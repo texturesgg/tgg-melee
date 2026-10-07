@@ -3,7 +3,7 @@
  * tgg-symbols: the game's symbols, from the archive of its objects.
  *
  *   tgg-symbols <game.a> --symbols <symbols.txt> --imports <game_imports.h>
- *               --headers <dirs.txt> --hookinfo <hookinfo.c>
+ *               --headers <dirs.txt> --hookinfo <hookinfo.c> --statics <statics.c>
  *               [--exclude <lib.so>]... [--export <name>]...
  *
  * symbols.txt goes in the SDK: every function and variable of the game a
@@ -112,6 +112,21 @@ static void add(const char* file, const char* name, bool func, bool global)
     s->copied = false;
     s->sret = false;
     s->sites = 0;
+}
+
+/* The copies GCC made of statics, by file: the executable's table of statics holds
+ * them too, since a hook has to know a copy exists. */
+typedef struct {
+    char* file;
+    char* name;
+} clone;
+static clone* g_clones;
+static size_t g_n_clones;
+
+static void add_clone(const char* file, const char* name)
+{
+    g_clones = xrealloc(g_clones, (g_n_clones + 1) * sizeof *g_clones);
+    g_clones[g_n_clones++] = (clone) {strdup(file), strdup(name)};
 }
 
 /* A copy GCC made of a static for some callers: name.constprop.N,
@@ -612,6 +627,11 @@ static void read_coff_object(const unsigned char* o, size_t size, const char* me
             snprintf(file_buf, sizeof file_buf, "%s", slash != NULL ? slash + 1 : buf);
             continue;
         }
+        size_t copy_base;
+        if (section > 0 && class_ == 3 && (flags[section - 1] & 0x20000020u) != 0 &&
+            is_copy(name, &copy_base)) {
+            add_clone(file, name);
+        }
         if (section <= 0 || (class_ != 2 && class_ != 3) || name[0] == '\0' ||
             strchr(name, '.') != NULL) {
             continue;
@@ -684,6 +704,10 @@ static void read_object(const unsigned char* o, size_t size, const char* member)
             if ((type != STT_FUNC && type != STT_OBJECT) || syms[k].st_shndx == SHN_UNDEF ||
                 name[0] == '\0') {
                 continue;
+            }
+            size_t copy_base;
+            if (type == STT_FUNC && bind == STB_LOCAL && is_copy(name, &copy_base)) {
+                add_clone(file, name);
             }
             /* Copies (marked below), function-scope statics (name.0) and
              * other compiler names. */
@@ -1049,6 +1073,50 @@ static void write_table(FILE* f, char** extra, size_t n_extra)
     free(names);
 }
 
+/* The table of the game's statics the executable links (tgg_statics): where each is
+ * has to be read from the linked executable, so tgg-statics fills the addresses in
+ * after the link (tgg_statics.c). The table is one byte string, so nothing in it
+ * needs a relocation and the tool finds it by its first 16 bytes:
+ *
+ *   "tgg-statics\0\0\0\0\0", a little-endian u64 row count, then per row
+ *   a u64 address (the image's start to the symbol, 0 until filled), a u8 that is 1
+ *   for a function, "file.c\0" and "name\0".
+ *
+ * A row is a static of symbols.txt, or a copy the compiler made of one. */
+static void write_statics(const char* path)
+{
+    FILE* f = fopen(path, "w");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't write %s\n", path);
+        exit(1);
+    }
+    size_t n = g_n_clones;
+    for (size_t i = 0; i < g_n_syms; i++) {
+        n += !g_syms[i].global;
+    }
+    fprintf(f, "/* Written by tgg-symbols: the game's statics (see tgg_statics.c). */\n"
+               "const char tgg_statics[] =\n    \"tgg-statics\\0\\0\\0\\0\\0\"\n    \"");
+    for (int b = 0; b < 8; b++) {
+        fprintf(f, "\\%03o", (unsigned) ((n >> (8 * b)) & 0xff));
+    }
+    fprintf(f, "\"\n");
+    for (size_t i = 0; i < g_n_syms; i++) {
+        const sym* s = &g_syms[i];
+        if (s->global) {
+            continue;
+        }
+        const char* colon = strchr(s->name, ':');
+        fprintf(f, "    \"\\0\\0\\0\\0\\0\\0\\0\\0\\00%d\" \"%.*s\\0\" \"%s\\0\"\n", s->func ? 1 : 0,
+            (int) (colon - s->name), s->name, colon + 1);
+    }
+    for (size_t i = 0; i < g_n_clones; i++) {
+        fprintf(f, "    \"\\0\\0\\0\\0\\0\\0\\0\\0\\001\" \"%s\\0\" \"%s\\0\"\n", g_clones[i].file,
+            g_clones[i].name);
+    }
+    fprintf(f, "    ;\n");
+    fclose(f);
+}
+
 int main(int argc, char** argv)
 {
     const char* archive = NULL;
@@ -1056,6 +1124,7 @@ int main(int argc, char** argv)
     const char* imports = NULL;
     const char* headers = NULL;
     const char* hookinfo = NULL;
+    const char* statics = NULL;
     char** extra = NULL;
     size_t n_extra = 0;
     for (int i = 1; i < argc; i++) {
@@ -1069,6 +1138,8 @@ int main(int argc, char** argv)
             g_win64 = strcmp(argv[++i], "win64") == 0;
         } else if (strcmp(argv[i], "--hookinfo") == 0 && i + 1 < argc) {
             hookinfo = argv[++i];
+        } else if (strcmp(argv[i], "--statics") == 0 && i + 1 < argc) {
+            statics = argv[++i];
         } else if (strcmp(argv[i], "--exclude") == 0 && i + 1 < argc) {
             read_excluded(argv[++i]);
         } else if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) {
@@ -1078,13 +1149,14 @@ int main(int argc, char** argv)
             archive = argv[i];
         } else {
             fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --imports <out> --headers <dirs.txt> "
-                            "--hookinfo <out> [--abi sysv|win64] [--exclude <lib>]... "
+                            "--hookinfo <out> --statics <out> [--abi sysv|win64] [--exclude <lib>]... "
                             "[--export <name>]...\n");
             return 2;
         }
     }
-    if (archive == NULL || symbols == NULL || imports == NULL || headers == NULL || hookinfo == NULL) {
-        fprintf(stderr, "tgg-symbols: an archive, --symbols, --imports, --headers and --hookinfo are required\n");
+    if (archive == NULL || symbols == NULL || imports == NULL || headers == NULL || hookinfo == NULL ||
+        statics == NULL) {
+        fprintf(stderr, "tgg-symbols: an archive, --symbols, --imports, --headers, --hookinfo and --statics are required\n");
         return 2;
     }
     read_archive(archive);
@@ -1165,6 +1237,7 @@ int main(int argc, char** argv)
     write_table(f, extra, n_extra);
     fclose(f);
 
+    write_statics(statics);
     write_imports(imports, headers, extra, n_extra);
     return 0;
 }

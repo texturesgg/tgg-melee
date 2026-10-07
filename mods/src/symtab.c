@@ -3,14 +3,16 @@
  *
  * Global symbols come from the table the build links into the executable
  * (hookinfo.c), found by name. A static function or variable is not in it, so
- * the runtime asks the backend for the executable's own symbol table the
- * first time a mod names one. Statics are local to their source file and many
- * names repeat across files, so a static is named "file.c:symbol", after the
- * file entry the compiler wrote into the table. A plain name that isn't a
- * global is accepted when exactly one static has it.
+ * they have a table of their own (statics.c), read the first time a mod names
+ * one: the build links the table in and fills in the addresses once the
+ * executable is linked (tools/tgg_statics.c), so it doesn't depend on the
+ * executable keeping its symbol table. Statics are local to their source file
+ * and many names repeat across files, so a static is named "file.c:symbol".
+ * A plain name that isn't a global is accepted when exactly one static has it.
  */
 #include "platform.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,17 +44,54 @@ static const void* table_find(const char* name)
     return NULL;
 }
 
-static const tgg_local_symbol* g_locals;
+/* A function or variable of the executable that is local to its source file. */
+typedef struct {
+    const char* file; /* the source file's name, no directory */
+    const char* name;
+    const void* addr; /* where it is in this process */
+    bool func;
+} tgg_local_symbol;
+
+/* The game's statics (statics.c): the build writes the rows, tgg-statics the
+ * addresses. tools/tgg_symbols.c has the layout. */
+extern const char tgg_statics[];
+
+static tgg_local_symbol* g_locals;
 static size_t g_n_locals;
 static bool g_locals_read;
 
 static bool read_locals(void)
 {
-    if (!g_locals_read) {
-        g_locals_read = true;
-        g_locals = tgg_plat_exe_locals(&g_n_locals);
+    if (g_locals_read) {
+        return g_locals != NULL;
     }
-    return g_locals != NULL;
+    g_locals_read = true;
+    const unsigned char* p = (const unsigned char*) tgg_statics + 16;
+    uint64_t count = 0;
+    for (int b = 0; b < 8; b++) {
+        count |= (uint64_t) p[b] << (8 * b);
+    }
+    p += 8;
+    g_locals = calloc(count + 1, sizeof *g_locals);
+    if (g_locals == NULL) {
+        return false;
+    }
+    const uintptr_t base = (uintptr_t) tgg_plat_exe_base();
+    for (uint64_t i = 0; i < count; i++) {
+        uint64_t off = 0;
+        for (int b = 0; b < 8; b++) {
+            off |= (uint64_t) p[b] << (8 * b);
+        }
+        const char* file = (const char*) p + 9;
+        const char* name = file + strlen(file) + 1;
+        const bool func = p[8] != 0;
+        p = (const unsigned char*) name + strlen(name) + 1;
+        /* A static the linker dropped has no address. */
+        if (off != 0) {
+            g_locals[g_n_locals++] = (tgg_local_symbol) {file, name, (const void*) (base + off), func};
+        }
+    }
+    return g_n_locals > 0;
 }
 
 static bool in_file(const tgg_local_symbol* s, const char* file, size_t file_len)
@@ -138,9 +177,9 @@ const void* tgg_game_symbol(const char* symbol, const char** why)
         }
     }
     if (!read_locals()) {
-        *why = colon == NULL ? "is not exported by the game, and the game has no symbol table "
-                               "to find static symbols in"
-                             : "names a static symbol, and the game has no symbol table";
+        *why = colon == NULL ? "is not exported by the game, and the game has no table "
+                               "of static symbols"
+                             : "names a static symbol, and the game has no table of them";
         return NULL;
     }
     int matches = 0;

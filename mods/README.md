@@ -72,11 +72,9 @@ interface a platform answers:
 `src/arch/x86_64.c` is the processor's part: it finds the entry pad, writes a stub that loads
 the hook into r11 (free at a function's entry in both x86-64 conventions) and jumps to the
 dispatcher, and turns the pad into a jump. The Linux backend is `src/linux/`: `elf.c` reads
-the records and the symbol table, `os.c` does the rest, `sysv_x86_64.S` is the dispatcher.
+the records, `os.c` does the rest, `sysv_x86_64.S` is the dispatcher.
 The Windows backend is `src/windows/`: `pe.c` reads the records from a DLL's `tggdecls`
-section (its virtual size, since the file pads it) and the static symbols from the COFF
-symbol table of the running executable (a symbol's value is relative to its section),
-`os.c` loads with `LoadLibraryEx` and allocates stubs with `VirtualAlloc` at addresses near the
+section (its virtual size, since the file pads it), `os.c` loads with `LoadLibraryEx` and allocates stubs with `VirtualAlloc` at addresses near the
 game, and `win64_x86_64.S` is the dispatcher: four integer and four floating-point argument
 registers, the 32 bytes of shadow space, and unwind directives so the crash handler can walk
 through it. `CMakeLists.txt` picks the backend directory for the platform.
@@ -135,15 +133,17 @@ inlined into their callers, and `-fno-ipa-sra -fno-ipa-cp-clone -fno-partial-inl
 copies of statics or inline small functions into their callers. It links the runtime into
 the executable with a table of the game's global functions and variables (less the names libc
 and libm define), which the loader fills mods' slots from; the executable exports nothing for
-mods to link against. It keeps its symbol table, which the loader reads the first time a mod
-names a static.
+mods to link against. It also links a table of the game's statics, "file.c" and name
+each (`statics.c`, from `tgg-symbols`). The addresses are known only once the executable is linked,
+so `tgg-statics` (`tools/tgg_statics.c`) reads them from the symbol table the link leaves and
+writes them into the table in the file; the loader reads the table the first time a mod names
+a static, so a release can strip the symbol table.
 
 On Windows (MinGW GCC) there is no interposition, since every global binds to its own
 definition, so `-fPIC` does nothing and exported functions could be inlined into their callers.
 `-fno-inline-functions -fno-early-inlining` go with the flags above to keep them out of line.
 `symbols.txt` still marks what the compiler inlined, from the objects' DWARF, and the
-loader still warns about it. The executable keeps its COFF symbol table (a stripped one
-has no statics to find).
+loader still warns about it. `tgg-statics` reads the COFF symbol table the link leaves.
 
 `tgg-symbols` runs on the machine that builds, so a cross build compiles it with the host's
 compiler. It reads COFF objects as well as ELF: the symbols come from the COFF symbol table,
@@ -174,8 +174,7 @@ names from them (`cmake/TggImports.cmake`), writes the import object (one `TGG_I
 `TGG_IMPORT_DATA` line each) and links it in. Each line becomes a slot and a kind 7 record,
 so the loader's check before loading (every symbol the game has) is the same one it makes for
 `TGG_GAME_SYMBOL`, and it fills the slot from the table after loading, before any mod code
-runs. The loader finds a symbol by name in that table (a binary search), or in the executable's
-symbol table for a static.
+runs. The loader finds a symbol by name in that table (a binary search), or in the table of statics.
 
 A function's address in a mod is its jump, not the game's function, so comparing a mod's
 `foo` with a function pointer the game stored doesn't match with `==`. Calling it does, and so does
