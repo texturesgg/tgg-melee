@@ -7,8 +7,9 @@
  * the system libraries it loads to bind to, and so the game computes with
  * the same functions, and the same bits, on every platform. sqrtf is the
  * console's too (an estimate refined by Newton steps, which isn't always the
- * correctly rounded root; host/compat/melee_sqrt.c). The C library keeps only
- * what IEEE arithmetic makes exact everywhere: sqrt, fmodf. host/compat/math.h, first on the game's include path and on mods',
+ * correctly rounded root; host/compat/melee_sqrt.c). fmodf is the
+ * console's too. The C library keeps only what IEEE arithmetic makes exact
+ * everywhere: sqrt. host/compat/math.h, first on the game's include path and on mods',
  * and MSL/math.h include this.
  */
 #ifndef TGG_COMPAT_MELEE_MATH_H
@@ -49,10 +50,12 @@ static inline float melee_sqrtf_steps(float x, int steps)
     }
     const double xd = x;
     double g = melee_frsqrte(xd);
-    for (int i = 0; i < steps; i++) {
-        const double gg = g * g;
-        const double h = 0.5 * g;
-        g = h * __builtin_fma(-xd, gg, 3.0);
+    /* Written out, as the console has them */
+    g = (0.5 * g) * -__builtin_fma(xd, g * g, -3.0);
+    g = (0.5 * g) * -__builtin_fma(xd, g * g, -3.0);
+    g = (0.5 * g) * -__builtin_fma(xd, g * g, -3.0);
+    if (steps > 3) {
+        g = (0.5 * g) * -__builtin_fma(xd, g * g, -3.0);
     }
     return (float) (xd * g);
 }
@@ -69,5 +72,18 @@ static inline float melee_sqrtf_accurate(float x)
 }
 
 #define sqrtf melee_sqrtf
+
+/* The console's fmodf (MSL/math.h), which isn't the exact remainder:
+ * a - b * (s64) (a / b), the multiply and subtract fused (fnmsubs). */
+static inline float melee_fmodf(float a, float b)
+{
+    if (__builtin_fabsf(b) > __builtin_fabsf(a)) {
+        return a;
+    }
+    const long long quotient = (long long) (a / b);
+    return -__builtin_fmaf(b, (float) quotient, -a);
+}
+
+#define fmodf melee_fmodf
 
 #endif

@@ -717,6 +717,12 @@ static void report_scene(void)
             fprintf(stderr, "    item kind %d state %d at %.4f,%.4f attack %d instance %u damage %.4f\n",
                     ip->kind, ip->msid, ip->pos.x, ip->pos.y, ip->xD88_attackID,
                     ip->xD8C_attack_instance, ip->x5D4_hitboxes[0].hit.damage);
+            fprintf(stderr, "      xC3C %g xC40 %g xC6C %g vel %.4f,%.4f hit states %d %d %d %d dmg %g %g %g %g\n",
+                    ip->xC3C, ip->xC40, ip->xC6C, ip->x40_vel.x, ip->x40_vel.y,
+                    ip->x5D4_hitboxes[0].hit.state, ip->x5D4_hitboxes[1].hit.state,
+                    ip->x5D4_hitboxes[2].hit.state, ip->x5D4_hitboxes[3].hit.state,
+                    ip->x5D4_hitboxes[0].hit.damage, ip->x5D4_hitboxes[1].hit.damage,
+                    ip->x5D4_hitboxes[2].hit.damage, ip->x5D4_hitboxes[3].hit.damage);
         }
     }
 }

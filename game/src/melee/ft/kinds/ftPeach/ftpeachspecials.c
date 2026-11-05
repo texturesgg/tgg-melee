@@ -121,8 +121,9 @@ void ftPe_SpecialSStart_Anim(HSD_GObj* gobj)
         enterEndSmash(gobj);
     } else {
         ftCommon_8007D5D4(fp);
-        fp->cur_pos.x += -4 * fp->facing_dir * fp->x34_scale.y;
-        fp->cur_pos.y += 3.5f * fp->x34_scale.y;
+        fp->cur_pos.x =
+            FMADD(-4 * fp->facing_dir, fp->x34_scale.y, fp->cur_pos.x);
+        fp->cur_pos.y = FMADD(3.5f, fp->x34_scale.y, fp->cur_pos.y);
         enterAirJump(gobj);
     }
 }
