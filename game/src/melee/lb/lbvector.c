@@ -10,14 +10,6 @@
 #include <sysdolphin/baselib/cobj.h>
 #include <sysdolphin/baselib/debug.h>
 
-/// x += a * b, fused as FMADD; the console build keeps the compound
-/// assignment, which MWCC compiles differently from x = a * b + x
-#ifdef TARGET_PC
-#define FMADD_TO(x, a, b) ((x) = FMADD(a, b, x))
-#else
-#define FMADD_TO(x, a, b) ((x) += (a) * (b))
-#endif
-
 static inline float lbVector_Len_xy_accurate(Vec3* vec)
 {
     return sqrtf_accurate(vec->x * vec->x + vec->y * vec->y);
@@ -281,8 +273,8 @@ void lbVector_Mirror(Vec3* a, Vec3* unit_mirror_axis)
     float f =
         FMADD(unit_mirror_axis->x, a->x, unit_mirror_axis->y * a->y) * -2.0f;
 
-    FMADD_TO(a->x, unit_mirror_axis->x, f);
-    FMADD_TO(a->y, unit_mirror_axis->y, f);
+    FMADD_ASSIGN(a->x, unit_mirror_axis->x, f);
+    FMADD_ASSIGN(a->y, unit_mirror_axis->y, f);
 }
 
 /// 8000DCA8 - returns <a/|a|, b/|b|>, which is the cosine of the angle between

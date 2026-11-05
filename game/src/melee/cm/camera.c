@@ -45,16 +45,6 @@
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/wobj.h>
 
-/// x += a * b and x -= a * b, fused as FMADD/FNMSUB; the console build keeps
-/// the compound assignment, which MWCC compiles differently from x = a * b + x
-#ifdef TARGET_PC
-#define FMADD_TO(x, a, b) ((x) = FMADD(a, b, x))
-#define FNMSUB_TO(x, a, b) ((x) = FNMSUB(a, b, x))
-#else
-#define FMADD_TO(x, a, b) ((x) += (a) * (b))
-#define FNMSUB_TO(x, a, b) ((x) -= (a) * (b))
-#endif
-
 /* 029AAC */ static void Camera_80029AAC(CameraBounds* bounds,
                                          CameraTransformState* transform,
                                          f32 speed);
@@ -748,8 +738,8 @@ void Camera_80029AAC(CameraBounds* bounds, CameraTransformState* transform,
         lerp_factor = 0.0001f;
     }
 
-    FMADD_TO(transform->interest.x, offset_x, lerp_factor);
-    FMADD_TO(transform->interest.y, offset_y, lerp_factor);
+    FMADD_ASSIGN(transform->interest.x, offset_x, lerp_factor);
+    FMADD_ASSIGN(transform->interest.y, offset_y, lerp_factor);
 }
 
 void Camera_80029BC4(CameraBounds* bounds, CameraTransformState* transform)
@@ -787,9 +777,9 @@ void Camera_80029C88(CameraBounds* unused, CameraTransformState* transform,
         scale = 1.0f;
     }
 
-    FMADD_TO(transform->position.x, dist.x, scale);
-    FMADD_TO(transform->position.y, dist.y, scale);
-    FMADD_TO(transform->position.z, dist.z, scale);
+    FMADD_ASSIGN(transform->position.x, dist.x, scale);
+    FMADD_ASSIGN(transform->position.y, dist.y, scale);
+    FMADD_ASSIGN(transform->position.z, dist.z, scale);
 }
 
 static inline f32 get_y_bias(f32 spread)
@@ -1420,7 +1410,7 @@ void Camera_8002B0E0(void)
         } else {
             game_camera.x2BA = cm_803BCCA0.xE0;
         }
-        FNMSUB_TO(game_camera.x2BC, var_f2, cm_803BCCA0.xD4);
+        FNMSUB_ASSIGN(game_camera.x2BC, var_f2, cm_803BCCA0.xD4);
         if (game_camera.x2BC < cm_803BCCA0.xDC) {
             game_camera.x2BC = cm_803BCCA0.xDC;
             return;
@@ -1527,7 +1517,7 @@ static inline void update_transform(CameraBounds* bounds,
     Camera_8002958C(bounds, ts);
     ts->target_fov = cm_803BCCA0.x40;
     delta = ts->target_fov - ts->fov;
-    FMADD_TO(ts->fov, delta, cm_803BCCA0.x44);
+    FMADD_ASSIGN(ts->fov, delta, cm_803BCCA0.x44);
     Camera_80029BC4(bounds, ts);
 
     if (!fighter_z_out_of_range(&fighter_pos)) {
@@ -2307,7 +2297,7 @@ void Camera_8002C908(void* arg0)
 
     game_camera.transform.target_fov = game_camera.x32C;
     delta = game_camera.transform.target_fov - game_camera.transform.fov;
-    FMADD_TO(game_camera.transform.fov, delta, cm_803BCCA0.x88);
+    FMADD_ASSIGN(game_camera.transform.fov, delta, cm_803BCCA0.x88);
 
     Camera_UpdateQuakes(&bounds);
     Camera_ApplyQuake(&bounds, &game_camera.transform);
@@ -2458,7 +2448,7 @@ void Camera_8002CDDC(void* unused)
         track_subject(transform, &interest_diff, &eye_diff);
         game_camera.transform.target_fov = cm_803BCCA0.x6C;
         delta = game_camera.transform.target_fov - game_camera.transform.fov;
-        FMADD_TO(game_camera.transform.fov, delta, cm_803BCCA0.x70);
+        FMADD_ASSIGN(game_camera.transform.fov, delta, cm_803BCCA0.x70);
         return;
     }
 
@@ -2547,14 +2537,14 @@ void Camera_8002D318(void* unused)
                  game_camera.transform.interest.y;
             dz = game_camera.transform.target_interest.z -
                  game_camera.transform.interest.z;
-            FMADD_TO(game_camera.transform.interest.x, dx, smooth);
-            FMADD_TO(game_camera.transform.interest.y, dy, smooth);
-            FMADD_TO(game_camera.transform.interest.z, dz, smooth);
+            FMADD_ASSIGN(game_camera.transform.interest.x, dx, smooth);
+            FMADD_ASSIGN(game_camera.transform.interest.y, dy, smooth);
+            FMADD_ASSIGN(game_camera.transform.interest.z, dz, smooth);
         }
 
         game_camera.transform.target_fov = cm_803BCCA0.x6C;
         delta = game_camera.transform.target_fov - game_camera.transform.fov;
-        FMADD_TO(game_camera.transform.fov, delta, cm_803BCCA0.x70);
+        FMADD_ASSIGN(game_camera.transform.fov, delta, cm_803BCCA0.x70);
 
         {
             s32 slot = game_camera.x2C4;
@@ -2587,9 +2577,9 @@ void Camera_8002D318(void* unused)
               game_camera.transform.position.y;
         dz2 = game_camera.transform.target_position.z -
               game_camera.transform.position.z;
-        FMADD_TO(game_camera.transform.position.x, dx2, smooth2);
-        FMADD_TO(game_camera.transform.position.y, dy2, smooth2);
-        FMADD_TO(game_camera.transform.position.z, dz2, smooth2);
+        FMADD_ASSIGN(game_camera.transform.position.x, dx2, smooth2);
+        FMADD_ASSIGN(game_camera.transform.position.y, dy2, smooth2);
+        FMADD_ASSIGN(game_camera.transform.position.z, dz2, smooth2);
         return;
     }
 
@@ -2642,14 +2632,14 @@ void Camera_8002D85C(void* unused)
                  game_camera.transform.interest.y;
             dz = game_camera.transform.target_interest.z -
                  game_camera.transform.interest.z;
-            FMADD_TO(game_camera.transform.interest.x, dx, smooth);
-            FMADD_TO(game_camera.transform.interest.y, dy, smooth);
-            FMADD_TO(game_camera.transform.interest.z, dz, smooth);
+            FMADD_ASSIGN(game_camera.transform.interest.x, dx, smooth);
+            FMADD_ASSIGN(game_camera.transform.interest.y, dy, smooth);
+            FMADD_ASSIGN(game_camera.transform.interest.z, dz, smooth);
         }
 
         game_camera.transform.target_fov = cm_803BCCA0.x6C;
         delta = game_camera.transform.target_fov - game_camera.transform.fov;
-        FMADD_TO(game_camera.transform.fov, delta, cm_803BCCA0.x70);
+        FMADD_ASSIGN(game_camera.transform.fov, delta, cm_803BCCA0.x70);
 
         {
             s32 slot = game_camera.x2C4;
@@ -2695,9 +2685,9 @@ void Camera_8002D85C(void* unused)
               game_camera.transform.position.y;
         dz2 = game_camera.transform.target_position.z -
               game_camera.transform.position.z;
-        FMADD_TO(game_camera.transform.position.x, dx2, smooth2);
-        FMADD_TO(game_camera.transform.position.y, dy2, smooth2);
-        FMADD_TO(game_camera.transform.position.z, dz2, smooth2);
+        FMADD_ASSIGN(game_camera.transform.position.x, dx2, smooth2);
+        FMADD_ASSIGN(game_camera.transform.position.y, dy2, smooth2);
+        FMADD_ASSIGN(game_camera.transform.position.z, dz2, smooth2);
         return;
     }
 
@@ -2733,9 +2723,9 @@ smooth_fixed_camera_interest(CameraTransformState* transform_copy, Camera* cam,
         cam->transform_copy.target_interest.y - cam->transform_copy.interest.y;
     dz =
         cam->transform_copy.target_interest.z - cam->transform_copy.interest.z;
-    FMADD_TO(cam->transform_copy.interest.x, dx, globals->x74);
-    FMADD_TO(cam->transform_copy.interest.y, dy, globals->x74);
-    FMADD_TO(cam->transform_copy.interest.z, dz, globals->x74);
+    FMADD_ASSIGN(cam->transform_copy.interest.x, dx, globals->x74);
+    FMADD_ASSIGN(cam->transform_copy.interest.y, dy, globals->x74);
+    FMADD_ASSIGN(cam->transform_copy.interest.z, dz, globals->x74);
 }
 
 void Camera_8002DDC4(void* unused)
@@ -2780,7 +2770,7 @@ void Camera_8002DDC4(void* unused)
         f32 delta;
 
         delta = cam->transform.target_fov - cam->transform.fov;
-        FMADD_TO(cam->transform.fov, delta, globals->x7C);
+        FMADD_ASSIGN(cam->transform.fov, delta, globals->x7C);
     }
     cam->transform_copy.target_fov = Stage_GetCamFixedFov();
     target_position = &transform->target_position;
@@ -2788,7 +2778,7 @@ void Camera_8002DDC4(void* unused)
         f32 delta;
 
         delta = cam->transform_copy.target_fov - cam->transform_copy.fov;
-        FMADD_TO(cam->transform_copy.fov, delta, globals->x7C);
+        FMADD_ASSIGN(cam->transform_copy.fov, delta, globals->x7C);
     }
     Stage_SetVecToFixedCamPos(target_position);
     {
@@ -3038,8 +3028,8 @@ void Camera_8002E490(void* unused)
         }
         break;
     case 2:
-        FMADD_TO(game_camera.x378.f32_v, 1.0f - game_camera.x378.f32_v,
-                 game_camera.x37C.f32_v);
+        FMADD_ASSIGN(game_camera.x378.f32_v, 1.0f - game_camera.x378.f32_v,
+                     game_camera.x37C.f32_v);
         if (getX378() > 0.999f) {
             game_camera.x378.f32_v = 1.0f;
         }

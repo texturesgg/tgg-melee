@@ -26,14 +26,6 @@
 #include <sysdolphin/baselib/quatlib.h>
 #include <sysdolphin/baselib/tobj.h>
 
-/// x += a * b, fused as FMADD; the console build keeps the compound
-/// assignment, which MWCC compiles differently from x = a * b + x
-#ifdef TARGET_PC
-#define FMADD_TO(x, a, b) ((x) = FMADD(a, b, x))
-#else
-#define FMADD_TO(x, a, b) ((x) += (a) * (b))
-#endif
-
 #ifdef TARGET_PC
 #include <melee/ft/types.h>
 #include <melee/it/types.h>
@@ -342,9 +334,9 @@ float lb_800101C8(Vec3* arg0, Vec3* arg1)
         if (var_r30->x0 == 1) {
             if (arg0->x > var_r30->x10 && arg0->x < var_r30->x18) {
                 if (arg0->y < var_r30->x14 && arg0->y > var_r30->x1C) {
-                    FMADD_TO(arg1->x, var_r30->x4.x, scale0);
-                    FMADD_TO(arg1->y, var_r30->x4.y, scale0);
-                    FMADD_TO(arg1->z, var_r30->x4.z, scale0);
+                    FMADD_ASSIGN(arg1->x, var_r30->x4.x, scale0);
+                    FMADD_ASSIGN(arg1->y, var_r30->x4.y, scale0);
+                    FMADD_ASSIGN(arg1->z, var_r30->x4.z, scale0);
                 }
             }
         } else {
@@ -359,9 +351,9 @@ float lb_800101C8(Vec3* arg0, Vec3* arg1)
                     var_f0 = 1.0f;
                 }
                 scale1 = 1.0 / (var_f0 * var_f0);
-                FMADD_TO(arg1->x, scale1, delta.x * scale0);
-                FMADD_TO(arg1->y, scale1, delta.y * scale0);
-                FMADD_TO(arg1->z, scale1, delta.z * scale0);
+                FMADD_ASSIGN(arg1->x, scale1, delta.x * scale0);
+                FMADD_ASSIGN(arg1->y, scale1, delta.y * scale0);
+                FMADD_ASSIGN(arg1->z, scale1, delta.z * scale0);
             }
         }
     }
