@@ -61,9 +61,9 @@ void fn_80020AEC(HSD_JObj* jobj, Mtx out)
 
         if (scale_sq > 0.0f) {
             f64 e = __frsqrte(scale_sq);
-            e = 0.5 * e * -(((f64) scale_sq * (e * e)) - 3.0);
-            e = 0.5 * e * -(((f64) scale_sq * (e * e)) - 3.0);
-            e = 0.5 * e * -(((f64) scale_sq * (e * e)) - 3.0);
+            e = 0.5 * e * -FMSUB((f64) scale_sq, e * e, 3.0);
+            e = 0.5 * e * -FMSUB((f64) scale_sq, e * e, 3.0);
+            e = 0.5 * e * -FMSUB((f64) scale_sq, e * e, 3.0);
             scale_mag = (f32) ((f64) scale_sq * e);
             scale_sq = scale_mag;
         }
@@ -137,14 +137,14 @@ void lbBgFlash_80020E38(HSD_JObj* jobj, Vec3* dir, f32 max_angle,
     z_col_y = jobj->mtx[1][2];
     z_col_x = jobj->mtx[0][2];
     z_col_z = jobj->mtx[2][2];
-    z_col_x = SQ(z_col_x) + SQ(z_col_y);
+    z_col_x = FMADD(z_col_x, z_col_x, SQ(z_col_y));
     mag_sq = z_col_x;
-    mag_sq = SQ(z_col_z) + mag_sq;
+    mag_sq = FMADD(z_col_z, z_col_z, mag_sq);
     if (mag_sq > 0.0f) {
         f64 e = __frsqrte(mag_sq);
-        e = 0.5 * e * -(((f64) mag_sq * (e * e)) - 3.0);
-        e = 0.5 * e * -(((f64) mag_sq * (e * e)) - 3.0);
-        e = 0.5 * e * -(((f64) mag_sq * (e * e)) - 3.0);
+        e = 0.5 * e * -FMSUB((f64) mag_sq, e * e, 3.0);
+        e = 0.5 * e * -FMSUB((f64) mag_sq, e * e, 3.0);
+        e = 0.5 * e * -FMSUB((f64) mag_sq, e * e, 3.0);
         tmp = (f32) ((f64) mag_sq * e);
         mag_sq = tmp;
     }
@@ -234,9 +234,9 @@ static inline f32 sqrtf_store(f32 x, volatile f32* y)
 {
     if (x > 0.0f) {
         f64 guess = __frsqrte((f64) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         *y = (f32) (x * guess);
         return *y;
     }
@@ -299,38 +299,38 @@ void lbBgFlash_80021410(IKState* data)
         f32 x;
 
         nx = *(f32*) &axis;
-        dot = -((nz * data->pos1.z) +
-                ((nx * data->pos1.x) + (ny * data->pos1.y)));
+        dot = FNMADD(nz, data->pos1.z,
+                     FMADD(nx, data->pos1.x, ny * data->pos1.y));
 
         x = data->pos4.x;
 
-        d = -(dot + ((data->pos4.z * nz) + ((x * nx) + (data->pos4.y * ny))));
-        data->pos4.x = (d * nx) + x;
-        data->pos4.y = (d * ny) + data->pos4.y;
-        data->pos4.z = (d * nz) + data->pos4.z;
+        d = -(dot + FMADD(data->pos4.z, nz, FMADD(x, nx, data->pos4.y * ny)));
+        data->pos4.x = FMADD(d, nx, x);
+        data->pos4.y = FMADD(d, ny, data->pos4.y);
+        data->pos4.z = FMADD(d, nz, data->pos4.z);
 
         {
             f32 x = data->pos0.x;
             d = -(dot +
-                  ((data->pos0.z * nz) + ((x * nx) + (data->pos0.y * ny))));
-            data->pos0.x = (d * nx) + x;
+                  FMADD(data->pos0.z, nz, FMADD(x, nx, data->pos0.y * ny)));
+            data->pos0.x = FMADD(d, nx, x);
         }
-        data->pos0.y = (d * ny) + data->pos0.y;
-        data->pos0.z = (d * nz) + data->pos0.z;
+        data->pos0.y = FMADD(d, ny, data->pos0.y);
+        data->pos0.z = FMADD(d, nz, data->pos0.z);
 
         {
             f32 x = data->pos1.x;
             d = -(dot +
-                  ((data->pos1.z * nz) + ((x * nx) + (data->pos1.y * ny))));
-            data->pos1.x = (d * nx) + x;
+                  FMADD(data->pos1.z, nz, FMADD(x, nx, data->pos1.y * ny)));
+            data->pos1.x = FMADD(d, nx, x);
         }
-        data->pos1.y = (d * ny) + data->pos1.y;
-        data->pos1.z = (d * nz) + data->pos1.z;
+        data->pos1.y = FMADD(d, ny, data->pos1.y);
+        data->pos1.z = FMADD(d, nz, data->pos1.z);
     }
 
     pDiff = lbVector_Diff(&data->pos0, &data->pos1, &diff_pos0_pos1);
-    dot = (axis.z * pDiff->z) + ((axis.x * pDiff->x) + (axis.y * pDiff->y));
-    sin_val = sqrtf_store(1.0f - (dot * dot), &sin_mag);
+    dot = FMADD(axis.z, pDiff->z, FMADD(axis.x, pDiff->x, axis.y * pDiff->y));
+    sin_val = sqrtf_store(FNMSUB(dot, dot, 1.0f), &sin_mag);
     data->len0 = data->len0 * sin_val;
 
     lbVector_Diff(&data->pos4, &data->pos0, &temp_delta);
