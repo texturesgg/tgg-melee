@@ -35,12 +35,13 @@ static void commonCall(Fighter* fp)
 {
     ftCommon_InitGrab(
         fp, 0,
-        (fp->dmg.x1830_percent * p_ftCommonData->released_inputs) +
-            (p_ftCommonData->x65C *
-                 (p_ftCommonData->x660 - Player_GetHandicap(fp->player_idx)) +
-             p_ftCommonData->x658 +
-             p_ftCommonData->x664 * (p_ftCommonData->pressed_inputs -
-                                     (Player_80033BB8(fp->player_idx) + 1))));
+        FMADD(fp->dmg.x1830_percent, p_ftCommonData->released_inputs,
+              FMADD(p_ftCommonData->x65C,
+                    p_ftCommonData->x660 - Player_GetHandicap(fp->player_idx),
+                    p_ftCommonData->x658) +
+                  p_ftCommonData->x664 *
+                      (p_ftCommonData->pressed_inputs -
+                       (Player_80033BB8(fp->player_idx) + 1))));
 }
 
 void ftCo_800C4550(Fighter_GObj* gobj)
