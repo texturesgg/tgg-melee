@@ -95,10 +95,10 @@ float logf(float x)
 
             H = F32_BIT_CAST(raw_fM) - F32_BIT_CAST(raw_fm);
             H = H * __one_over_F[m];
-            h2_poly = H * H * (H * *(float*) &coef[1] + *(float*) &coef[0]);
-            return (LN2 * (float) E + __ln_F[m]) + (H + h2_poly);
+            h2_poly = H * H * FMADD(H, *(float*) &coef[1], *(float*) &coef[0]);
+            return FMADD(LN2, (float) E, __ln_F[m]) + (H + h2_poly);
         }
-        return LN2 * (float) E + __ln_F[m];
+        return FMADD(LN2, (float) E, __ln_F[m]);
     }
     case EXP_MASK: {
         if (*(u32*) &x & MANT_MASK) {
