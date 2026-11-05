@@ -1066,7 +1066,7 @@ bool ftCo_800A1F98(int x, float y)
     if (y < slope) {
         return true;
     }
-    if (y < intercept * x + slope) {
+    if (y < FMADD(intercept, x, slope)) {
         return true;
     }
     return false;
@@ -1543,8 +1543,8 @@ s32 ftCo_800A2C80(Fighter* fp)
         ax = bottom_x;
         ay = bottom_y;
     }
-    ex = 1000.0f * dir.x + ax;
-    ey = 1000.0f * dir.y + ay;
+    ex = FMADD(1000.0f, dir.x, ax);
+    ey = FMADD(1000.0f, dir.y, ay);
     line_id = -1;
     blocked = 0;
     result =
@@ -4183,12 +4183,12 @@ void ftCo_800A8940(Fighter* fp)
     rnd2 = HSD_Randf();
     width = island->pos1.x - island->pos0.x;
     if (width > 10.0) {
-        px = (width - 10.0) * rnd2 + (5.0 + chosen->pos0.x);
+        px = FMADD(width - 10.0, rnd2, 5.0 + chosen->pos0.x);
     } else {
-        px = width * rnd2 + chosen->pos0.x;
+        px = FMADD(width, rnd2, chosen->pos0.x);
     }
     blocked = 0;
-    py = rnd2 * (island->pos1.y - island->pos0.y) + chosen->pos0.y;
+    py = FMADD(rnd2, island->pos1.y - island->pos0.y, chosen->pos0.y);
     line_id = -1;
     {
         f32 bottom = py - 100.0f;
@@ -5115,7 +5115,7 @@ bool ftCo_800AAF48(Fighter* fp)
             {
                 continue;
             }
-            if (dy < 2.0F * temp_r29->x558 + temp_r29->x568 &&
+            if (dy < FMADD(2.0F, temp_r29->x558, temp_r29->x568) &&
                 dx < 5.0F * temp_r29->x564)
             {
                 fp->cpu.x60 = 0x12C;
@@ -5148,7 +5148,7 @@ bool ftCo_800AAF48(Fighter* fp)
             {
                 continue;
             }
-            if (dy < 2.0F * temp_r29->x558 + temp_r29->x568 &&
+            if (dy < FMADD(2.0F, temp_r29->x558, temp_r29->x568) &&
                 dx < 5.0F * temp_r29->x564)
             {
                 fp->cpu.x60 = 0x12C;
@@ -5659,11 +5659,11 @@ void ftCo_800AC5A0(Fighter* fp)
         float kb_x = fp->x8c_kb_vel.x;
         float kb_y = fp->x8c_kb_vel.y;
         float kb_mag;
-        kb_mag = kb_x * kb_x + (
 #ifdef MUST_MATCH
-                                   kb_mag =
+        kb_mag = kb_x * kb_x + (kb_mag = kb_y * kb_y);
+#else
+        kb_mag = FMADD(kb_x, kb_x, kb_y * kb_y);
 #endif
-                                       kb_y * kb_y);
         kb_mag = sqrtf(kb_mag);
         if (!ftCo_IsNearlyZero(kb_mag)) {
             float x = kb_x * (1.0F / kb_mag);
@@ -7367,9 +7367,9 @@ void ftCo_800B0AF4(Fighter* fp)
         data->rtrigger = data->x448->x5;
         if (fp->x2225_b3) {
             fp->cur_pos.x =
-                0.95 * fp->cur_pos.x + 0.05 * data->x448->cur_pos.x;
+                FMADD(0.95, fp->cur_pos.x, 0.05 * data->x448->cur_pos.x);
             fp->cur_pos.y =
-                0.95 * fp->cur_pos.y + 0.05 * data->x448->cur_pos.y;
+                FMADD(0.95, fp->cur_pos.y, 0.05 * data->x448->cur_pos.y);
             if (fp->motion_id != ftPp_MS_SpecialLw &&
                 fp->motion_id != ftPp_MS_SpecialAirLw)
             {
