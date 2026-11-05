@@ -1658,8 +1658,8 @@ float grIceMt_801F993C(int under_id, int upper_id)
     }
     HSD_ASSERT(2722, under_ix<ICEMT_FIELD_MAX);
 
-    return -((y * icemt_field[upper_ix].x8) -
-             (y * icemt_field[under_ix].x4 + yakumono_param->x40));
+    return FNMSUB(y, icemt_field[upper_ix].x8,
+                  FMADD(y, icemt_field[under_ix].x4, yakumono_param->x40));
 }
 
 bool grIceMt_801F9ACC(struct grIceMt_GObj9_GObj10_UnderUpperIdPair* ids_,
@@ -1843,7 +1843,7 @@ void grIceMt_801FA0BC(struct grIceMt_GObj9_GObj10_UnderUpperIdPair* ids)
         HSD_ASSERT (2884, mgobj);
         jobj = mgobj->hsd_obj;
         HSD_ASSERT(2886, jobj);
-        HSD_JObjSetTranslateY(jobj, -20.0f * Ground_801C0498() + frame);
+        HSD_JObjSetTranslateY(jobj, FMADD(-20.0f, Ground_801C0498(), frame));
         Ground_801C3214(ids->under);
         Ground_UpdateMapColl(mgobj);
         Ground_801C32AC(ids->under);

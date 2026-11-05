@@ -851,7 +851,7 @@ void grGreatBay_801F5E28(HSD_GObj* gobj)
         } else {
             factor = grGb_804D69E0.x0->floatfloor_slant_reb_rate;
         }
-        gp->u.greatbay3.xD8 += delta * factor;
+        FMADD_ASSIGN(gp->u.greatbay3.xD8, delta, factor);
 
         delta = gp->u.greatbay3.xD0 - gp->u.greatbay3.xDC;
         if (-gp->u.greatbay3.xDC * delta < 0.0f) {
@@ -859,7 +859,7 @@ void grGreatBay_801F5E28(HSD_GObj* gobj)
         } else {
             factor = grGb_804D69E0.x0->floatfloor_slide_reb_rate;
         }
-        gp->u.greatbay3.xDC += delta * factor;
+        FMADD_ASSIGN(gp->u.greatbay3.xDC, delta, factor);
 
         delta = gp->u.greatbay3.xD4 - gp->u.greatbay3.xE0;
         if (delta < 0.0f) {
@@ -867,7 +867,7 @@ void grGreatBay_801F5E28(HSD_GObj* gobj)
         } else {
             factor = grGb_804D69E0.x0->floatfloor_down_up_rate;
         }
-        gp->u.greatbay3.xE0 += delta * factor;
+        FMADD_ASSIGN(gp->u.greatbay3.xE0, delta, factor);
 
         HSD_JObjSetRotationZ(jobj, gp->u.greatbay3.xD8);
         HSD_JObjSetTranslateX(jobj, gp->u.greatbay3.translation.x +
@@ -909,13 +909,13 @@ void grGreatBay_801F60C4(void* user_data, int joint_id, CollData* coll,
             }
             rot_amount =
                 t * (0.017453292f *
-                     (coll_x50 * grGb_804D69E0.x0->floatfloor_slant_mul +
-                      grGb_804D69E0.x0->floatfloor_slant_add));
+                     FMADD(coll_x50, grGb_804D69E0.x0->floatfloor_slant_mul,
+                           grGb_804D69E0.x0->floatfloor_slant_add));
             disp_amount =
-                t * (coll_x50 * grGb_804D69E0.x0->floatfloor_slide_mul +
-                     grGb_804D69E0.x0->floatfloor_slide_add);
-            y_amount = coll_x50 * grGb_804D69E0.x0->floatfloor_down_mul +
-                       grGb_804D69E0.x0->floatfloor_down_add;
+                t * FMADD(coll_x50, grGb_804D69E0.x0->floatfloor_slide_mul,
+                          grGb_804D69E0.x0->floatfloor_slide_add);
+            y_amount = FMADD(coll_x50, grGb_804D69E0.x0->floatfloor_down_mul,
+                             grGb_804D69E0.x0->floatfloor_down_add);
             if (dx < 0.0f) {
                 gp->u.greatbay3.translation.z += rot_amount;
                 {
