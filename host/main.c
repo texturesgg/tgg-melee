@@ -172,6 +172,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    host_replay_open();
     host_input_script_open();
     host_clock_init();
     host_os_init();

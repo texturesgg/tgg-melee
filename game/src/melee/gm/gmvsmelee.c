@@ -25,6 +25,9 @@
 #include <melee/lb/types.h>
 #include <melee/lb/lbtime.h>
 #include <melee/mn/types.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 
 /* 1A5360 */ static u8 findSmallestLoser(MatchEnd*);
 /* 4807B0 */ CSSData gmVsMelee_CssData;
@@ -224,6 +227,7 @@ static void gmVsMelee_BootMatch(void)
         fprintf(stderr, "TGG_BOOT_MATCH: want <p1>,<p2>,<stage>[,<p3>[,<p4>]]\n");
         exit(1);
     }
+    host_replay_rules(&vs->start);
 
     /* What the character and stage selects do when they leave */
     cache = &lbDvd_GetPreloadCacheScene()->game_cache;
@@ -354,6 +358,7 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
     gm_80167BC8(vs);
 #ifdef TARGET_PC
     gmVsMelee_ApplyHostRules(vs);
+    host_replay_rules(&vs->start);
 #endif
     start->rules = vs->start.rules;
 

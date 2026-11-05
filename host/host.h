@@ -116,6 +116,20 @@ bool host_synctest_enabled(void);
 /* Prints the synctest summary, if it ran. */
 void host_synctest_report(void);
 
+/* replay.c */
+/* TGG_REPLAY=<file.slp>: plays a Slippi replay's match and compares each
+ * frame with the console's (replay.c has the details). Reads the replay and
+ * sets TGG_BOOT_MATCH; must run before the game boots. */
+bool host_replay_open(void);
+bool host_replay_enabled(void);
+struct StartMeleeData;
+/* Sets the match's rules and players from the replay. */
+void host_replay_rules(struct StartMeleeData* start);
+/* After the game reads its controllers: sets the replay's inputs. */
+void host_replay_pad(void);
+/* After a logic frame: compares the fighters with the replay. */
+void host_replay_frame_end(void);
+
 /* dol.c */
 /* Copies what the game keeps in its executable (the fonts) from the disc's
  * main.dol. */

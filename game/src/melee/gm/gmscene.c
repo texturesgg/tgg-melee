@@ -320,6 +320,9 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         for (i = 0; i < pad_queue_count; i++) {
             HSD_PerfSetStartTime();
             lb_800198E0();
+#ifdef TARGET_PC
+            host_replay_pad();
+#endif
             if (DbLevel >= DbLKind_DebugRom) {
                 gm_801A4970(&temp_r25->unk_10.db_input);
             }
@@ -361,6 +364,7 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
             lbAudioAx_80027DF8();
 #ifdef TARGET_PC
             host_sim_step(pc_sim_step);
+            host_replay_frame_end();
 #else
             if (temp_r25->unk_10.pre_gobj_proc != NULL) {
                 temp_r25->unk_10.pre_gobj_proc();

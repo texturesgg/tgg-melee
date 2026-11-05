@@ -241,6 +241,7 @@ add_executable(tgg-melee
     host/main.c
     host/parallel.c
     host/paths.c
+    host/replay.c
     host/sdk/audio.c
     host/sdk/clock.cpp
     host/sdk/gx.cpp
