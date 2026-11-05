@@ -49,10 +49,12 @@ static inline float melee_sqrtf_steps(float x, int steps)
     }
     const double xd = x;
     double g = melee_frsqrte(xd);
-    for (int i = 0; i < steps; i++) {
-        const double gg = g * g;
-        const double h = 0.5 * g;
-        g = h * __builtin_fma(-xd, gg, 3.0);
+    /* Written out, as the console has them */
+    g = (0.5 * g) * __builtin_fma(-xd, g * g, 3.0);
+    g = (0.5 * g) * __builtin_fma(-xd, g * g, 3.0);
+    g = (0.5 * g) * __builtin_fma(-xd, g * g, 3.0);
+    if (steps > 3) {
+        g = (0.5 * g) * __builtin_fma(-xd, g * g, 3.0);
     }
     return (float) (xd * g);
 }
