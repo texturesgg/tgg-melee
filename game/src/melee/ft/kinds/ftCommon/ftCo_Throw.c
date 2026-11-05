@@ -561,7 +561,8 @@ void ftCo_800DDDE4(Fighter_GObj* gobj, Fighter_GObj* gobj2, bool arg)
         if (arg) {
             vec.x =
                 FMADD(fp4->facing_dir, fp4->x1A70.z * fp4->x34_scale.y, vec.x);
-            /// Fused on the console, where the compound assignment matches
+            /// Fused as on the console, whose build needs the compound
+            /// assignment
 #ifdef TARGET_PC
             vec.y = FMADD(fp4->x1A70.y, fp4->x34_scale.y, vec.y);
 #else

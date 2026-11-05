@@ -182,7 +182,7 @@ void ftCo_Fall_Anim_Inner(Fighter_GObj* gobj, f32* mv_x4,
         var_f0 = 0.0F;
     }
 
-    /// Fused on the console, where the compound assignment matches
+    /// Fused as on the console, whose build needs the compound assignment
 #ifdef TARGET_PC
     *mv_x4 = FMADD(p_ftCommonData->x448, var_f0 - *mv_x4, *mv_x4);
 #else

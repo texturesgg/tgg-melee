@@ -85,7 +85,7 @@ void ftCo_8009F834(Fighter_GObj* gobj, int arg1, enum Fighter_Part part,
         spA8.y = FMADD(2.0f * arg6->y, rand_val - 0.5f, spA8.y);
         rand_val = HSD_Randf();
         z_spread = 2.0f * arg6->z;
-        /// Fused on the console, where the compound assignment matches
+        /// Fused as on the console, whose build needs the compound assignment
 #ifdef TARGET_PC
         spA8.z = FMADD(z_spread, rand_val - 0.5f, spA8.z);
 #else

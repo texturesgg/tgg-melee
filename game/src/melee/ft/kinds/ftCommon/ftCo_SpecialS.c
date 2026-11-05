@@ -42,7 +42,7 @@ static void doEnter(Fighter_GObj* gobj)
 {
     u8 _[8];
     Fighter* fp = gobj->user_data;
-    /// Fused on the console, where the compound assignment matches
+    /// Fused as on the console, whose build needs the compound assignment
 #ifdef TARGET_PC
     fp->gr_vel = FMADD(
         -(fp->gr_vel * (1 - fp->co_attrs.specials_ground_speed_retention)),

@@ -127,7 +127,8 @@ void ftCo_800DC920(Fighter_GObj* arg0, Fighter_GObj* gobj)
             lb_8000B1CC(temp_r28, NULL, &sp4C);
             sp4C.x = FMADD(var_r30->facing_dir,
                            var_r30->x1A70.z * var_r30->x34_scale.y, sp4C.x);
-            /// Fused on the console, where the compound assignment matches
+            /// Fused as on the console, whose build needs the compound
+            /// assignment
 #ifdef TARGET_PC
             sp4C.y = FMADD(var_r30->x1A70.y, var_r30->x34_scale.y, sp4C.y);
 #else

@@ -979,8 +979,7 @@ void ftCommon_8007E3EC(HSD_GObj* gobj)
         sp10.x -= fp->x1A7C.x;
         sp10.y -= fp->x1A7C.y;
         sp10.z -= fp->x1A7C.z;
-        /// The console fuses these; its build needs the compound assignments
-        /// to match.
+        /// Fused as on the console, whose build needs the compound assignments
 #ifdef TARGET_PC
         fp->x1A7C.x = FMADD(sp10.x, fp->x1A6C, fp->x1A7C.x);
         fp->x1A7C.y = FMADD(sp10.y, fp->x1A6C, fp->x1A7C.y);
