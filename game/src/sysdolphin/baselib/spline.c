@@ -32,9 +32,7 @@ static inline void splGetCardinalPoint(Vec3* p, Vec3* cp, f32 tension, f32 u)
 {
     f32 u2 = u * u;
     f32 u3 = u2 * u;
-    // negated on its own: the console adds it to the product (fneg, fmadds)
-    f32 neg_u3 = -u3;
-    f32 car0 = tension * (FMADD(2.0F, u2, neg_u3) - u);
+    f32 car0 = tension * (FADD_MUL(-u3, 2.0F, u2) - u);
     f32 car1 = FMADD((2.0F - tension), u3, ((tension - 3.0F) * u2)) + 1.0F;
     f32 car2 =
         FMADD(tension, u,
@@ -170,9 +168,9 @@ static inline f32 spl_IterateSimpsonsMiddle(const f32 coeffs[5], const f32 dx,
     s32 i;
     for (i = 2; i <= 8; ++i) {
         if (!(i & 1)) {
-            var_f24 = FMADD(4.0F, splArcLengthPolynomial(coeffs, t), var_f24);
+            FMADD_ASSIGN(var_f24, 4.0F, splArcLengthPolynomial(coeffs, t));
         } else {
-            var_f24 = FMADD(2.0F, splArcLengthPolynomial(coeffs, t), var_f24);
+            FMADD_ASSIGN(var_f24, 2.0F, splArcLengthPolynomial(coeffs, t));
         }
         t += dx;
     }
