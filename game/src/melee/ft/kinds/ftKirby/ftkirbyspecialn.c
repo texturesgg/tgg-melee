@@ -223,7 +223,8 @@ void ftKb_SpecialN_800F5B5C(Fighter_GObj* gobj, Vec3* output)
     Fighter* fp = getFighterPlus(gobj);
     ftKb_DatAttrs* da = fp->dat_attrs;
     *output = fp->cur_pos;
-    output->x += da->specialn_x_offset_inhaled * fp->facing_dir;
+    output->x =
+        FMADD(da->specialn_x_offset_inhaled, fp->facing_dir, output->x);
     output->y += da->specialn_y_offset_inhaled;
 }
 

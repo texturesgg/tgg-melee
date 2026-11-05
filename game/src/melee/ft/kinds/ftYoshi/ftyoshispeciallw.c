@@ -32,7 +32,7 @@ void fn_8012E644(Fighter_GObj* gobj)
     PAD_STACK(4);
 
     lb_8000B1CC(fp->parts[FtPart_TransN].joint, NULL, &transn_pos);
-    star_pos.x = (-1.0f * da->speciallw_star_offset.x) + transn_pos.x;
+    star_pos.x = FMADD(-1.0f, da->speciallw_star_offset.x, transn_pos.x);
     star_pos.y = transn_pos.y + da->speciallw_star_offset.y;
     star_pos.z = transn_pos.z;
     it_802B2FC8(gobj, &star_pos, -1.0f);
