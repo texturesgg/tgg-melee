@@ -41,9 +41,9 @@ static inline float my_sqrtf(float x)
     volatile float y;
     if (x > 0) {
         double guess = __frsqrte((double) x);
-        guess = .5 * guess * (3.0 - guess * guess * x);
-        guess = .5 * guess * (3.0 - guess * guess * x);
-        guess = .5 * guess * (3.0 - guess * guess * x);
+        guess = .5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = .5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = .5 * guess * FNMSUB(guess * guess, x, 3.0);
         y = (float) (x * guess);
         return y;
     }
@@ -55,13 +55,13 @@ static inline float my_sqrtf_accurate(float x)
     volatile float y;
     if (x > 0.0f) {
         double guess = __frsqrte((double) x); // returns an approximation to
-        guess =
-            0.5 * guess * (3.0 - guess * guess * x); // now have 12 sig bits
-        guess =
-            0.5 * guess * (3.0 - guess * guess * x); // now have 24 sig bits
-        guess =
-            0.5 * guess * (3.0 - guess * guess * x); // now have 32 sig bits
-        guess = 0.5 * guess * (3.0 - guess * guess * x); // extra iteration
+        guess = 0.5 * guess *
+                FNMSUB(guess * guess, x, 3.0); // now have 12 sig bits
+        guess = 0.5 * guess *
+                FNMSUB(guess * guess, x, 3.0); // now have 24 sig bits
+        guess = 0.5 * guess *
+                FNMSUB(guess * guess, x, 3.0); // now have 32 sig bits
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0); // extra iteration
         y = (float) (x * guess);
         return y;
     }

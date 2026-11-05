@@ -45,11 +45,11 @@ static inline float my_sqrtf(float x)
         // returns an approximation to
         f64 guess = __frsqrte(x);
         // now have 12 sig bits
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         // now have 24 sig bits
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         // now have 32 sig bits
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         y = x * guess;
         return y;
     }

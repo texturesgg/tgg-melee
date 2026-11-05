@@ -731,10 +731,10 @@ static inline float sqrtf_accurate_store(float x, volatile float* y)
 {
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         *y = (float) (x * guess);
         return *y;
     }
@@ -803,10 +803,10 @@ static inline float sqrtf_accurate_sp18(float x)
 
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         y[1] = (float) (x * guess);
         return y[1];
     }
@@ -883,10 +883,10 @@ static inline float sqrtf_accurate_local(float x)
 
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         y = (float) (x * guess);
         return y;
     }

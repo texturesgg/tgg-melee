@@ -496,9 +496,9 @@ static inline float itzako_sqrtf(float x)
 
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         y = (float) (x * guess);
         return y;
     }
