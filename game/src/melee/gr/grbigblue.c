@@ -30,16 +30,6 @@
 #include <sysdolphin/baselib/memory.h>
 #include <sysdolphin/baselib/random.h>
 
-/// x += a * b and x -= a * b, fused: the console keeps the compound
-/// assignment, which MWCC allocates differently from x = FMADD(a, b, x)
-#ifdef TARGET_PC
-#define FMADD_TO(x, a, b) ((x) = FMADD(a, b, x))
-#define FNMSUB_TO(x, a, b) ((x) = FNMSUB(a, b, x))
-#else
-#define FMADD_TO(x, a, b) ((x) += (a) * (b))
-#define FNMSUB_TO(x, a, b) ((x) -= (a) * (b))
-#endif
-
 typedef struct grBb_LineIds {
     s32 v[32];
 } grBb_LineIds;
@@ -1363,11 +1353,11 @@ void fn_801E8560(void* user_data, int joint_id, CollData* coll, int coll_x50,
         }
 
         if (pos.x < coll->cur_pos.x) {
-            FMADD_TO(gp->u.bigblue.x0_u.x0_s.data[active_joint].x24, dist,
-                     (f32) coll_x50 / 1000.0F);
+            FMADD_ASSIGN(gp->u.bigblue.x0_u.x0_s.data[active_joint].x24, dist,
+                         (f32) coll_x50 / 1000.0F);
         } else {
-            FMADD_TO(gp->u.bigblue.x0_u.x0_s.data[active_joint].x28, dist,
-                     (f32) coll_x50 / 1000.0F);
+            FMADD_ASSIGN(gp->u.bigblue.x0_u.x0_s.data[active_joint].x28, dist,
+                         (f32) coll_x50 / 1000.0F);
         }
 
         gp->u.bigblue.x0_u.x0_s.data[active_joint].x2C++;
@@ -3785,8 +3775,8 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
 
     /* Height/bounce simulation */
     if (!LANE(gp, lane).x0.x0.direction) {
-        FMADD_TO(LANE(gp, lane).gravity, yakumono_param->x48,
-                 Ground_801C0498());
+        FMADD_ASSIGN(LANE(gp, lane).gravity, yakumono_param->x48,
+                     Ground_801C0498());
         LANE(gp, lane).height += LANE(gp, lane).gravity;
 
         if (LANE(gp, lane).height > 0.0F) {
@@ -3835,11 +3825,11 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
     }
 
     /* Heading target interpolation */
-    FMADD_TO(LANE(gp, lane).amplitude, yakumono_param->x3C,
-             heading_val - LANE(gp, lane).amplitude);
+    FMADD_ASSIGN(LANE(gp, lane).amplitude, yakumono_param->x3C,
+                 heading_val - LANE(gp, lane).amplitude);
 
     /* Rotation angle update */
-    FMADD_TO(LANE(gp, lane).rotation, 0.017453292F, yakumono_param->x40);
+    FMADD_ASSIGN(LANE(gp, lane).rotation, 0.017453292F, yakumono_param->x40);
     if (LANE(gp, lane).rotation > M_TAU) {
         LANE(gp, lane).rotation =
             (f32) ((f64) LANE(gp, lane).rotation - M_TAU);
@@ -3864,11 +3854,11 @@ void grBigBlue_801ED694(Ground_GObj* gobj, s32 lane)
             LANE(gp, lane).x0.x0.direction = 0;
         } else {
             if (-F32_MAX != ground_y) {
-                FNMSUB_TO(LANE(gp, lane).angular_velocity, 3.0F,
-                          yakumono_param->x80 * Ground_801C0498());
+                FNMSUB_ASSIGN(LANE(gp, lane).angular_velocity, 3.0F,
+                              yakumono_param->x80 * Ground_801C0498());
             } else {
-                FNMSUB_TO(LANE(gp, lane).angular_velocity, yakumono_param->x80,
-                          Ground_801C0498());
+                FNMSUB_ASSIGN(LANE(gp, lane).angular_velocity,
+                              yakumono_param->x80, Ground_801C0498());
             }
 
             /* Lateral position += angular velocity */

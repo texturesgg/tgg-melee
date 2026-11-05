@@ -29,14 +29,6 @@
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/spline.h>
 
-/// x += a * b, fused: the console keeps the compound assignment, which MWCC
-/// allocates differently from x = FMADD(a, b, x)
-#ifdef TARGET_PC
-#define FMADD_TO(x, a, b) ((x) = FMADD(a, b, x))
-#else
-#define FMADD_TO(x, a, b) ((x) += (a) * (b))
-#endif
-
 static struct grKongo_YakumonoParam* yakumono_param;
 /* 1D7700 */ static void fn_801D7700(void* user_data, int joint_id,
                                      CollData* coll, int coll_x50,
@@ -1103,7 +1095,7 @@ void fn_801D7700(void* user_data, int joint_id, CollData* coll, int coll_x50,
                     idx2 = 14;
                 }
 
-                FMADD_TO(grKg_803E188C[idx2].unk10, 0.017453292F,
+                FMADD_ASSIGN(grKg_803E188C[idx2].unk10, 0.017453292F,
                          yakumono_param->unkA4);
             }
         }

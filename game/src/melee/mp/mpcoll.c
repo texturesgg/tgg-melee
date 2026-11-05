@@ -642,14 +642,8 @@ void mpColl_LoadECB(CollData* coll)
 
 static inline void Vec2_Interpolate(float time, Vec2* dest, Vec2* src)
 {
-#ifdef TARGET_PC
-    dest->x = FMADD(time, src->x - dest->x, dest->x);
-    dest->y = FMADD(time, src->y - dest->y, dest->y);
-#else
-    // Written with FMADD, MWCC loads dest before src
-    dest->x += time * (src->x - dest->x);
-    dest->y += time * (src->y - dest->y);
-#endif
+    FMADD_ASSIGN(dest->x, time, src->x - dest->x);
+    FMADD_ASSIGN(dest->y, time, src->y - dest->y);
 }
 
 void mpCollInterpolateECB(CollData* coll, float time)

@@ -27,14 +27,6 @@
 #include <sysdolphin/baselib/psstructs.h>
 #include <sysdolphin/baselib/spline.h>
 
-/// x + a * b with a * b fused: FMADD(a, b, x) where MWCC needs x written
-/// first to fuse the same product
-#ifdef TARGET_PC
-#define ADD_FMADD(x, a, b) FMADD(a, b, x)
-#else
-#define ADD_FMADD(x, a, b) ((x) + (a) * (b))
-#endif
-
 /* 1F2B58 */ static void fn_801F2B58(void* user_data, int joint_id,
                                      CollData* coll, int coll_x50,
                                      mpLib_GroundEnum ground_kind,
@@ -1114,10 +1106,9 @@ void grMuteCity_801F0D20(Ground_GObj* gobj)
     gp->u.mutecity.xE4 = sp28;
     gp->u.mutecity.xF0 = sp1C;
     lbVector_Diff(&sp1C, &sp28, &sp10);
-    mpLineSetPos(0x33, ADD_FMADD(sp28.x, 0.35f, sp10.x),
-                 ADD_FMADD(sp28.y, 0.35f, sp10.y),
-                 ADD_FMADD(sp28.x, 0.65f, sp10.x),
-                 ADD_FMADD(sp28.y, 0.65f, sp10.y));
+    mpLineSetPos(
+        0x33, FADD_MUL(sp28.x, 0.35f, sp10.x), FADD_MUL(sp28.y, 0.35f, sp10.y),
+        FADD_MUL(sp28.x, 0.65f, sp10.x), FADD_MUL(sp28.y, 0.65f, sp10.y));
     mpLib_80055E24(4);
     mpLib_8005667C(4);
 }
