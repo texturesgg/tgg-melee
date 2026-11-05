@@ -90,6 +90,8 @@ float sqrt(double);
 float sqrtf(float);
 void __sinit_trigf_c(void);
 
+#ifndef TARGET_PC
+/* On PC it's melee_fmodf (host/compat/melee_math.h) */
 static inline float fmodf(float a, float b)
 {
     s64 quotient;
@@ -100,5 +102,6 @@ static inline float fmodf(float a, float b)
     quotient = a / b;
     return a - b * quotient;
 }
+#endif
 
 #endif
