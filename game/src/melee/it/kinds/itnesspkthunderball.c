@@ -311,11 +311,13 @@ void itNesspkthunderball_UnkMotion0_Phys(Item_GObj* gobj)
 
             if (angle >= MTXDegToRad(45.0f)) {
                 if (cross.z > 0.0f) {
-                    ip->xDD4_itemVar.pkthunder.angles[0] +=
-                        MTXDegToRad(attr->x10_PKTHUNDER_TURN_RADIUS);
+                    ip->xDD4_itemVar.pkthunder.angles[0] =
+                        FMADD(attr->x10_PKTHUNDER_TURN_RADIUS, 0.01745329252f,
+                              ip->xDD4_itemVar.pkthunder.angles[0]);
                 } else if (cross.z < 0.0f) {
-                    ip->xDD4_itemVar.pkthunder.angles[0] -=
-                        MTXDegToRad(attr->x10_PKTHUNDER_TURN_RADIUS);
+                    ip->xDD4_itemVar.pkthunder.angles[0] =
+                        FNMSUB(attr->x10_PKTHUNDER_TURN_RADIUS, 0.01745329252f,
+                               ip->xDD4_itemVar.pkthunder.angles[0]);
                 }
             }
             if (angle < MTXDegToRad(45.0f)) {
