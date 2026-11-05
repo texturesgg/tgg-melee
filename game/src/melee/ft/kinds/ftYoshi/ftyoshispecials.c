@@ -559,8 +559,8 @@ void ftYs_SpecialAirSLoop_1_Anim(Fighter_GObj* gobj)
     ftYs_SpecialS_UpdateLoop1Rotation(fp, attributes);
 
     {
-        f32 total =
-            ABS(fp->mv.ys.specials.x10) + 0.7F * ABS(fp->mv.ys.specials.x10);
+        f32 total = FADD_MUL(ABS(fp->mv.ys.specials.x10), 0.7F,
+                             ABS(fp->mv.ys.specials.x10));
         ftYs_SpecialS_UpdateLoop1Rotation2(fp, &angle, total);
     }
 

@@ -76,8 +76,8 @@ void ftSk_SpecialS_80110490(Fighter* fp)
         v8 = 1;
     }
 
-    fp->mv.sk.specials.x14 +=
-        COMMON_DATA_F32[275] * (v8 - fp->mv.sk.specials.x14);
+    FMADD_ASSIGN(fp->mv.sk.specials.x14, COMMON_DATA_F32[275],
+                 v8 - fp->mv.sk.specials.x14);
 }
 
 void ftSk_SpecialS_80110610(HSD_GObj* gobj, s32 arg1, float arg2)

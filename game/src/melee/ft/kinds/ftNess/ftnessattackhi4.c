@@ -291,7 +291,7 @@ bool ftNs_AttackHi4_YoyoCheckNoObstruct(HSD_GObj* gobj)
         sp14 = fp->u.ns.yoyo_hitbox_pos;
         sp20 = sp14;
         sp20.y += fp->x34_scale.y;
-        sp14.y += -1.0f * fp->x34_scale.y;
+        FMADD_ASSIGN(sp14.y, -1.0f, fp->x34_scale.y);
         if ((ftNs_AttackHi4_YoyoCheckEnvColl(gobj, &sp20, &sp14, 1.5f) &
              Collide_FloorPush) != 0)
         {
@@ -661,7 +661,7 @@ void ftNs_AttackHi4_Anim(HSD_GObj* gobj)
                  0) &&
                 (sp24 = fighter_data2->u.ns.yoyo_hitbox_pos, sp18 = sp24,
                  sp18.y += fighter_data2->x34_scale.y,
-                 sp24.y += -1.0f * fighter_data2->x34_scale.y,
+                 FMADD_ASSIGN(sp24.y, -1.0f, fighter_data2->x34_scale.y),
                  (((ftNs_AttackHi4_YoyoCheckEnvColl(gobj, &sp18, &sp24, 1.5f) &
                     Collide_FloorPush) == 0) == 0)))
             {
