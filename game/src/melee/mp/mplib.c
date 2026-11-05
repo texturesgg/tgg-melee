@@ -45,6 +45,14 @@
 #include <sysdolphin/baselib/tev.h>
 #include <sysdolphin/baselib/texp.h>
 
+/// x + a * b with a * b fused: FMADD(a, b, x) where MWCC needs x written
+/// first to fuse the same product
+#ifdef TARGET_PC
+#define ADD_FMADD(x, a, b) FMADD(a, b, x)
+#else
+#define ADD_FMADD(x, a, b) ((x) + (a) * (b))
+#endif
+
 #define LINEID_CHECK(line, line_id)                                           \
     do {                                                                      \
         if ((line_id) == -1 || (line_id) >= mpLib_804D64B4->line_count)       \
@@ -1046,18 +1054,18 @@ static void mpRemap2d(float* x_out, float* y_out, float ax0, float ay0,
     dy = ay1 - ay0;
     apx = px - ax0;
     apy = py - ay0;
-    dist2 = (dy * dy) + (dx * dx);
+    dist2 = FMADD(dy, dy, dx * dx);
     if (ABS(dist2) > 0.0001) {
         // how far along line a is point p
-        double t = (dy * apy + dx * apx) / dist2;
+        double t = FMADD(dy, apy, dx * apx) / dist2;
         if (t > 1.0) {
             t = 1.0;
         } else if (t < 0.0) {
             t = 0.0;
         }
 
-        *x_out = px + (1.0 - t) * (bx0 - ax0) + t * (bx1 - ax1);
-        *y_out = py + (1.0 - t) * (by0 - ay0) + t * (by1 - ay1);
+        *x_out = FMADD(t, bx1 - ax1, FMADD(1.0 - t, bx0 - ax0, px));
+        *y_out = FMADD(t, by1 - ay1, FMADD(1.0 - t, by0 - ay0, py));
     } else {
         *x_out = px + (bx0 - ax0) + (bx1 - ax0);
         *y_out = py + (by0 - ay0) + (by1 - ay0);
@@ -1399,7 +1407,7 @@ bool mpLineIntersection(float a0x, float a0y, float a1x, float a1y, float b0x,
         double d0x = b0x - a0x;
         double aw = a1x - a0x;
         double d0y = b0y - a0y;
-        double hs_b0_a = (aw * d0y) - (ah * d0x);
+        double hs_b0_a = FMSUB(aw, d0y, ah * d0x);
         double d1y;
         double d1x;
         double det;
@@ -1417,7 +1425,7 @@ bool mpLineIntersection(float a0x, float a0y, float a1x, float a1y, float b0x,
         d1x = b1x - a1x;
         d1y = b1y - a1y;
 
-        hs_b1_a = (aw * d1y) - (ah * d1x);
+        hs_b1_a = FMSUB(aw, d1y, ah * d1x);
         if (hs_b1_a > 0.0) {
             if (hs_b1_a > 0.1) {
                 return false;
@@ -1430,7 +1438,7 @@ bool mpLineIntersection(float a0x, float a0y, float a1x, float a1y, float b0x,
             return false;
         }
 
-        det = (d0x * d1y) - (d0y * d1x);
+        det = FMSUB(d0x, d1y, d0y * d1x);
         if (det < hs_b0_a) {
             if (det < hs_b1_a) {
                 return false;
@@ -1446,15 +1454,15 @@ bool mpLineIntersection(float a0x, float a0y, float a1x, float a1y, float b0x,
         if (!((bw == 0.0 && bh == 0.0) || (b1_below_a && b2_above_a) ||
               (hs_b0_a >= 0.0 && b2_above_a)))
         {
-            double area = (bw * ah) - (bh * aw);
+            double area = FMSUB(bw, ah, bh * aw);
 
             if (ABS(area) > 0.0001F) {
                 double t =
-                    ((bw * d0y) - (bh * d0x)) / area; // barycentric weight
+                    FMSUB(bw, d0y, bh * d0x) / area; // barycentric weight
                 if (t > 0.0) {
                     if (t < 1.0) {
-                        *int_x = (aw * t) + a0x;
-                        *int_y = (ah * t) + a0y;
+                        *int_x = FMADD(aw, t, a0x);
+                        *int_y = FMADD(ah, t, a0y);
                     } else {
                         *int_x = a1x;
                         *int_y = a1y;
@@ -1508,7 +1516,7 @@ bool mpLineIntersectionH(float* int_x, float* int_y, float a0x, float a0y,
     if (ABS(dby) < 0.0001) {
         return false;
     }
-    new_x = dbx / dby * (a0y - b0y) + b0x;
+    new_x = FMADD(dbx / dby, a0y - b0y, b0x);
     dx = new_x - min_ax;
     if (dx < 0.0) {
         if (dx < -0.1) {
@@ -1810,7 +1818,8 @@ bool mpCheckFloorRemap(float ax, float ay, float bx, float by, float y_offset,
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
 
-                        if (dx * (int_x - old_x) + dy * (int_y - old_y) < 0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -1845,7 +1854,9 @@ bool mpCheckFloorRemap(float ax, float ay, float bx, float by, float y_offset,
                     dy2 = SQ(int_y - old_y);
                     dist2 = dx2 + dy2;
 
-                    if (dx * (int_x - old_x) + dy * (int_y - old_y) < 0.0F) {
+                    if (ADD_FMADD(dx * (int_x - old_x), dy, int_y - old_y) <
+                        0.0F)
+                    {
                         dist2 = -dist2;
                     }
 
@@ -2098,8 +2109,8 @@ bool mpCheckCeilingRemap(float ax, float ay, float bx, float by, Vec3* vec_out,
                         dx2 = SQ(int_x - old_x);
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
-                        if ((dx * (int_x - old_x)) + (dy * (int_y - old_y)) <
-                            0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -2137,8 +2148,8 @@ bool mpCheckCeilingRemap(float ax, float ay, float bx, float by, Vec3* vec_out,
                         dx2 = SQ(int_x - old_x);
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
-                        if ((dx * (int_x - old_x)) + (dy * (int_y - old_y)) <
-                            0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -2224,7 +2235,7 @@ bool mpLineIntersectionV(float* int_x, float* int_y, float a0x, float a0y,
     if (ABS(dbx) < 0.0001) {
         return false;
     }
-    new_y = (dby / dbx * (a0x - b0x)) + b0y;
+    new_y = FMADD(dby / dbx, a0x - b0x, b0y);
     dy = new_y - min_ay;
     if (dy < 0.0) {
         if (dy < -0.1) {
@@ -2459,8 +2470,8 @@ bool mpCheckLeftWallRemap(float ax, float ay, float bx, float by,
                         dx2 = SQ(int_x - old_x);
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
-                        if ((dx * (int_x - old_x)) + (dy * (int_y - old_y)) <
-                            0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -2499,8 +2510,8 @@ bool mpCheckLeftWallRemap(float ax, float ay, float bx, float by,
                         dx2 = SQ(int_x - old_x);
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
-                        if ((dx * (int_x - old_x)) + (dy * (int_y - old_y)) <
-                            0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -2767,8 +2778,8 @@ bool mpCheckRightWallRemap(float ax, float ay, float bx, float by,
                         dx2 = SQ(int_x - old_x);
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
-                        if ((dx * (int_x - old_x)) + (dy * (int_y - old_y)) <
-                            0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -2807,8 +2818,8 @@ bool mpCheckRightWallRemap(float ax, float ay, float bx, float by,
                         dx2 = SQ(int_x - old_x);
                         dy2 = SQ(int_y - old_y);
                         dist2 = dx2 + dy2;
-                        if ((dx * (int_x - old_x)) + (dy * (int_y - old_y)) <
-                            0.0F)
+                        if (ADD_FMADD(dx * (int_x - old_x), dy,
+                                      int_y - old_y) < 0.0F)
                         {
                             dist2 = -dist2;
                         }
@@ -2926,13 +2937,13 @@ bool mpLib_800511A4_RightWall(float ax, float ay, float bx, float by, float cx,
                     vdx = x0 - x;
                     vdy = y0 - y;
 
-                    if (SQ(vdx) + SQ(vdy) > 0.001F) {
+                    if (ADD_FMADD(SQ(vdx), vdy, vdy) > 0.001F) {
                         if (mpLineIntersection(cx, cy, dx, dy, x, y, x0, y0,
                                                &int_x, &int_y))
                         {
                             dist2 = SQ(int_x - x1) + SQ(int_y - y1);
-                            if ((vdx * (int_x - x1)) + (vdy * (int_y - y1)) <
-                                0.0F)
+                            if (ADD_FMADD(vdx * (int_x - x1), vdy,
+                                          int_y - y1) < 0.0F)
                             {
                                 dist2 = -dist2;
                             }
@@ -2958,13 +2969,13 @@ bool mpLib_800511A4_RightWall(float ax, float ay, float bx, float by, float cx,
                     vdx = x0 - x;
                     vdy = y0 - y;
 
-                    if (SQ(vdx) + SQ(vdy) > 0.001F) {
+                    if (ADD_FMADD(SQ(vdx), vdy, vdy) > 0.001F) {
                         if (mpLineIntersection(cx, cy, dx, dy, x, y, x0, y0,
                                                &int_x, &int_y))
                         {
                             dist2 = SQ(int_x - x1) + SQ(int_y - y1);
-                            if ((vdx * (int_x - x1)) + (vdy * (int_y - y1)) <
-                                0.0F)
+                            if (ADD_FMADD(vdx * (int_x - x1), vdy,
+                                          int_y - y1) < 0.0F)
                             {
                                 dist2 = -dist2;
                             }
@@ -3066,13 +3077,13 @@ bool mpLib_800515A0_LeftWall(float a0x, float a0y, float a1x, float a1y,
                     vdx = x0 - x;
                     vdy = y0 - y;
 
-                    if (SQ(vdx) + SQ(vdy) > 0.001F) {
+                    if (ADD_FMADD(SQ(vdx), vdy, vdy) > 0.001F) {
                         if (mpLineIntersection(b0x, b0y, b1x, b1y, x, y, x0,
                                                y0, &int_x, &int_y))
                         {
                             dist2 = SQ(int_x - x1) + SQ(int_y - y1);
-                            if ((vdx * (int_x - x1)) + (vdy * (int_y - y1)) <
-                                0.0F)
+                            if (ADD_FMADD(vdx * (int_x - x1), vdy,
+                                          int_y - y1) < 0.0F)
                             {
                                 dist2 = -dist2;
                             }
@@ -3099,13 +3110,13 @@ bool mpLib_800515A0_LeftWall(float a0x, float a0y, float a1x, float a1y,
                     vdx = x0 - x;
                     vdy = y0 - y;
 
-                    if (SQ(vdx) + SQ(vdy) > 0.001F) {
+                    if (ADD_FMADD(SQ(vdx), vdy, vdy) > 0.001F) {
                         if (mpLineIntersection(b0x, b0y, b1x, b1y, x, y, x0,
                                                y0, &int_x, &int_y))
                         {
                             dist2 = SQ(int_x - x1) + SQ(int_y - y1);
-                            if ((vdx * (int_x - x1)) + (vdy * (int_y - y1)) <
-                                0.0F)
+                            if (ADD_FMADD(vdx * (int_x - x1), vdy,
+                                          int_y - y1) < 0.0F)
                             {
                                 dist2 = -dist2;
                             }
@@ -3190,7 +3201,7 @@ int mpLib_8005199C_Floor(Vec3* vec, int joint_id_skip, int joint_id_only)
                         if (ABS(x1 - x0) > 0.0001) {
                             float dx = x1 - x0;
                             float dy = y1 - y0;
-                            if (y >= dy / dx * (x - x0) + y0) {
+                            if (y >= FMADD(dy / dx, x - x0, y0)) {
                                 line_id = line - groundCollLine;
                                 goto end;
                             }
@@ -4751,17 +4762,17 @@ void mpLib_80055E9C(int joint_id)
         m1_3 = mtx[1][3];
         v = &groundCollVtx[joint->inner->vtx_start];
         for (i = 0; i < vtx_count; i++, v++) {
-            v->pos.x = v->base_pos.x * m0_0 + m0_3;
-            v->pos.y = v->base_pos.y * m0_0 + m1_3;
+            v->pos.x = FMADD(v->base_pos.x, m0_0, m0_3);
+            v->pos.y = FMADD(v->base_pos.y, m0_0, m1_3);
         }
         joint->bounding_min.x =
-            (joint->inner->left_bound * m0_0 + m0_3) - 30.0F;
+            FMADD(joint->inner->left_bound, m0_0, m0_3) - 30.0F;
         joint->bounding_min.y =
-            (joint->inner->bottom_bound * m0_0 + m1_3) - 30.0F;
+            FMADD(joint->inner->bottom_bound, m0_0, m1_3) - 30.0F;
         joint->bounding_max.x =
-            30.0F + (joint->inner->right_bound * m0_0 + m0_3);
+            30.0F + FMADD(joint->inner->right_bound, m0_0, m0_3);
         joint->bounding_max.y =
-            30.0F + (joint->inner->top_bound * m0_0 + m1_3);
+            30.0F + FMADD(joint->inner->top_bound, m0_0, m1_3);
         joint->flags |= CollJoint_B8;
         goto after0;
     }
@@ -5200,9 +5211,9 @@ bool mpLib_80056C54(int line_id, Vec3* pos, int* line_id_out, Vec3* vec_out,
                 *vec_out = cur_pos;
             } else {
                 float t = distance / dist;
-                vec_out->x = (t * (vtx_pos.x - cur_pos.x)) + cur_pos.x;
-                vec_out->y = (t * (vtx_pos.y - cur_pos.y)) + cur_pos.y;
-                vec_out->z = (t * (vtx_pos.z - cur_pos.z)) + cur_pos.z;
+                vec_out->x = FMADD(t, vtx_pos.x - cur_pos.x, cur_pos.x);
+                vec_out->y = FMADD(t, vtx_pos.y - cur_pos.y, cur_pos.y);
+                vec_out->z = FMADD(t, vtx_pos.z - cur_pos.z, cur_pos.z);
             }
         } else {
             *vec_out = vtx_pos;
