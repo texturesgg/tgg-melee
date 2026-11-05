@@ -223,7 +223,7 @@ static inline f32 sq(f32 x)
 static inline f32 vec2DSqDist(f32 x, f32 y)
 {
     f32 ret;
-    ret = (x * x) + (y * y);
+    ret = FMADD(x, x, y * y);
     return ret;
 }
 
