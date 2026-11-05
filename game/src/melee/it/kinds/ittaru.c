@@ -107,14 +107,7 @@ void it_802874F0(Item_GObj* gobj)
                 var_f1 = -var_f1;
             }
             if (var_f1 < attr->x2C) {
-#ifdef TARGET_PC
-                // FMADD's expansion would change MWCC's register allocation
-                // here
-                ip->xDD4_itemVar.taru.xDE4 =
-                    FMADD(temp_f2, attr->x24, ip->xDD4_itemVar.taru.xDE4);
-#else
-                ip->xDD4_itemVar.taru.xDE4 += temp_f2 * attr->x24;
-#endif
+                FMADD_ASSIGN(ip->xDD4_itemVar.taru.xDE4, temp_f2, attr->x24);
             }
         } else {
             temp_f1 = ip->xDD4_itemVar.taru.xDE4;

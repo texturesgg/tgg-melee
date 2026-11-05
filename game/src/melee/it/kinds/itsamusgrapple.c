@@ -1413,12 +1413,7 @@ bool it_802BA194(ItemLink* link, Vec3* pos, itSamusGrappleAttributes* attrs,
         f32 dx = iter->coll_data.cur_pos.x - iter->coll_data.last_pos.x;
         f32 dz = iter->coll_data.cur_pos.z - iter->coll_data.last_pos.z;
         remaining = dz - iter->vel.z;
-#ifdef TARGET_PC
-        // FMADD's expansion would change MWCC's register allocation here
-        iter->vel.x = FMADD(0.12, dx - iter->vel.x, iter->vel.x);
-#else
-        iter->vel.x += 0.12 * (dx - iter->vel.x);
-#endif
+        FMADD_ASSIGN(iter->vel.x, 0.12, (dx - iter->vel.x));
         iter->vel.z = FMADD(0.12, remaining, iter->vel.z);
         iter = iter->prev;
     }

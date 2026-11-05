@@ -490,13 +490,8 @@ s32 it_802BF4A0(ItemLink* link, Vec3* target, itYoyoAttributes* attrs,
     next = link->next;
 
     if (ABS(link->vel.x) < attrs->x2C_UNK3_MOD) {
-#ifdef TARGET_PC
-        // FMADD's expansion would change MWCC's register allocation here
-        link->vel.x =
-            FMADD(attrs->x28_YOYO_PULL_STRENGTH, ip->facing_dir, link->vel.x);
-#else
-        link->vel.x += attrs->x28_YOYO_PULL_STRENGTH * ip->facing_dir;
-#endif
+        FMADD_ASSIGN(link->vel.x, attrs->x28_YOYO_PULL_STRENGTH,
+                     ip->facing_dir);
     } else {
         link->vel.x = attrs->x2C_UNK3_MOD * ip->facing_dir;
     }
