@@ -29,7 +29,6 @@ typedef struct itYoyoAttributes {
     HSD_Joint* x50_string_joint;
     HSD_Joint* x54_yoyo_joint;
     HSD_MatAnimJoint* x58_yoyo_matanim;
-    s32 x5C_UNK7;
 } itYoyoAttributes;
 
 #endif

@@ -416,7 +416,6 @@ typedef struct itLinkBombAttributes {
     /* x28 */ f32 x28;
     /* x2C */ f32 x2C;
     /* x30 */ f32 x30;
-    /* x28 */ f32 vel[3];
 } itLinkBombAttributes;
 
 typedef struct {
@@ -626,9 +625,6 @@ typedef struct itSamusBombAttributes {
     /* +4 */ f32 x4;
     /* +8 */ f32 x8;
     /* +C */ f32 xC;
-    /* +10 */ f32 x10;
-    /* +14 */ f32 x14;
-    /* +18 */ f32 x18;
 } itSamusBombAttributes;
 
 typedef struct itSamusBomb_ItemVars {
@@ -741,8 +737,6 @@ typedef struct itSamusMissileAttributes {
     /* +2C */ f32 x2C;
     /* +30 */ f32 x30;
     /* +34 */ f32 x34;
-    /* +38 */ f32 x38;
-    /* +3C */ f32 x3C;
 } itSamusMissileAttributes;
 
 typedef struct itSamusMissile_ItemVars {

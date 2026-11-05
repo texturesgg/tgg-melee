@@ -368,8 +368,9 @@ union ItemSpecialAttributes {
     itMewtwoShadowball_DatAttrs
         mewtwo_shadowball DAT_IF(Article::kind == 112 || Article::kind == 144);
     itMsBomb_Attrs ms_bomb DAT_IF(Article::kind == 19);
-    itNessPKFirepillarAttributes
-        ness_pk_firepillar DAT_IF(Article::kind == 66 || Article::kind == 67);
+    itNessPKFireAttributes ness_pk_fire DAT_IF(Article::kind == 66);
+    itNessPKFirepillarAttributes ness_pk_firepillar DAT_IF(Article::kind ==
+                                                           67);
     itNokoNoko_DatAttrs noko_noko DAT_IF(Article::kind == 211);
     itOctarockAttributes octarock DAT_IF(Article::kind == 45);
     itOldkuriAttributes oldkuri DAT_IF(Article::kind == 43 ||

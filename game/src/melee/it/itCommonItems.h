@@ -1381,10 +1381,6 @@ typedef struct itMewtwoShadowball_DatAttrs {
     f32 x24;
     f32 x28;
     f32 x2C;
-    f32 x30;
-    f32 x34;
-    f32 x38;
-    f32 x3C;
 } itMewtwoShadowball_DatAttrs;
 
 typedef struct itPokemonSpawn_DatAttrs {
@@ -1642,6 +1638,11 @@ typedef struct itMDisableAttributes {
 typedef struct itMDisable_ItemVars {
     Fighter_GObj* owner;
 } itMDisable_ItemVars;
+
+typedef struct itNessPKFireAttributes {
+    /*  +0  */ float x0;
+    /*  +4  */ float x4;
+} itNessPKFireAttributes;
 
 typedef struct itNessPKFirepillarAttributes {
     /*  +0  */ float x0;
