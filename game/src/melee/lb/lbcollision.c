@@ -316,8 +316,7 @@ bool lbColl_80005C44(const Vec3* arg0, const Vec3* arg1, const Vec3* arg2,
     d2_z = sp38.z - sp2C.z;
 
     {
-        float d1_dot_d1 =
-            FMADD(d1.z, d1.z, FMADD(d1.x, d1.x, d1.y * d1.y));
+        float d1_dot_d1 = FMADD(d1.z, d1.z, FMADD(d1.x, d1.x, d1.y * d1.y));
         float d1_dot_d2 = FMADD(d1.z, d2_z, FMADD(d1.x, d2_x, d1.y * d2_y));
         float scale;
 
@@ -626,8 +625,8 @@ bool lbColl_80006094(Vec3* arg0, Vec3* arg1, Vec3* arg2, Vec3* arg3,
                             FMADD(d1_z, offset_delta_z,
                                   FMADD(d1_x, offset_delta_x,
                                         d1_y * offset_delta_y));
-                        denom = FMSUB(d1_len_sq, d2_len_sq,
-                                      d1_dot_d2 * d1_dot_d2);
+                        denom =
+                            FMSUB(d1_len_sq, d2_len_sq, d1_dot_d2 * d1_dot_d2);
 
                         {
                             float arg5_scl;
@@ -730,11 +729,13 @@ bool lbColl_80006094(Vec3* arg0, Vec3* arg1, Vec3* arg2, Vec3* arg3,
                                 } else {
                                     arg4_scl =
                                         FMSUB(d1_dot_d2, d2_dot_offset_delta,
-                                              d2_len_sq * d1_dot_offset_delta) /
+                                              d2_len_sq *
+                                                  d1_dot_offset_delta) /
                                         denom;
                                     arg5_scl =
                                         FMSUB(d1_len_sq, d2_dot_offset_delta,
-                                              d1_dot_d2 * d1_dot_offset_delta) /
+                                              d1_dot_d2 *
+                                                  d1_dot_offset_delta) /
                                         denom;
                                     if (arg4_scl > 1.0 || arg4_scl < 0.0 ||
                                         arg5_scl > 1.0 || arg5_scl < 0.0)
@@ -937,16 +938,16 @@ bool lbColl_800067F8(Vec3* a, Vec3* b, Vec3* c, Vec3* d, Vec3* e, Vec3* f,
                         diff_dc.x = d_x - c1.x;
                         diff_dc.y = d_y - c1_y;
 
-                        sqdist2_ba = FMADD(diff_ba.x, diff_ba.x,
-                                           diff_ba.y * diff_ba.y);
-                        sqdist2_dc = FMADD(diff_dc.x, diff_dc.x,
-                                           diff_dc.y * diff_dc.y);
-                        dot2_diff_ba_dc = FMADD(diff_ba.x, diff_dc.x,
-                                                diff_ba.y * diff_dc.y);
+                        sqdist2_ba =
+                            FMADD(diff_ba.x, diff_ba.x, diff_ba.y * diff_ba.y);
+                        sqdist2_dc =
+                            FMADD(diff_dc.x, diff_dc.x, diff_dc.y * diff_dc.y);
+                        dot2_diff_ba_dc =
+                            FMADD(diff_ba.x, diff_dc.x, diff_ba.y * diff_dc.y);
                         diff_ac_x = a1.x - c1.x;
 
-                        dot2_diff_dc_ac = FMADD(diff_dc.x, diff_ac_x,
-                                                diff_dc.y * diff_ac_y);
+                        dot2_diff_dc_ac =
+                            FMADD(diff_dc.x, diff_ac_x, diff_dc.y * diff_ac_y);
 
                         {
                             y_product = diff_ba.y * diff_ac_y;
@@ -1047,9 +1048,10 @@ bool lbColl_800067F8(Vec3* a, Vec3* b, Vec3* c, Vec3* d, Vec3* e, Vec3* f,
                                 scl_e = FMSUB(dot2_diff_ba_dc, dot2_diff_dc_ac,
                                               sqdist2_dc * dot2_diff_ba_ac) /
                                         determinant;
-                                scl_f = FMSUB(sqdist2_ba, dot2_diff_dc_ac,
-                                              dot2_diff_ba_dc * dot2_diff_ba_ac) /
-                                        determinant;
+                                scl_f =
+                                    FMSUB(sqdist2_ba, dot2_diff_dc_ac,
+                                          dot2_diff_ba_dc * dot2_diff_ba_ac) /
+                                    determinant;
                                 if ((scl_e > 1.0) || (scl_e < 0.0) ||
                                     (scl_f > 1.0) || (scl_f < 0.0))
                                 {
@@ -1278,8 +1280,7 @@ bool lbColl_80006E58(Vec3* hit_start, Vec3* hit_end, Vec3* hurt_start,
     hurt_len_sq = axis.y * axis.y;
     hurt_len_sq = FMADD(axis.x, axis.x, hurt_len_sq);
     hurt_len_sq = FMADD(axis.z, axis.z, hurt_len_sq);
-    closest_denom =
-        FMSUB(hit_len_sq, hurt_len_sq, segment_dot * segment_dot);
+    closest_denom = FMSUB(hit_len_sq, hurt_len_sq, segment_dot * segment_dot);
     (void) hit_len_sq;
     if (approximatelyZero(hurt_len_sq)) {
         if (approximatelyZero(hit_len_sq)) {
@@ -1324,9 +1325,9 @@ bool lbColl_80006E58(Vec3* hit_start, Vec3* hit_end, Vec3* hurt_start,
                     float dot;
 
                     a2 = *hit_start;
-                    dot = FMADD(d1.z, c3.z - a2.z,
-                                FMADD(d1.x, c3.x - a2.x,
-                                      d1.y * (c3.y - a2.y)));
+                    dot =
+                        FMADD(d1.z, c3.z - a2.z,
+                              FMADD(d1.x, c3.x - a2.x, d1.y * (c3.y - a2.y)));
                     hurt_param_from_hit_start =
                         -dot /
                         FMADD(d1.z, d1.z, FMADD(d1.x, d1.x, d1.y * d1.y));
@@ -1349,9 +1350,9 @@ bool lbColl_80006E58(Vec3* hit_start, Vec3* hit_end, Vec3* hurt_start,
                 d1.z = hurt_end_z - hurt_start->z;
                 {
                     b0 = *hit_end;
-                    dot = FMADD(d1.z, c2.z - b0.z,
-                                FMADD(d1.x, c2.x - b0.x,
-                                      d1.y * (c2.y - b0.y)));
+                    dot =
+                        FMADD(d1.z, c2.z - b0.z,
+                              FMADD(d1.x, c2.x - b0.x, d1.y * (c2.y - b0.y)));
                     hurt_param_from_hit_end =
                         -dot /
                         FMADD(d1.z, d1.z, FMADD(d1.x, d1.x, d1.y * d1.y));
