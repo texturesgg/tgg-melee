@@ -25,7 +25,6 @@
 #define tanf melee_tanf
 #define logf melee_logf
 #define frexp melee_frexp
-#define sqrtf melee_sqrtf
 
 float melee_powf(float x, float y);
 float melee_expf(float x);
@@ -38,8 +37,37 @@ float melee_cosf(float x);
 float melee_tanf(float x);
 float melee_logf(float x);
 double melee_frexp(double x, int* exponent);
-float melee_sqrtf(float x);
-float melee_sqrtf_accurate(float x);
 double melee_frsqrte(double x);
+
+/* The console's sqrtf (MSL/math_ppc.h), inlined as it is there: frsqrte's
+ * estimate refined by Newton steps in double precision, each
+ * (0.5 * g) * (3.0 - x * (g * g)) with the subtraction fused (fnmsub). */
+static inline float melee_sqrtf_steps(float x, int steps)
+{
+    if (!(x > 0.0f)) {
+        return x;
+    }
+    const double xd = x;
+    double g = melee_frsqrte(xd);
+    for (int i = 0; i < steps; i++) {
+        const double gg = g * g;
+        const double h = 0.5 * g;
+        g = h * __builtin_fma(-xd, gg, 3.0);
+    }
+    return (float) (xd * g);
+}
+
+static inline float melee_sqrtf(float x)
+{
+    return melee_sqrtf_steps(x, 3);
+}
+
+/* MSL/math_ppc.h's sqrtf_accurate: one more step */
+static inline float melee_sqrtf_accurate(float x)
+{
+    return melee_sqrtf_steps(x, 4);
+}
+
+#define sqrtf melee_sqrtf
 
 #endif

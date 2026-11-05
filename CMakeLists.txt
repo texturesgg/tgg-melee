@@ -67,19 +67,21 @@ target_include_directories(melee BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/host
 # undefined: float/int pointer punning, signed wraparound, and locals read
 # before assignment. These keep GCC from exploiting it.
 #
-# The GameCube compiler fuses a multiply and the add or subtract that uses it
-# into one instruction, rounded once (fmadds), across statements too: a product
-# kept in a local still fuses. -ffp-contract=fast does the same, which matches
-# console replays much longer than fusing within one expression (=on) does,
-# though GCC doesn't pick exactly the same pairs everywhere. FMA instructions
-# make every fused result the same on every CPU, which netplay needs. The port
-# needs an x86-64 CPU with FMA (Intel Haswell, AMD Piledriver and later);
-# main() says so on one without.
+# Floating-point math matches the console's bit for bit. The GameCube compiler
+# fuses some multiply-adds into one instruction, rounded once (fmadds); the
+# source marks each of those with FMADD and its siblings (Runtime/platform.h),
+# and GCC fuses nothing else (-ffp-contract=off). Nor does it vectorize, which
+# the console doesn't either and which would hide the operations from
+# scripts/fp-parity.py, the check of each function against the console's. FMA
+# instructions make every fused result the same on every CPU. The port needs
+# an x86-64 CPU with FMA (Intel Haswell, AMD Piledriver and later); main()
+# says so on one without.
 target_compile_options(melee PRIVATE
     -fno-strict-aliasing
     -fwrapv
     -ftrivial-auto-var-init=zero
-    -ffp-contract=fast
+    -ffp-contract=off
+    -fno-tree-vectorize
     -fno-fast-math)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     target_compile_options(melee PRIVATE -mfma)

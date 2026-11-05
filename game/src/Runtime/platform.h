@@ -208,4 +208,30 @@ typedef bool (*Predicate)(void);
 #define SCRIPT_PTR(cmd, field) ((cmd)->field)
 #endif
 
+/// @def FMADD
+/// @def FMSUB
+/// @def FNMSUB
+/// @def FNMADD
+/// A multiply and an add the console compiled into one fused instruction,
+/// rounded once, named after it: FMADD(a, b, c) is a * b + c (fmadd/fmadds),
+/// FMSUB is a * b - c, FNMSUB is c - a * b (fnmsub, -(a * b - c)), FNMADD is
+/// -(a * b + c). The console build gets the plain expression, which compiles to
+/// the same instruction; the PC fuses exactly these and nothing else
+/// (-ffp-contract=off), in the expression's precision, so its frames match the
+/// console's on every CPU and compiler.
+#ifdef TARGET_PC
+#define TGG_FMA_(a, b, c)                                                      \
+    _Generic((a) * (b) + (c), float: __builtin_fmaf, default: __builtin_fma)(   \
+        (a), (b), (c))
+#define FMADD(a, b, c) TGG_FMA_((a), (b), (c))
+#define FMSUB(a, b, c) TGG_FMA_((a), (b), -(c))
+#define FNMSUB(a, b, c) TGG_FMA_(-(a), (b), (c))
+#define FNMADD(a, b, c) (-TGG_FMA_((a), (b), (c)))
+#else
+#define FMADD(a, b, c) ((a) * (b) + (c))
+#define FMSUB(a, b, c) ((a) * (b) - (c))
+#define FNMSUB(a, b, c) ((c) - (a) * (b))
+#define FNMADD(a, b, c) (-((a) * (b) + (c)))
+#endif
+
 #endif
