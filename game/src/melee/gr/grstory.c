@@ -277,7 +277,8 @@ void grStory_801E3418(Ground_GObj* gobj)
             it_802D8618(i, &pos, temp_r29, 25.0F * i);
 
             // Jitter the vertical position of the each subsequent shy guy
-            pos.y = 3.0F * frand_amp1() + yakumono_param->vpos[spawn_pattern];
+            pos.y =
+                FMADD(3.0F, frand_amp1(), yakumono_param->vpos[spawn_pattern]);
         }
     }
 }
