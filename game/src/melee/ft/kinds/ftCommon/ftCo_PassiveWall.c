@@ -100,7 +100,7 @@ void ftCo_800C1E64(Fighter_GObj* gobj, int msid, int timer, int vel_y_exponent,
                       (1 << 0) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 10),
                       NULL, &ef_pos);
         fp->cur_pos.x =
-            -(fp->x68C_transNPos.z * -fp->facing_dir - pos_x_offset);
+            FNMSUB(fp->x68C_transNPos.z, -fp->facing_dir, pos_x_offset);
     }
     ft_80081F2C(gobj);
     ft_800881D8(fp, fp->ft_data->x4C_sfx->x24, 0x7F, 0x40);

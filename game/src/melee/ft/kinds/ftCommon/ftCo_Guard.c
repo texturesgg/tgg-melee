@@ -176,8 +176,15 @@ void ftCo_80091BC4(Fighter* fp)
     if (stick_mag > 1) {
         stick_mag = 1;
     }
+    /// Fused on the console, where the compound assignment matches
+#ifdef TARGET_PC
+    fp->mv.co.guard.x4 =
+        FMADD(p_ftCommonData->x44C, stick_mag - fp->mv.co.guard.x4,
+              fp->mv.co.guard.x4);
+#else
     fp->mv.co.guard.x4 +=
         p_ftCommonData->x44C * (stick_mag - fp->mv.co.guard.x4);
+#endif
 }
 
 static inline float inlineB0(Fighter* fp)
