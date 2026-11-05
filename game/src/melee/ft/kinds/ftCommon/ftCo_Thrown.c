@@ -52,8 +52,13 @@ void ftCo_800DE508(Fighter_GObj* gobj)
 
     lb_8000B1CC(fp->parts[ftParts_GetBoneIndex(fp, FtPart_XRotN)].joint, NULL,
                 &pos);
-    pos.x = (fp->facing_dir * (fp->x1A70.z * fp->x34_scale.y)) + pos.x;
+    pos.x = FMADD(fp->facing_dir, fp->x1A70.z * fp->x34_scale.y, pos.x);
+    /// Fused on the console, where the compound assignment matches
+#ifdef TARGET_PC
+    pos.y = FMADD(fp->x1A70.y, fp->x34_scale.y, pos.y);
+#else
     pos.y += fp->x1A70.y * fp->x34_scale.y;
+#endif
     pos.z = 0.0f;
     fp->cur_pos = pos;
 }

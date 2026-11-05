@@ -559,8 +559,14 @@ void ftCo_800DDDE4(Fighter_GObj* gobj, Fighter_GObj* gobj2, bool arg)
         fp4->x2226_b2 = 0;
         HSD_JObjSetTranslate(jobj2, &fp4->x2174);
         if (arg) {
-            vec.x += fp4->facing_dir * (fp4->x1A70.z * fp4->x34_scale.y);
+            vec.x =
+                FMADD(fp4->facing_dir, fp4->x1A70.z * fp4->x34_scale.y, vec.x);
+            /// Fused on the console, where the compound assignment matches
+#ifdef TARGET_PC
+            vec.y = FMADD(fp4->x1A70.y, fp4->x34_scale.y, vec.y);
+#else
             vec.y += fp4->x1A70.y * fp4->x34_scale.y;
+#endif
             vec.z = 0.0f;
         }
         cd = &fp4->coll_data;

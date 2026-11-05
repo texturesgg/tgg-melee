@@ -42,8 +42,15 @@ static void doEnter(Fighter_GObj* gobj)
 {
     u8 _[8];
     Fighter* fp = gobj->user_data;
+    /// Fused on the console, where the compound assignment matches
+#ifdef TARGET_PC
+    fp->gr_vel = FMADD(
+        -(fp->gr_vel * (1 - fp->co_attrs.specials_ground_speed_retention)),
+        ft_GetGroundFrictionMultiplier(fp), fp->gr_vel);
+#else
     fp->gr_vel +=
         -(fp->gr_vel * (1 - fp->co_attrs.specials_ground_speed_retention)) *
         ft_GetGroundFrictionMultiplier(fp);
+#endif
     ftData_SpecialS[fp->kind](gobj);
 }
