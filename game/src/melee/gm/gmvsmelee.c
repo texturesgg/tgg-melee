@@ -121,8 +121,9 @@ void gmVsMelee_ResetKOCounts(void)
 /// the menus, as the character and stage selects would leave it, with the
 /// TGG_VS_* rules on top. A player is a character's name or CharacterKind
 /// number, and `:cpu` or `:cpu<level>` (1 to 9, default 9) makes it a CPU
-/// instead of a human on the controller of its number. The stage is a StKind
-/// number, as for TGG_FORCE_STAGE.
+/// instead of a human on the controller of its number. `:c<n>` (0 to 5) picks
+/// costume n (costume 0 past the character's last), before or after `:cpu`.
+/// The stage is a StKind number, as for TGG_FORCE_STAGE.
 static const struct {
     const char* name;
     CharacterKind ckind;
@@ -176,15 +177,22 @@ static bool gmVsMelee_ParseBootPlayer(const char* text,
         }
     }
     player->slot_type = Gm_PKind_Human;
-    if (colon != NULL) {
-        if (strncmp(colon, ":cpu", 4) != 0) {
+    while (colon != NULL) {
+        if (strncmp(colon, ":cpu", 4) == 0) {
+            player->slot_type = Gm_PKind_Cpu;
+            player->cpu_level =
+                colon[4] != ':' && colon[4] != '\0' ? atoi(colon + 4) : 9;
+            if (player->cpu_level < 1 || player->cpu_level > 9) {
+                return false;
+            }
+        } else if (colon[1] == 'c' && colon[2] >= '0' && colon[2] <= '5' &&
+                   (colon[3] == ':' || colon[3] == '\0'))
+        {
+            player->color = colon[2] - '0';
+        } else {
             return false;
         }
-        player->slot_type = Gm_PKind_Cpu;
-        player->cpu_level = colon[4] != '\0' ? atoi(colon + 4) : 9;
-        if (player->cpu_level < 1 || player->cpu_level > 9) {
-            return false;
-        }
+        colon = strchr(colon + 1, ':');
     }
     return true;
 }

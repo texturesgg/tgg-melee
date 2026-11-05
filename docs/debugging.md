@@ -218,7 +218,9 @@ TGG_BOOT_MATCH=fox,marth,31 tgg mod dev
 A fighter is a character name (`fox`, `falco`, `marth`, `puff`, `doc`, `ganon`, `popo` and
 the rest) or its `CharacterKind` number (`melee/ft/forward.h`). It is a human on the
 controller of its number, or a CPU with `:cpu` after it (`fox:cpu`) and a level from 1 to 9
-(`fox:cpu5`, level 9 otherwise). A third and fourth fighter can follow the stage:
+(`fox:cpu5`, level 9 otherwise). `:c<n>` picks costume n, 0 to 5 in the order the character
+select has them (`puff:c2`, `puff:cpu:c3`); past the character's last costume it's costume 0.
+A third and fourth fighter can follow the stage:
 `fox,marth,31,falco,peach`. The `TGG_VS_*` rules above apply, so
 `TGG_VS_MODE=1 TGG_VS_STOCKS=1` is a one-stock match. A fresh home works too: it makes its
 save without a button press.
