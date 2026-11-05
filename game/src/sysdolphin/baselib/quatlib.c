@@ -81,10 +81,10 @@ s32 HSD_QuatLib_8037EC4C(Quaternion* p, Quaternion* q, Quaternion* out)
     f32 z;
     f32 w;
 
-    x = q->w * p->x + p->w * q->x + (p->y * q->z - q->y * p->z);
-    y = q->w * p->y + p->w * q->y + (q->x * p->z - p->x * q->z);
-    z = q->w * p->z + p->w * q->z + (p->x * q->y - q->x * p->y);
-    w = p->w * q->w - (p->z * q->z + (p->x * q->x + p->y * q->y));
+    x = FMADD(q->w, p->x, p->w * q->x) + FMSUB(p->y, q->z, q->y * p->z);
+    y = FMADD(q->w, p->y, p->w * q->y) + FMSUB(q->x, p->z, p->x * q->z);
+    z = FMADD(q->w, p->z, p->w * q->z) + FMSUB(p->x, q->y, q->x * p->y);
+    w = FMSUB(p->w, q->w, FMADD(p->z, q->z, FMADD(p->x, q->x, p->y * q->y)));
 
     out->x = x;
     out->y = y;
@@ -137,10 +137,10 @@ s32 EulerToQuat(Vec3* euler, Quaternion* q)
 
     ss = sy * sz;
     cc = cy * cz;
-    q->w = cx * cc + sx * ss;
-    q->x = sx * cc - cx * ss;
-    q->y = cz * (cx * sy) + sz * (sx * cy);
-    q->z = sz * (cx * cy) - cz * (sx * sy);
+    q->w = FMADD(cx, cc, sx * ss);
+    q->x = FMSUB(sx, cc, cx * ss);
+    q->y = FMADD(cz, (cx * sy), sz * (sx * cy));
+    q->z = FMSUB(sz, (cx * cy), cz * (sx * sy));
 
     return 0;
 }
@@ -154,7 +154,8 @@ s32 HSD_QuatLib_8037EF28(Quaternion* p, Quaternion* q, Quaternion* out, f32 t)
     f32 sp;
     f32 sq;
 
-    cosom = p->x * q->x + p->y * q->y + p->z * q->z + p->w * q->w;
+    cosom =
+        FMADD(p->w, q->w, FMADD(p->z, q->z, FMADD(p->x, q->x, p->y * q->y)));
 
     if ((1.0F + cosom) > 1e-10F) {
         if ((1.0F - cosom) > 1e-10F) {
@@ -166,10 +167,10 @@ s32 HSD_QuatLib_8037EF28(Quaternion* p, Quaternion* q, Quaternion* out, f32 t)
             sq = t;
             sp = (f32) (1.0 - (f64) t);
         }
-        out->x = sp * p->x + sq * q->x;
-        out->y = sp * p->y + sq * q->y;
-        out->z = sp * p->z + sq * q->z;
-        out->w = sp * p->w + sq * q->w;
+        out->x = FMADD(sp, p->x, sq * q->x);
+        out->y = FMADD(sp, p->y, sq * q->y);
+        out->z = FMADD(sp, p->z, sq * q->z);
+        out->w = FMADD(sp, p->w, sq * q->w);
     } else {
         out->x = -p->y;
         out->y = p->x;
@@ -179,19 +180,19 @@ s32 HSD_QuatLib_8037EF28(Quaternion* p, Quaternion* q, Quaternion* out, f32 t)
         if (t < 0.5F) {
             sp = sinf((f32) (M_PI_2 * (1.0F - (2.0F * t))));
             sq = sinf((f32) (M_PI_2 * (2.0F * t)));
-            out->x = sp * p->x + sq * q->x;
-            out->y = sp * p->y + sq * q->y;
-            out->z = sp * p->z + sq * q->z;
-            out->w = sp * p->w + sq * q->w;
+            out->x = FMADD(sp, p->x, sq * q->x);
+            out->y = FMADD(sp, p->y, sq * q->y);
+            out->z = FMADD(sp, p->z, sq * q->z);
+            out->w = FMADD(sp, p->w, sq * q->w);
         } else {
             t -= 0.5F;
             t2 = 2.0F * t;
             sp = sinf((f32) (M_PI_2 * (1.0F - t2)));
             sq = sinf((f32) (M_PI_2 * t2));
-            out->x = sp * p->x + sq * q->x;
-            out->y = sp * p->y + sq * q->y;
-            out->z = sp * p->z + sq * q->z;
-            out->w = sp * p->w + sq * q->w;
+            out->x = FMADD(sp, p->x, sq * q->x);
+            out->y = FMADD(sp, p->y, sq * q->y);
+            out->z = FMADD(sp, p->z, sq * q->z);
+            out->w = FMADD(sp, p->w, sq * q->w);
         }
     }
 

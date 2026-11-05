@@ -53,6 +53,11 @@ set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
+# The SDK's matrix and vector routines fuse as the console does, with fmaf;
+# FMA instructions make each one a single instruction (see -mfma below)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    target_compile_options(aurora_mtx PRIVATE -mfma)
+endif()
 
 # The game, from the decompilation: game/cmake/MeleeConfig.cmake defines the
 # `melee` library against aurora's headers
@@ -358,3 +363,8 @@ endif()
 
 install(TARGETS tgg-melee RUNTIME DESTINATION bin)
 install(FILES ${TGG_DATA_FILES} DESTINATION bin)
+
+# The SDK's matrix and vector routines compute the console's bits
+add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
+target_link_libraries(sdk-mtx-test PRIVATE aurora::mtx)
+add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
