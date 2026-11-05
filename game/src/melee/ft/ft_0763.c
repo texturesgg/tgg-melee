@@ -78,8 +78,8 @@ static inline void comboCount_Push(Fighter* fp)
         var_f2 = p_ftCommonData->x4D4;
     }
     temp_f2 = fp->facing_dir * var_f2;
-    fp->cur_pos.x = -(pos->y * temp_f2 - fp->cur_pos.x);
-    fp->cur_pos.y = -(-pos->x * temp_f2 - fp->cur_pos.y);
+    fp->cur_pos.x = FNMSUB(pos->y, temp_f2, fp->cur_pos.x);
+    fp->cur_pos.y = FNMSUB(-pos->x, temp_f2, fp->cur_pos.y);
 }
 
 /// Combo count something + adjust FtPart_TopN
