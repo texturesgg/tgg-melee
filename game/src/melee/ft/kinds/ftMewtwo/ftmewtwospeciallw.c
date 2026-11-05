@@ -219,7 +219,8 @@ void ftMt_SpecialLw_CreateDisable(HSD_GObj* gobj)
 
         lb_8000B1CC(fp->parts[FtPart_L3rdNb].joint, NULL, &sp18);
 
-        sp18.x += (mewtwoAttrs->x80_MEWTWO_DISABLE_OFFSET_X * fp->facing_dir);
+        sp18.x = FMADD(mewtwoAttrs->x80_MEWTWO_DISABLE_OFFSET_X,
+                       fp->facing_dir, sp18.x);
         sp18.y += mewtwoAttrs->x84_MEWTWO_DISABLE_OFFSET_Y;
 
         fp->u.mt.x222C_disableGObj =
