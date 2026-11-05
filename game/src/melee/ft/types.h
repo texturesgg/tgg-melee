@@ -1293,30 +1293,36 @@ struct UnkCostumeList {
     u8 numCostumes;
 };
 
+/// The move id and flags, which the motion state tables write as one word
+/// (`FtMoveId_X << 24 | (1 << 23)`), so in the console's byte and bit order
+CONSOLE_ORDER_BEGIN
+union MotionState_x8 {
+    /// @todo Try to match without this being a @c union.
+    u32 _;
+    struct MotionState_x8_x0 {
+        u8 move_id : 8;
+        struct MotionState_x8_x0_x1 {
+            u8 x9_b0 : 1;
+            u8 x9_b1 : 1;
+            u8 x9_b2 : 1;
+            u8 x9_b3 : 1;
+            u8 x9_b4 : 1;
+            u8 x9_b5 : 1;
+            u8 x9_b6 : 1;
+            u8 x9_b7 : 1;
+        } x1;
+        u8 xA;
+        u8 xB;
+    } x0;
+};
+CONSOLE_ORDER_END
+
 struct MotionState {
     enum_t anim_id;
 
     enum_t x4_flags;
 
-    union MotionState_x8 {
-        /// @todo Try to match without this being a @c union.
-        u32 _;
-        struct MotionState_x8_x0 {
-            u8 move_id : 8;
-            struct MotionState_x8_x0_x1 {
-                u8 x9_b0 : 1;
-                u8 x9_b1 : 1;
-                u8 x9_b2 : 1;
-                u8 x9_b3 : 1;
-                u8 x9_b4 : 1;
-                u8 x9_b5 : 1;
-                u8 x9_b6 : 1;
-                u8 x9_b7 : 1;
-            } x1;
-            u8 xA;
-            u8 xB;
-        } x0;
-    } x8;
+    union MotionState_x8 x8;
 
     HSD_GObjEvent anim_cb;
     HSD_GObjEvent input_cb;
