@@ -159,7 +159,7 @@ void ftCo_80091BC4(Fighter* fp)
         deg_delta += 360;
     }
 
-    smoothed_deg = deg_delta * p_ftCommonData->x44C + guard_deg;
+    smoothed_deg = FMADD(deg_delta, p_ftCommonData->x44C, guard_deg);
     if (smoothed_deg > 360) {
         guard_deg = smoothed_deg;
         guard_deg -= 360;
@@ -176,8 +176,8 @@ void ftCo_80091BC4(Fighter* fp)
     if (stick_mag > 1) {
         stick_mag = 1;
     }
-    fp->mv.co.guard.x4 +=
-        p_ftCommonData->x44C * (stick_mag - fp->mv.co.guard.x4);
+    FMADD_ASSIGN(fp->mv.co.guard.x4, p_ftCommonData->x44C,
+                 stick_mag - fp->mv.co.guard.x4);
 }
 
 static inline float inlineB0(Fighter* fp)
@@ -187,11 +187,11 @@ static inline float inlineB0(Fighter* fp)
     } else {
         float n1 =
             (fp->shield_health / p_ftCommonData->x260_startShieldHealth) *
-            (fp->lightshield_amount *
-                 (p_ftCommonData->x2D8 - p_ftCommonData->x2D4) +
-             p_ftCommonData->x2D4);
+            FMADD(fp->lightshield_amount,
+                  p_ftCommonData->x2D8 - p_ftCommonData->x2D4,
+                  p_ftCommonData->x2D4);
         float n2 = 1 - p_ftCommonData->x264;
-        float n3 = n2 * n1 + p_ftCommonData->x264;
+        float n3 = FMADD(n2, n1, p_ftCommonData->x264);
         return n3 * fp->co_attrs.initial_shield_size;
     }
 }
@@ -421,9 +421,9 @@ bool ftCo_800925A4(HSD_GObj* gobj)
                           (1 - p_ftCommonData->analog_shoulder_deadzone);
         }
         fp->shield_health -= p_ftCommonData->x278 *
-                             ((fp->lightshield_amount *
-                               (p_ftCommonData->x2F0 - p_ftCommonData->x2EC)) +
-                              p_ftCommonData->x2EC);
+                             FMADD(fp->lightshield_amount,
+                                   p_ftCommonData->x2F0 - p_ftCommonData->x2EC,
+                                   p_ftCommonData->x2EC);
         if (fp->shield_health < 0) {
             fp->shield_health = 0;
             fp->x221A_b7 = false;
@@ -658,11 +658,11 @@ void ftCo_80092E50(Fighter_GObj* gobj)
 
 float ftCo_80092ED8(int arg0, float arg1)
 {
-    return p_ftCommonData->x28C *
-               (arg0 *
-                (1 - (arg1 * (p_ftCommonData->x2E8 - p_ftCommonData->x2E4) +
-                      p_ftCommonData->x2E4))) +
-           p_ftCommonData->x290;
+    return FMADD(
+        p_ftCommonData->x28C,
+        arg0 * (1 - FMADD(arg1, p_ftCommonData->x2E8 - p_ftCommonData->x2E4,
+                          p_ftCommonData->x2E4)),
+        p_ftCommonData->x290);
 }
 
 void ftCo_80092F2C(HSD_GObj* gobj, bool arg1)
@@ -683,12 +683,12 @@ void ftCo_80092F2C(HSD_GObj* gobj, bool arg1)
         fp->x2219_b0 = true;
     }
     {
-        float f = (p_ftCommonData->x28C *
-                   (fp->x19A4 *
-                    (1.0f - ((fp->lightshield_amount *
-                              (p_ftCommonData->x2E8 - p_ftCommonData->x2E4)) +
-                             p_ftCommonData->x2E4)))) +
-                  p_ftCommonData->x290;
+        float f = FMADD(p_ftCommonData->x28C,
+                        fp->x19A4 * (1.0f - FMADD(fp->lightshield_amount,
+                                                  p_ftCommonData->x2E8 -
+                                                      p_ftCommonData->x2E4,
+                                                  p_ftCommonData->x2E4)),
+                        p_ftCommonData->x290);
         ftAnim_SetAnimRate(gobj,
                            (0.1f + lbGetJObjEndFrame(GET_JOBJ(gobj))) / f);
         if (!arg1) {
@@ -733,8 +733,10 @@ void ftCo_80093240(Fighter_GObj* gobj)
         {
             float scl = p_ftCommonData->x4C0 * (fp->input.lstick[0].x *
                                                 p_ftCommonData->sdi_pos_scale);
-            fp->cur_pos.x += fp->coll_data.floor.normal.y * scl;
-            fp->cur_pos.y += -fp->coll_data.floor.normal.x * scl;
+            fp->cur_pos.x =
+                FMADD(fp->coll_data.floor.normal.y, scl, fp->cur_pos.x);
+            fp->cur_pos.y =
+                FMADD(-fp->coll_data.floor.normal.x, scl, fp->cur_pos.y);
             fp->active_timer.lstick.x = 254;
         }
     }
@@ -750,8 +752,10 @@ void ftCo_800932DC(Fighter_GObj* gobj)
         {
             float scl = p_ftCommonData->x4C0 *
                         (fp->input.lstick[0].x * p_ftCommonData->x4BC);
-            fp->cur_pos.x += fp->coll_data.floor.normal.y * scl;
-            fp->cur_pos.y += -fp->coll_data.floor.normal.x * scl;
+            fp->cur_pos.x =
+                FMADD(fp->coll_data.floor.normal.y, scl, fp->cur_pos.x);
+            fp->cur_pos.y =
+                FMADD(-fp->coll_data.floor.normal.x, scl, fp->cur_pos.y);
 
             /// @todo Fake.
             !gobj;

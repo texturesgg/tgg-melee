@@ -193,8 +193,8 @@ void ftCo_800C18A8(Fighter_GObj* gobj, ftCommon_MotionState msid, Vec3* normal,
                                   Ft_MF_SkipHitStun,
                               0, 1, 0, NULL);
     if (msid == ftCo_MS_FlyReflectWall) {
-        fp->cur_pos.x = -(fp->x68C_transNPos.z * -fp->facing_dir -
-                          (fp->cur_pos.x + offset->x));
+        fp->cur_pos.x = FNMSUB(fp->x68C_transNPos.z, -fp->facing_dir,
+                               fp->cur_pos.x + offset->x);
         ft_80081F2C(gobj);
     } else {
         fp->cur_pos.y = fp->x68C_transNPos.y + (fp->cur_pos.y + offset->y);
@@ -206,7 +206,7 @@ void ftCo_800C18A8(Fighter_GObj* gobj, ftCommon_MotionState msid, Vec3* normal,
     {
         float vel_x = fp->self_vel.x + fp->x8c_kb_vel.x;
         float vel_y = fp->self_vel.y + fp->x8c_kb_vel.y;
-        float mag = sqrtf(SQ(vel_x) + SQ(vel_y));
+        float mag = sqrtf(FMADD(vel_x, vel_x, SQ(vel_y)));
         ftCo_80097630(fp, ftCo_DownBound_SfxIds, mag * fp->co_attrs.weight);
     }
 }

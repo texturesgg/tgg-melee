@@ -137,7 +137,7 @@ void ftCo_Dash_IASA(Fighter_GObj* gobj)
     {
         float friction = ft_GetGroundFrictionMultiplier(fp);
         float temp_f0 = fp->gr_vel * p_ftCommonData->x54;
-        fp->gr_vel += -temp_f0 * friction;
+        fp->gr_vel = FMADD(-temp_f0, friction, fp->gr_vel);
     }
 }
 

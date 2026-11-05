@@ -272,9 +272,9 @@ void ftYs_Shield_8012C600(Fighter_GObj* gobj, bool arg1)
         ftParts_80074B0C(gobj, 0, 1);
     }
     inlineA0(gobj);
-    temp = (p_ftCommonData->x28C *
-            (fp->x19A4 * (1.0F - fp->lightshield_amount))) +
-           p_ftCommonData->x290;
+    temp = FMADD(p_ftCommonData->x28C,
+                 fp->x19A4 * (1.0F - fp->lightshield_amount),
+                 p_ftCommonData->x290);
     if (arg1 == false) {
         fp->gr_vel = temp * p_ftCommonData->x294;
         if (fp->specialn_facing_dir < 0.0F) {

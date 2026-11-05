@@ -92,16 +92,20 @@ void ft_8007C2E0(Fighter* fp0, HitCapsule* hit0, Fighter* fp1,
             }
             weight_ratio *= p_ftCommonData->hit_weight_mul;
             if (fp0->pos_delta.x * fp1->pos_delta.x >= 0) {
-                fp1->x98_atk_shield_kb.x +=
-                    (fp0->pos_delta.x - fp1->pos_delta.x) * weight_ratio;
+                fp1->x98_atk_shield_kb.x =
+                    FMADD(fp0->pos_delta.x - fp1->pos_delta.x, weight_ratio,
+                          fp1->x98_atk_shield_kb.x);
             } else {
-                fp1->x98_atk_shield_kb.x += fp0->pos_delta.x * weight_ratio;
+                fp1->x98_atk_shield_kb.x = FMADD(
+                    fp0->pos_delta.x, weight_ratio, fp1->x98_atk_shield_kb.x);
             }
             if (fp0->pos_delta.y * fp1->pos_delta.y >= 0) {
-                fp1->x98_atk_shield_kb.y +=
-                    (fp0->pos_delta.y - fp1->pos_delta.y) * weight_ratio;
+                fp1->x98_atk_shield_kb.y =
+                    FMADD(fp0->pos_delta.y - fp1->pos_delta.y, weight_ratio,
+                          fp1->x98_atk_shield_kb.y);
             } else {
-                fp1->x98_atk_shield_kb.y += fp0->pos_delta.y * weight_ratio;
+                fp1->x98_atk_shield_kb.y = FMADD(
+                    fp0->pos_delta.y, weight_ratio, fp1->x98_atk_shield_kb.y);
             }
         }
     }
@@ -115,16 +119,20 @@ void ft_8007C2E0(Fighter* fp0, HitCapsule* hit0, Fighter* fp1,
             }
             weight_ratio *= p_ftCommonData->hit_weight_mul;
             if (fp0->pos_delta.x * fp1->pos_delta.x >= 0) {
-                fp0->x98_atk_shield_kb.x +=
-                    (fp1->pos_delta.x - fp0->pos_delta.x) * weight_ratio;
+                fp0->x98_atk_shield_kb.x =
+                    FMADD(fp1->pos_delta.x - fp0->pos_delta.x, weight_ratio,
+                          fp0->x98_atk_shield_kb.x);
             } else {
-                fp0->x98_atk_shield_kb.x += fp1->pos_delta.x * weight_ratio;
+                fp0->x98_atk_shield_kb.x = FMADD(
+                    fp1->pos_delta.x, weight_ratio, fp0->x98_atk_shield_kb.x);
             }
             if (fp0->pos_delta.y * fp1->pos_delta.y >= 0) {
-                fp0->x98_atk_shield_kb.y +=
-                    (fp1->pos_delta.y - fp0->pos_delta.y) * weight_ratio;
+                fp0->x98_atk_shield_kb.y =
+                    FMADD(fp1->pos_delta.y - fp0->pos_delta.y, weight_ratio,
+                          fp0->x98_atk_shield_kb.y);
             } else {
-                fp0->x98_atk_shield_kb.y += fp1->pos_delta.y * weight_ratio;
+                fp0->x98_atk_shield_kb.y = FMADD(
+                    fp1->pos_delta.y, weight_ratio, fp0->x98_atk_shield_kb.y);
             }
         }
     }

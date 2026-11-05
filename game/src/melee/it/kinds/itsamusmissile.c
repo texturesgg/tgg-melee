@@ -292,7 +292,7 @@ void itSamusmissile_UnkMotion1_Phys(Item_GObj* gobj)
         &ip->xC4_article_data->x4_specialAttributes->samus_missile;
 
     if (ip->xDB0_itcmd_var1 != 0) {
-        ip->x40_vel.x = attrs->x30 * ip->facing_dir + ip->x40_vel.x;
+        ip->x40_vel.x = FMADD(attrs->x30, ip->facing_dir, ip->x40_vel.x);
         {
             float xvel = ABS(ip->x40_vel.x);
             float maxSpeed = attrs->x34;

@@ -179,13 +179,13 @@ void ft_80089B08(Fighter_GObj* gobj)
             dy = sp38.y - sp2C.y;
             dx = sp38.x;
             dx -= sp2C.x;
-            line_len = dx * dx + dy * dy;
+            line_len = FMADD(dx, dx, dy * dy);
             (void) line_len;
             if (line_len > 0.0f) {
                 f64 guess = __frsqrte((f64) line_len);
-                guess = 0.5 * guess * (3.0 - guess * guess * line_len);
-                guess = 0.5 * guess * (3.0 - guess * guess * line_len);
-                guess = 0.5 * guess * (3.0 - guess * guess * line_len);
+                guess = 0.5 * guess * FNMSUB(guess * guess, line_len, 3.0);
+                guess = 0.5 * guess * FNMSUB(guess * guess, line_len, 3.0);
+                guess = 0.5 * guess * FNMSUB(guess * guess, line_len, 3.0);
 #ifdef TARGET_PC
                 // Console spills the result to the slot below sp1C
                 line_len = (f32) ((f64) line_len * guess);
@@ -214,8 +214,8 @@ void ft_80089B08(Fighter_GObj* gobj)
                     {
                         mpLineGetNormal(prev_id, &sp1C);
                         adj_angle =
-                            0.5f * ((fp->facing_dir * atan2f(sp1C.x, sp1C.y)) +
-                                    adj_angle);
+                            0.5f * FMADD(fp->facing_dir,
+                                         atan2f(sp1C.x, sp1C.y), adj_angle);
                     }
                 }
                 {

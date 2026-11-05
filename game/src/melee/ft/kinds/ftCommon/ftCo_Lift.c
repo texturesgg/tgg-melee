@@ -145,7 +145,8 @@ void ftCo_LiftTurn_Anim(HSD_GObj* gobj)
     fp->mv.co.lift.x4 -= 1;
     if (!fp->x2222_b6) {
         float angle =
-            MTXDegToRad(180 / p_ftCommonData->x230) + ftPartGetRotZ(fp, part);
+            FMADD(180 / p_ftCommonData->x230, 0.01745329252f, // MTXDegToRad
+                  ftPartGetRotZ(fp, part));
         ftPartSetRotY(fp, part, angle);
         HSD_JObjSetRotationY(jobj, angle);
     }

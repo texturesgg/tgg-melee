@@ -42,8 +42,9 @@ static void doEnter(Fighter_GObj* gobj)
 {
     u8 _[8];
     Fighter* fp = gobj->user_data;
-    fp->gr_vel +=
-        -(fp->gr_vel * (1 - fp->co_attrs.specials_ground_speed_retention)) *
-        ft_GetGroundFrictionMultiplier(fp);
+    FMADD_ASSIGN(
+        fp->gr_vel,
+        -(fp->gr_vel * (1 - fp->co_attrs.specials_ground_speed_retention)),
+        ft_GetGroundFrictionMultiplier(fp));
     ftData_SpecialS[fp->kind](gobj);
 }

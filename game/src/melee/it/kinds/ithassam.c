@@ -161,7 +161,7 @@ Item_GObj* itHassam_802CDE1C(Vec3* vec, Item_GObj* gobj)
                 ftLib_GetCameraBonePos(cur_fgobj, &sp20);
                 y_dist = vec->y - sp20.y;
                 x_dist = vec->x - sp20.x;
-                temp_f0 = (x_dist * x_dist) + (y_dist * y_dist);
+                temp_f0 = FMADD(x_dist, x_dist, (y_dist * y_dist));
                 if ((temp_f0 < min_dist) && (sp20.y > vec->y)) {
                     min_dist = temp_f0;
                     closest_fgobj = cur_fgobj;
@@ -236,7 +236,8 @@ bool itHassam_UnkMotion1_Anim(Item_GObj* gobj)
         jobj = (HSD_JObj*) gobj->hsd_obj;
 
         ip->xDD4_itemVar.hassam.x68 = HSD_JObjGetRotationY(gobj->hsd_obj);
-        ip->xDD4_itemVar.hassam.x68 += MTXDegToRad(180 / attr->x20);
+        FMADD_ASSIGN(ip->xDD4_itemVar.hassam.x68, (180 / attr->x20),
+                     0.01745329252f);
         HSD_JObjSetRotationY(jobj, ip->xDD4_itemVar.hassam.x68);
 
         if (++ip->xDB0_itcmd_var1 > (u32) attr->x20) {

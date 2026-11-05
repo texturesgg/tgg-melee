@@ -62,7 +62,7 @@ bool ftpickupitem_80094150(Fighter_GObj* gobj, Item_GObj* item_gobj)
                 float y_range = itGetGrabRangeY(item_gobj);
                 Vec4* offset1 = !b ? offset0 : &pickup->gr_heavy_offset;
                 float x1 = offset1->z;
-                float x0 = (fp->facing_dir * offset1->x) + fp->cur_pos.x;
+                float x0 = FMADD(fp->facing_dir, offset1->x, fp->cur_pos.x);
                 float y0 = fp->cur_pos.y + offset1->y;
                 float y1 = offset1->w;
                 if (x0 - x1 - x_range < it_pos.x &&
@@ -122,8 +122,8 @@ Item_GObj* ftpickupitem_800942A0(Fighter_GObj* gobj, u32 flags)
                                                 : &pickup->gr_heavy_offset;
                             {
                                 float x1 = vec->z;
-                                float x0 =
-                                    fp->facing_dir * vec->x + fp->cur_pos.x;
+                                float x0 = FMADD(fp->facing_dir, vec->x,
+                                                 fp->cur_pos.x);
                                 float y0 = fp->cur_pos.y + vec->y;
                                 float y1 = vec->w;
                                 if (x0 - x1 - x_range < it_pos.x &&
@@ -133,7 +133,8 @@ Item_GObj* ftpickupitem_800942A0(Fighter_GObj* gobj, u32 flags)
                                 {
                                     float y_diff = it_pos.y - y0;
                                     float x_diff = it_pos.x - x0;
-                                    float dist_sq = SQ(x_diff) + SQ(y_diff);
+                                    float dist_sq =
+                                        FMADD(x_diff, x_diff, SQ(y_diff));
                                     if (dist_sq < min_dist_sq) {
                                         result = cur;
                                         min_dist_sq = dist_sq;

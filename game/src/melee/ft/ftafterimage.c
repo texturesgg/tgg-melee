@@ -149,9 +149,9 @@ void ftCo_800C2600(Fighter_GObj* gobj, u32 arg1)
             for (i = fp->x2100 - 1; i >= 0; i--) {
                 struct Fighter_x20B0_t* entry = &fp->x20B0[curIdx];
 
-                delta.x = entry->xC.x * x20FC + entry->x0.x - prevPos.x;
-                delta.y = entry->xC.y * x20FC + entry->x0.y - prevPos.y;
-                delta.z = entry->xC.z * x20FC + entry->x0.z - prevPos.z;
+                delta.x = FMADD(entry->xC.x, x20FC, entry->x0.x) - prevPos.x;
+                delta.y = FMADD(entry->xC.y, x20FC, entry->x0.y) - prevPos.y;
+                delta.z = FMADD(entry->xC.z, x20FC, entry->x0.z) - prevPos.z;
 
                 if (i != fp->x2100 - 1) {
                     d2 = delta.z * delta.z +
@@ -189,9 +189,9 @@ void ftCo_800C2600(Fighter_GObj* gobj, u32 arg1)
 
             scaleDiff = x20FC - x20F8;
             idx2 = fp->x2101_bits_0to6;
-            blendedInner = params->x0 * scaleDiff + x20F8;
+            blendedInner = FMADD(params->x0, scaleDiff, x20F8);
             vp = vtx_buf;
-            blendedOuter = params->x4 * scaleDiff + x20F8;
+            blendedOuter = FMADD(params->x4, scaleDiff, x20F8);
             numVerts = 0;
 
             if (idx2 != 0) {
@@ -213,25 +213,26 @@ void ftCo_800C2600(Fighter_GObj* gobj, u32 arg1)
                 s32 numSubdiv;
 
                 curEntry = &fp->x20B0[curIdx2];
-                outerScale = interpFactor * outerDiff + blendedOuter;
-                innerScale = interpFactor * innerDiff + blendedInner;
+                outerScale = FMADD(interpFactor, outerDiff, blendedOuter);
+                innerScale = FMADD(interpFactor, innerDiff, blendedInner);
                 numVerts += 2;
                 distIdx++;
 
-                alpha = (s32) (interpFactor * (f32) (params->x8 - params->x9) +
-                               (f32) params->x9);
+                alpha =
+                    (s32) FMADD(interpFactor, (f32) (params->x8 - params->x9),
+                                (f32) params->x9);
 
-                vp->x = curEntry->xC.x * innerScale + curEntry->x0.x;
-                vp->y = curEntry->xC.y * innerScale + curEntry->x0.y;
-                vp->z = curEntry->xC.z * innerScale + curEntry->x0.z;
+                vp->x = FMADD(curEntry->xC.x, innerScale, curEntry->x0.x);
+                vp->y = FMADD(curEntry->xC.y, innerScale, curEntry->x0.y);
+                vp->z = FMADD(curEntry->xC.z, innerScale, curEntry->x0.z);
                 vp->r = params->xA;
                 vp->g = params->xB;
                 vp->b = params->xC;
                 vp->a = alpha;
 
-                vp[1].x = curEntry->xC.x * outerScale + curEntry->x0.x;
-                vp[1].y = curEntry->xC.y * outerScale + curEntry->x0.y;
-                vp[1].z = curEntry->xC.z * outerScale + curEntry->x0.z;
+                vp[1].x = FMADD(curEntry->xC.x, outerScale, curEntry->x0.x);
+                vp[1].y = FMADD(curEntry->xC.y, outerScale, curEntry->x0.y);
+                vp[1].z = FMADD(curEntry->xC.z, outerScale, curEntry->x0.z);
                 vp[1].r = params->xE;
                 vp[1].g = params->xF;
                 vp[1].b = params->x10;
@@ -274,7 +275,7 @@ void ftCo_800C2600(Fighter_GObj* gobj, u32 arg1)
                             tempDir = curEntry->xC;
                             interpInner2 =
                                 frac *
-                                ((interpFactor * innerDiff + blendedInner) -
+                                (FMADD(interpFactor, innerDiff, blendedInner) -
                                  innerScale);
                             basePosX = curEntry->x0.x;
                             basePosY = curEntry->x0.y;
@@ -286,14 +287,14 @@ void ftCo_800C2600(Fighter_GObj* gobj, u32 arg1)
 
                             alphaStep =
                                 (s32) (frac *
-                                       ((interpFactor *
-                                             (f32) (params->x8 - params->x9) +
-                                         (f32) params->x9) -
+                                       (FMADD(interpFactor,
+                                              (f32) (params->x8 - params->x9),
+                                              (f32) params->x9) -
                                         (f32) alpha));
 
                             interpOuter2 =
                                 frac *
-                                ((interpFactor * outerDiff + blendedOuter) -
+                                (FMADD(interpFactor, outerDiff, blendedOuter) -
                                  outerScale);
 
                             for (j = 0; j < numSubdiv; j++) {
@@ -310,16 +311,19 @@ void ftCo_800C2600(Fighter_GObj* gobj, u32 arg1)
                                     &tempDir, &crossProd, cumAngle);
 
                                 numVerts += 2;
-                                vp->x = tempDir.x * innerScale + basePosX;
-                                vp->y = tempDir.y * innerScale + basePosY;
-                                vp->z = tempDir.z * innerScale + basePosZ;
+                                vp->x = FMADD(tempDir.x, innerScale, basePosX);
+                                vp->y = FMADD(tempDir.y, innerScale, basePosY);
+                                vp->z = FMADD(tempDir.z, innerScale, basePosZ);
                                 vp->r = params->xA;
                                 vp->g = params->xB;
                                 vp->b = params->xC;
                                 vp->a = alpha;
-                                vp[1].x = tempDir.x * outerScale + basePosX;
-                                vp[1].y = tempDir.y * outerScale + basePosY;
-                                vp[1].z = tempDir.z * outerScale + basePosZ;
+                                vp[1].x =
+                                    FMADD(tempDir.x, outerScale, basePosX);
+                                vp[1].y =
+                                    FMADD(tempDir.y, outerScale, basePosY);
+                                vp[1].z =
+                                    FMADD(tempDir.z, outerScale, basePosZ);
                                 vp[1].r = params->xE;
                                 vp[1].g = params->xF;
                                 vp[1].b = params->x10;

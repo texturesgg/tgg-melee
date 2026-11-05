@@ -44,13 +44,13 @@ float atan2f(float y, float x)
 
 float acosf(float x)
 {
-    float result = 1.0F - x * x;
+    float result = FNMSUB(x, x, 1.0F);
     if (result > 0) {
         float guess;
         guess = __frsqrte(result);
-        guess = 0.5f * guess * (3.0f - guess * guess * result);
-        guess = 0.5f * guess * (3.0f - guess * guess * result);
-        guess = 0.5f * guess * (3.0f - guess * guess * result);
+        guess = 0.5f * guess * FNMSUB(guess * guess, result, 3.0f);
+        guess = 0.5f * guess * FNMSUB(guess * guess, result, 3.0f);
+        guess = 0.5f * guess * FNMSUB(guess * guess, result, 3.0f);
         result = guess;
     } else if (result) {
         result = NAN;
@@ -62,7 +62,7 @@ float acosf(float x)
 
 float asinf(float x)
 {
-    return atanf(x * lb_sqrtf(-(x * x - 1.0f)));
+    return atanf(x * lb_sqrtf(-FMSUB(x, x, 1.0f)));
 }
 
 static float lb_sqrtf(float x)
@@ -70,9 +70,9 @@ static float lb_sqrtf(float x)
     if (x > 0.0f) {
         float guess;
         guess = __frsqrte(x);
-        guess = 0.5f * guess * (3.0f - guess * guess * x);
-        guess = 0.5f * guess * (3.0f - guess * guess * x);
-        guess = 0.5f * guess * (3.0f - guess * guess * x);
+        guess = 0.5f * guess * FNMSUB(guess * guess, x, 3.0f);
+        guess = 0.5f * guess * FNMSUB(guess * guess, x, 3.0f);
+        guess = 0.5f * guess * FNMSUB(guess * guess, x, 3.0f);
         return guess;
     }
 
@@ -222,20 +222,19 @@ float atanf(float x)
         lookup_ptr = &atanf_lookup[lookup_index];
 
         // clang-format off
-        result = result *
-            result_squared * (
-                result_squared * (
-                    result_squared * (
-                        result_squared * (
-                            result_squared * (
-                                result_squared * (
-                                    atanf_lookup[6]
-                                ) + atanf_lookup[5]
-                            ) + atanf_lookup[4]
-                        ) + atanf_lookup[3]
-                    ) + atanf_lookup[2]
-                ) + atanf_lookup[1]
-            ) + result;
+        result = FMADD(result * result_squared,
+            FMADD(result_squared,
+                FMADD(result_squared,
+                    FMADD(result_squared,
+                        FMADD(result_squared,
+                            FMADD(result_squared,
+                                atanf_lookup[6],
+                            atanf_lookup[5]),
+                        atanf_lookup[4]),
+                    atanf_lookup[3]),
+                atanf_lookup[2]),
+            atanf_lookup[1]),
+        result);
         // clang-format on
 
         result += lookup_ptr[27];

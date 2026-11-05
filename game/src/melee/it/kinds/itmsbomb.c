@@ -126,7 +126,8 @@ void it_80290238(Item_GObj* gobj)
     ip->xDCE_flag.x0.b3 = 1;
     if (it_802763B8(gobj) != 1) {
         if (it_802763E0(gobj) == 2) {
-            ip->pos.y += ip->scl * (attrs->x8.top - attrs->x8.bottom);
+            FMADD_ASSIGN(ip->pos.y, ip->scl,
+                         (attrs->x8.top - attrs->x8.bottom));
         } else {
             int x = it_80276308(gobj);
             if (x == 8) {

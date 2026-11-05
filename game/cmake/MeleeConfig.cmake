@@ -18,9 +18,12 @@ target_include_directories(melee_game_headers INTERFACE
     ${_melee_root}/src
     ${_melee_root}/libs/doldecomp/include
 )
+# MTX_USE_PS: MTX* and VEC* are the SDK's paired-single routines, as in the
+# console build
 target_compile_definitions(melee_game_headers INTERFACE
     TARGET_PC
     bool=int
+    MTX_USE_PS
 )
 
 file(GLOB_RECURSE SOURCES "${_melee_root}/src/melee/**.c" LIST_DIRECTORIES FALSE)

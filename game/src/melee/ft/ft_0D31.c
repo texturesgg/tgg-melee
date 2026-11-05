@@ -450,8 +450,8 @@ void ftCo_DeadUpStar_Anim(Fighter_GObj* gobj)
         switch (fp->mv.co.unk_deadup.x44) {
         case 0:
             fp->self_vel.y =
-                (*(f32*) (data + 4) * Stage_GetCamBoundsTopOffset() -
-                 fp->cur_pos.y) /
+                FMSUB(*(f32*) (data + 4), Stage_GetCamBoundsTopOffset(),
+                      fp->cur_pos.y) /
                 (f32) data[1];
             fp->self_vel.z = *(f32*) (data + 3) / (f32) data[1];
             fp->mv.co.unk_deadup.x40 = data[1];

@@ -205,7 +205,7 @@ int ftCo_800B4AB0(Fighter* fp, Fighter* target, void* arg2)
     cpu->x74.x = 0.0f;
     cpu->x6C.y = 0.0f;
     cpu->x6C.x = 0.0f;
-    halfRange = (f32) (0.5 * cpu->x570 + 0.5);
+    halfRange = (f32) FMADD(0.5, cpu->x570, 0.5);
     if (list == NULL) {
         return 0;
     }
@@ -249,7 +249,7 @@ int ftCo_800B4AB0(Fighter* fp, Fighter* target, void* arg2)
             continue;
         }
         t = list->x04;
-        relx = (tgtVx * t + tgtX) - (fpVx * t + fpX);
+        relx = FMADD(tgtVx, t, tgtX) - FMADD(fpVx, t, fpX);
         if (target->ground_or_air == GA_Air) {
             if (fpGrav < 0.00001f && fpGrav > -0.00001f) {
                 nearzero = true;
@@ -262,20 +262,19 @@ int ftCo_800B4AB0(Fighter* fp, Fighter* target, void* arg2)
                 v = -(fpTermNeg - fpY) / fpGrav;
             }
             if (v <= 0.0f) {
-                fpPredY = fpVy * t + fpY;
+                fpPredY = FMADD(fpVy, t, fpY);
             } else if (t < v) {
                 sq = sqrtf_store(t, &sqrt_tmp[2]);
-                fpPredY = (f32) ((f64) fpY + ((f64) (fpVy * t) -
-                                              0.5 * (f64) (fpGrav * sq)));
+                fpPredY = (f32) ((f64) fpY + FNMSUB(0.5, (f64) (fpGrav * sq),
+                                                    (f64) (fpVy * t)));
             } else {
                 sq = sqrtf_store(v, &sqrt_tmp[1]);
-                fpPredY =
-                    (f32) ((f64) fpY +
-                           ((f64) (fpTermNeg * (t - v)) +
-                            ((f64) (fpVy * t) - 0.5 * (f64) (fpGrav * sq))));
+                fpPredY = (f32) ((f64) fpY + ((f64) (fpTermNeg * (t - v)) +
+                                              FNMSUB(0.5, (f64) (fpGrav * sq),
+                                                     (f64) (fpVy * t))));
             }
         } else {
-            fpPredY = fpVy * t + fpY;
+            fpPredY = FMADD(fpVy, t, fpY);
         }
         if (target->ground_or_air == GA_Air) {
             if (tgtGrav < 0.00001f && tgtGrav > -0.00001f) {
@@ -289,21 +288,21 @@ int ftCo_800B4AB0(Fighter* fp, Fighter* target, void* arg2)
                 v = -(tgtTermNeg - tgtVy) / tgtGrav;
             }
             if (v <= 0.0f) {
-                relPredY = (tgtVy * t + tgtY) - fpPredY;
+                relPredY = FMADD(tgtVy, t, tgtY) - fpPredY;
             } else if (t < v) {
                 sq = sqrtf_store(t, &sqrt_tmp[0]);
-                relPredY = (f32) (((f64) (tgtVy * t + tgtY) -
-                                   0.5 * (f64) (tgtGrav * sq)) -
+                relPredY = (f32) (FNMSUB(0.5, (f64) (tgtGrav * sq),
+                                         (f64) FMADD(tgtVy, t, tgtY)) -
                                   (f64) fpPredY);
             } else {
                 sq = sqrtf_store(v, sqrt_tmp - 1);
                 relPredY = (f32) (((f64) (tgtTermNeg * (t - v)) +
-                                   ((f64) (tgtVy * t + tgtY) -
-                                    0.5 * (f64) (tgtGrav * sq))) -
+                                   FNMSUB(0.5, (f64) (tgtGrav * sq),
+                                          (f64) FMADD(tgtVy, t, tgtY))) -
                                   (f64) fpPredY);
             }
         } else {
-            relPredY = (tgtVy * t + tgtY) - fpPredY;
+            relPredY = FMADD(tgtVy, t, tgtY) - fpPredY;
         }
         if (fp->facing_dir > 0.0f) {
             dirx = list->x08 * fp->x34_scale.y;
@@ -413,7 +412,7 @@ int ftCo_800B52AC(Fighter* fp, Fighter* target, void* arg2, f32 reach)
     cpu->x74.x = 0.0f;
     cpu->x6C.y = 0.0f;
     cpu->x6C.x = 0.0f;
-    halfRange = (f32) (0.5 * cpu->x570 + 0.5);
+    halfRange = (f32) FMADD(0.5, cpu->x570, 0.5);
     if (list == NULL) {
         return 0;
     }
@@ -457,7 +456,7 @@ int ftCo_800B52AC(Fighter* fp, Fighter* target, void* arg2, f32 reach)
             continue;
         }
         t = list->x04;
-        relx = (tgtVx * t + tgtX) - (fpVx * t + fpX);
+        relx = FMADD(tgtVx, t, tgtX) - FMADD(fpVx, t, fpX);
         if (target->ground_or_air == GA_Air) {
             if (fpGrav < 0.00001f && fpGrav > -0.00001f) {
                 nearzero = true;
@@ -470,20 +469,19 @@ int ftCo_800B52AC(Fighter* fp, Fighter* target, void* arg2, f32 reach)
                 v = -(fpTermNeg - fpY) / fpGrav;
             }
             if (v <= 0.0f) {
-                fpPredY = fpVy * t + fpY;
+                fpPredY = FMADD(fpVy, t, fpY);
             } else if (t < v) {
                 sq = sqrtf_store(t, &sqrt_tmp[2]);
-                fpPredY = (f32) ((f64) fpY + ((f64) (fpVy * t) -
-                                              0.5 * (f64) (fpGrav * sq)));
+                fpPredY = (f32) ((f64) fpY + FNMSUB(0.5, (f64) (fpGrav * sq),
+                                                    (f64) (fpVy * t)));
             } else {
                 sq = sqrtf_store(v, &sqrt_tmp[1]);
-                fpPredY =
-                    (f32) ((f64) fpY +
-                           ((f64) (fpTermNeg * (t - v)) +
-                            ((f64) (fpVy * t) - 0.5 * (f64) (fpGrav * sq))));
+                fpPredY = (f32) ((f64) fpY + ((f64) (fpTermNeg * (t - v)) +
+                                              FNMSUB(0.5, (f64) (fpGrav * sq),
+                                                     (f64) (fpVy * t))));
             }
         } else {
-            fpPredY = fpVy * t + fpY;
+            fpPredY = FMADD(fpVy, t, fpY);
         }
         if (target->ground_or_air == GA_Air) {
             if (tgtGrav < 0.00001f && tgtGrav > -0.00001f) {
@@ -497,27 +495,27 @@ int ftCo_800B52AC(Fighter* fp, Fighter* target, void* arg2, f32 reach)
                 v = -(tgtTermNeg - tgtVy) / tgtGrav;
             }
             if (v <= 0.0f) {
-                relPredY = (tgtVy * t + tgtY) - fpPredY;
+                relPredY = FMADD(tgtVy, t, tgtY) - fpPredY;
             } else if (t < v) {
                 sq = sqrtf_store(t, &sqrt_tmp[0]);
-                relPredY = (f32) (((f64) (tgtVy * t + tgtY) -
-                                   0.5 * (f64) (tgtGrav * sq)) -
+                relPredY = (f32) (FNMSUB(0.5, (f64) (tgtGrav * sq),
+                                         (f64) FMADD(tgtVy, t, tgtY)) -
                                   (f64) fpPredY);
             } else {
                 sq = sqrtf_store(v, sqrt_tmp - 1);
                 relPredY = (f32) (((f64) (tgtTermNeg * (t - v)) +
-                                   ((f64) (tgtVy * t + tgtY) -
-                                    0.5 * (f64) (tgtGrav * sq))) -
+                                   FNMSUB(0.5, (f64) (tgtGrav * sq),
+                                          (f64) FMADD(tgtVy, t, tgtY))) -
                                   (f64) fpPredY);
             }
         } else {
-            relPredY = (tgtVy * t + tgtY) - fpPredY;
+            relPredY = FMADD(tgtVy, t, tgtY) - fpPredY;
         }
         if (fp->facing_dir > 0.0f) {
             dirx = list->x08 * fp->x34_scale.y;
-            diry = list->x0C * fp->x34_scale.y + reach;
+            diry = FMADD(list->x0C, fp->x34_scale.y, reach);
         } else {
-            dirx = -list->x0C * fp->x34_scale.y - reach;
+            dirx = FMSUB(-list->x0C, fp->x34_scale.y, reach);
             diry = -list->x08 * fp->x34_scale.y;
         }
         dirx *= halfRange;
@@ -525,7 +523,7 @@ int ftCo_800B52AC(Fighter* fp, Fighter* target, void* arg2, f32 reach)
         scale = fp->x34_scale.y;
         {
             f32 l = list->x10 * scale;
-            f32 u = list->x14 * scale + reach;
+            f32 u = FMADD(list->x14, scale, reach);
             l *= halfRange;
             u *= halfRange;
             lower = l;
@@ -651,7 +649,7 @@ int ftCo_800B5AB0(Fighter* fp, void* arg1, void* arg2)
             continue;
         }
         t = ftCo_CpuAttackValue(list->x04, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-        relx = (x50Vx * t + x50X) - (fpVx * t + fpX);
+        relx = FMADD(x50Vx, t, x50X) - FMADD(fpVx, t, fpX);
         if (x50->ground_or_air == GA_Air) {
             if (fpGrav < 0.00001f && fpGrav > -0.00001f) {
                 nearzero = true;
@@ -664,19 +662,19 @@ int ftCo_800B5AB0(Fighter* fp, void* arg1, void* arg2)
                 v = -(fpTermNeg - fpY) / fpGrav;
             }
             if (v <= 0.0f) {
-                fpPredY = fpVy * t + fpY;
+                fpPredY = FMADD(fpVy, t, fpY);
             } else if (t < v) {
                 fpPredY =
-                    (f32) ((f64) fpY + ((f64) (fpVy * t) -
-                                        0.5 * (f64) (fpGrav * sqrtf(t))));
+                    (f32) ((f64) fpY + FNMSUB(0.5, (f64) (fpGrav * sqrtf(t)),
+                                              (f64) (fpVy * t)));
             } else {
                 fpPredY =
                     (f32) ((f64) fpY + ((f64) (fpTermNeg * (t - v)) +
-                                        ((f64) (fpVy * t) -
-                                         0.5 * (f64) (fpGrav * sqrtf(v)))));
+                                        FNMSUB(0.5, (f64) (fpGrav * sqrtf(v)),
+                                               (f64) (fpVy * t))));
             }
         } else {
-            fpPredY = fpVy * t + fpY;
+            fpPredY = FMADD(fpVy, t, fpY);
         }
         if (x50->ground_or_air == GA_Air) {
             if (x50Grav < 0.00001f && x50Grav > -0.00001f) {
@@ -690,19 +688,19 @@ int ftCo_800B5AB0(Fighter* fp, void* arg1, void* arg2)
                 v = -(x50TermNeg - x50Vy) / x50Grav;
             }
             if (v <= 0.0f) {
-                relPredY = (x50Vy * t + x50Y) - fpPredY;
+                relPredY = FMADD(x50Vy, t, x50Y) - fpPredY;
             } else if (t < v) {
-                relPredY = (f32) (((f64) (x50Vy * t + x50Y) -
-                                   0.5 * (f64) (x50Grav * sqrtf(t))) -
+                relPredY = (f32) (FNMSUB(0.5, (f64) (x50Grav * sqrtf(t)),
+                                         (f64) FMADD(x50Vy, t, x50Y)) -
                                   (f64) fpPredY);
             } else {
                 relPredY = (f32) (((f64) (x50TermNeg * (t - v)) +
-                                   ((f64) (x50Vy * t + x50Y) -
-                                    0.5 * (f64) (x50Grav * sqrtf(v)))) -
+                                   FNMSUB(0.5, (f64) (x50Grav * sqrtf(v)),
+                                          (f64) FMADD(x50Vy, t, x50Y))) -
                                   (f64) fpPredY);
             }
         } else {
-            relPredY = (x50Vy * t + x50Y) - fpPredY;
+            relPredY = FMADD(x50Vy, t, x50Y) - fpPredY;
         }
         if (fp->facing_dir > 0.0f) {
             dirx = list->x08;
@@ -2081,7 +2079,7 @@ void ftCo_800B9704(Fighter* fp)
 {
     struct CpuFighter* cpu = &fp->cpu;
     float rand = HSD_Randf();
-    cpu->x34 = (10 - cpu->level) * (rand * 15.0F + 15.0F) + 10.0F;
+    cpu->x34 = FMADD(10 - cpu->level, FMADD(rand, 15.0F, 15.0F), 10.0F);
     if (cpu->kind == 7) {
         cpu->x34 /= 2;
     }
@@ -2631,9 +2629,9 @@ bool ftCo_800BB104(Fighter* fp, Fighter* arg1, Vec3* arg2, f32 arg3)
             float dx = temp_r29->x4C.x - temp_r29->x58.x;
             float dy = temp_r29->x4C.y - temp_r29->x58.y;
             float dz = temp_r29->x4C.z - temp_r29->x58.z;
-            sp28.x = 3.0f * dx + temp_r29->x4C.x;
-            sp28.y = 3.0f * dy + temp_r29->x4C.y;
-            sp28.z = 3.0f * dz + temp_r29->x4C.z;
+            sp28.x = FMADD(3.0f, dx, temp_r29->x4C.x);
+            sp28.y = FMADD(3.0f, dy, temp_r29->x4C.y);
+            sp28.z = FMADD(3.0f, dz, temp_r29->x4C.z);
             if (lbColl_80006094(&temp_r29->x4C, &sp28, arg2, arg2, &sp40,
                                 &sp34, temp_r29->scale, arg3) != 0)
             {
@@ -2651,9 +2649,9 @@ static inline void ftCo_CpuPredictHitboxPosition(HitCapsule* hit, int frames,
     f32 dy = hit->x4C.y - hit->x58.y;
     f32 dz = hit->x4C.z - hit->x58.z;
 
-    predicted->x = dx * frames + hit->x4C.x;
-    predicted->y = dy * frames + hit->x4C.y;
-    predicted->z = dz * frames + hit->x4C.z;
+    predicted->x = FMADD(dx, frames, hit->x4C.x);
+    predicted->y = FMADD(dy, frames, hit->x4C.y);
+    predicted->z = FMADD(dz, frames, hit->x4C.z);
 }
 
 int ftCo_800BB220(Fighter* fp, Item* ip, Vec3* arg2, f32 arg3)
@@ -2702,9 +2700,9 @@ int ftCo_800BB220(Fighter* fp, Item* ip, Vec3* arg2, f32 arg3)
         }
     }
 
-    dst.x = fp->pos_delta.x * count + arg2->x;
-    dst.y = fp->pos_delta.y * count + arg2->y;
-    dst.z = fp->pos_delta.z * count + arg2->z;
+    dst.x = FMADD(fp->pos_delta.x, count, arg2->x);
+    dst.y = FMADD(fp->pos_delta.y, count, arg2->y);
+    dst.z = FMADD(fp->pos_delta.z, count, arg2->z);
 
     if (fp->kind == Ft_Kind_Ness && temp_r31->level > 3) {
         if (count < 21) {

@@ -1638,9 +1638,8 @@ static bool Item_80269F14(HSD_GObj* gobj)
                                 // available in the vanilla Item struct
         {
             if (temp_item->x5D4_hitboxes[i].hit.state != HitCapsule_Disabled) {
-                temp_f30 =
-                    temp_item->x5D4_hitboxes[i].hit.damage * temp_item->xC6C +
-                    0.99f;
+                temp_f30 = FMADD(temp_item->x5D4_hitboxes[i].hit.damage,
+                                 temp_item->xC6C, 0.99f);
                 var_r27 = temp_f30;
                 if (var_r27 > it_804D6D28->xD8) {
                     var_r27 = it_804D6D28->xD8;
