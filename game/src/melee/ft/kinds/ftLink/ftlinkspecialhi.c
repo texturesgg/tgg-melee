@@ -82,7 +82,7 @@ void ftLk_SpecialAirHi_Anim(HSD_GObj* gobj)
     ftLk_DatAttrs* da = GET_FIGHTER(gobj)->dat_attrs;
     if (!ftAnim_IsFramesRemaining(gobj)) {
         ftCo_80096900(gobj, 1, 1, false, da->specialairhi_drift_stick_mul,
-                      da->x30);
+                      da->specialairhi_landing_lag);
     }
 }
 
@@ -125,9 +125,10 @@ void ftLk_SpecialHi_Coll(HSD_GObj* gobj)
 void ftLk_SpecialAirHi_Coll(HSD_GObj* gobj)
 {
     u8 _[8];
-    Fighter* fp = GET_FIGHTER(gobj)->dat_attrs;
+    ftLk_DatAttrs* da = GET_FIGHTER(gobj)->dat_attrs;
     if (ft_CheckGroundAndLedge(gobj, 0)) {
-        ftCo_LandingFallSpecial_Enter(gobj, false, fp->facing_dir1);
+        ftCo_LandingFallSpecial_Enter(gobj, false,
+                                      da->specialairhi_landing_lag);
     } else if (ftCliffCommon_80081298(gobj)) {
         return;
     }

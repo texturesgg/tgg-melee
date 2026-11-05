@@ -25,7 +25,7 @@ struct ftLk_DatAttrs {
     /* +24 */ float x24;
     /* +28 */ float specialhi_pos_y_offset;
     /* +2C */ int x2C;
-    /* +30 */ float x30;
+    /* +30 */ float specialairhi_landing_lag;
     /* +34 */ float x34;
     /* +38 */ float specialairhi_drift_stick_mul;
     /* +3C */ float specialairhi_drift_max_mul;
