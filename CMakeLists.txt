@@ -65,14 +65,23 @@ target_compile_options(melee PRIVATE -Wno-error=incompatible-pointer-types)
 target_include_directories(melee BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/host/compat)
 # The decompilation relies on GameCube compiler behavior that GCC treats as
 # undefined: float/int pointer punning, signed wraparound, and locals read
-# before assignment. These keep GCC from exploiting it, and the game's
-# float math stays unfused so peers on different CPUs compute the same frames.
+# before assignment. These keep GCC from exploiting it.
+#
+# The GameCube compiler fuses a multiply and an add in one expression into one
+# instruction, rounded once (fmadds). -ffp-contract=on does the same within an
+# expression and never across statements, and FMA instructions make every
+# fused result the same on every CPU, which netplay needs and console replays
+# match. The port needs an x86-64 CPU with FMA (Intel Haswell, AMD Piledriver
+# and later); main() says so on one without.
 target_compile_options(melee PRIVATE
     -fno-strict-aliasing
     -fwrapv
     -ftrivial-auto-var-init=zero
-    -ffp-contract=off
+    -ffp-contract=on
     -fno-fast-math)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    target_compile_options(melee PRIVATE -mfma)
+endif()
 
 # Port-only SDK entry points the game calls (host/sdk/*). host/dolphin/thp/
 # thp.h forwards to the decomp's own THP header, which differs from

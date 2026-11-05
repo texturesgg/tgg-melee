@@ -90,6 +90,15 @@ int main(int argc, char* argv[])
 {
     /* Progress and mod messages show as they happen, to a file too */
     setvbuf(stdout, NULL, _IOLBF, 0);
+#if defined(__x86_64__)
+    /* The game is built with FMA instructions (CMakeLists.txt) */
+    __builtin_cpu_init();
+    if (!__builtin_cpu_supports("fma")) {
+        fprintf(stderr, "tgg-melee needs a CPU with FMA instructions (Intel Haswell, AMD "
+                        "Piledriver or newer, from 2013 on); this one has none\n");
+        return 1;
+    }
+#endif
     host_install_crash_handler();
 
     /* --build-pack: make the pack of converted archives and exit. A pack

@@ -9,7 +9,8 @@ To make mods, see [docs/](docs/README.md).
 
 ## What you need
 
-- Linux on x86-64
+- Linux on x86-64, with a CPU from 2013 or later (one with FMA instructions: Intel Haswell,
+  AMD Piledriver or newer)
 - a Melee NTSC 1.02 disc image (`GALE01`, revision 2)
 
 ## Building
