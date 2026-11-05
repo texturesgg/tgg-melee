@@ -855,8 +855,8 @@ void stageGObj10_GObjProc(Ground_GObj* arg0)
             gp->u.icemt10.x0.state.cur = 0.0f;
         } else {
             ratio = gp->u.icemt10.x0.state.cur / yakumono_param->xA0;
-            if (gp->u.icemt10.x0.state.cur * ratio -
-                    (ratio * (0.5f * yakumono_param->xA0 * ratio)) >
+            if (FMSUB(gp->u.icemt10.x0.state.cur, ratio,
+                      ratio * (0.5f * yakumono_param->xA0 * ratio)) >
                 dist)
             {
                 gp->u.icemt10.x0.state.cur -= yakumono_param->xA0;
@@ -1273,9 +1273,9 @@ void stageGObj8_GObjProc(Ground_GObj* arg0)
     cur = HSD_JObjGetTranslationY(jobj);
     cur = cur - mul;
     if (cur > 0.5f * (3500.0f * Ground_801C0498())) {
-        cur = -(3500.0f * Ground_801C0498() - cur);
+        cur = FNMSUB(3500.0f, Ground_801C0498(), cur);
     } else if (cur < 0.5f * -(3500.0f * Ground_801C0498())) {
-        cur += 3500.0f * Ground_801C0498();
+        cur = FMADD(3500.0f, Ground_801C0498(), cur);
     }
     HSD_JObjSetTranslateY(jobj, cur);
 }
