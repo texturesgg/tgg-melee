@@ -193,7 +193,7 @@ void ftCo_DamageIce_Init(Fighter_GObj* gobj)
     rot_min = p_ftCommonData->damageice_rot_speed_min;
     rot_max = p_ftCommonData->damageice_rot_speed_max;
     rand_range = rot_max - rot_min;
-    fp->mv.co.damageice.rot_speed = rand_range * rand + rot_min;
+    fp->mv.co.damageice.rot_speed = FMADD(rand_range, rand, rot_min);
     ftCo_800909D0(fp);
 
     effect_joint = fp->parts[ftParts_GetBoneIndex(fp, FtPart_XRotN)].joint;
@@ -262,7 +262,7 @@ void ftCo_DamageIce_HitWhileFrozen(Fighter_GObj* gobj)
     rot_min = p_ftCommonData->damageice_rot_speed_min;
     rot_max = p_ftCommonData->damageice_rot_speed_max;
     rand_range = rot_max - rot_min;
-    fp->mv.co.damageice.rot_speed = rand_range * rand + rot_min;
+    fp->mv.co.damageice.rot_speed = FMADD(rand_range, rand, rot_min);
     ftCo_800909D0(fp);
 
     effect_joint = fp->parts[ftParts_GetBoneIndex(fp, FtPart_XRotN)].joint;
@@ -294,8 +294,9 @@ void ftCo_DamageIce_HitWhileFrozen(Fighter_GObj* gobj)
 void ftCo_DamageIce_OnHit2(Fighter_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
-    fp->grab_timer -= fp->dmg.x1838_percentTemp *
-                      p_ftCommonData->damageice_dmg_time_reduction_mult;
+    fp->grab_timer = FNMSUB(fp->dmg.x1838_percentTemp,
+                            p_ftCommonData->damageice_dmg_time_reduction_mult,
+                            fp->grab_timer);
     if (fp->dmg.x1860_element == HitElement_Fire) {
         fp->grab_timer = 0;
     }
@@ -447,8 +448,8 @@ void ftCo_DamageIce_Collide(Fighter_GObj* gobj, Vec3* normal, Vec3* vec)
         if ((coll_data->env_flags & Collide_RightWallHug) != 0 ||
             (coll_data->env_flags & Collide_RightWallHug) != 0)
         {
-            fp->cur_pos.x = -((fp->x68C_transNPos.z * -fp->facing_dir) -
-                              (fp->cur_pos.x + vec->x));
+            fp->cur_pos.x = FNMSUB(fp->x68C_transNPos.z, -fp->facing_dir,
+                                   fp->cur_pos.x + vec->x);
         } else {
             fp->cur_pos.y = fp->cur_pos.y + vec->y + fp->x68C_transNPos.y;
         }
