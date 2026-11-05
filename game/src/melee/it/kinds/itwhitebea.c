@@ -260,7 +260,7 @@ bool it_802E35CC(Item_GObj* gobj)
         dx = pos->x - sp30.x;
         dy = pos->y - sp30.y;
         dz = pos->z - sp30.z;
-        dist = sqrtf__Ff(dx * dx + dy * dy + dz * dz);
+        dist = sqrtf__Ff(FMADD(dz, dz, FMADD(dx, dx, dy * dy)));
         if (dist > attrs->x18) {
             it_8028ECE0(ip->xDD4_itemVar.whitebea.x20);
             it_802E37A4(gobj);

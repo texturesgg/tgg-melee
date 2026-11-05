@@ -84,7 +84,8 @@ void itUnknown_UnkMotion0_Phys(Item_GObj* gobj)
     itUnknownAttributes* attr =
         &ip->xC4_article_data->x4_specialAttributes->unknown;
     it_80272860(gobj, attr->xC, attr->x10);
-    ip->x40_vel.x += attr->x4 * ip->xDD4_itemVar.unknown.x60;
+    ip->x40_vel.x =
+        FMADD(attr->x4, ip->xDD4_itemVar.unknown.x60, ip->x40_vel.x);
 }
 
 bool itUnknown_UnkMotion0_Coll(Item_GObj* gobj)
@@ -226,13 +227,25 @@ void it_802CED54(Item_GObj* gobj)
     case 0:
     case 1:
         spawn.prev_pos.x = ip->xDD4_itemVar.unknown.x6C.x;
+#ifdef TARGET_PC
+        // The console computes range / 2 as range * 0.5, fused
+        spawn.prev_pos.y = ip->xDD4_itemVar.unknown.x6C.y +
+                           FNMSUB(range, 0.5f, randi_perm(range));
+#else
         spawn.prev_pos.y =
             ip->xDD4_itemVar.unknown.x6C.y + (randi_perm(range) - range / 2);
+#endif
         break;
     case 2:
     case 3:
+#ifdef TARGET_PC
+        // The console computes range / 2 as range * 0.5, fused
+        spawn.prev_pos.x = ip->xDD4_itemVar.unknown.x6C.x +
+                           FNMSUB(range, 0.5f, randi_perm(range));
+#else
         spawn.prev_pos.x =
             ip->xDD4_itemVar.unknown.x6C.x + (randi_perm(range) - range / 2);
+#endif
         spawn.prev_pos.y = ip->xDD4_itemVar.unknown.x6C.y;
         break;
     }
