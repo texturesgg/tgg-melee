@@ -13,10 +13,18 @@ typedef jmp_t jtbl_t[];
 /* math.h first: glibc before 2.40 declares its own __fabs there, which the
  * macro below would turn into a second fabsf. */
 #include <math.h>
+#ifdef TARGET_PC
+/* The console's reciprocal sqrt estimate and sqrtf, bit for bit
+ * (host/compat/melee_sqrt.c) */
+#define __frsqrte(x) melee_frsqrte(x)
+#define sqrtf__Ff(x) melee_sqrtf(x)
+#define sqrtf_accurate(x) melee_sqrtf_accurate(x)
+#else
 /* Reciprocal sqrt estimate; callers Newton-refine it as 1/sqrt. */
 #define __frsqrte(x) (1.0 / sqrt(x))
 #define sqrtf__Ff(x) sqrtf(x)
 #define sqrtf_accurate(x) sqrtf(x)
+#endif
 #define __fabs(f) fabsf(f)
 #endif
 
