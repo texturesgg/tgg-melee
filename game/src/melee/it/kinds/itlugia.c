@@ -233,7 +233,7 @@ void it_802D1830(Item_GObj* gobj)
     disc = ip->pos.y - ip->xDD4_itemVar.lugia.x64.y;
     x18 = attrs->x18;
     prod = 8.0f * x18;
-    sqrtval = my_sqrtf_accurate(-((prod * -disc) - (x18 * x18)));
+    sqrtval = my_sqrtf_accurate(-FMSUB(prod, -disc, (x18 * x18)));
     ip->xDD4_itemVar.lugia.xE50.x = -((-x18 + sqrtval) / 2);
 }
 
@@ -459,6 +459,16 @@ void it_802D208C(Item_GObj* gobj)
     while (true) {
         random_offset = HSD_Randi(((attrs->x34 - attrs->x38) / 2));
 
+#ifdef TARGET_PC
+        // The console computes x / 2 as x * 0.5, fused
+        if (HSD_Rand() % 2 != 0) {
+            new_angle = (random_offset +
+                         FNMSUB(attrs->x34, 0.5f, ip->xDD4_itemVar.lugia.xA4));
+        } else {
+            new_angle = (random_offset + FADD_MUL(ip->xDD4_itemVar.lugia.xA4,
+                                                  attrs->x38, 0.5f));
+        }
+#else
         if (HSD_Rand() % 2 != 0) {
             new_angle = (random_offset +
                          (ip->xDD4_itemVar.lugia.xA4 - attrs->x34 / 2));
@@ -466,11 +476,12 @@ void it_802D208C(Item_GObj* gobj)
             new_angle = (random_offset +
                          (ip->xDD4_itemVar.lugia.xA4 + attrs->x38 / 2));
         }
+#endif
 
         target = ip->xDD4_itemVar.lugia.x8C;
         angle = MTXDegToRad(new_angle);
-        target.x += attrs->x3C * cosf(angle);
-        target.y += attrs->x3C * sinf(angle);
+        FMADD_ASSIGN(target.x, attrs->x3C, cosf(angle));
+        FMADD_ASSIGN(target.y, attrs->x3C, sinf(angle));
 
         // permuterslop
         dx = dz = ip->xDD4_itemVar.lugia.x64.x - target.x;
