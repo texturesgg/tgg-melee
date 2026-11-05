@@ -1192,23 +1192,26 @@ s32 ftCo_800A229C(Fighter* fp, Vec3* arg1)
     if (stage == Gr_Kind_RCruise) {
         w = Stage_GetBlastZoneRightOffset() - Stage_GetBlastZoneLeftOffset();
         if (sp2C.x < 0.0) {
-            if (fp->cur_pos.x < 0.4f * w + Stage_GetBlastZoneLeftOffset()) {
+            if (fp->cur_pos.x < FMADD(0.4f, w, Stage_GetBlastZoneLeftOffset()))
+            {
                 *arg1 = fp->cur_pos;
                 return 2;
             }
         } else if (fp->cur_pos.x >
-                   -(0.4f * w - Stage_GetBlastZoneRightOffset()))
+                   FNMSUB(0.4f, w, Stage_GetBlastZoneRightOffset()))
         {
             *arg1 = fp->cur_pos;
             return 2;
         }
         h = Stage_GetBlastZoneTopOffset() - Stage_GetBlastZoneBottomOffset();
         if (sp2C.y > 0.0) {
-            if (fp->cur_pos.y > -(0.4f * h - Stage_GetBlastZoneTopOffset())) {
+            if (fp->cur_pos.y > FNMSUB(0.4f, h, Stage_GetBlastZoneTopOffset()))
+            {
                 *arg1 = fp->cur_pos;
                 return 2;
             }
-        } else if (fp->cur_pos.y < 0.4f * h + Stage_GetBlastZoneBottomOffset())
+        } else if (fp->cur_pos.y <
+                   FMADD(0.4f, h, Stage_GetBlastZoneBottomOffset()))
         {
             *arg1 = fp->cur_pos;
             return 2;
@@ -1236,13 +1239,16 @@ s32 ftCo_800A229C(Fighter* fp, Vec3* arg1)
         h = Stage_GetBlastZoneTopOffset() - Stage_GetBlastZoneBottomOffset();
         grLib_801C9E60(&sp20);
         mag = ABS(sp20.y);
-        frac = 0.4 * mag + 0.4;
+        frac = FMADD(0.4, mag, 0.4);
         if (sp20.y < 0.0) {
-            if (fp->cur_pos.y < h * frac + Stage_GetBlastZoneBottomOffset()) {
+            if (fp->cur_pos.y <
+                FMADD(h, frac, Stage_GetBlastZoneBottomOffset()))
+            {
                 *arg1 = fp->cur_pos;
                 return 2;
             }
-        } else if (fp->cur_pos.y > -(h * frac - Stage_GetBlastZoneTopOffset()))
+        } else if (fp->cur_pos.y >
+                   FNMSUB(h, frac, Stage_GetBlastZoneTopOffset()))
         {
             *arg1 = fp->cur_pos;
             return 2;
@@ -4545,22 +4551,22 @@ void ftCo_800A9904(Fighter* fp)
                 -(-fp->co_attrs.terminal_velocity - fp->pos_delta.y) / gravity;
         }
         if (terminal_time <= 0.0F) {
-            predicted_y = (fp->pos_delta.y * x_time) + fp->cur_pos.y;
+            predicted_y = FMADD(fp->pos_delta.y, x_time, fp->cur_pos.y);
         } else if (x_time < terminal_time) {
             ftCo_800A9904_sqrtf_store(sqrt_time, x_time, sqrt_time_store);
-            predicted_y = fp->cur_pos.y + (fp->pos_delta.y * x_time -
-                                           0.5 * (*grav_p * sqrt_time));
+            predicted_y = fp->cur_pos.y + FNMSUB(0.5, *grav_p * sqrt_time,
+                                                 fp->pos_delta.y * x_time);
         } else {
             ftCo_800A9904_sqrtf_store(sqrt_terminal, terminal_time,
                                       sqrt_terminal_store);
             predicted_y =
                 fp->cur_pos.y +
-                (fp->pos_delta.y * terminal_time -
-                 0.5 * (*grav_p * sqrt_terminal) -
+                (FNMSUB(0.5, *grav_p * sqrt_terminal,
+                        fp->pos_delta.y * terminal_time) -
                  ((x_time - terminal_time) * ftCo_GetTerminalVelocity(fp)));
         }
         {
-            int stick = 4.7000003F * (data->level + 1) + 80.0f;
+            int stick = FMADD(4.7000003F, data->level + 1, 80.0f);
             if (x_time < 0.0 || predicted_y < data->x54.y) {
                 ftCo_800B46B8(fp, CpuCmd_LstickXTowardDestination, stick);
             } else {
@@ -4729,19 +4735,19 @@ void ftCo_800A9CB4(Fighter* fp)
             -(-fp->co_attrs.terminal_velocity - fp->pos_delta.y) / gravity;
     }
     if (terminal_time <= 0.0f) {
-        y_pos = (fp->pos_delta.y * x_time) + fp->cur_pos.y;
+        y_pos = FMADD(fp->pos_delta.y, x_time, fp->cur_pos.y);
     } else if (x_time < terminal_time) {
         ftCo_800A9CB4_sqrtf_store(sqrt_x_time, x_time, sqrt_x_time_store);
         y_pos = fp->cur_pos.y +
-                (fp->pos_delta.y * x_time - 0.5 * (*grav_p * sqrt_x_time));
+                FNMSUB(0.5, *grav_p * sqrt_x_time, fp->pos_delta.y * x_time);
     } else {
         ftCo_800A9CB4_sqrtf_store(sqrt_term_time, terminal_time,
                                   sqrt_terminal_time_store);
         sqrt_x_time = *grav_p;
         x_delta_abs = x_time - terminal_time;
         y_pos =
-            fp->cur_pos.y + (fp->pos_delta.y * terminal_time -
-                             0.5 * (sqrt_x_time * sqrt_term_time) -
+            fp->cur_pos.y + (FNMSUB(0.5, sqrt_x_time * sqrt_term_time,
+                                    fp->pos_delta.y * terminal_time) -
                              (x_delta_abs * fp->co_attrs.terminal_velocity));
     }
     if (x_time < 0.0) {
