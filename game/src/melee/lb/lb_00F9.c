@@ -26,6 +26,14 @@
 #include <sysdolphin/baselib/quatlib.h>
 #include <sysdolphin/baselib/tobj.h>
 
+/// x += a * b, fused as FMADD; the console build keeps the compound
+/// assignment, which MWCC compiles differently from x = a * b + x
+#ifdef TARGET_PC
+#define FMADD_TO(x, a, b) ((x) = FMADD(a, b, x))
+#else
+#define FMADD_TO(x, a, b) ((x) += (a) * (b))
+#endif
+
 #ifdef TARGET_PC
 #include <melee/ft/types.h>
 #include <melee/it/types.h>
@@ -221,12 +229,12 @@ void lb_8000FD48(HSD_JObj* jobj, DynamicsDesc* desc, size_t max_count)
             dx = prev->desc.lb_unk0.unk_2C.x - next->desc.lb_unk0.unk_2C.x;
             dy = prev->desc.lb_unk0.unk_2C.y - next->desc.lb_unk0.unk_2C.y;
             dz = prev->desc.lb_unk0.unk_2C.z - next->desc.lb_unk0.unk_2C.z;
-            if ((dist_sq = dz * dz + (dx * dx + dy * dy)) > 0.0f) {
+            if ((dist_sq = FMADD(dz, dz, FMADD(dx, dx, dy * dy))) > 0.0f) {
                 volatile float y;
                 double guess = __frsqrte((double) dist_sq);
-                guess = .5 * guess * (3.0 - guess * guess * dist_sq);
-                guess = .5 * guess * (3.0 - guess * guess * dist_sq);
-                guess = .5 * guess * (3.0 - guess * guess * dist_sq);
+                guess = .5 * guess * FNMSUB(guess * guess, dist_sq, 3.0);
+                guess = .5 * guess * FNMSUB(guess * guess, dist_sq, 3.0);
+                guess = .5 * guess * FNMSUB(guess * guess, dist_sq, 3.0);
                 y = (float) (dist_sq * guess);
                 dist_sq = y;
             }
@@ -334,9 +342,9 @@ float lb_800101C8(Vec3* arg0, Vec3* arg1)
         if (var_r30->x0 == 1) {
             if (arg0->x > var_r30->x10 && arg0->x < var_r30->x18) {
                 if (arg0->y < var_r30->x14 && arg0->y > var_r30->x1C) {
-                    arg1->x += var_r30->x4.x * scale0;
-                    arg1->y += var_r30->x4.y * scale0;
-                    arg1->z += var_r30->x4.z * scale0;
+                    FMADD_TO(arg1->x, var_r30->x4.x, scale0);
+                    FMADD_TO(arg1->y, var_r30->x4.y, scale0);
+                    FMADD_TO(arg1->z, var_r30->x4.z, scale0);
                 }
             }
         } else {
@@ -351,9 +359,9 @@ float lb_800101C8(Vec3* arg0, Vec3* arg1)
                     var_f0 = 1.0f;
                 }
                 scale1 = 1.0 / (var_f0 * var_f0);
-                arg1->x += scale1 * (delta.x * scale0);
-                arg1->y += scale1 * (delta.y * scale0);
-                arg1->z += scale1 * (delta.z * scale0);
+                FMADD_TO(arg1->x, scale1, delta.x * scale0);
+                FMADD_TO(arg1->y, scale1, delta.y * scale0);
+                FMADD_TO(arg1->z, scale1, delta.z * scale0);
             }
         }
     }
@@ -377,7 +385,7 @@ bool lb_800103D8(Vec3* vec, float x0, float x1, float x2, float x3,
             return false;
         }
     } else if ((double) dist0 > 0.0 && (double) dist1 < 0.0) {
-        vec->x = -dist1 / (dist0 - dist1) * (x0 - x2) + x2;
+        vec->x = FMADD(-dist1 / (dist0 - dist1), x0 - x2, x2);
         vec->y = offset;
         vec->z = 0.0f;
         return true;
@@ -657,14 +665,14 @@ void lb_8001044C(DynamicsDesc* desc, void* colliders_raw, int num_colliders,
                     s32 ci;
                     for (ci = 0; ci < num_colliders; ci++) {
                         next_bone_pos.x =
-                            link_dir.x * cur->desc.lb_unk0.unk_48 +
-                            cur->desc.lb_unk0.unk_2C.x;
+                            FMADD(link_dir.x, cur->desc.lb_unk0.unk_48,
+                                  cur->desc.lb_unk0.unk_2C.x);
                         next_bone_pos.y =
-                            link_dir.y * cur->desc.lb_unk0.unk_48 +
-                            cur->desc.lb_unk0.unk_2C.y;
+                            FMADD(link_dir.y, cur->desc.lb_unk0.unk_48,
+                                  cur->desc.lb_unk0.unk_2C.y);
                         next_bone_pos.z =
-                            link_dir.z * cur->desc.lb_unk0.unk_48 +
-                            cur->desc.lb_unk0.unk_2C.z;
+                            FMADD(link_dir.z, cur->desc.lb_unk0.unk_48,
+                                  cur->desc.lb_unk0.unk_2C.z);
 
                         coll_dir.x =
                             collider->position.x - cur->desc.lb_unk0.unk_2C.x;
@@ -690,8 +698,8 @@ void lb_8001044C(DynamicsDesc* desc, void* colliders_raw, int num_colliders,
                                     f32 adj_radius =
                                         (f32) (0.1 + (f64) collider->radius);
                                     f32 side_sq =
-                                        sqrtf(coll_dist * coll_dist -
-                                              adj_radius * adj_radius);
+                                        sqrtf(FMSUB(coll_dist, coll_dist,
+                                                    adj_radius * adj_radius));
                                     {
                                         f32 avoidance_angle =
                                             atan2f(adj_radius, side_sq);
@@ -732,10 +740,10 @@ void lb_8001044C(DynamicsDesc* desc, void* colliders_raw, int num_colliders,
                     gnd_norm = lb_803B7280.v1;
                     lbVector_Normalize(&link_dir);
                     {
-                        f32 end_x = link_dir.x * cur->desc.lb_unk0.unk_48 +
-                                    cur->desc.lb_unk0.unk_2C.x;
-                        f32 end_y = link_dir.y * cur->desc.lb_unk0.unk_48 +
-                                    cur->desc.lb_unk0.unk_2C.y;
+                        f32 end_x = FMADD(link_dir.x, cur->desc.lb_unk0.unk_48,
+                                          cur->desc.lb_unk0.unk_2C.x);
+                        f32 end_y = FMADD(link_dir.y, cur->desc.lb_unk0.unk_48,
+                                          cur->desc.lb_unk0.unk_2C.y);
                         s32 floor_hit;
                         if (use_floor_fn != 0) {
                             floor_hit = lb_800103D8(
@@ -798,11 +806,11 @@ void lb_8001044C(DynamicsDesc* desc, void* colliders_raw, int num_colliders,
                             link_dir = gnd_norm2;
                         } else {
                             f32 end_x2 =
-                                link_dir.x * cur->desc.lb_unk0.unk_48 +
-                                cur->desc.lb_unk0.unk_2C.x;
+                                FMADD(link_dir.x, cur->desc.lb_unk0.unk_48,
+                                      cur->desc.lb_unk0.unk_2C.x);
                             f32 end_y2 =
-                                link_dir.y * cur->desc.lb_unk0.unk_48 +
-                                cur->desc.lb_unk0.unk_2C.y;
+                                FMADD(link_dir.y, cur->desc.lb_unk0.unk_48,
+                                      cur->desc.lb_unk0.unk_2C.y);
                             s32 floor_hit3;
                             if (use_floor_fn != 0) {
                                 floor_hit3 = lb_800103D8(
@@ -821,10 +829,10 @@ void lb_8001044C(DynamicsDesc* desc, void* colliders_raw, int num_colliders,
                             if (floor_hit3 != 0) {
                                 f32 height_diff =
                                     groundHeight(cur, &floor_point2);
-                                f32 horiz_dist =
-                                    sqrtf(-(height_diff * height_diff -
-                                            cur->desc.lb_unk0.unk_48 *
-                                                cur->desc.lb_unk0.unk_48));
+                                f32 horiz_dist = sqrtf(
+                                    -FMSUB(height_diff, height_diff,
+                                           cur->desc.lb_unk0.unk_48 *
+                                               cur->desc.lb_unk0.unk_48));
                                 f32 ground_angle =
                                     ABS(atan2f(horiz_dist, height_diff));
                                 PSVECCrossProduct(&gnd_norm2, &link_dir,
