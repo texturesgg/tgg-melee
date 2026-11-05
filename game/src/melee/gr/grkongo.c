@@ -779,9 +779,9 @@ void grKongo_801D6668(Ground_GObj* arg0)
         dist = dz + dist;
         if (dist > 0.0F) {
             f64 guess = __frsqrte(dist);
-            guess = 0.5 * guess * (3.0 - (guess * guess * dist));
-            guess = 0.5 * guess * (3.0 - (guess * guess * dist));
-            guess = 0.5 * guess * (3.0 - (guess * guess * dist));
+            guess = 0.5 * guess * FNMSUB(guess * guess, dist, 3.0);
+            guess = 0.5 * guess * FNMSUB(guess * guess, dist, 3.0);
+            guess = 0.5 * guess * FNMSUB(guess * guess, dist, 3.0);
             length = (f32) ((f64) dist * guess);
             dist = length;
         }
