@@ -2032,22 +2032,24 @@ bool ftCo_800A3908(Fighter* fp, bool arg1)
 
             t = dx / fp->co_attrs.air_drift_max;
             if (frames <= 0) {
-                dist = fp->pos_delta.y * t + fp->cur_pos.y;
+                dist = FMADD(fp->pos_delta.y, t, fp->cur_pos.y);
             } else if (t < frames) {
                 volatile f32 sqrt_time_store;
 
                 dist = fp->cur_pos.y +
-                       (fp->pos_delta.y * t -
-                        0.5 * (fp->co_attrs.gravity *
-                               sqrtf_store((f32) t, &sqrt_time_store)));
+                       FNMSUB(0.5,
+                              fp->co_attrs.gravity *
+                                  sqrtf_store((f32) t, &sqrt_time_store),
+                              fp->pos_delta.y * t);
             } else {
                 volatile f32 sqrt_terminal_store;
 
                 dist = fp->cur_pos.y +
-                       ((fp->pos_delta.y * frames -
-                         0.5 * (fp->co_attrs.gravity *
-                                sqrtf_store((f32) frames,
-                                            &sqrt_terminal_store))) -
+                       (FNMSUB(0.5,
+                               fp->co_attrs.gravity *
+                                   sqrtf_store((f32) frames,
+                                               &sqrt_terminal_store),
+                               fp->pos_delta.y * frames) -
                         (f32) (t - frames) * ftCo_GetTerminalVelocity(fp));
             }
             if (arg1 != 0) {
@@ -2095,7 +2097,8 @@ bool ftCo_800A3908(Fighter* fp, bool arg1)
                     volatile f32 sqrt_dist_store;
 
                     PAD_STACK(8);
-                    dist = sqrtf_store(ex * ex + ddy * ddy, &sqrt_dist_store);
+                    dist = sqrtf_store(FMADD(ex, ex, ddy * ddy),
+                                       &sqrt_dist_store);
                     if (data->x5C > dist) {
                         ftCo_800A75DC_set_target(fp, &fp->cpu.x60, px, ey,
                                                  5.0f);
@@ -2200,22 +2203,24 @@ bool ftCo_800A4038(Fighter* fp, bool arg1)
         if (dx > 0.0f) {
             t = dx / fp->co_attrs.air_drift_max;
             if (frames <= 0) {
-                dist = fp->pos_delta.y * t + fp->cur_pos.y;
+                dist = FMADD(fp->pos_delta.y, t, fp->cur_pos.y);
             } else if (t < frames) {
                 volatile f32 sqrt_time_store;
 
                 dist = fp->cur_pos.y +
-                       (fp->pos_delta.y * t -
-                        0.5 * (fp->co_attrs.gravity *
-                               sqrtf_store((f32) t, &sqrt_time_store)));
+                       FNMSUB(0.5,
+                              fp->co_attrs.gravity *
+                                  sqrtf_store((f32) t, &sqrt_time_store),
+                              fp->pos_delta.y * t);
             } else {
                 volatile f32 sqrt_terminal_store;
 
                 dist = fp->cur_pos.y +
-                       ((fp->pos_delta.y * frames -
-                         0.5 * (fp->co_attrs.gravity *
-                                sqrtf_store((f32) frames,
-                                            &sqrt_terminal_store))) -
+                       (FNMSUB(0.5,
+                               fp->co_attrs.gravity *
+                                   sqrtf_store((f32) frames,
+                                               &sqrt_terminal_store),
+                               fp->pos_delta.y * frames) -
                         (f32) (t - frames) * ftCo_GetTerminalVelocity(fp));
             }
             if (arg1 != 0) {
@@ -2262,7 +2267,8 @@ bool ftCo_800A4038(Fighter* fp, bool arg1)
                     volatile f32 sqrt_dist_store;
 
                     PAD_STACK(8);
-                    dist = sqrtf_store(ex * ex + ddy * ddy, &sqrt_dist_store);
+                    dist = sqrtf_store(FMADD(ex, ex, ddy * ddy),
+                                       &sqrt_dist_store);
                     if (data->x5C > dist) {
                         ftCo_800A75DC_set_target(fp, &fp->cpu.x60, px, ey,
                                                  5.0f);
@@ -5430,7 +5436,8 @@ void ftCo_800ABBA8(Fighter* fp)
                 ok = 0;
             }
             if (ok == 0) {
-                disc = sqrtf_store(ABS(2.0f * g * h + v * v), &sqrt_tmp[3]);
+                disc =
+                    sqrtf_store(ABS(FMADD(2.0f * g, h, v * v)), &sqrt_tmp[3]);
                 t = (-disc - v) / g;
             } else {
                 if (v < 0.00001f && v > -0.00001f) {
@@ -5510,16 +5517,16 @@ void ftCo_800ABBA8(Fighter* fp)
         vf5 = -(-fp->co_attrs.terminal_velocity - fp->pos_delta.y) / g;
     }
     if (vf5 <= 0.0f) {
-        land_y = fp->pos_delta.y * vf0 + fp->cur_pos.y;
+        land_y = FMADD(fp->pos_delta.y, vf0, fp->cur_pos.y);
     } else if (vf0 < vf5) {
         tmp = sqrtf_store(vf0, &sqrt_tmp[1]);
-        land_y =
-            fp->cur_pos.y + (fp->pos_delta.y * vf0 - 0.5 * (*grav_ptr * tmp));
+        land_y = fp->cur_pos.y +
+                 FNMSUB(0.5, *grav_ptr * tmp, fp->pos_delta.y * vf0);
     } else {
         tmp = sqrtf_store(vf5, &sqrt_tmp[0]);
-        land_y =
-            fp->cur_pos.y + (fp->pos_delta.y * vf5 - 0.5 * (*grav_ptr * tmp) -
-                             (vf0 - vf5) * ftCo_GetTerminalVelocity(fp));
+        land_y = fp->cur_pos.y +
+                 (FNMSUB(0.5, *grav_ptr * tmp, fp->pos_delta.y * vf5) -
+                  (vf0 - vf5) * ftCo_GetTerminalVelocity(fp));
     }
     if (vf0 < 0.0 || land_y < data->x54.y) {
         ftCo_800B46B8(fp, CpuCmd_LstickXTowardDestination, 0x7F);
