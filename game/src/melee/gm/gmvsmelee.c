@@ -227,13 +227,15 @@ static void gmVsMelee_BootMatch(void)
             i = n < 2 ? n : n - 1;
             if (!gmVsMelee_ParseBootPlayer(token, &vs->start.players[i])) {
                 fprintf(stderr, "TGG_BOOT_MATCH: can't read \"%s\"\n", token);
-                exit(1);
+                fflush(stderr);
+                _Exit(1);
             }
         }
     }
     if (n < 3 || n > 5) {
         fprintf(stderr, "TGG_BOOT_MATCH: want <p1>,<p2>,<stage>[,<p3>[,<p4>]]\n");
-        exit(1);
+        fflush(stderr);
+        _Exit(1);
     }
     host_replay_rules(&vs->start);
 

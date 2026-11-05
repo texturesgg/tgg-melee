@@ -410,8 +410,10 @@ bool host_replay_open(void)
     }
     /* TGG_BOOT_MATCH names players 1 and 2 and the stage, then players 3
      * and 4; host_replay_rules fills in the rest. */
-    n += snprintf(boot + n, sizeof boot - (size_t) n, "%u,%u,%u", info[0x60],
-                  info[0x60 + 0x24], be16(info + 0xE));
+    /* An empty port 1 or 2 still needs a valid character here */
+    const unsigned p1 = info[0x61] != 3 ? info[0x60] : 0;
+    const unsigned p2 = info[0x61 + 0x24] != 3 ? info[0x60 + 0x24] : 0;
+    n += snprintf(boot + n, sizeof boot - (size_t) n, "%u,%u,%u", p1, p2, be16(info + 0xE));
     for (int i = 2; i < 4; i++) {
         if (info[0x61 + 0x24 * i] != 3) {
             n += snprintf(boot + n, sizeof boot - (size_t) n, ",%u", info[0x60 + 0x24 * i]);
