@@ -129,7 +129,8 @@ bool itTools_UnkMotion4_Anim(Item_GObj* gobj)
     itToolsAttributes* attrs =
         &ip->xC4_article_data->x4_specialAttributes->tools;
     f32 rz = HSD_JObjGetRotationZ(jobj);
-    rz += attrs->motions[ip->xDD4_itemVar.tools.x0].xC * ip->facing_dir;
+    FMADD_ASSIGN(rz, attrs->motions[ip->xDD4_itemVar.tools.x0].xC,
+                 ip->facing_dir);
     HSD_JObjSetRotationZ(jobj, rz);
     ip->xD44_lifeTimer -= 1.0f;
     if (ip->xD44_lifeTimer <= 0.0f) {

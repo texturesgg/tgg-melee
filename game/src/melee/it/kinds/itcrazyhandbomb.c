@@ -92,13 +92,13 @@ void itCrazyhandbomb_UnkMotion0_Phys(Item_GObj* gobj)
 
     switch (HSD_Randi(3)) {
     case 0:
-        rot.x += MTXDegToRad(10.0f * ip->x40_vel.y);
+        rot.x = FMADD(10.0f * ip->x40_vel.y, 0.01745329252f, rot.x);
         break;
     case 1:
-        rot.y += MTXDegToRad(10.0f * ip->x40_vel.y);
+        rot.y = FMADD(10.0f * ip->x40_vel.y, 0.01745329252f, rot.y);
         break;
     case 2:
-        rot.z += MTXDegToRad(10.0f * ip->x40_vel.y);
+        rot.z = FMADD(10.0f * ip->x40_vel.y, 0.01745329252f, rot.z);
         break;
     }
 

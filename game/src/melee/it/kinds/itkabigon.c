@@ -219,9 +219,9 @@ void it_802CA3F4(Item_GObj* gobj)
     f32 r;
 
     r = HSD_Randf();
-    pos.x += 2.0F * attr->x18 * r - attr->x18;
+    pos.x += FMSUB(2.0F * attr->x18, r, attr->x18);
     r = HSD_Randf();
-    pos.y += 2.0F * attr->x18 * r - attr->x18;
+    pos.y += FMSUB(2.0F * attr->x18, r, attr->x18);
 
     efSync_Spawn(0x405, gobj, &pos);
 }

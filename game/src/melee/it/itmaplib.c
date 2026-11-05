@@ -731,10 +731,10 @@ static inline float sqrtf_accurate_store(float x, volatile float* y)
 {
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         *y = (float) (x * guess);
         return *y;
     }
@@ -803,10 +803,10 @@ static inline float sqrtf_accurate_sp18(float x)
 
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         y[1] = (float) (x * guess);
         return y[1];
     }
@@ -858,8 +858,9 @@ bool it_8027770C(Item_GObj* item_gobj)
         sp38 = coll->right_facing_wall.normal;
     }
     if (var_r5 != 0) {
-        if (((item->x40_vel.z * sp38.z) +
-             ((item->x40_vel.x * sp38.x) + (item->x40_vel.y * sp38.y))) < 0.0f)
+        if (FMADD(item->x40_vel.z, sp38.z,
+                  FMADD(item->x40_vel.x, sp38.x, (item->x40_vel.y * sp38.y))) <
+            0.0f)
         {
             lbVector_Mirror(&item->x40_vel, &sp38);
         }
@@ -874,7 +875,7 @@ bool it_8027770C(Item_GObj* item_gobj)
 
 static inline float product_xy(Vec3* a, Vec3* b)
 {
-    return (a->x * b->x + a->y * b->y);
+    return FMADD(a->x, b->x, a->y * b->y);
 }
 
 static inline float sqrtf_accurate_local(float x)
@@ -883,10 +884,10 @@ static inline float sqrtf_accurate_local(float x)
 
     if (x > 0.0f) {
         double guess = __frsqrte((double) x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
-        guess = 0.5 * guess * (3.0 - guess * guess * x);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
+        guess = 0.5 * guess * FNMSUB(guess * guess, x, 3.0);
         y = (float) (x * guess);
         return y;
     }
@@ -895,7 +896,12 @@ static inline float sqrtf_accurate_local(float x)
 
 static inline float return_sqrt_value(Vec3* v)
 {
+#ifdef TARGET_PC
+    // Squared, the console doesn't fuse the dot product
+    return sqrtf_accurate_local(v->x * v->x + v->y * v->y);
+#else
     return sqrtf_accurate_local(product_xy(v, v));
+#endif
 }
 
 bool it_8027781C(Item_GObj* item_gobj)

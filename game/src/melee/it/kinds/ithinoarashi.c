@@ -291,7 +291,8 @@ void it_802D64B8(HSD_GObj* gobj, Vec3* pos, u32 arg2, f32 facing_dir)
             {
                 f32 rand = HSD_Randf();
                 f32 new_var; // permuterslop
-                f32 a = (attr->x14 - attr->x10) * (new_var = rand) + attr->x10;
+                f32 a = FMADD((attr->x14 - attr->x10), (new_var = rand),
+                              attr->x10);
                 angle = ((new_ip->facing_dir == 1.0f) ? a : -a) - M_PI_2;
             }
 
@@ -306,7 +307,8 @@ void it_802D64B8(HSD_GObj* gobj, Vec3* pos, u32 arg2, f32 facing_dir)
             {
                 f32 rand = HSD_Randf();
                 f32 new_var;
-                speed = ((attr->x8 - attr->x4) * (new_var = rand)) + attr->x4;
+                speed =
+                    FMADD((attr->x8 - attr->x4), (new_var = rand), attr->x4);
             }
             new_ip->x40_vel.x = speed * cosf(angle);
             new_ip->x40_vel.y = speed * sinf(angle);

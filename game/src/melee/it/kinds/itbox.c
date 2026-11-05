@@ -573,7 +573,8 @@ void itBox_UnkMotion8_Phys(Item_GObj* gobj)
     Quaternion rot;
     f32 vel;
 
-    ip->xDD4_itemVar.box.rot_vel_x += DEG_TO_RAD * (HSD_Randf() - 0.2F);
+    ip->xDD4_itemVar.box.rot_vel_x = FMADD(DEG_TO_RAD, (HSD_Randf() - 0.2F),
+                                           ip->xDD4_itemVar.box.rot_vel_x);
     vel = ip->xDD4_itemVar.box.rot_vel_x;
     if (vel > MAX_ROT_VEL) {
         ip->xDD4_itemVar.box.rot_vel_x = MAX_ROT_VEL;
@@ -581,7 +582,8 @@ void itBox_UnkMotion8_Phys(Item_GObj* gobj)
         ip->xDD4_itemVar.box.rot_vel_x = -MAX_ROT_VEL;
     }
 
-    ip->xDD4_itemVar.box.rot_vel_y += DEG_TO_RAD * (HSD_Randf() - 0.2F);
+    ip->xDD4_itemVar.box.rot_vel_y = FMADD(DEG_TO_RAD, (HSD_Randf() - 0.2F),
+                                           ip->xDD4_itemVar.box.rot_vel_y);
     vel = ip->xDD4_itemVar.box.rot_vel_y;
     if (vel > MAX_ROT_VEL) {
         ip->xDD4_itemVar.box.rot_vel_y = MAX_ROT_VEL;

@@ -82,7 +82,8 @@ void it_80284E30(Item_GObj* gobj)
     {
         Vec3 scale;
         if (ip->msid == 2) {
-            float temp_scale = 1.5f * ip->xDD4_itemVar.sword.x40 + scale_y;
+            float temp_scale =
+                FMADD(1.5f, ip->xDD4_itemVar.sword.x40, scale_y);
             scale.x = temp_scale;
             scale.y = scale_y + ip->xDD4_itemVar.sword.x40;
             scale.z = temp_scale;
