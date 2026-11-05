@@ -182,12 +182,7 @@ void ftCo_Fall_Anim_Inner(Fighter_GObj* gobj, f32* mv_x4,
         var_f0 = 0.0F;
     }
 
-    /// Fused as on the console, whose build needs the compound assignment
-#ifdef TARGET_PC
-    *mv_x4 = FMADD(p_ftCommonData->x448, var_f0 - *mv_x4, *mv_x4);
-#else
-    *mv_x4 += p_ftCommonData->x448 * (var_f0 - *mv_x4);
-#endif
+    FMADD_ASSIGN(*mv_x4, p_ftCommonData->x448, var_f0 - *mv_x4);
     if (*mv_x4 && smid != fp->mv.co.fall.smid) {
         ftAnim_8006EDD0(fp, smid, fp->cur_anim_frame, 1.0F);
         HSD_JObjAnimAll(fp->x8AC_animSkeleton);

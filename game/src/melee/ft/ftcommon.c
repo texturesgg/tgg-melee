@@ -979,16 +979,9 @@ void ftCommon_8007E3EC(HSD_GObj* gobj)
         sp10.x -= fp->x1A7C.x;
         sp10.y -= fp->x1A7C.y;
         sp10.z -= fp->x1A7C.z;
-        /// Fused as on the console, whose build needs the compound assignments
-#ifdef TARGET_PC
-        fp->x1A7C.x = FMADD(sp10.x, fp->x1A6C, fp->x1A7C.x);
-        fp->x1A7C.y = FMADD(sp10.y, fp->x1A6C, fp->x1A7C.y);
-        fp->x1A7C.z = FMADD(sp10.z, fp->x1A6C, fp->x1A7C.z);
-#else
-        fp->x1A7C.x += sp10.x * fp->x1A6C;
-        fp->x1A7C.y += sp10.y * fp->x1A6C;
-        fp->x1A7C.z += sp10.z * fp->x1A6C;
-#endif
+        FMADD_ASSIGN(fp->x1A7C.x, sp10.x, fp->x1A6C);
+        FMADD_ASSIGN(fp->x1A7C.y, sp10.y, fp->x1A6C);
+        FMADD_ASSIGN(fp->x1A7C.z, sp10.z, fp->x1A6C);
         HSD_JObjSetTranslate(jobj, &fp->x1A7C);
     }
 }
