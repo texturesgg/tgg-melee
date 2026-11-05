@@ -363,3 +363,8 @@ endif()
 
 install(TARGETS tgg-melee RUNTIME DESTINATION bin)
 install(FILES ${TGG_DATA_FILES} DESTINATION bin)
+
+# The SDK's matrix and vector routines compute the console's bits
+add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
+target_link_libraries(sdk-mtx-test PRIVATE aurora::mtx)
+add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
