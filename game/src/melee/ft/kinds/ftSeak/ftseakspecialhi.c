@@ -425,9 +425,9 @@ void ftSk_SpecialHi_80113838(Fighter_GObj* gobj)
                     fp->mv.sk.specialhi.vel.y = lstick.y;
                     {
                         f32 temp_f6;
-                        temp_f6 =
-                            FMADD(attributes->x44, stick_mag, attributes->x48) *
-                            cosf(temp_f1_5);
+                        temp_f6 = FMADD(attributes->x44, stick_mag,
+                                        attributes->x48) *
+                                  cosf(temp_f1_5);
                         fp->gr_vel = fp->facing_dir * temp_f6;
                     }
                     Fighter_ChangeMotionState(gobj, 0x164, Ft_MF_None, 35.0f,

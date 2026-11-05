@@ -395,10 +395,9 @@ void ftPr_SpecialNLoop_Anim(HSD_GObj* gobj)
         Fighter_ChangeMotionState(gobj, ftPr_MS_SpecialNFull, mf,
                                   fp->cur_anim_frame, 0, 0, NULL);
     }
-    fp->mv.pr.specialn.x14 =
-        FMADD(fp->mv.pr.specialn.x34.x,
-              fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC),
-              fp->mv.pr.specialn.x14);
+    fp->mv.pr.specialn.x14 = FMADD(
+        fp->mv.pr.specialn.x34.x,
+        fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC), fp->mv.pr.specialn.x14);
     ftPr_NormalizeAndSetRollAngle(gobj);
     ftPartSetRotY(fp, FtPart_TopN, M_PI_2);
 }
@@ -414,10 +413,9 @@ void ftPr_SpecialNFull_Anim(HSD_GObj* gobj)
         fp->mv.pr.specialn.x2C = da->xA4;
         fp->mv.pr.specialn.x30 = 1;
     }
-    fp->mv.pr.specialn.x14 =
-        FMADD(fp->mv.pr.specialn.x34.x,
-              fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC),
-              fp->mv.pr.specialn.x14);
+    fp->mv.pr.specialn.x14 = FMADD(
+        fp->mv.pr.specialn.x34.x,
+        fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC), fp->mv.pr.specialn.x14);
     ftPr_NormalizeAndSetRollAngle(gobj);
     ftPartSetRotY(fp, FtPart_TopN, M_PI_2);
 }
@@ -545,10 +543,9 @@ void ftPr_SpecialAirNChargeLoop_Anim(HSD_GObj* gobj)
         Fighter_ChangeMotionState(gobj, ftPr_MS_SpecialAirNChargeFull, mf,
                                   fp->cur_anim_frame, 0, 0, NULL);
     }
-    fp->mv.pr.specialn.x14 =
-        FMADD(fp->mv.pr.specialn.x34.x,
-              fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC),
-              fp->mv.pr.specialn.x14);
+    fp->mv.pr.specialn.x14 = FMADD(
+        fp->mv.pr.specialn.x34.x,
+        fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC), fp->mv.pr.specialn.x14);
     ftPr_NormalizeAndSetRollAngle(gobj);
     ftPartSetRotY(fp, FtPart_TopN, M_PI_2);
 }
@@ -564,10 +561,9 @@ void ftPr_SpecialAirNChargeFull_Anim(HSD_GObj* gobj)
         fp->mv.pr.specialn.x2C = da->xA4;
         fp->mv.pr.specialn.x30 = 1;
     }
-    fp->mv.pr.specialn.x14 =
-        FMADD(fp->mv.pr.specialn.x34.x,
-              fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC),
-              fp->mv.pr.specialn.x14);
+    fp->mv.pr.specialn.x14 = FMADD(
+        fp->mv.pr.specialn.x34.x,
+        fp->mv.pr.specialn.x2C * MTXDegToRad(da->xAC), fp->mv.pr.specialn.x14);
     ftPr_NormalizeAndSetRollAngle(gobj);
     ftPartSetRotY(fp, FtPart_TopN, M_PI_2);
 }
@@ -1133,9 +1129,9 @@ static inline void wallBounceEffect(HSD_GObj* gobj, Fighter* fp, f32 dir,
     } else {
         pos->x -= ABS(fp2->coll_data.ecb.left.x);
     }
-    pos->y = FMADD(
-        0.5f, ABS(fp2->coll_data.ecb.top.y + fp2->coll_data.ecb.bottom.y),
-        pos->y);
+    pos->y = FMADD(0.5f,
+                   ABS(fp2->coll_data.ecb.top.y + fp2->coll_data.ecb.bottom.y),
+                   pos->y);
     efSync_Spawn(0x406, gobj, pos, angle);
     Camera_RequestQuake(QuakeKind_Medium, pos);
     ftCommon_8007EBAC(fp2, 0xC, 0xA);

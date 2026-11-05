@@ -202,9 +202,9 @@ static void ftKb_PrWallBounceEffect(Fighter_GObj* gobj, Fighter* fp, f32 dir,
     } else {
         pos->x -= ABS(fp2->coll_data.ecb.left.x);
     }
-    pos->y = FMADD(
-        0.5f, ABS(fp2->coll_data.ecb.top.y + fp2->coll_data.ecb.bottom.y),
-        pos->y);
+    pos->y = FMADD(0.5f,
+                   ABS(fp2->coll_data.ecb.top.y + fp2->coll_data.ecb.bottom.y),
+                   pos->y);
     efSync_Spawn(0x406, gobj, pos, angle);
     Camera_RequestQuake(QuakeKind_Medium, pos);
     ftCommon_8007EBAC(fp2, 0xC, 0xA);

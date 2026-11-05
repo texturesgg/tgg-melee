@@ -474,19 +474,19 @@ void fn_80106DB0(Fighter_GObj* gobj)
             Vec3 pos = fp->cur_pos;
             PAD_STACK(4);
             if (fp->ground_or_air == GA_Ground) {
-                pos.x = FMADD(
-                    fp->x34_scale.y,
-                    da->specialn_sk_graphic_x_offset_ground * fp->facing_dir,
-                    pos.x);
+                pos.x = FMADD(fp->x34_scale.y,
+                              da->specialn_sk_graphic_x_offset_ground *
+                                  fp->facing_dir,
+                              pos.x);
                 pos.y = FMADD(fp->x34_scale.y,
                               da->specialn_sk_graphic_y_offset_ground +
                                   ftKb_Init_803CB770[perm_randi(9)],
                               pos.y);
             } else {
-                pos.x = FMADD(
-                    fp->x34_scale.y,
-                    da->specialn_sk_graphic_x_offset_air * fp->facing_dir,
-                    pos.x);
+                pos.x = FMADD(fp->x34_scale.y,
+                              da->specialn_sk_graphic_x_offset_air *
+                                  fp->facing_dir,
+                              pos.x);
                 pos.y = FMADD(fp->x34_scale.y,
                               FMADD(2.0f, ftKb_Init_803CB770[perm_randi(9)],
                                     da->specialn_sk_graphic_y_offset_air),
