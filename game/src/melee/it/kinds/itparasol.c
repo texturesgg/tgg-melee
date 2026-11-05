@@ -92,7 +92,7 @@ bool itParasol_UnkMotion2_Anim(Item_GObj* item_gobj)
         ry = HSD_JObjGetRotationY(jobj);
         fm = attrs->x8 + ABS(item->x40_vel.y * attrs->xC);
         fm *= item->facing_dir;
-        ry = deg_to_rad * fm + ry;
+        ry = FMADD(deg_to_rad, fm, ry);
         HSD_JObjSetRotationY(jobj, ry);
     }
     return false;

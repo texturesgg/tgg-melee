@@ -125,8 +125,8 @@ void it_802DDD38(Item_GObj* gobj)
     case 6:
     case 7:
     case 8:
-        ip->x40_vel.x +=
-            -ip->xCCC_incDamageDirection * ((f32) ip->xCA0 * attrs->x14);
+        FMADD_ASSIGN(ip->x40_vel.x, -ip->xCCC_incDamageDirection,
+                     ((f32) ip->xCA0 * attrs->x14));
         ip->xDD4_itemVar.zgshell.xE08_b1 = 1;
         break;
     }
@@ -624,7 +624,7 @@ void it_802DF230(Item_GObj* gobj)
     jobj = GET_JOBJ(gobj);
     angle = MTXRadToDeg(HSD_JObjGetRotationY(jobj));
     child = HSD_JObjGetChild(jobj);
-    angle += MTXRadToDeg(HSD_JObjGetRotationY(child));
+    FMADD_ASSIGN(angle, HSD_JObjGetRotationY(child), 57.29577951f);
 
     if (-90.0f == angle || 90.f == angle) {
         ip->facing_dir = (angle < 0.0f) ? -1.0f : 1.0f;
