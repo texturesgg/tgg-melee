@@ -307,6 +307,12 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         hsd_80392E80();
         gmMainLib_8046B0F0.xC = false;
 
+#ifdef TARGET_PC
+        /* Frame control (host/control.c): while a mod holds the simulation,
+         * this is the number of logic frames to run now, 0 or a step's 1 */
+        pad_queue_count = host_frame_control();
+        if (pad_queue_count < 0)
+#endif
         while ((pad_queue_count = lb_80019894()) == 0) {
             lb_800195D0();
         }
@@ -319,9 +325,11 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
 
         for (i = 0; i < pad_queue_count; i++) {
             HSD_PerfSetStartTime();
-            lb_800198E0();
 #ifdef TARGET_PC
-            host_replay_pad();
+            /* lb_800198E0, then the pad_read event (host/pads.c) */
+            host_pads_read();
+#else
+            lb_800198E0();
 #endif
             if (DbLevel >= DbLKind_DebugRom) {
                 gm_801A4970(&temp_r25->unk_10.db_input);

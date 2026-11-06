@@ -2,7 +2,7 @@
 #
 # tgg_mod_game(<game library> <executable> NAME <name> [VERSION <version>]
 #              [SOURCE <dir>] [DOCS <dir>] [BUILTIN <sources>...]
-#              [PRIVATE_INCLUDES <dirs>...])
+#              [PRIVATE_INCLUDES <dirs>...] [EXPORTS <functions>...])
 #   Compiles the game library so mods can hook it, links the mod runtime
 #   into the executable with a table of the game's globals for mods, and writes the SDK
 #   mods build against to <build dir>/<name>-sdk/ on every build. Mods built
@@ -18,6 +18,9 @@
 #   sources in builtin/ to read. PRIVATE_INCLUDES are
 #   include directories only the port's own code uses: the SDK doesn't ship
 #   their headers and the layout id doesn't cover them.
+#   EXPORTS are functions of the executable's own code (outside the game
+#   library) that mods may call, beside the runtime's: symbols.txt lists them as
+#   "runtime", and mods reach them through the same table as the game's globals.
 #
 # The flags: every game function gets a five-byte entry pad for the runtime
 # to patch. -fPIC keeps exported functions from being inlined into their
@@ -32,7 +35,8 @@
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS" "BUILTIN;PRIVATE_INCLUDES")
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS"
+        "BUILTIN;PRIVATE_INCLUDES;EXPORTS")
     set(hook_flags
         -fpatchable-function-entry=5,0
         -fno-ipa-sra
@@ -172,6 +176,10 @@ set(opts [==[${opts}]==])
         set(abi sysv)
         set(libraries libc.so.6 libm.so.6)
     endif()
+    set(exports)
+    foreach(name IN LISTS arg_EXPORTS)
+        list(APPEND exports --export ${name})
+    endforeach()
     set(exclude)
     foreach(lib ${libraries})
         execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-file-name=${lib}
@@ -188,7 +196,7 @@ set(opts [==[${opts}]==])
             --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
             --statics "${bin}/statics.c" --abi ${abi}
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
-            --export tgg_in_match
+            --export tgg_in_match ${exports}
         DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt"
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)

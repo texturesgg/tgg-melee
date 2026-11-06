@@ -93,7 +93,7 @@ builtin/              the sources of the game's built-in modules, as worked exam
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
-include/tgg/          the mod API (mod.h, events.h), import.h, game_imports.h, layout.h and glibc.h
+include/tgg/          the mod API (mod.h, events.h, control.h), import.h, game_imports.h, layout.h and glibc.h
 ```
 
 The docs in `docs/` are the repository's `docs/`, copied on every build, so the SDK archive

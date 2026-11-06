@@ -245,11 +245,14 @@ add_library(tgg_game_end STATIC host/game_end.c)
 
 add_executable(tgg-melee
     host/archives.c
+    host/boot.c
+    host/control.c
     host/disc.c
     host/dol.c
     host/input_script.c
     host/main.c
     host/parallel.c
+    host/pads.c
     host/paths.c
     host/replay.c
     host/sdk/audio.c
@@ -332,7 +335,8 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     BUILTIN ${TGG_BUILTIN_SOURCES}
-    PRIVATE_INCLUDES ${PORT_INCLUDES})
+    PRIVATE_INCLUDES ${PORT_INCLUDES}
+    EXPORTS tgg_boot_match tgg_pause tgg_paused tgg_step tgg_set_speed tgg_speed)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)

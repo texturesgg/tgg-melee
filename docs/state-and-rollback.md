@@ -119,6 +119,10 @@ What to read, in order of preference:
 - In the `frame` event (presentation), anything goes, but nothing you read there may flow
   back into simulation code.
 
+To replace input rather than read it (a recording, a script), use the
+[`pad_read`](events.md#pad_read) event: it's where the game reads its controllers, and what
+a subscriber sets there is what the frame and every re-run of it see.
+
 ### Settings
 
 There's no settings API yet. A mod that wants a switch (a turn count, a seed, a test mode)

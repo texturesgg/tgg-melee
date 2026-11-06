@@ -8,6 +8,7 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Writing mods](writing-mods.md): events, hooks and state, and when to use which
 - [Events](events.md): every event, when it runs, and what you can change
 - [Hooks](hooks.md): before, after and replace; statics; what can't be hooked
+- [Game control](game-control.md): starting straight into a match; pause, step and speed
 - [State and rollback](state-and-rollback.md): `TGG_STATE`, the rules for simulation code, synctest
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
@@ -23,4 +24,4 @@ headers (`tgg/docs.h` has `TGG_DOCS_URL`) carry the version of the release they 
 
 The [examples](../mods/examples) are small mods to read and copy, and `template` is the
 one to start from. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
-`mod.h` and `events.h`.
+`mod.h`, `events.h` and `control.h`.
