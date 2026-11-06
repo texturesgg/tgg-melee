@@ -720,8 +720,12 @@ static void report_fighter(int port, int follower, const Fighter* fp, const Post
     };
     fprintf(stderr, "  port %d%s:\n", port + 1, follower ? " (Nana)" : "");
     for (int i = 0; i < F_COUNT; i++) {
-        fprintf(stderr, "    %-15s %14.6f  console %14.6f%s\n", field_names[i], got[i],
-                want[i], diff[i] ? "  <--" : "");
+        fprintf(stderr, "    %-15s %14.6f  console %14.6f", field_names[i], got[i], want[i]);
+        if (diff[i]) {
+            /* The exact values, since a difference is often in the last bit */
+            fprintf(stderr, "  <-- %a, console %a", got[i], want[i]);
+        }
+        fprintf(stderr, "\n");
     }
 }
 
