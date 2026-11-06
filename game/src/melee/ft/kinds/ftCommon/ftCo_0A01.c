@@ -6070,7 +6070,13 @@ static inline struct CpuFighter* ftCo_800ADE48_inline1(Fighter* fp)
     return &fp->cpu;
 }
 
+#ifdef TARGET_PC
+/// @param caller_r31 the caller's r31, which the console reads as switch_cmd
+/// when the fighter is in hitlag (see there)
+static bool ftCo_800ADE48_pc(Fighter* fp, s32 caller_r31)
+#else
 static bool ftCo_800ADE48(Fighter* fp)
+#endif
 {
     s32 switch_cmd;
     struct CpuFighter* data;
@@ -6203,6 +6209,13 @@ static bool ftCo_800ADE48(Fighter* fp)
         } else if (!fp->x221A_b3) {
             switch_cmd = 0;
         } else {
+#ifdef TARGET_PC
+            /// @bug switch_cmd is never set on this path. The console reads
+            /// the caller's r31, which every caller leaves nonzero (a pointer
+            /// or a nonzero command) except ftCo_800B21C8 without a target,
+            /// so a CPU in hitlag (Nana included) switches to hitlag DI.
+            switch_cmd = caller_r31;
+#endif
             data2->xF9_b0 = false;
             if (0.1f * data2->level > HSD_Randf()) {
                 data2->xFA_b1 = true;
@@ -6439,6 +6452,10 @@ static bool ftCo_800ADE48(Fighter* fp)
     }
     return false;
 }
+
+#ifdef TARGET_PC
+#define ftCo_800ADE48(fp) ftCo_800ADE48_pc((fp), 1)
+#endif
 
 static inline void ftCo_CpuUpdateCommonItemTarget(Fighter* fp)
 {
@@ -7879,7 +7896,12 @@ void ftCo_800B21C8(Fighter* fp)
         }
         ftCo_800A75DC(fp, attack_target);
     }
+#ifdef TARGET_PC
+    // The console's r31 is 0 here: it cleared the flags above
+    ftCo_800ADE48_pc(fp, 0);
+#else
     ftCo_800ADE48(fp);
+#endif
 }
 
 void ftCo_800B24B8(Fighter* fp)
