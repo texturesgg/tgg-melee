@@ -274,6 +274,13 @@ void host_rollback_record_report(const struct PADStatus* report);
 /* TGG_ROLLBACK_TEST=<n>,guess, in a frame's first run: each port plays the
  * frame before's input, and the re-runs the real one. */
 bool host_rollback_guessing(void);
+/* Around drawing the scene (gmscene.c). The game draws again on a displayed
+ * frame that ran no logic frame (one a mod held), and its drawing writes
+ * state the simulation reads (a fighter's on-screen flag): under rollback
+ * those writes are undone, so a held frame changes nothing two machines
+ * could disagree on. */
+void host_draw_begin(void);
+void host_draw_end(void);
 /* Prints the rollback summary, if rollback is on. */
 void host_rollback_report(void);
 

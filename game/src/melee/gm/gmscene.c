@@ -470,6 +470,11 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
             break;
         }
 
+#ifdef TARGET_PC
+        /* Drawing a frame that ran no logic frame (held) leaves the
+         * simulation as it was (host/rollback.c) */
+        host_draw_begin();
+#endif
         lb_800195D0();
         GXInvalidateVtxCache();
         GXInvalidateTexAll();
@@ -484,6 +489,9 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         db_TakeScreenshotIfPending();
         HSD_PerfSetTotalTime();
         HSD_PerfInitStat();
+#ifdef TARGET_PC
+        host_draw_end();
+#endif
     }
     HSD_VIWaitXFBFlush();
 }

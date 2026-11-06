@@ -49,6 +49,15 @@
  * ",guess" (TGG_ROLLBACK_TEST=7,guess) a frame's first run plays each port's
  * input of the frame before instead, as netplay guesses, and only the re-runs
  * play the real input: the replay check then shows the corrections are whole.
+ * With ",hold" every seventh frame is held for a displayed frame first, as
+ * netplay holds one; both can be given (TGG_ROLLBACK_TEST=4,guess,hold).
+ *
+ * Drawing: the game draws the scene once per displayed frame, and its
+ * drawing writes a little state the simulation reads (whether a fighter is on
+ * screen, for the magnifier and its offscreen timer). A displayed frame that
+ * ran no logic frame (held) would draw an extra time on one machine and not
+ * the other, so under rollback what that drawing writes is undone
+ * (host_draw_begin, host_draw_end).
  */
 #include <melee/gm/gmvs.h>
 #include <sysdolphin/baselib/controller.h>
@@ -86,6 +95,12 @@ static struct {
     int window;  /* states kept; 0 is off */
     int test;    /* TGG_ROLLBACK_TEST */
     int guess;   /* and its first runs guess the input */
+    int hold_test; /* and it holds a frame now and then */
+    int held;    /* this displayed frame ran no logic frame */
+    int drawing_held;
+    HostTrackSave* draw_save;
+    HostState* draw_copy;
+    unsigned held_draws;
     int active;  /* saving states in this match */
     int frame;   /* the frame being run, or the next to run */
     int request; /* the frame a mod asked to roll back to, or INT_MAX */
@@ -271,6 +286,7 @@ static void init(void)
     if (test != NULL && atoi(test) > 0) {
         rb.test = atoi(test);
         rb.guess = strstr(test, "guess") != NULL;
+        rb.hold_test = strstr(test, "hold") != NULL;
         if (rb.test > TGG_ROLLBACK_MAX - 1) {
             rb.test = TGG_ROLLBACK_MAX - 1;
         }
@@ -565,7 +581,12 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
     if (sums_file != NULL) {
         write_sums();
     }
-    const int hold = advance();
+    int hold = advance();
+    if (rb.hold_test && rb.frame % 7 == 0 && !rb.held) {
+        /* TGG_ROLLBACK_TEST=<n>,hold: every seventh frame waits a displayed
+         * frame, as netplay holds one */
+        hold = 1;
+    }
     if (rb.test != 0 && rb.frame - rb.test >= rb.barrier) {
         rb.in_advance = 1;
         tgg_rollback(rb.frame - rb.test);
@@ -584,8 +605,10 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         host_hold_interrupts(false);
         host_hold_alarms(false);
         HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
+        rb.held = 1;
         return 0;
     }
+    rb.held = 0;
     host_archives_tick((unsigned) rb.window + 2);
     save_state(rb.frame);
     const int frame = rb.frame;
@@ -605,7 +628,12 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         host_hold_alarms(true);
         boundary(rb.frame, true);
         host_replay_commit(host_rollback_final_frame());
-        const int hold = advance();
+        int hold = advance();
+    if (rb.hold_test && rb.frame % 7 == 0 && !rb.held) {
+        /* TGG_ROLLBACK_TEST=<n>,hold: every seventh frame waits a displayed
+         * frame, as netplay holds one */
+        hold = 1;
+    }
         if (rb.request == INT_MAX) {
             host_hold_alarms(false);
             if (!hold) {
@@ -624,6 +652,52 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         }
     }
     return 1;
+}
+
+void host_draw_begin(void)
+{
+    if (!rb.active || !rb.held) {
+        return;
+    }
+    /* Nothing is delivered while drawing: the boundary before the held frame
+     * finished it all, and what came now would be undone with the drawing */
+    rb.drawing_held = 1;
+    rb.held_draws++;
+    host_hold_alarms(true);
+    if (rb.tracked) {
+        if (rb.draw_save == NULL) {
+            rb.draw_save = host_track_save_new();
+        }
+        host_track_save(rb.draw_save);
+    } else {
+        if (rb.draw_copy == NULL) {
+            rb.draw_copy = host_state_new();
+        }
+        host_state_save(rb.draw_copy);
+    }
+}
+
+void host_draw_end(void)
+{
+    if (!rb.drawing_held) {
+        return;
+    }
+    rb.drawing_held = 0;
+    /* GX callbacks wait first: one between saving the live state and the
+     * restore would be lost */
+    host_hold_interrupts(true);
+    static Live live;
+    live_save(&live);
+    if (rb.tracked) {
+        host_archives_restore_begin();
+        host_track_restore(rb.draw_save);
+        host_archives_restore_end();
+    } else {
+        host_state_restore(rb.draw_copy);
+    }
+    live_load(&live);
+    host_hold_interrupts(false);
+    host_hold_alarms(false);
 }
 
 void host_rollback_report(void)
@@ -647,6 +721,9 @@ void host_rollback_report(void)
             rb.saves != 0 ? (double) rb.save_ns * ms / rb.saves : 0.0,
             rb.rollbacks != 0 ? (double) rb.restore_ns * ms / rb.rollbacks : 0.0,
             rb.display_waits);
+    if (rb.held_draws != 0) {
+        fprintf(stderr, "rollback: %u held frames drawn, the drawing undone\n", rb.held_draws);
+    }
     const unsigned* f = rb.io_frames;
     const unsigned* b = rb.io_boundaries;
     fprintf(stderr,
