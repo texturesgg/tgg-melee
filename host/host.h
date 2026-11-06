@@ -137,8 +137,6 @@ void host_vs_rules(struct StartMeleeData* start);
 /* The scene loop asks before it waits for the pad queue: -1 to run as
  * usual, else the number of logic frames to run now (tgg_pause, tgg_step). */
 int host_frame_control(void);
-/* sdk/clock.cpp: the game clock's rate, tgg_set_speed's */
-void host_clock_set_scale(float scale);
 
 /* pads.c */
 /* Reads the controllers for a logic frame (lb_800198E0), then the replay

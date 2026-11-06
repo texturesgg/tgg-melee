@@ -6,11 +6,13 @@
  * in the pad queue, which a periodic alarm on the OS clock fills once per
  * 1/60 s of game time, then draws the scene and waits for the retrace (VI).
  *
- * - Speed scales the game's OS clock (sdk/clock.cpp): at 2 the alarm fills
+ * - Speed scales the game's OS clock (aurora's timescale): at 2 the alarm fills
  *   the queue twice per retrace and the loop runs two logic frames before it
  *   draws, as it does to catch up after a slow frame; at 0.5 the loop waits
  *   two retraces for each. The queue holds five reports, so the speed stops
- *   at 4.
+ *   at 4. Under TGG_SYNC_DISC=1 the clock moves with the retrace count and
+ *   100 us per read (sdk/clock.cpp), so below 1 the loop waits on reads,
+ *   and runs slower than asked.
  * - Paused, the loop runs no logic frame and draws the scene again each
  *   retrace, so the window and the frame event go on. The queue is cut to
  *   its newest report each time, so nothing piles up to run at once when the
@@ -20,6 +22,8 @@
  */
 #include <sysdolphin/baselib/controller.h>
 #include <melee/lb/lb_0195.h>
+
+#include <aurora/aurora.h>
 
 #include "host.h"
 /* The port's own code: the API's declarations, without a mod's records */
@@ -63,7 +67,7 @@ void tgg_set_speed(float speed)
         speed = MAX_SPEED;
     }
     control.speed = speed;
-    host_clock_set_scale(speed);
+    aurora_set_timescale(speed);
 }
 
 float tgg_speed(void)

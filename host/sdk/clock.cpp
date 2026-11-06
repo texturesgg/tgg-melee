@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The game clock: derived from the retrace count under TGG_SYNC_DISC=1, and
- * scaled by frame control's speed (host_clock_set_scale).
+ * The clock under TGG_SYNC_DISC=1.
  *
  * The game polls the controllers from a periodic alarm on the OS clock, and
  * the alarms catch up on the periods a slow frame missed, so on a busy
@@ -30,7 +29,6 @@ extern "C" {
 #include <dolphin/types.h>
 u32 VIGetRetraceCount(void);
 void host_clock_init(void);
-void host_clock_set_scale(float scale);
 }
 
 namespace aurora::time::internal {
@@ -70,12 +68,4 @@ void host_clock_init(void)
     if (env != nullptr && env[0] == '1') {
         aurora::time::internal::set_now_function(virtual_now);
     }
-}
-
-/* Frame control's speed (host/control.c): the game's clock runs at `scale`
- * times the native clock, which is the retrace clock above under
- * TGG_SYNC_DISC=1 and real time otherwise. */
-void host_clock_set_scale(float scale)
-{
-    aurora::time::set_scale(scale);
 }
