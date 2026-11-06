@@ -221,9 +221,13 @@ controller of its number, or a CPU with `:cpu` after it (`fox:cpu`) and a level 
 (`fox:cpu5`, level 9 otherwise). `:c<n>` picks costume n, 0 to 5 in the order the character
 select has them (`puff:c2`, `puff:cpu:c3`); past the character's last costume it's costume 0.
 A third and fourth fighter can follow the stage:
-`fox,marth,31,falco,peach`. The `TGG_VS_*` rules above apply, so
+`fox,marth,31,falco,peach`. The rules are a new save's, whatever the save in use says: a
+two-minute time match with items. The `TGG_VS_*` rules above apply on top, so
 `TGG_VS_MODE=1 TGG_VS_STOCKS=1` is a one-stock match. A fresh home works too: it makes its
 save without a button press.
+
+It's the same as a mod calling [`tgg_boot_match`](game-control.md#starting-a-match) with that
+match, and it wins over a mod that does.
 
 This is a vanilla match when no mods are installed, so it tells you whether something that
 goes wrong under synctest is your mod or the game. Run the game itself, with no mods folder:

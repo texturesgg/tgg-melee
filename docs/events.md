@@ -38,6 +38,7 @@ parameters, and the `tgg_*` structs.
 | [`frame`](#frame) | present | none | |
 | [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
 | [`match_end`](#match_end) | sim | none | |
+| [`pad_read`](#pad_read) | sim | `tgg_pads* pads` | every port's input |
 | [`fighter_spawn`](#fighter_spawn) | sim | `Fighter_GObj* gobj` | |
 | [`fighter_input`](#fighter_input) | sim | `Fighter_GObj* gobj, tgg_input* input` | sticks |
 | [`fighter_update`](#fighter_update) | sim | `Fighter_GObj* gobj` | |
@@ -71,6 +72,38 @@ per-match state here.
 
 A match scene is leaving, after GAME! or a quit. `tgg_in_match()` is still nonzero while
 it runs.
+
+### pad_read
+
+Each logic frame, in every scene, right after the game reads its controllers and before
+anything acts on them. Change what `pads` points at and the frame runs on your input: a
+recording, a script, a remote player's.
+
+```c
+typedef struct tgg_pads {
+    HSD_PadStatus* status;   /* [4], by port: what the frame uses (HSD_PadMasterStatus) */
+    PADStatus* raw;          /* [4], by port: the controller reports it was made from */
+} tgg_pads;
+```
+
+Both are arrays of four in the game's own memory, indexed by port (0 is port 1).
+
+- `status` is what the rest of the frame reads, from the menus to every fighter: buttons,
+  sticks and triggers both in raw units (`stickX`, `analogL`) and from -1 to 1 (`nml_stickX`,
+  0 to 1 for `nml_analogL`), already clamped and scaled (`HSD_PadStatus`,
+  `sysdolphin/baselib/controller.h`).
+- `raw` is what the controller reported, before the game clamped and scaled it (`PADStatus`,
+  `dolphin/pad.h`): the pad queue entry the game just read. UCF reads raw sticks from it,
+  so a mod that replaces a port's input sets both. The game doesn't process `raw` again:
+  `HSD_PadRenewMasterStatus` (`controller.c`) shows how it turns a report into `status`.
+- Set `button`, and leave `trigger`, `release` and `repeat`: after every subscriber, wherever
+  `button` changed, the game works them out again from it, as it does when it reads a report.
+- `err` is nonzero for a port with no controller; set it to 0 for a port you play.
+
+It's part of the simulation. When frames are run again (rollback), the input for each frame
+is read again, so a mod that plays input from a recording keeps its place in the recording
+in `TGG_STATE` ([state and rollback](state-and-rollback.md)) and gives every frame its own
+input. Synctest re-runs each frame from just after this event, with the input it left.
 
 ### fighter_spawn
 

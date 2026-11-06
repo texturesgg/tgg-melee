@@ -1,0 +1,111 @@
+# Game control
+
+A mod can drive the game as well as change it: start it straight into a match, and pause,
+step or speed up the simulation. The functions are in
+[`tgg/control.h`](../mods/include/tgg/control.h).
+
+```c
+#include "tgg/control.h"
+```
+
+## Starting a match
+
+`tgg_boot_match(data)` starts the game straight into a VS match set up as `data` says: no
+opening, no title screen, no character or stage select. A home with no save makes one without
+a button press. Call it from your `TGG_INIT`:
+
+```c
+#include "tgg/control.h"
+#include "tgg/mod.h"
+
+#include <melee/ft/forward.h>     /* CKind_* */
+#include <melee/gm/forward.h>     /* MatchKind_* */
+#include <melee/gm/gm_1601.h>     /* gm_SetupRulesDefaults, gm_SetupAllPlayerDefaults */
+#include <melee/mn/types.h>       /* StartMeleeData */
+#include <melee/pl/forward.h>     /* Gm_PKind_* */
+
+static void init(void)
+{
+    StartMeleeData match;
+    gm_SetupRulesDefaults(&match.rules);
+    gm_SetupAllPlayerDefaults(match.players);
+    match.rules.match_kind = MatchKind_Stock;
+    match.rules.stkind = 31;                     /* Battlefield, a StKind */
+    match.players[0].ckind = CKind_Fox;
+    match.players[0].slot_type = Gm_PKind_Human;
+    match.players[0].stocks = 4;
+    match.players[1].ckind = CKind_Mars;
+    match.players[1].slot_type = Gm_PKind_Cpu;
+    match.players[1].cpu_level = 9;
+    match.players[1].stocks = 4;
+    tgg_boot_match(&match);
+}
+TGG_INIT(init);
+```
+
+`data` is a `StartMeleeData` (`melee/mn/types.h`), the same struct the
+[`match_start`](events.md#match_start) event hands you: the rules, then six players, of which
+a VS match uses the first four. The game copies it, so it can be a local variable. It uses it
+as given, in place of everything the menus would set: the character and stage selects, and the
+rules saved in the options. `gm_SetupRulesDefaults` and `gm_SetupAllPlayerDefaults` fill in
+what the game starts from before any menu, and a player whose `slot_type` is `Gm_PKind_NA`
+isn't in the match.
+
+After the match, the game goes on as after any VS match: the results, then the menus.
+
+- It works only from `TGG_INIT`. Once the game has started, the call does nothing and the log
+  says so.
+- If two mods call it, the one that loads last wins. `TGG_BOOT_MATCH` in the environment
+  ([debugging](debugging.md#starting-a-match-without-the-menus)) wins over every mod. It goes
+  through the same call, and the log says whose match it boots:
+
+  ```text
+  boot match: stage 31, players P1 2 P2 9 (cpu) (a mod)
+  ```
+
+## Frame control
+
+Frame control decides when the game runs its logic frames. It never changes what a frame does,
+so a match comes out exactly the same paused, stepped, slowed down or sped up.
+
+| Function | Does |
+|---|---|
+| `tgg_pause(int paused)` | nonzero pauses the simulation, 0 lets it go on |
+| `tgg_paused()` | nonzero while paused |
+| `tgg_step(int frames)` | while paused, runs that many more logic frames, one per displayed frame, then holds again. Steps add up. Not paused, it does nothing |
+| `tgg_set_speed(float speed)` | runs the game at `speed` times real time, from 1/16 to 4 |
+| `tgg_speed()` | the speed |
+
+While paused, nothing in the game moves, but the game keeps drawing the scene and the
+[`frame`](events.md#frame) event keeps running once per displayed frame, so the mod that paused
+can still read the keyboard or a timer and let it go on. It isn't the game's own pause: there's
+no pause screen, and the match doesn't know.
+
+The game runs one logic frame for every 1/60 s of its own clock. At a speed above 1, that clock
+runs faster and the game runs several logic frames before it draws one, as it does to catch up
+after a slow frame. Below 1, it draws each logic frame for more than one refresh. Sound effects
+play at their own speed, and music doesn't change.
+
+Call these from presentation code: the `frame` event, or anything else that only reports.
+Simulation code (hooks and sim events) runs again when frames are re-run, so a pause asked for
+there would be asked for again on every re-run.
+
+```c
+static void on_frame(void)
+{
+    if (/* the space bar went down */) {
+        tgg_pause(!tgg_paused());
+    }
+}
+TGG_ON(frame, on_frame);
+```
+
+Frame control is for one player's game: a replay, a practice tool, a slow-motion view. Nothing
+sends it to another player.
+
+## Playing back input
+
+To feed a match recorded input, a mod replaces the controllers' state each logic frame in the
+[`pad_read`](events.md#pad_read) event. Together with `tgg_boot_match` and frame control, that's
+a replay player: boot the recorded match, play each frame's inputs, and let the viewer pause,
+step and fast-forward.
