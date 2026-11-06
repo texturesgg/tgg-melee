@@ -196,7 +196,7 @@ set(opts [==[${opts}]==])
             --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
             --statics "${bin}/statics.c" --abi ${abi}
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
-            --export tgg_in_match ${exports}
+            --export tgg_in_match --export tgg_mod_loaded ${exports}
         DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt"
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)

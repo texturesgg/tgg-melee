@@ -193,3 +193,7 @@ outside that version range. The first argument of `TGG_PROVIDER` is the provider
 every character that can't be in a C name turned into `_`. The last is the API's major
 version: change it when a function's signature changes, and mods built against the old one
 are refused instead of calling it wrong.
+
+A mod that doesn't need another but does better with it (or tells the player to install it)
+asks `tgg_mod_loaded("me.combo-core")`, from `TGG_INIT` on: the mod's version when it's
+loaded, else `NULL`.

@@ -225,10 +225,14 @@ bool host_unpaced(void)
 void VIWaitForRetrace(void)
 {
     stats_frame_end();
-    /* The viewer's input, then the shown screen, then the frame event */
+    /* The viewer's input, then the shown screen, then the frame event: all
+     * presentation, even when a logic frame waits for the display */
+    const int in_logic = host_in_logic_frame;
+    host_in_logic_frame = 0;
     host_viewer_input_update();
     host_screens_frame();
     tgg_emit_frame();
+    host_in_logic_frame = in_logic;
     if (in_frame) {
         aurora_end_frame();
         in_frame = false;

@@ -22,7 +22,8 @@ The port reads them once per displayed frame, before the `frame` event, so they 
 the game is paused (`tgg_pause`) and in every scene. Read them from presentation code: the
 `frame` event, `hud_draw`, a [screen](screens.md)'s functions. They aren't part of the
 simulation, so nothing decided from them may reach it: in netplay the other side doesn't
-have them, and a rollback doesn't replay them.
+have them, and a rollback doesn't replay them. In simulation code (hooks, sim events)
+they read as nothing, and the log says so once.
 
 ## Menus
 

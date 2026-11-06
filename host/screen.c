@@ -501,8 +501,7 @@ static void page_frame(void)
 static void page_draw(void)
 {
     const tgg_rect b = tgg_draw_bounds();
-    (void) b;
-    tgg_draw_rect(0, 22, 640, 52, TGG_RGBA(0, 0, 0, 120));
+    tgg_draw_rect(b.x, 22, b.w, 52, TGG_RGBA(0, 0, 0, 120));
     tgg_draw_text(48, 30, 40, TGG_RGBA(200, 205, 225, 255), TGG_ALIGN_LEFT, "Mods");
 
     if (page.n == 0) {
@@ -552,7 +551,7 @@ static void page_draw(void)
     } else if (page.n > 0 && page.rows[page.sel].kind == ROW_SETTING) {
         help = "Left/Right: Change    B: Back";
     }
-    tgg_draw_rect(0, 440, 640, 40, TGG_RGBA(0, 0, 0, 120));
+    tgg_draw_rect(b.x, 440, b.w, 40, TGG_RGBA(0, 0, 0, 120));
     tgg_draw_text(320, 449, 22, DIM, TGG_ALIGN_CENTER, help);
 }
 

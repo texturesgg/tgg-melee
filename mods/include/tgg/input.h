@@ -21,7 +21,8 @@
  * presentation code: the frame event, hud_draw, a screen's functions
  * (tgg/screen.h). Simulation code reads HSD_PadGameStatus, which is what the
  * frame runs on and what rolls back; the viewer's input is not, and anything
- * it decides must not reach the simulation.
+ * it decides must not reach the simulation. In simulation code these read as
+ * nothing, and the log says so once.
  *
  * Docs: https://textures.gg/docs/mods/latest/input
  */

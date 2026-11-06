@@ -294,6 +294,7 @@ static void pc_logic_frame(void)
 {
     struct gm_80479D58_t* temp_r25 = &gm_80479D58;
 
+    host_in_logic_frame = 1;
     HSD_PerfSetStartTime();
     /* lb_800198E0, then the pad_read event (host/pads.c) */
     host_pads_read();
@@ -348,6 +349,7 @@ static void pc_logic_frame(void)
         OSCheckActiveThreads();
     }
     gmMainLib_8046B0F0.xC = false;
+    host_in_logic_frame = 0;
 }
 
 /* The scene's drawing without showing it: what a re-run frame gets, since

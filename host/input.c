@@ -14,6 +14,7 @@
 
 #include <SDL3/SDL_keyboard.h>
 
+#include <stdio.h>
 #include <string.h>
 
 #include "host.h"
@@ -32,6 +33,23 @@ static struct {
     uint32_t dirs_before;
 } in;
 
+
+int host_in_logic_frame;
+
+/* Simulation code gets nothing, and the log says why once */
+static int in_simulation(void)
+{
+    static int warned;
+    if (!host_in_logic_frame) {
+        return 0;
+    }
+    if (!warned) {
+        warned = 1;
+        fprintf(stderr, "input: tgg/input.h read in simulation code, where it reads as nothing "
+                        "(see https://textures.gg/docs/mods/latest/input)\n");
+    }
+    return 1;
+}
 static float axis(s8 v, float scale)
 {
     float f = (float) v / scale;
@@ -143,7 +161,7 @@ void host_viewer_input_update(void)
 
 int tgg_viewer_pad_read(int port, tgg_viewer_pad* out)
 {
-    if (port < 0 || port > 3) {
+    if (port < 0 || port > 3 || in_simulation()) {
         memset(out, 0, sizeof *out);
         return 0;
     }
@@ -153,15 +171,15 @@ int tgg_viewer_pad_read(int port, tgg_viewer_pad* out)
 
 uint32_t tgg_menu_input(void)
 {
-    return in.menu;
+    return in_simulation() ? 0 : in.menu;
 }
 
 int tgg_key_down(int key)
 {
-    return key >= 0 && key < KEYS && in.key[key];
+    return !in_simulation() && key >= 0 && key < KEYS && in.key[key];
 }
 
 int tgg_key_pressed(int key)
 {
-    return key >= 0 && key < KEYS && in.key[key] && !in.key_before[key];
+    return !in_simulation() && key >= 0 && key < KEYS && in.key[key] && !in.key_before[key];
 }

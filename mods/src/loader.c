@@ -1793,3 +1793,14 @@ int tgg_setting_store_(const void* self, const void* var)
     }
     return -1;
 }
+
+const char* tgg_mod_loaded(const char* id)
+{
+    for (int i = 0; id != NULL && i < g_n_order; i++) {
+        const mod* m = &g_mods[g_order[i]];
+        if (m->loaded && strcmp(m->id, id) == 0) {
+            return m->version;
+        }
+    }
+    return NULL;
+}

@@ -196,6 +196,9 @@ void host_hud_draw(void);
 /* input.c */
 /* Reads the viewer's controllers and keyboard for the frame event */
 void host_viewer_input_update(void);
+/* Set while a logic frame runs (gmscene.c): the viewer's input reads as
+ * nothing there, since it isn't part of the simulation */
+extern int host_in_logic_frame;
 
 /* screen.c */
 /* Each displayed frame, before the frame event: the shown screen's frame

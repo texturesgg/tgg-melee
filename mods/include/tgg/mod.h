@@ -468,6 +468,14 @@ const char* tgg_mod_set_id(void);
 const char* tgg_mod_set_names(void);
 
 /**
+ * The version of the mod `id` ("1.2.0") when it's loaded, else NULL: for a
+ * mod that works better with another one installed, or that tells the
+ * player which one to install. Valid from TGG_INIT on, the mods that load
+ * after this one included.
+ */
+const char* tgg_mod_loaded(const char* id);
+
+/**
  * This build of the game: "<name> <version> <layout id>". Peers compare it
  * with the mod-set id: the game's own code differs between builds.
  */
