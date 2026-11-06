@@ -60,6 +60,12 @@ same on every machine and in every re-run:
   (held, below) still draws, and what that drawing writes is put back after it, so holding a
   frame on one machine and not the other changes nothing.
 
+A re-run draws nothing, so what drawing writes for the simulation (the camera's state, whether
+a fighter is on screen) is, during re-runs, what the last drawing left. Two machines that
+re-ran different frames can therefore come out different where the game reads it; in the
+tests, one replay in about a hundred did (a desync on Dream Land), and the checksum
+comparison reports it.
+
 ## Frames
 
 `tgg_frame()` is the match's frame: how many logic frames the match ran before this one, so 0
