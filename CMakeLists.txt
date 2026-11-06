@@ -244,6 +244,7 @@ add_library(tgg_game_begin STATIC host/game_begin.c)
 add_library(tgg_game_end STATIC host/game_end.c)
 
 add_executable(tgg-melee
+    host/aram.c
     host/archives.c
     host/boot.c
     host/control.c
@@ -325,6 +326,9 @@ if(TGG_PORTABLE)
     target_link_options(tgg-melee PRIVATE ${TGG_GLIBC_WRAPPED}
         -static-libstdc++)
 endif()
+
+# Rollback keeps what each copy into ARAM overwrites (host/aram.c)
+target_link_options(tgg-melee PRIVATE -Wl,--wrap=ARQPostRequest)
 
 # Mods (mods/): the game is compiled so mods can hook it, the executable
 # loads them and exports what they link against, and the build writes the

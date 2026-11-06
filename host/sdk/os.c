@@ -295,7 +295,9 @@ void host_run_alarms(void)
 
 void host_io_drain(void)
 {
-    for (int i = 0; i < 64; i++) {
+    /* A file the game streams in (HSD_DevCom) goes a piece at a time, each
+     * piece's completion posting the next: it ends when nothing more happens */
+    for (int i = 0; i < 100000; i++) {
         aurora_dvd_wait_idle();
         const unsigned before = activity;
         const uint32_t posts = aurora_async_posts();

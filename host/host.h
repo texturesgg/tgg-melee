@@ -53,7 +53,22 @@ unsigned host_resim_arq_delivered(void);
  * run when the hold ends. */
 bool host_interrupt_deferred(void (*callback)(void));
 
+/* aram.c */
+/* Under rollback, each copy into ARAM keeps what it overwrites: a save marks
+ * the log, a restore undoes the copies since the save's mark, and the copies
+ * before the oldest state kept are forgotten. */
+void host_aram_track(bool on);
+uint64_t host_aram_mark(void);
+void host_aram_undo(uint64_t mark);
+void host_aram_forget(uint64_t mark);
+
 /* sdk/audio.c */
+/* Under rollback, in a match: the mixer runs from host_audio_sim_pump, at
+ * each logic frame's boundary, as many mixer frames as the logic frames up to
+ * `frame` call for; `output` is false in a re-run, whose sound already
+ * played. */
+void host_audio_sim(bool on);
+void host_audio_sim_pump(int frame, bool output);
 /* Mixes the audio frames due and runs the game's AX callback after each;
  * called with interrupts masked, where the AX interrupt would have run. */
 void host_audio_pump(void);
@@ -226,8 +241,9 @@ void host_rollback_report(void);
  * a mod; must run before the game boots. */
 bool host_replay_open(void);
 bool host_replay_enabled(void);
-/* Under rollback: the frames up to `final` won't be run again, so their
- * comparisons count, and the check ends once the replay's last frame does. */
+/* Under rollback: the match's frames up to `final` (tgg_frame) won't be run
+ * again, so their comparisons count, and the check ends once the replay's
+ * last frame does. */
 void host_replay_commit(int final);
 /* As a VS match is set up: sets the RNG seed the replay's match started
  * with, before the stage and players draw from it. */

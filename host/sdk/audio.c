@@ -13,6 +13,10 @@
  * stopped) the way it would after the DSP ran. Frames are produced against
  * the wall clock a little ahead of what has been played and handed to SDL,
  * or to a WAV file when $TGG_AUDIO_DUMP names one (no device is opened then).
+ * Under rollback, in a match, the mixer runs at each logic frame's boundary
+ * instead, as many frames as the logic frames call for: the game's sound code
+ * is then a part of the simulation that a re-run repeats, and a re-run's
+ * frames aren't played again.
  *
  * Emulated per voice: ADPCM/PCM16/PCM8 decode, loop and end addresses,
  * linear resampling, the volume envelope, the main L/R mix, ITD delays and
@@ -28,6 +32,7 @@
 #include <SDL3/SDL.h>
 
 #include "../host.h"
+#include <dolphin/os.h>
 #include "../platform.h"
 #include <dolphin/ai.h>
 #include <dolphin/ar.h>
@@ -348,6 +353,40 @@ void host_audio_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
     fn((uint8_t*) voices, sizeof(voices), user);
     fn((uint8_t*) dsp, sizeof(dsp), user);
     fn((uint8_t*) voice_used, sizeof(voice_used), user);
+    fn((uint8_t*) &frames_made, sizeof(frames_made), user);
+}
+
+/* Under rollback the mixer follows the logic frames instead of the wall
+ * clock (host_audio_sim_pump), from this frame count on */
+static bool sim_paced;
+static u64 sim_start;
+
+void host_audio_sim(bool on)
+{
+    if (on && !sim_paced) {
+        sim_paced = true;
+        sim_start = frames_made;
+    } else if (!on && sim_paced) {
+        sim_paced = false;
+        t0_ns = now_ns() - (frames_made > 8 ? frames_made - 8 : 0) * 5000000ull;
+    }
+}
+
+void host_audio_sim_pump(int frame, bool output)
+{
+    if (!ax_ready || !sim_paced) {
+        return;
+    }
+    /* A logic frame is a field, 16.68335 ms; a mixer frame is 5 ms */
+    const u64 target = sim_start + (u64) frame * 16683350ull / 5000000ull;
+    BOOL intr = OSDisableInterrupts();
+    while (frames_made < target) {
+        ax_frame();
+        if (output) {
+            output_write(ring[(frames_made - 1) % RING_FRAMES], AX_FRAME);
+        }
+    }
+    OSRestoreInterrupts(intr);
 }
 
 /* Runs the frames due since the last call. Called with interrupts masked on
@@ -355,7 +394,7 @@ void host_audio_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
 void host_audio_pump(void)
 {
     static bool busy;
-    if (!ax_ready || busy) {
+    if (!ax_ready || busy || sim_paced) {
         return;
     }
     busy = true;

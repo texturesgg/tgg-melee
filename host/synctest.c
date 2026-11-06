@@ -108,6 +108,10 @@ void host_sim_step(void (*step)(void))
     if (!initialized) {
         initialized = 1;
         st.enabled = host_synctest_enabled();
+        if (st.enabled && host_rollback_enabled()) {
+            fprintf(stderr, "synctest: off: rollback is on, and TGG_ROLLBACK_TEST checks re-runs\n");
+            st.enabled = 0;
+        }
         if (st.enabled) {
             fprintf(stderr,
                     "synctest: on; game data %zu bytes, bss %zu bytes, MEM1 "

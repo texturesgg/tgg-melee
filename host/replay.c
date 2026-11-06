@@ -61,6 +61,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
 #include "tgg/emit.h"
+#include "tgg/rollback.h"
 
 /* mods/src/events.c */
 int tgg_in_match(void);
@@ -831,6 +832,7 @@ static void finish(void)
 #define PENDING 128
 typedef struct Result {
     int frame;
+    int match_frame; /* tgg_frame(): what rollback counts as final */
     int differs;
     int field[F_COUNT];
     int missing;
@@ -892,9 +894,9 @@ void host_replay_commit(int final)
     if (committed == INT32_MIN) {
         committed = FIRST_FRAME - 1;
     }
-    while (committed < final) {
+    for (;;) {
         const Result* r = result_at(committed + 1);
-        if (r->frame != committed + 1) {
+        if (r->frame != committed + 1 || r->match_frame > final) {
             break;
         }
         count(r);
@@ -966,7 +968,9 @@ void host_replay_frame_end(void)
     if (f == NULL) {
         /* Past the replay's last frame: done once every frame counts */
         end_frame = rs.frame;
-        host_replay_commit(host_rollback_final_frame());
+        if (!tgg_resim()) {
+            host_replay_commit(host_rollback_final_frame());
+        }
         return;
     }
     if (gm_GetDbPauseFlag(1)) {
@@ -990,6 +994,7 @@ void host_replay_frame_end(void)
     free(r->text);
     memset(r, 0, sizeof *r);
     r->frame = rs.frame;
+    r->match_frame = tgg_frame();
     check_fod(f, r);
     check_stadium(f, r);
     int seen[4][2] = { { 0 } };
@@ -1063,6 +1068,9 @@ void host_replay_frame_end(void)
         }
     }
     rs.frame++;
-    /* Without rollback every frame is final as it ends */
-    host_replay_commit(host_rollback_final_frame());
+    /* Without rollback every frame is final as it ends. A re-run doesn't
+     * count frames: the frames after it, final too, haven't run again yet */
+    if (!tgg_resim()) {
+        host_replay_commit(host_rollback_final_frame());
+    }
 }

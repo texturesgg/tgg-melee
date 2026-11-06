@@ -11,6 +11,10 @@
  *      in flight when a state is saved, and a request a frame posts is
  *      complete before the next frame starts, on every machine and in every
  *      re-run, whatever the disc's speed.
+ *      The sound mixer runs here too, as many 5 ms mixer frames as the logic
+ *      frames so far call for: the game's sound code decides things the
+ *      simulation reads (a voice free or not, a random pan), so it keeps
+ *      time with the logic frames, and a re-run runs it again silently.
  *   2. The advance event (PRESENT): a mod reads its network, may ask for a
  *      rollback (tgg_rollback) and may hold the frame.
  *   3. A rollback, if one was asked for: the state saved before the frame
@@ -24,6 +28,9 @@
  *      host_io_wait), each in the same place on every run.
  *   5. The frame's checksum is kept for tgg_frame_checksum.
  *
+ * ARAM holds simulation state as well (the files the game streams into it),
+ * and a restore undoes the copies into it since the state was saved (aram.c).
+ *
  * What a restore leaves as it is, because it belongs to the world outside the
  * simulation: the controller queue the poll alarm fills, the alarms
  * themselves, and the video interface's frame buffer state.
@@ -33,6 +40,8 @@
  * With rollback on, each frame starts from the seed the frame before it
  * left, so those draws never reach the simulation.
  *
+ * TGG_ROLLBACK_SUMS=<file> writes each confirmed frame's checksum parts.
+ * TGG_ROLLBACK_KEEP=<n> turns rollback on, keeping n frames, without a mod.
  * TGG_ROLLBACK_TEST=<n>: every frame of a match rolls back n frames and runs
  * them again with the same input, and each re-run's checksum is compared
  * with the frame's first run. It turns rollback on for n + 1 frames.
@@ -65,6 +74,8 @@
 typedef struct Sum {
     int frame;
     uint64_t part[HOST_SUM_PARTS];
+    /* TGG_ROLLBACK_SUMS: each TGG_STATE variable's own hash */
+    uint64_t state[16];
 } Sum;
 
 static struct {
@@ -78,6 +89,7 @@ static struct {
     int confirmed; /* the newest frame a mod confirmed */
     HostState* ring[TGG_ROLLBACK_MAX + 1];
     int ring_frame[TGG_ROLLBACK_MAX + 1];
+    uint64_t ring_aram[TGG_ROLLBACK_MAX + 1]; /* the ARAM log's mark at each save */
     /* The controller reports each frame's first run read, for its re-runs */
     PADStatus reports[TGG_ROLLBACK_MAX + 1][4];
     const PADStatus* rerun_report;
@@ -91,6 +103,9 @@ static struct {
     uint64_t save_ns, restore_ns, rerun_ns;
     size_t state_bytes;
 } rb = { .request = INT_MAX, .confirmed = -1 };
+
+/* TGG_ROLLBACK_SUMS */
+static FILE* sums_file;
 
 static uint64_t now_ns(void)
 {
@@ -148,6 +163,31 @@ int tgg_rollback(int frame)
     return 0;
 }
 
+/* TGG_ROLLBACK_SUMS=<file>: each confirmed frame's checksum, part by part,
+ * and each TGG_STATE variable's, one line per frame, for comparing two
+ * machines' runs */
+static int sums_written = -1;
+
+static void write_sums(void)
+{
+    for (int f = sums_written + 1; f <= rb.confirmed; f++) {
+        const Sum* s = &rb.sums[(unsigned) f % SUMS];
+        if (s->frame == f) {
+            fprintf(sums_file, "%d", f);
+            for (int i = 0; i < HOST_SUM_PARTS; i++) {
+                fprintf(sums_file, " %016llx", (unsigned long long) s->part[i]);
+            }
+            const tgg_state_region* state;
+            const int n = tgg_mods_state(&state);
+            for (int i = 0; i < n && i < 16; i++) {
+                fprintf(sums_file, " %s=%016llx", state[i].name, (unsigned long long) s->state[i]);
+            }
+            fprintf(sums_file, "\n");
+        }
+    }
+    sums_written = rb.confirmed;
+}
+
 void tgg_rollback_confirm(int frame)
 {
     if (frame > rb.confirmed) {
@@ -203,6 +243,10 @@ static void init(void)
         return;
     }
     done = 1;
+    const char* keep = getenv("TGG_ROLLBACK_KEEP");
+    if (keep != NULL && atoi(keep) > 0) {
+        tgg_rollback_init(atoi(keep));
+    }
     const char* test = getenv("TGG_ROLLBACK_TEST");
     if (test != NULL && atoi(test) > 0) {
         rb.test = atoi(test);
@@ -210,6 +254,13 @@ static void init(void)
             rb.test = TGG_ROLLBACK_MAX - 1;
         }
         tgg_rollback_init(rb.test + 1);
+    }
+    const char* sums = getenv("TGG_ROLLBACK_SUMS");
+    if (sums != NULL && sums[0] != '\0') {
+        sums_file = fopen(sums, "w");
+        if (sums_file != NULL) {
+            setvbuf(sums_file, NULL, _IOLBF, 0);
+        }
     }
     if (rb.window != 0) {
         host_state_add_extra(&rb.sim_seed, sizeof rb.sim_seed);
@@ -248,30 +299,54 @@ static void save_state(int frame)
     }
     host_state_save(*s);
     rb.ring_frame[slot(frame)] = frame;
+    rb.ring_aram[slot(frame)] = host_aram_mark();
+    /* ARAM copies before the oldest state kept are never undone */
+    const int oldest = frame - rb.window;
+    if (oldest >= 0 && rb.ring_frame[slot(oldest)] == oldest) {
+        host_aram_forget(rb.ring_aram[slot(oldest)]);
+    }
     rb.state_bytes = host_state_bytes(*s);
     rb.save_ns += now_ns() - t;
     rb.saves++;
 }
+
 
 static void keep_sum(Sum* sums, int frame)
 {
     Sum* s = &sums[(unsigned) frame % SUMS];
     s->frame = frame;
     host_state_checksum(s->part, NULL);
+    if (sums_file != NULL) {
+        const tgg_state_region* state;
+        const int n = tgg_mods_state(&state);
+        for (int i = 0; i < n && i < 16; i++) {
+            uint64_t h = 0xcbf29ce484222325ull;
+            for (size_t b = 0; b < state[i].len; b++) {
+                h = (h ^ ((const uint8_t*) state[i].ptr)[b]) * 0x100000001b3ull;
+            }
+            s->state[i] = h;
+        }
+    }
 }
 
-/* One run of a frame: from the seed the frame before left, interrupts and
- * alarms held */
+/* The boundary before `frame`: the mixer runs up to the frame (a re-run's
+ * sound isn't played again), then the disc, ARAM and card work posted so far,
+ * the sound code's streaming included, is finished and the alarms due have
+ * fired (host_io_drain) */
+static void boundary(int frame, bool output)
+{
+    host_audio_sim_pump(frame, output);
+    host_io_drain();
+}
+
+/* One run of a frame, from the seed the frame before left. The caller holds
+ * alarms and interrupts. */
 static void run(void (*frame_fn)(void), int frame)
 {
     rb.frame = frame;
     *HSD_RandSeedPtr = rb.sim_seed;
-    host_hold_interrupts(true);
-    host_hold_alarms(true);
     const u32 retrace = VIGetRetraceCount();
     frame_fn();
-    host_hold_alarms(false);
-    host_hold_interrupts(false);
     if (VIGetRetraceCount() != retrace) {
         /* The frame waited for the display (a load): the retrace moved state
          * the host keeps, so no earlier frame can be run again */
@@ -301,8 +376,9 @@ static void compare_test(int frame)
     }
 }
 
-/* Runs frames `from` up to the frame before rb.frame again. Returns 0 if the
- * scene left during them (a corrected input ended the match sooner). */
+/* Runs frames `from` up to the frame before rb.frame again, with alarms and
+ * interrupts held by the caller. Returns 0 if the scene left during them (a
+ * corrected input ended the match sooner). */
 static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
 {
     const int end = rb.frame;
@@ -310,6 +386,7 @@ static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
     static Live live;
     live_save(&live);
     host_state_restore(rb.ring[slot(from)]);
+    host_aram_undo(rb.ring_aram[slot(from)]);
     live_load(&live);
     rb.restore_ns += now_ns() - t0;
     rb.rollbacks++;
@@ -320,7 +397,7 @@ static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
     int left = 0;
     for (int f = from; f < end; f++) {
         if (f != from) {
-            host_io_drain();
+            boundary(f, false);
             save_state(f);
         }
         /* The controller reports the first run read, in a queue of their
@@ -341,10 +418,13 @@ static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
             break;
         }
     }
-    tgg_mods_set_resim(false);
     if (!left) {
+        /* The boundary before the frame that runs next, again: the re-runs
+         * may have started disc or ARAM work */
+        boundary(end, false);
         rb.frame = end;
     }
+    tgg_mods_set_resim(false);
     rb.rerun_ns += now_ns() - t0;
     return !left;
 }
@@ -377,6 +457,8 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         if (rb.active) {
             rb.active = 0;
             host_archives_tick(0);
+            host_audio_sim(false);
+            host_aram_track(false);
         }
         if (advance()) {
             HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
@@ -393,6 +475,8 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         rb.confirmed = -1;
         rb.request = INT_MAX;
         rb.sim_seed = *HSD_RandSeedPtr;
+        host_audio_sim(true);
+        host_aram_track(true);
         for (int i = 0; i <= TGG_ROLLBACK_MAX; i++) {
             rb.ring_frame[i] = -1;
         }
@@ -401,27 +485,46 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
             rb.first[i].frame = -1;
         }
     }
-    host_io_drain();
+    /* From the boundary to the end of the frame nothing is delivered but by
+     * the boundary itself and what a frame waits for (an ARAM copy, a disc
+     * read at a wait point): a rollback never restores around a request in
+     * flight */
+    host_hold_alarms(true);
+    boundary(rb.frame, true);
     if (rb.test != 0) {
         tgg_rollback_confirm(rb.frame - rb.test - 1);
     }
     host_replay_commit(rb.confirmed);
-    if (advance()) {
-        HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
-        return 0;
+    if (sums_file != NULL) {
+        write_sums();
     }
+    const int hold = advance();
     if (rb.test != 0 && rb.frame - rb.test >= rb.barrier) {
         rb.in_advance = 1;
         tgg_rollback(rb.frame - rb.test);
         rb.in_advance = 0;
     }
+    /* GX callbacks from aurora's thread wait too: they write the video state
+     * a restore leaves as it is. A rollback runs even when the frame is held,
+     * so the frames run are always the latest */
+    host_hold_interrupts(true);
     if (!pending_rollback(frame_fn, leaving)) {
+        host_hold_interrupts(false);
+        host_hold_alarms(false);
         return 1;
+    }
+    if (hold) {
+        host_hold_interrupts(false);
+        host_hold_alarms(false);
+        HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
+        return 0;
     }
     host_archives_tick((unsigned) rb.window + 2);
     save_state(rb.frame);
     const int frame = rb.frame;
     run(frame_fn, frame);
+    host_hold_interrupts(false);
+    host_hold_alarms(false);
     if (rb.test != 0) {
         rb.first[(unsigned) frame % SUMS] = rb.sums[(unsigned) frame % SUMS];
     }
@@ -429,20 +532,24 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
     /* The match is over: the scene doesn't leave it before the mod has
      * confirmed its last frame, which a corrected input could still change */
     while (leaving() && rb.confirmed < frame && rb.test == 0) {
-        host_io_drain();
+        host_hold_alarms(true);
+        boundary(rb.frame, true);
         host_replay_commit(rb.confirmed);
-        if (advance() && rb.request == INT_MAX) {
+        const int hold = advance();
+        if (rb.request == INT_MAX) {
+            host_hold_alarms(false);
+            if (!hold) {
+                /* The mod let the frame go without confirming it */
+                break;
+            }
             usleep(1000);
             continue;
         }
-        if (rb.request == INT_MAX) {
-            /* The mod let the frame go without confirming it */
-            break;
-        }
-        if (!pending_rollback(frame_fn, leaving)) {
-            break;
-        }
-        if (!leaving()) {
+        host_hold_interrupts(true);
+        const int stayed = pending_rollback(frame_fn, leaving);
+        host_hold_interrupts(false);
+        host_hold_alarms(false);
+        if (!stayed || !leaving()) {
             break;
         }
     }
