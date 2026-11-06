@@ -59,7 +59,9 @@ int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* 
             (uint64_t) fd.nFileSizeHigh << 32 | fd.nFileSizeLow,
             (int64_t) (t / 10000000ULL) - 11644473600LL,
         };
-        fn(&e, user);
+        if (fn != NULL) {
+            fn(&e, user);
+        }
         count++;
     } while (FindNextFileW(h, &fd));
     FindClose(h);
@@ -99,7 +101,9 @@ int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* 
             S_ISDIR(st.st_mode) ? 0 : (uint64_t) st.st_size,
             (int64_t) st.st_mtime,
         };
-        fn(&e, user);
+        if (fn != NULL) {
+            fn(&e, user);
+        }
         count++;
     }
     free(full);

@@ -620,14 +620,10 @@ static void check_records(mod* m)
             break;
         }
         case TGG_KIND_EXPORT:
+            /* The same name more than once is the same function: every
+             * source file that includes the provider's header declares it */
             if (d->symbol[0] == '\0' || strchr(d->symbol, '/') != NULL) {
                 refuse_at(m, DOC_API, "exports a malformed name \"%s\"", d->symbol);
-            }
-            for (int e = 0; e < i; e++) {
-                if (m->records[e].kind == TGG_KIND_EXPORT &&
-                    strcmp(m->records[e].symbol, d->symbol) == 0) {
-                    refuse_at(m, DOC_API, "exports %s twice", d->symbol);
-                }
             }
             break;
         case TGG_KIND_IMPORT: {

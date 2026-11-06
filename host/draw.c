@@ -163,6 +163,24 @@ void tgg_text_fit(char* out, int cap, float size, float width, const char* text)
     }
 }
 
+
+void tgg_text_fit_end(char* out, int cap, float size, float width, const char* text)
+{
+    if (cap <= 0) {
+        return;
+    }
+    text = text != NULL ? text : "";
+    if (tgg_text_width(size, text) <= width) {
+        snprintf(out, (size_t) cap, "%s", text);
+        return;
+    }
+    const float dots = tgg_text_width(size, "...");
+    const char* start = text;
+    while (*start != '\0' && tgg_text_width(size, start) + dots > width) {
+        start++;
+    }
+    snprintf(out, (size_t) cap, "...%s", start);
+}
 /* ---- GX state --------------------------------------------------------------- */
 
 enum { MODE_NONE, MODE_COLOR, MODE_GLYPH, MODE_IMAGE };
@@ -491,7 +509,9 @@ static struct {
 } ifall;
 static struct {
     int tried;
-    const HSD_TexAnim* preview;
+    const HSD_TexAnim* stacked[2];
+    const HSD_TexAnim* large;
+    const HSD_TexAnim* special;
     const HSD_TexAnim* name;
 } sss;
 
@@ -544,8 +564,8 @@ const tgg_image* tgg_image_stock_icon(int ckind, int costume)
     return cache[ckind][costume].image != NULL ? &cache[ckind][costume] : NULL;
 }
 
-/* The stage select's row for a StKind (mnstagesel.c: its table's last byte
- * is the stage, x9 the picture's index) */
+/* The stage select's rows, in its table's order (mnstagesel.c): each row's
+ * stage (StKind) and picture index (x9) */
 static const struct {
     u8 stkind, index;
 } sss_rows[] = {
@@ -556,15 +576,33 @@ static const struct {
     { 0x13, 0x14 }, { 0x14, 0x15 }, { 0x19, 0x16 }, { 0x1B, 0x17 }, { 0x1F, 0x18 },
     { 0x20, 0x19 }, { 0x1C, 0x1A }, { 0x1D, 0x1B }, { 0x1E, 0x1C },
 };
+#define SSS_ROWS ((int) (sizeof sss_rows / sizeof *sss_rows))
 
-static int sss_index(int stkind)
+static int sss_row(int stkind)
 {
-    for (size_t i = 0; i < sizeof sss_rows / sizeof *sss_rows; i++) {
+    for (int i = 0; i < SSS_ROWS; i++) {
         if (sss_rows[i].stkind == stkind) {
-            return sss_rows[i].index;
+            return i;
         }
     }
     return -1;
+}
+
+/* The first texture animation of one joint's material animations and its
+ * children's, not its siblings' */
+static const HSD_TexAnim* own_texanim(const HSD_MatAnimJoint* j)
+{
+    if (j == NULL) {
+        return NULL;
+    }
+    for (const HSD_MatAnim* m = j->matanim; m != NULL; m = m->next) {
+        for (const HSD_TexAnim* t = m->texanim; t != NULL; t = t->next) {
+            if (t->n_imagetbl >= 2) {
+                return t;
+            }
+        }
+    }
+    return find_texanim(j->child, 2);
 }
 
 static void sss_open(void)
@@ -576,35 +614,58 @@ static void sss_open(void)
     HSD_Archive* a = open_lang("MnSlMap");
     struct MnSelectStageDataTable* t =
         a != NULL ? HSD_ArchiveGetPublicAddress(a, "MnSelectStageDataTable") : NULL;
-    if (t != NULL) {
-        sss.preview = find_texanim(t->models.stage_preview.matanim_joint, 2);
-        sss.name = find_texanim(t->models.stage_name.matanim_joint, 2);
-    }
-    if (sss.preview == NULL || sss.name == NULL) {
+    if (t == NULL) {
         fprintf(stderr, "draw: no stage pictures in MnSlMap\n");
+        return;
     }
+    /* The grid's icons: two stages per stacked icon (the odd row on its
+     * first child, the even row on the second), then the large and the
+     * special icons */
+    const HSD_MatAnimJoint* stacked = t->models.icon_stacked.matanim_joint;
+    sss.stacked[0] = stacked != NULL ? own_texanim(stacked->child) : NULL;
+    sss.stacked[1] =
+        stacked != NULL && stacked->child != NULL ? own_texanim(stacked->child->next) : NULL;
+    sss.large = find_texanim(t->models.icon_large.matanim_joint, 2);
+    sss.special = find_texanim(t->models.icon_special.matanim_joint, 2);
+    sss.name = find_texanim(t->models.stage_name.matanim_joint, 2);
 }
 
 static const tgg_image* stage_image(int stkind, int name)
 {
     sss_open();
-    const int index = sss_index(stkind);
-    const HSD_TexAnim* t = name ? sss.name : sss.preview;
-    if (index < 0 || t == NULL) {
+    const int row = sss_row(stkind);
+    if (row < 0) {
         return NULL;
     }
-    static tgg_image cache[2][32];
-    static u8 have[2][32];
-    if (!have[name][index]) {
-        have[name][index] = 1;
-        /* As the stage select asks for them: 50 frames per stage for the
-         * pictures, 20 for the names */
-        const float frame = (name ? 20.0f : 50.0f) * (float) index;
-        if (!texanim_at(t, frame, &cache[name][index])) {
-            cache[name][index].image = NULL;
+    const int x9 = sss_rows[row].index;
+    const HSD_TexAnim* t;
+    float frame;
+    /* The frames the stage select shows each row's picture and name at */
+    if (name) {
+        t = sss.name;
+        frame = 20.0f * (float) x9;
+    } else if (row < 22) {
+        t = sss.stacked[row % 2 == 1 ? 0 : 1];
+        frame = (float) (x9 / 2 + 2);
+    } else if (row < 24) {
+        t = sss.large;
+        frame = (float) (x9 - 0x14);
+    } else {
+        t = sss.special;
+        frame = (float) (x9 - 0x16);
+    }
+    if (t == NULL) {
+        return NULL;
+    }
+    static tgg_image cache[2][SSS_ROWS];
+    static u8 have[2][SSS_ROWS];
+    if (!have[name][row]) {
+        have[name][row] = 1;
+        if (!texanim_at(t, frame, &cache[name][row])) {
+            cache[name][row].image = NULL;
         }
     }
-    return cache[name][index].image != NULL ? &cache[name][index] : NULL;
+    return cache[name][row].image != NULL ? &cache[name][row] : NULL;
 }
 
 const tgg_image* tgg_image_stage(int stkind)

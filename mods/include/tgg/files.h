@@ -41,7 +41,8 @@ typedef struct tgg_dir_entry {
 /**
  * Calls `fn` for each entry of the folder `path`, in no set order, skipping
  * "." and ".." and names starting with a dot. Returns the number of entries,
- * or -1 when the folder can't be read.
+ * or -1 when the folder can't be read. `fn` may be NULL, to count them or
+ * check that the folder can be read.
  */
 int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* user), void* user);
 

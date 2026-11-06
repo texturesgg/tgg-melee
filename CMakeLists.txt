@@ -353,7 +353,7 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_set_speed tgg_speed tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
         tgg_rollback_confirm tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names
         tgg_game_build tgg_draw_bounds tgg_draw_rect tgg_draw_text tgg_text_width
-        tgg_text_fit tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
+        tgg_text_fit tgg_text_fit_end tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
         tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down
         tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown
         tgg_screen_play_match tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix

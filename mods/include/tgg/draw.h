@@ -73,6 +73,9 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
 /** The width `text` takes at `size`, without drawing it. Works anywhere. */
 float tgg_text_width(float size, const char* text);
 
+/** Like tgg_text_fit, but keeps the end of `text` and cuts its start (".../Slippi/2026-08"): for paths. */
+void tgg_text_fit_end(char* out, int cap, float size, float width, const char* text);
+
 /**
  * Text cut to fit `width`: the longest start of `text` that fits, with "..."
  * when it was cut, written to `out` (`cap` bytes). Works anywhere.
@@ -98,15 +101,15 @@ typedef struct tgg_image tgg_image;
 const tgg_image* tgg_image_stock_icon(int ckind, int costume);
 
 /**
- * A stage's picture from the stage select, by StKind (melee/gr/forward.h, as
- * StartMeleeRules::stkind has it), or NULL for a stage the stage select
- * doesn't show.
+ * A stage's icon from the stage select (the picture on its button, 64 by
+ * 56), by StKind (melee/gr/forward.h, as StartMeleeRules::stkind has it), or
+ * NULL for a stage the stage select doesn't show.
  */
 const tgg_image* tgg_image_stage(int stkind);
 
 /**
- * A stage's name as the stage select shows it, as an image, by StKind, or
- * NULL.
+ * A stage's name as the stage select shows it under the grid, as an image
+ * (white letters, 224 by 56), by StKind, or NULL.
  */
 const tgg_image* tgg_image_stage_name(int stkind);
 
