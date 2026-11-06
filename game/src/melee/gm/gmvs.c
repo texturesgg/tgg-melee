@@ -44,6 +44,9 @@
 #include <melee/pl/plbonus.h>
 #include <melee/pl/plbonuslib.h>
 #include <melee/sfx/crowdsfx.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 #include <sysdolphin/baselib/controller.h>
 #include <sysdolphin/baselib/gobjproc.h>
 
@@ -2001,6 +2004,9 @@ void fn_8016E730(StartMeleeData* arg0)
     VsSceneController* r30;
 
     db_Setup();
+#ifdef TARGET_PC
+    host_replay_match_setup();
+#endif
     gm_SetDbPauseInputHandlers(gm_AnyControllerPressedStart,
                                gm_AnyControllerPressedZ);
     gm_SetPreGObjProcCallback(db_RunEveryFrame);

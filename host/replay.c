@@ -33,6 +33,9 @@
 #include <melee/mn/types.h>
 #include <melee/pl/player.h>
 #include <melee/pl/types.h>
+#include <melee/gr/grizumi.h>
+#include <melee/gr/types.h>
+#include <sysdolphin/baselib/jobj.h>
 #include <sysdolphin/baselib/controller.h>
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/random.h>
@@ -83,6 +86,10 @@ typedef struct Frame {
     u32 seed;
     Pre pre[4][2];
     Post post[4][2];
+    /* Fountain of Dreams: each platform's height (0 right, 1 left), from the
+     * replay's platform events, carried forward to the frames without one */
+    u8 has_fod[2];
+    float fod[2];
 } Frame;
 
 /* The fields compared, in report order */
@@ -132,7 +139,9 @@ static struct {
     int frames_differing;
     int field_frames[F_COUNT];
     int missing_fighters;
-} rp = { .first_diff = INT32_MIN, .first_seed_diff = INT32_MIN };
+    int first_fod_diff;
+    int fod_frames;
+} rp = { .first_diff = INT32_MIN, .first_seed_diff = INT32_MIN, .first_fod_diff = INT32_MIN };
 
 static u16 be16(const u8* p)
 {
@@ -326,6 +335,14 @@ static void read_file(void)
         case 0x38:
             read_post(e, size);
             break;
+        case 0x3F: {
+            Frame* f = frame_at((s32) be32(e + 1));
+            if (f != NULL && e[5] < 2) {
+                f->has_fod[e[5]] = 1;
+                f->fod[e[5]] = bef(e + 6);
+            }
+            break;
+        }
         case 0x10:
             /* Message splitter: the gecko code list, in parts */
             if (size >= 0x204 && e[0x203] == 0x3D) {
@@ -343,6 +360,14 @@ static void read_file(void)
     free(data);
     if (!have_start) {
         fail("no game start");
+    }
+    for (int i = 1; i < rp.frame_count; i++) {
+        for (int side = 0; side < 2; side++) {
+            if (!rp.frames[i].has_fod[side] && rp.frames[i - 1].has_fod[side]) {
+                rp.frames[i].has_fod[side] = 1;
+                rp.frames[i].fod[side] = rp.frames[i - 1].fod[side];
+            }
+        }
     }
     /* Trim to the last frame with a post-frame update */
     while (rp.frame_count > 0) {
@@ -557,6 +582,13 @@ void host_replay_rules(StartMeleeData* start)
     }
 }
 
+void host_replay_match_setup(void)
+{
+    if (rp.enabled) {
+        *HSD_RandSeedPtr = rp.start_seed;
+    }
+}
+
 static int frame_index(void)
 {
     return rp.frame - FIRST_FRAME;
@@ -745,6 +777,10 @@ static void finish(void)
         fprintf(stderr, "replay: the RNG seed first differed at frame %d\n",
                 rp.first_seed_diff);
     }
+    if (rp.first_fod_diff != INT32_MIN) {
+        fprintf(stderr, "replay: a Fountain platform differed on %d frames, the first %d\n",
+                rp.fod_frames, rp.first_fod_diff);
+    }
     if (rp.missing_fighters != 0) {
         fprintf(stderr, "replay: %d times a fighter the console had was missing\n",
                 rp.missing_fighters);
@@ -752,6 +788,33 @@ static void finish(void)
     fprintf(stderr, "replay: %s\n", rp.frames_differing == 0 ? "MATCH" : "DIFFERS");
     fflush(stderr);
     _exit(rp.frames_differing == 0 ? 0 : 1);
+}
+
+/* Fountain of Dreams' platforms: the height each one has after the frame, as
+ * Slippi records it from grIzumi_801CC358 (which platform by the side its
+ * joint is on), against the replay's. */
+static void check_fod(const Frame* f)
+{
+    if (be16(rp.info + 0xE) != 2 || !(f->has_fod[0] || f->has_fod[1])) {
+        return;
+    }
+    for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_GROUND]; g != NULL; g = g->next) {
+        const Ground* gp = g->user_data;
+        /* The two platforms are the stage's ground objects 4 */
+        if (gp == NULL || gp->map_id != 4) {
+            continue;
+        }
+        const int side = HSD_JObjGetTranslationX(g->hsd_obj) < 0 ? 1 : 0;
+        if (!f->has_fod[side] || same(gp->u.izumi3.xD0, f->fod[side])) {
+            continue;
+        }
+        rp.fod_frames++;
+        if (rp.first_fod_diff == INT32_MIN) {
+            rp.first_fod_diff = rp.frame;
+            fprintf(stderr, "replay: frame %d: the %s platform is at %.6f, the console's %.6f\n",
+                    rp.frame, side ? "left" : "right", gp->u.izumi3.xD0, f->fod[side]);
+        }
+    }
 }
 
 void host_replay_frame_end(void)
@@ -763,6 +826,7 @@ void host_replay_frame_end(void)
     if (f == NULL) {
         finish();
     }
+    check_fod(f);
     int frame_differs = 0;
     int seen[4][2] = { { 0 } };
     int field_differs[F_COUNT] = { 0 };

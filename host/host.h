@@ -125,6 +125,9 @@ bool host_replay_enabled(void);
 struct StartMeleeData;
 /* Sets the match's rules and players from the replay. */
 void host_replay_rules(struct StartMeleeData* start);
+/* As a VS match is set up: sets the RNG seed the replay's match started
+ * with, before the stage and players draw from it. */
+void host_replay_match_setup(void);
 /* After the game reads its controllers: sets the replay's inputs. */
 void host_replay_pad(void);
 /* After a logic frame: compares the fighters with the replay. */
