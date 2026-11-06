@@ -51,6 +51,10 @@ same on every machine and in every re-run:
   frame before it left, so those draws never reach the simulation.
 - **ARAM.** The game streams files into ARAM and copies them back as it needs them. Each copy
   into ARAM keeps what it overwrote, and a rollback puts that back.
+- **Drawing a held frame.** The game's drawing writes a little state the simulation reads
+  (the camera, whether a fighter is on screen). A displayed frame that runs no logic frame
+  (held, below) still draws, and what that drawing writes is put back after it, so holding a
+  frame on one machine and not the other changes nothing.
 
 ## Frames
 
@@ -182,6 +186,11 @@ replay: MATCH
 rollback: 11819 rollbacks, 82733 frames re-run, deepest 7; 196 pages written per frame and 24 KB copied, save 0.155 ms, restore 0.683 ms on average; 0 frames waited for the display
 rollback test: 72569 frames re-run, 0 mismatched
 ```
+
+Two more letters test what netplay does: `TGG_ROLLBACK_TEST=4,guess` plays each port's input of
+the frame before on a frame's first run, as netplay guesses a remote player's, so the re-runs
+have to correct it; `TGG_ROLLBACK_TEST=4,hold` holds every seventh frame for a displayed frame.
+Both together is the closest one process gets to a match over a network.
 
 `TGG_ROLLBACK_KEEP=<n>` turns rollback on without a mod, to see what it costs.
 `TGG_ROLLBACK_COPY=1` saves the whole state every frame instead of the pages written, as the
