@@ -208,6 +208,18 @@ static void handle_events(void)
     }
 }
 
+/* TGG_UNPACED=1 runs frames as fast as they go (off-screen checks; with
+ * TGG_SYNC_DISC the game's clock follows the retrace count) */
+bool host_unpaced(void)
+{
+    static int unpaced = -1;
+    if (unpaced < 0) {
+        const char* env = getenv("TGG_UNPACED");
+        unpaced = env != NULL && env[0] == '1';
+    }
+    return unpaced;
+}
+
 void VIWaitForRetrace(void)
 {
     stats_frame_end();
@@ -218,15 +230,8 @@ void VIWaitForRetrace(void)
     }
     handle_events();
 
-    /* TGG_UNPACED=1 runs frames as fast as they go (off-screen checks; with
-     * TGG_SYNC_DISC the game's clock follows the retrace count) */
-    static int unpaced = -1;
-    if (unpaced < 0) {
-        const char* env = getenv("TGG_UNPACED");
-        unpaced = env != NULL && env[0] == '1';
-    }
     u64 now = SDL_GetTicksNS();
-    if (unpaced) {
+    if (host_unpaced()) {
         next_field_ns = now;
     } else if (now < next_field_ns) {
         SDL_DelayPrecise(next_field_ns - now);

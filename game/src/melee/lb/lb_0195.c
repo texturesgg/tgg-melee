@@ -11,6 +11,8 @@
 
 #ifdef TARGET_PC
 #include <sdk/sdk.h>
+#include <host.h>
+#include <sched.h>
 #include <unistd.h>
 #endif
 
@@ -54,9 +56,15 @@ void lb_800195D0(void)
     lb_8001CC84();
 #ifdef TARGET_PC
     // The loops that call this wait on the disc, ARAM and memory card, which
-    // finish from alarms; those run when interrupts are re-enabled
+    // finish from alarms; those run when interrupts are re-enabled. Unpaced
+    // (TGG_UNPACED, with TGG_SYNC_DISC's clock that each read moves on),
+    // nothing waits on real time, so the loop goes round again at once.
     OSRestoreInterrupts(OSDisableInterrupts());
-    usleep(100);
+    if (host_unpaced()) {
+        sched_yield();
+    } else {
+        usleep(100);
+    }
 #endif
 }
 
