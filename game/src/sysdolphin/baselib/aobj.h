@@ -75,6 +75,13 @@ void HSD_AObjInvokeCallBacks(void);
 void HSD_AObjReqAnim(HSD_AObj* aobj, f32 frame);
 void HSD_AObjStopAnim(HSD_AObj* aobj, void* obj, HSD_ObjUpdateFunc func);
 
+#ifdef TARGET_PC
+/// The console's f1 after the last HSD_AObjInterpretAnim that ran past its
+/// first check: a non-looping AObj that doesn't stop leaves its end frame
+/// there (a looping or stopping one leaves whatever its FObjs did, which isn't
+/// tracked). Code that returns an uninitialized float after animating reads it.
+extern f32 HSD_AObjLastF1;
+#endif
 void HSD_AObjInterpretAnim(HSD_AObj* aobj, void* obj,
                            HSD_ObjUpdateFunc update_func);
 

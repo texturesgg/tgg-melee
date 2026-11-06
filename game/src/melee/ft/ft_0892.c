@@ -129,7 +129,12 @@ void ft_800895E0(Fighter* fp, int arg1)
     union Struct2070 sp14;
     union Struct2070 spC;
 
+    // The word in the console's bit order, not its bytes reinterpreted
+#ifdef TARGET_PC
+    val.x2070_int = arg1;
+#else
     val = *(union Struct2070*) &arg1;
+#endif
     if (val.x0.x2073 == 0 || val.x0.x2073 != fp->x2070.x0.x2073) {
         fp->x2074.x2088 = plAttack_80037B08();
     }

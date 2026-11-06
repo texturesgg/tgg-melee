@@ -29,6 +29,7 @@
 #include <melee/ft/types.h>
 #include <melee/it/forward.h>
 #include <melee/it/types.h>
+#include <melee/gm/gmscene.h>
 #include <melee/gm/gmvs.h>
 #include <melee/mn/types.h>
 #include <melee/pl/player.h>
@@ -53,6 +54,8 @@
 int tgg_in_match(void);
 
 #define FIRST_FRAME (-123)
+/* VsSceneController::pause_timer: frames after a pause before unpausing */
+#define PAUSE_TICKS 10
 
 typedef struct Pre {
     u8 have;
@@ -123,6 +126,7 @@ static struct {
     u8 info[312];
     u32 start_seed;
     u8 frozen_ps;
+    u8 online; /* Slippi Online: the Game Start block's major scene is 8 */
     Frame* frames;
     int frame_count; /* frames from FIRST_FRAME */
     u8* gecko;
@@ -134,6 +138,8 @@ static struct {
     int stop_at_first;
     int free_rng;
     u32 prev_button[4];
+    int pause_ticks; /* logic frames the match has been paused for */
+    int pauses;
     int first_diff;
     int first_seed_diff;
     int frames_differing;
@@ -320,6 +326,7 @@ static void read_file(void)
             memcpy(rp.info, e + 5, sizeof rp.info);
             rp.start_seed = be32(e + 0x13D);
             rp.frozen_ps = HAS(size, 0x1A2, 1) ? e[0x1A2] : 0;
+            rp.online = HAS(size, 0x1A4, 1) && e[0x1A4] == 8;
             break;
         case 0x3A: {
             Frame* f = frame_at((s32) be32(e + 1));
@@ -468,6 +475,14 @@ bool host_replay_enabled(void)
 
 #define BIT(byte, k) (((byte) >> (7 - (k))) & 1)
 
+/* Slippi Online pauses on the client only (Online/Core/InitPause.asm): its
+ * pauser check shows the pause screen to the local player and always returns
+ * -1, so the match itself never pauses. */
+static int online_pauser(void)
+{
+    return -1;
+}
+
 void host_replay_rules(StartMeleeData* start)
 {
     if (!rp.enabled) {
@@ -539,6 +554,9 @@ void host_replay_rules(StartMeleeData* start)
     r->x2C = bef(info + 0x2C);
     r->x30 = bef(info + 0x30);
     r->game_speed = bef(info + 0x34);
+    if (rp.online) {
+        r->check_for_pauser_override = online_pauser;
+    }
 
     for (int i = 0; i < 4; i++) {
         const u8* p = info + 0x60 + 0x24 * i;
@@ -681,9 +699,19 @@ void host_replay_pad(void)
             *HSD_RandSeedPtr = f->seed;
         }
     }
+    /* A replay leaves out the frames the match is paused for: the console
+     * counts a frame when the scene's think starts unpaused, so the frame
+     * that pauses counts but runs no fighters, and the frame that unpauses
+     * runs them and is recorded under that same count, with its own inputs.
+     * While paused, every port is released until the pause can end (the
+     * game takes no unpause for PAUSE_TICKS frames), then the frame's
+     * recorded inputs press Start again to unpause (or LRA-Start to end the
+     * match). */
+    static const Pre released = { .have = 1 };
+    const int hold = rp.pause_ticks > 0 && rp.pause_ticks <= PAUSE_TICKS;
     for (int port = 0; port < 4; port++) {
         if (f->pre[port][0].have) {
-            inject(port, &f->pre[port][0]);
+            inject(port, hold ? &released : &f->pre[port][0]);
         }
     }
 }
@@ -785,6 +813,9 @@ static void finish(void)
         fprintf(stderr, "replay: a Fountain platform differed on %d frames, the first %d\n",
                 rp.fod_frames, rp.first_fod_diff);
     }
+    if (rp.pauses != 0) {
+        fprintf(stderr, "replay: the match paused %d times\n", rp.pauses);
+    }
     if (rp.missing_fighters != 0) {
         fprintf(stderr, "replay: %d times a fighter the console had was missing\n",
                 rp.missing_fighters);
@@ -830,6 +861,23 @@ void host_replay_frame_end(void)
     if (f == NULL) {
         finish();
     }
+    if (gm_GetDbPauseFlag(1)) {
+        /* Paused (host_replay_pad): no fighter ran, and the console recorded
+         * nothing */
+        if (rp.pause_ticks++ == 0) {
+            rp.pauses++;
+        } else if (rp.pause_ticks > PAUSE_TICKS + 1) {
+            fprintf(stderr, "replay: frame %d: the match stays paused; the "
+                            "recorded inputs don't unpause it\n", rp.frame);
+            rp.frames_differing++;
+            if (rp.first_diff == INT32_MIN) {
+                rp.first_diff = rp.frame;
+            }
+            finish();
+        }
+        return;
+    }
+    rp.pause_ticks = 0;
     check_fod(f);
     int frame_differs = 0;
     int seen[4][2] = { { 0 } };

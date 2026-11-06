@@ -1823,7 +1823,14 @@ struct Fighter {
         /* fp+1864 */ int x1864;
         /* fp+1868 */ HSD_GObj* x1868_source;
         /* fp+186C */ int x186c;
-        /* fp+1870 */ struct DmgLogEntry* x1870;
+        /// fp+1870..189B is a second ftColl_8007A06C result (struct
+        /// DmgResult in ftcoll.c), as fp+1844..186F is: its direction. On
+        /// the PC a DmgResult holds a pointer, so it starts 8-aligned.
+#ifdef TARGET_PC
+        /* fp+1870 */ __attribute__((aligned(8))) float x1870;
+#else
+        /* fp+1870 */ float x1870;
+#endif
         /* fp+1874 */ int x1874;
         /* fp+1878 */ int x1878;
         /* fp+187C */ float x187c;

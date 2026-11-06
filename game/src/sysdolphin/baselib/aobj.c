@@ -22,6 +22,9 @@ HSD_ObjAllocData aobj_alloc_data;
 
 static HSD_SList* endcallback_list;
 
+#ifdef TARGET_PC
+f32 HSD_AObjLastF1;
+#endif
 static s32 HSD_AObj_804D762C;
 static s32 HSD_AObj_804D7630;
 
@@ -158,6 +161,11 @@ void HSD_AObjInterpretAnim(HSD_AObj* aobj, void* obj,
         HSD_FObjInterpretAnimAll(aobj->fobj, obj, update_func, rate);
     }
 
+#ifdef TARGET_PC
+    if (!(aobj->flags & AOBJ_LOOP)) {
+        HSD_AObjLastF1 = aobj->end_frame;
+    }
+#endif
     if (!(aobj->flags & AOBJ_LOOP) && aobj->end_frame <= aobj->curr_frame) {
         HSD_AObjStopAnim(aobj, obj, update_func);
     }
