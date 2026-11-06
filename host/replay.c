@@ -179,7 +179,8 @@ static float bef(const u8* p)
 static void fail(const char* what)
 {
     fprintf(stderr, "replay: %s: %s\n", rp.path, what);
-    exit(2);
+    fflush(stderr);
+    _Exit(2);
 }
 
 static Frame* frame_at(int frame)
@@ -311,9 +312,11 @@ static void read_file(void)
         fail("no event payload sizes");
     }
     u16 sizes[256] = { 0 };
+    u8 known[256] = { 0 };
     const u8 table_len = data[at + 1];
     for (size_t i = 0; i + 3 <= (size_t) table_len - 1; i += 3) {
         sizes[data[at + 2 + i]] = be16(data + at + 3 + i);
+        known[data[at + 2 + i]] = 1;
     }
     at += 1 + table_len;
 
@@ -321,8 +324,13 @@ static void read_file(void)
     while (at < end) {
         const u8 cmd = data[at];
         const u16 size = sizes[cmd];
-        if (size == 0 && cmd != 0x10) {
-            fail("an event of unknown size");
+        if (!known[cmd]) {
+            /* Damaged data: play what came before it */
+            fprintf(stderr,
+                    "replay: %s: event 0x%02X at byte %zu isn't in the replay's size table; "
+                    "the replay ends there\n",
+                    rp.path, cmd, at);
+            break;
         }
         if (at + 1 + size > end) {
             break;
