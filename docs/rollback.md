@@ -25,12 +25,14 @@ From the next match on, the port saves the simulation's state before every logic
 match and keeps the last 8, so a rollback can go back 8 frames. If several mods ask, the most
 frames asked for wins. Outside a match nothing is saved.
 
-What it costs, measured on a Ryzen desktop (the numbers are averages over whole matches):
+What it costs, measured on a Ryzen 7 9800X3D over whole matches:
 
-- Memory: each frame kept is a copy of the game's memory, about 34 MB (24 MB of it is MEM1,
-  the game's heaps). 8 frames kept is about 300 MB.
-- Time: saving a frame takes about 2 ms, every logic frame. Restoring takes about 2 ms, plus
-  the frames run again, each a little cheaper than a normal frame since nothing is drawn.
+- Saving a frame takes about 0.15 ms. The state is the game's memory, about 34 MB (24 MB of it
+  is MEM1, the game's heaps), but a frame writes only about 200 of its pages: the port keeps
+  the pages read-only, and the first write to one after a save keeps a copy of it. 8 frames
+  kept is a few MB of copies.
+- Restoring takes well under a millisecond (0.7 ms back 7 frames), plus the frames run
+  again, each cheaper than a normal frame since nothing is drawn.
 
 With rollback on, a few things in a match work differently, so the simulation comes out the
 same on every machine and in every re-run:
@@ -177,11 +179,13 @@ TGG_REPLAY=game.slp TGG_ROLLBACK_TEST=7 TGG_UNPACED=1 TGG_BACKEND=null "$(tgg po
 
 ```text
 replay: MATCH
-rollback: 10367 rollbacks, 72569 frames re-run, deepest 7; state 33.6 MB, save 1.9 ms, restore 2.1 ms on average; 0 frames waited for the display
+rollback: 11819 rollbacks, 82733 frames re-run, deepest 7; 196 pages written per frame and 24 KB copied, save 0.155 ms, restore 0.683 ms on average; 0 frames waited for the display
 rollback test: 72569 frames re-run, 0 mismatched
 ```
 
 `TGG_ROLLBACK_KEEP=<n>` turns rollback on without a mod, to see what it costs.
+`TGG_ROLLBACK_COPY=1` saves the whole state every frame instead of the pages written, as the
+Windows build does: it can't watch pages yet.
 `TGG_ROLLBACK_SUMS=<file>` writes each confirmed frame's checksum, part by part and with each
 `TGG_STATE` variable's own, one line per frame: run two machines with it and the first line
 that differs says what desynced first.
