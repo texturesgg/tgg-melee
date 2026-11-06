@@ -64,7 +64,12 @@ void pl_80037C60(Fighter_GObj* fgp, s32 prev2070_int)
 
     fp = GET_FIGHTER(fgp);
     acp = Player_GetActionStats(fp->player_idx);
+    // The word in the console's bit order, not its bytes reinterpreted
+#ifdef TARGET_PC
+    prev_union.x2070_int = prev2070_int;
+#else
     prev_union = *(union Struct2070*) &prev2070_int;
+#endif
 
     if ((int) fp->x2070.x0.x2072_b2) {
         acp->x5BC_b0 = 1;
@@ -238,7 +243,12 @@ void pl_80038144(HSD_GObj* attacker_gobj, HSD_GObj* victim_gobj, s32 x18d4_int,
 
     victim_fp = GET_FIGHTER(victim_gobj);
     attacked_from_behind = 0;
+    // The word in the console's bit order, not its bytes reinterpreted
+#ifdef TARGET_PC
+    ev.x2070_int = x18d4_int;
+#else
     ev = *(union Struct2070*) &x18d4_int;
+#endif
 
     if (attacker_fp != NULL && ev.x0.x2073 != 0) {
         f32 facing_dir = victim_fp->facing_dir;
@@ -388,7 +398,12 @@ void pl_800384DC(HSD_GObj* gobj, int arg1, void* arg2)
 
     fp = GET_FIGHTER(gobj);
     ev_data = arg2;
+    // The word in the console's bit order, not its bytes reinterpreted
+#ifdef TARGET_PC
+    ev.x2070_int = arg1;
+#else
     ev = *(union Struct2070*) &arg1;
+#endif
 
     if (ev.x0.x2073 != 0 && ev.x0.x2073 < 0x64) {
         struct plAttackStats* temp;
