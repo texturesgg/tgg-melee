@@ -34,6 +34,7 @@
 #include <melee/pl/player.h>
 #include <melee/pl/types.h>
 #include <melee/gr/grizumi.h>
+#include <melee/gr/ground.h>
 #include <melee/gr/types.h>
 #include <sysdolphin/baselib/jobj.h>
 #include <sysdolphin/baselib/controller.h>
@@ -90,6 +91,10 @@ typedef struct Frame {
      * replay's platform events, carried forward to the frames without one */
     u8 has_fod[2];
     float fod[2];
+    /* Pokémon Stadium: the transformation's step and kind after the frame,
+     * from the replay's transformation events, carried forward */
+    u8 has_ps;
+    u16 ps_event, ps_type;
 } Frame;
 
 /* The fields compared, in report order */
@@ -123,6 +128,7 @@ static struct {
     u8 info[312];
     u32 start_seed;
     u8 frozen_ps;
+    u8 major_scene;
     Frame* frames;
     int frame_count; /* frames from FIRST_FRAME */
     u8* gecko;
@@ -141,7 +147,10 @@ static struct {
     int missing_fighters;
     int first_fod_diff;
     int fod_frames;
-} rp = { .first_diff = INT32_MIN, .first_seed_diff = INT32_MIN, .first_fod_diff = INT32_MIN };
+    int first_ps_diff;
+    int ps_frames;
+} rp = { .first_diff = INT32_MIN, .first_seed_diff = INT32_MIN, .first_fod_diff = INT32_MIN,
+         .first_ps_diff = INT32_MIN };
 
 static u16 be16(const u8* p)
 {
@@ -320,6 +329,7 @@ static void read_file(void)
             memcpy(rp.info, e + 5, sizeof rp.info);
             rp.start_seed = be32(e + 0x13D);
             rp.frozen_ps = HAS(size, 0x1A2, 1) ? e[0x1A2] : 0;
+            rp.major_scene = HAS(size, 0x1A4, 1) ? e[0x1A4] : 0;
             break;
         case 0x3A: {
             Frame* f = frame_at((s32) be32(e + 1));
@@ -343,6 +353,15 @@ static void read_file(void)
             }
             break;
         }
+        case 0x41: {
+            Frame* f = frame_at((s32) be32(e + 1));
+            if (f != NULL) {
+                f->has_ps = 1;
+                f->ps_event = be16(e + 5);
+                f->ps_type = be16(e + 7);
+            }
+            break;
+        }
         case 0x10:
             /* Message splitter: the gecko code list, in parts */
             if (size >= 0x204 && e[0x203] == 0x3D) {
@@ -360,6 +379,14 @@ static void read_file(void)
     free(data);
     if (!have_start) {
         fail("no game start");
+    }
+    for (int i = 0; i < rp.frame_count; i++) {
+        /* Slippi records the transformation when it changes, from step 0 of
+         * the neutral stage (kind 5) */
+        if (!rp.frames[i].has_ps) {
+            rp.frames[i].ps_event = i == 0 ? 0 : rp.frames[i - 1].ps_event;
+            rp.frames[i].ps_type = i == 0 ? 5 : rp.frames[i - 1].ps_type;
+        }
     }
     for (int i = 1; i < rp.frame_count; i++) {
         for (int side = 0; side < 2; side++) {
@@ -495,6 +522,12 @@ void host_replay_rules(StartMeleeData* start)
     r->x2_2 = BIT(info[2], 2);
     r->single_button = BIT(info[2], 3);
     r->disable_pausing = BIT(info[2], 4);
+    /* An online game (major scene 8) never pauses: unranked games record
+     * pausing as on, but Slippi's online code (Online/Core/InitPause.asm)
+     * replaces the game's pause with one only that player's screen shows */
+    if (rp.major_scene == 8) {
+        r->disable_pausing = 1;
+    }
     r->x2_5 = BIT(info[2], 5);
     r->x2_6 = BIT(info[2], 6);
     r->x2_7 = BIT(info[2], 7);
@@ -781,6 +814,10 @@ static void finish(void)
         fprintf(stderr, "replay: a Fountain platform differed on %d frames, the first %d\n",
                 rp.fod_frames, rp.first_fod_diff);
     }
+    if (rp.first_ps_diff != INT32_MIN) {
+        fprintf(stderr, "replay: Stadium's transformation differed on %d frames, the first %d\n",
+                rp.ps_frames, rp.first_ps_diff);
+    }
     if (rp.missing_fighters != 0) {
         fprintf(stderr, "replay: %d times a fighter the console had was missing\n",
                 rp.missing_fighters);
@@ -817,6 +854,33 @@ static void check_fod(const Frame* f)
     }
 }
 
+/* Pokémon Stadium's transformation: its step and kind after the frame, as
+ * Slippi records them from grStadium_801D4548, against the replay's. */
+static void check_stadium(const Frame* f)
+{
+    if (be16(rp.info + 0xE) != 3 || rp.frame < -39) {
+        return;
+    }
+    const Ground_GObj* g = Ground_GetMapGObj(2);
+    if (g == NULL || g->user_data == NULL) {
+        return;
+    }
+    const Ground* gp = g->user_data;
+    const u16 event = (u16) gp->u.stadium.xDC;
+    const u16 type = (u16) gp->u.stadium.xDE;
+    if (event == f->ps_event && type == f->ps_type) {
+        return;
+    }
+    rp.ps_frames++;
+    if (rp.first_ps_diff == INT32_MIN) {
+        rp.first_ps_diff = rp.frame;
+        fprintf(stderr,
+                "replay: frame %d: Stadium's transformation is at step %u of kind %u, the "
+                "console's step %u of kind %u\n",
+                rp.frame, event, type, f->ps_event, f->ps_type);
+    }
+}
+
 void host_replay_frame_end(void)
 {
     if (!rp.enabled || !rp.started) {
@@ -827,6 +891,7 @@ void host_replay_frame_end(void)
         finish();
     }
     check_fod(f);
+    check_stadium(f);
     int frame_differs = 0;
     int seen[4][2] = { { 0 } };
     int field_differs[F_COUNT] = { 0 };
