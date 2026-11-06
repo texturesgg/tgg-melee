@@ -121,6 +121,8 @@ What to read, in order of preference:
   made for the frame.
 - In the `frame` event (presentation), anything goes, but nothing you read there may flow
   back into simulation code.
+- The viewer's own controllers and keyboard, for a menu or a replay's controls, are
+  [`tgg/input.h`](input.md): presentation code only, for the same reason.
 
 To replace input rather than read it (a recording, a script), use the
 [`pad_read`](events.md#pad_read) event: it's where the game reads its controllers, and what
@@ -128,27 +130,17 @@ a subscriber sets there is what the frame and every re-run of it see.
 
 ### Settings
 
-There's no settings API yet. A mod that wants a switch (a turn count, a seed, a test mode)
-reads an environment variable, once, in `TGG_INIT`, and keeps the result in a plain
-variable:
+A switch a player picks (a turn count, a seed, a mode) is a [setting](settings.md): a
+variable the port fills before `TGG_INIT` and changes only between matches.
 
 ```c
-static int turns = 10;
-
-static void init(void)
-{
-    const char* value = getenv("MY_MOD_TURNS");
-    if (value != NULL) {
-        turns = atoi(value);
-    }
-}
-TGG_INIT(init);
+static int turns;
+TGG_SETTING_INT(turns, "turns", "Turns", 10, 1, 50);
 ```
 
-Simulation code then reads `turns`, which never changes after startup, so it's the same in
-a re-run. Don't call `getenv` from simulation code (that's the rule above), and give the
-variables your mod's own prefix. Players have to set a setting the same way for a match to
-agree, since nothing sends it to the other side.
+Simulation code reads `turns` as it is. It's the same for the whole match, re-runs included,
+and for netplay it's part of the mod-set id, so two players with different values don't
+play each other. Don't call `getenv` from simulation code (that's the rule above).
 
 ## Re-runs
 

@@ -40,6 +40,7 @@ parameters, and the `tgg_*` structs.
 | [`frame`](#frame) | present | none | |
 | [`advance`](#advance) | present | `tgg_advance* adv` | hold the frame |
 | [`quit`](#quit) | present | none | |
+| [`hud_draw`](#hud_draw) | present | none | |
 | [`match_setup`](#match_setup) | sim | `const StartMeleeData* data` | |
 | [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
 | [`match_end`](#match_end) | sim | none | |
@@ -112,6 +113,14 @@ frames run in one displayed frame, each with its own `advance`. The details are 
 The game is about to exit: the window closed, or the replay check or `TGG_EXIT_FRAME` ended the
 run. The last chance to save something or say goodbye to a peer; keep it short. It doesn't
 come after a crash.
+
+### hud_draw
+
+Each displayed frame, after the scene is drawn and before it's shown, in every scene. It's where
+a mod draws over the game with [`tgg/draw.h`](drawing.md): rectangles, text in the game's
+font, and the game's pictures, in the 640 by 480 screen. Subscribers draw in load order, so a
+later mod draws over an earlier one, and a shown [screen](screens.md) draws before them all.
+Nothing drawn is part of the game's state.
 
 ### match_setup
 

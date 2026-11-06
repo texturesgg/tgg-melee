@@ -79,6 +79,8 @@ bit (0x80).
 
 - It works only from `TGG_INIT`. Once the game has started, the call does nothing and the log
   says so.
+- To start a match later, from a menu of the mod's own, a [screen](screens.md#playing-a-match)
+  calls `tgg_screen_play_match` with the same struct, and gets the player back after.
 - If two mods call it, the one that loads last wins. `TGG_BOOT_MATCH` in the environment
   ([debugging](debugging.md#starting-a-match-without-the-menus)) wins over every mod. It goes
   through the same call, and the log says whose match it boots:

@@ -11,6 +11,11 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Game control](game-control.md): starting straight into a match; pause, step and speed
 - [State and rollback](state-and-rollback.md): `TGG_STATE`, the rules for simulation code, synctest
 - [Rollback](rollback.md): rolling the game back and running frames again, for netplay
+- [Screens](screens.md): menus of a mod's own, the Mods page, starting a match from a menu
+- [Drawing](drawing.md): rectangles, text in the game's font and its pictures, over any scene
+- [The viewer's input](input.md): the controllers and keyboard of the person playing, for menus and controls
+- [Settings](settings.md): values the player picks, saved and shown on the Mods page
+- [The player's files](files.md): listing folders, where Slippi keeps replays
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
@@ -25,4 +30,5 @@ headers (`tgg/docs.h` has `TGG_DOCS_URL`) carry the version of the release they 
 
 The [examples](../mods/examples) are small mods to read and copy, and `template` is the
 one to start from. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
-`mod.h`, `events.h`, `control.h` and `rollback.h`.
+`mod.h`, `events.h`, `control.h`, `rollback.h`, `screen.h`, `draw.h`, `input.h`,
+`settings.h` and `files.h`.

@@ -1,0 +1,90 @@
+# Drawing
+
+A mod can draw over the game: rectangles, text in the game's own font, and pictures from the
+game's own files. It draws in the [`hud_draw`](events.md#hud_draw) event, or in a
+[screen](screens.md)'s `draw` function. The functions are in
+[`tgg/draw.h`](../mods/include/tgg/draw.h).
+
+```c
+#include "tgg/draw.h"
+#include "tgg/events.h"
+
+static void on_hud(void)
+{
+    tgg_draw_rect(20, 20, 220, 40, TGG_RGBA(0, 0, 0, 160));
+    tgg_draw_text(32, 26, 28, TGG_RGBA(255, 255, 255, 255), TGG_ALIGN_LEFT, "Hello");
+}
+TGG_ON(hud_draw, on_hud);
+```
+
+Drawing comes after the scene is drawn and before it's shown, every displayed frame, in every
+scene: menus, matches, a paused game. What a mod draws lasts one frame, so it draws again
+each frame for as long as it wants something on screen.
+
+Drawing never touches the game's state, so it's free for rollback and netplay. It's
+presentation code: decide what to draw from anything, but nothing it reads that the other
+side doesn't have (the viewer's input, a file) may reach the simulation.
+
+## Screen coordinates
+
+Everything is in the game's screen: 640 by 480, with (0, 0) at the top left, whatever the
+window's size. A window wider than 4:3 shows more on both sides, and `tgg_draw_bounds()` says
+how much: `(0, 0, 640, 480)` in a 4:3 window, and something like `(-107, 0, 853, 480)` in a
+16:9 one. Keep what must be seen inside 0 to 640, and use the bounds to put something at
+the window's edge:
+
+```c
+const tgg_rect b = tgg_draw_bounds();
+tgg_draw_text(b.x + b.w - 16, 16, 20, white, TGG_ALIGN_RIGHT, "top right, any window");
+```
+
+## Rectangles
+
+`tgg_draw_rect(x, y, w, h, color)` fills a rectangle. Colors are `TGG_RGBA(r, g, b, a)`, 0 to
+255; an alpha below 255 blends with what's under it. Later calls draw over earlier ones, and
+a later mod draws over an earlier one in load order.
+
+## Text
+
+`tgg_draw_text(x, y, size, color, align, text)` draws one line in the font the game's menus
+and HUD use. `size` is the line's height in screen units: the menus' text is about 20 to 30.
+`y` is the line's top, and `align` (`TGG_ALIGN_LEFT`, `TGG_ALIGN_CENTER`, `TGG_ALIGN_RIGHT`)
+says which side of the text `x` is. It returns the width it drew.
+
+The font has the letters, digits and the usual punctuation; it draws punctuation the way the
+game's own text does, with the full-width forms (`/` and `-` come out wide). A character
+the font doesn't have is left out.
+
+- `tgg_text_width(size, text)` is the width without drawing it.
+- `tgg_text_fit(out, cap, size, width, text)` cuts text to fit a width, with `...` at the end.
+- `tgg_text_fit_end(...)` keeps the end and cuts the start, for paths:
+  `.../Slippi/2026-08`.
+
+Those three work anywhere, not only while drawing.
+
+## Pictures from the game
+
+The port reads these from the disc the first time a mod asks for one, into memory of its
+own, and keeps them. The functions work anywhere; drawing them works where drawing does.
+
+| Function | Picture |
+|---|---|
+| `tgg_image_stock_icon(ckind, costume)` | a fighter's stock icon, as the HUD shows it (`ckind` is a `CharacterKind`, `costume` 0 to 5) |
+| `tgg_image_stage(stkind)` | a stage's icon from the stage select, 64 by 56 (`stkind` is a `StKind`, as `StartMeleeRules::stkind`) |
+| `tgg_image_stage_name(stkind)` | the stage's name plate from the stage select, white letters, 224 by 56 |
+
+Each returns `NULL` when the game has no such picture. `tgg_draw_image(image, x, y, w, h,
+tint)` stretches one over a rectangle and multiplies its colors by `tint`:
+`TGG_RGBA(255, 255, 255, 255)` leaves them, a lower alpha fades the picture, and a color
+tints white letters (the name plates) that color. `tgg_image_size` gives its size in pixels.
+
+## Clipping
+
+`tgg_draw_clip(&rect)` limits what follows to a rectangle, for a list that scrolls under a
+header, say. `tgg_draw_clip(NULL)` lifts it. A clip lasts until the frame's drawing ends,
+so set it back when done.
+
+## Outside hud_draw
+
+A draw call anywhere else (the `frame` event, a hook) does nothing, and the log says so once.
+Draw from `hud_draw` or a screen's `draw`, and decide what to draw wherever is convenient.

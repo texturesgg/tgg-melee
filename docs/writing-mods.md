@@ -176,10 +176,13 @@ TGG_API(COMBO_CORE, int, combo_count, (int player));
 ```
 
 In `me.combo-core` itself, that's the function's prototype: define `combo_count` as usual
-and the compiler checks it against the header. In any other mod it's a function pointer the
-game fills before `TGG_INIT` runs, so callers just write `combo_count(0)`. A mod using it
-copies the header into its own sources (or adds the provider's `include/` to its include
-path) and lists the provider in its manifest's `depends`:
+and the compiler checks it against the header. The build puts a mod's own `include/` on its
+include path, and any number of its source files may include the header.
+
+In any other mod it's a function pointer the game fills before `TGG_INIT` runs, so callers
+just write `combo_count(0)`. A mod using it copies the header into its own sources (or adds
+the provider's `include/` to its include path) and lists the provider in its manifest's
+`depends`:
 
 ```json
 "depends": { "me.combo-core": "^1.0" }
