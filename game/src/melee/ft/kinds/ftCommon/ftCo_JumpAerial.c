@@ -36,7 +36,9 @@ void ft_800CB6EC(Fighter* fp, s32 arg1)
 {
     if (fp->mv.co.jumpaerial.x0 != 0) {
         fp->mv.co.jumpaerial.x0 -= 1;
-        HSD_JObjAddRotationY(fp->parts->joint, -MTXDegToRad(180.0F / arg1));
+        // -MTXDegToRad(180.0F / arg1), fused into the add
+        HSD_JObjSubRotationYMul(fp->parts->joint, 180.0F / arg1,
+                                0.01745329252f);
         if (fp->mv.co.jumpaerial.x0 == (arg1 / 2)) {
             fp->facing_dir = -fp->facing_dir;
         }
