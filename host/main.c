@@ -21,6 +21,16 @@ extern const char tgg_game_abi[];
 extern const char tgg_game_api_version[];
 extern const char tgg_game_target[];
 
+/* tgg/mod.h: what netplay peers compare besides the mod set */
+const char* tgg_game_build(void)
+{
+    static char build[160];
+    if (build[0] == '\0') {
+        snprintf(build, sizeof build, "tgg-melee %s %s", tgg_game_version, tgg_game_abi);
+    }
+    return build;
+}
+
 /* $TGG_BACKEND: vulkan, d3d12, d3d11, metal, opengles or null picks the graphics
  * backend instead of aurora's preferred order (for testing; "null" draws nothing) */
 static AuroraBackend backend_from_env(void)

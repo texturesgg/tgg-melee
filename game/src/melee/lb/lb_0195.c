@@ -59,6 +59,9 @@ void lb_800195D0(void)
     // finish from alarms; those run when interrupts are re-enabled. Unpaced
     // (TGG_UNPACED, with TGG_SYNC_DISC's clock that each read moves on),
     // nothing waits on real time, so the loop goes round again at once.
+    // Under rollback, where alarms wait for the frame's end, this is where
+    // what the game waits for is finished (host_io_wait).
+    host_io_wait();
     OSRestoreInterrupts(OSDisableInterrupts());
     if (host_unpaced()) {
         sched_yield();

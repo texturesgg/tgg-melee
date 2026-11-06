@@ -24,6 +24,23 @@ void host_hold_interrupts(bool hold);
  * synchronous copy waits for (host_resim_arq_delivered): for the re-run of a
  * frame in which host_async_activity didn't change. */
 void host_hold_alarms(bool hold);
+/* Finishes the disc, ARAM and memory card work posted so far and fires the
+ * alarms that are due, until nothing more happens: the boundary between two
+ * logic frames under rollback. */
+void host_io_drain(void);
+/* Where the game waits on the disc, ARAM or memory card (lb_800195D0): while
+ * alarms are held, finishes and delivers what's posted, in the same place on
+ * every run. */
+void host_io_wait(void);
+/* The alarms, which a rollback leaves as they are. */
+#define HOST_ALARMS_MAX 64
+typedef struct HostAlarms {
+    int count;
+    void* alarm[HOST_ALARMS_MAX];
+    uint8_t data[HOST_ALARMS_MAX][64];
+} HostAlarms;
+void host_alarms_save(HostAlarms* alarms);
+void host_alarms_load(const HostAlarms* alarms);
 /* Counts what happened outside the game's own state: alarms set, cancelled
  * or fired, and disc, ARAM and card completions delivered. */
 unsigned host_async_activity(void);
@@ -98,6 +115,18 @@ bool host_archives_build(const TggConvert* ctx, const char* path);
  * into, so rollback saves and restores them. */
 void host_archives_each(void (*fn)(uint8_t* copy, size_t size, void* user),
                         void* user);
+/* Calls fn for the table of which disc buffer each copy was made for, which
+ * rollback saves and restores with the copies. */
+void host_archives_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
+                              void* user);
+/* Called once per logic frame: a copy the game lets go of is freed only after
+ * `keep` more ticks, so a state saved before it was let go of can still be
+ * restored. 0 frees them at once. */
+void host_archives_tick(unsigned keep);
+/* Around restoring the table: copies the restored state doesn't use are let
+ * go of, and the ones it uses again are kept. */
+void host_archives_restore_begin(void);
+void host_archives_restore_end(void);
 
 /* mods.c */
 /* Loads the mods: reads their manifests and records, converts their
@@ -105,6 +134,23 @@ void host_archives_each(void (*fn)(uint8_t* copy, size_t size, void* user),
  * libraries and patches their hooks, registers their files with the disc
  * and runs their init functions. Must run before the game reads the disc. */
 void host_mods_load(const TggConvert* ctx);
+
+/* state.c */
+/* A saved copy of the simulation's state (state.c lists what it holds). */
+typedef struct HostState HostState;
+HostState* host_state_new(void);
+void host_state_save(HostState* state);
+void host_state_restore(const HostState* state);
+/* The bytes the last save copied. */
+size_t host_state_bytes(const HostState* state);
+/* A host variable saved and restored with the state. */
+void host_state_add_extra(void* ptr, size_t len);
+/* The checksum's parts, hashed apart so a mismatch can name one. */
+enum { HOST_SUM_FRAME, HOST_SUM_RNG, HOST_SUM_FIGHTERS, HOST_SUM_ITEMS, HOST_SUM_MODS,
+       HOST_SUM_PARTS };
+extern const char* const host_sum_names[HOST_SUM_PARTS];
+/* A checksum of the live simulation; skip_id leaves out one mod's TGG_STATE. */
+void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id);
 
 /* synctest.c */
 /* Runs one logic frame of the simulation. Under TGG_SYNCTEST=1, in a
@@ -145,6 +191,33 @@ int host_frame_control(void);
 /* Reads the controllers for a logic frame (lb_800198E0), then the replay
  * check's inputs and the pad_read event. */
 void host_pads_read(void);
+/* The controller queue the poll alarm fills, which a rollback leaves as it
+ * is: saved before a restore and put back after. */
+#define HOST_PAD_QUEUE_MAX 8
+typedef struct HostPadQueue {
+    uint8_t qread, qwrite, qcount, reset;
+    uint8_t data[HOST_PAD_QUEUE_MAX * 4 * 16];
+} HostPadQueue;
+void host_pads_queue_save(HostPadQueue* queue);
+void host_pads_queue_load(const HostPadQueue* queue);
+
+/* rollback.c */
+/* Runs one logic frame of the scene loop (gmscene.c): the frame boundary,
+ * the advance event, a rollback a mod asked for, then the frame, saving the
+ * state first in a match with rollback on. Returns 0 when the frame is held
+ * (it didn't run). `leaving` says whether the scene ends after the frame
+ * that just ran. */
+int host_logic_frame(void (*frame)(void), int (*leaving)(void));
+bool host_rollback_enabled(void);
+/* The newest frame whose result is final (INT_MAX when rollback is off). */
+int host_rollback_final_frame(void);
+/* A re-run's controller reports, or NULL in a first run; a first run records
+ * the reports it read. */
+struct PADStatus;
+const struct PADStatus* host_rollback_rerun_report(void);
+void host_rollback_record_report(const struct PADStatus* report);
+/* Prints the rollback summary, if rollback is on. */
+void host_rollback_report(void);
 
 /* replay.c */
 /* TGG_REPLAY=<file.slp>: plays a Slippi replay's match and compares each
@@ -153,6 +226,9 @@ void host_pads_read(void);
  * a mod; must run before the game boots. */
 bool host_replay_open(void);
 bool host_replay_enabled(void);
+/* Under rollback: the frames up to `final` won't be run again, so their
+ * comparisons count, and the check ends once the replay's last frame does. */
+void host_replay_commit(int final);
 /* As a VS match is set up: sets the RNG seed the replay's match started
  * with, before the stage and players draw from it. */
 void host_replay_match_setup(void);

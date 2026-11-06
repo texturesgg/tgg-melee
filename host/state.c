@@ -1,0 +1,236 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The simulation's state, saved and restored as a whole: what synctest and
+ * rollback (rollback.c) put back to run frames again.
+ *
+ * The state is what the simulation can write:
+ *   - the game's .data and .bss, between the markers game_begin.c and
+ *     game_end.c put around the game's objects;
+ *   - MEM1, which holds the game's heaps;
+ *   - the host's sound voices, which the game's sound code keeps in step
+ *     with its own;
+ *   - the converted archives the game has loaded, which it writes into, and
+ *     the table of which disc buffer each was made for;
+ *   - the variables mods declared with TGG_STATE, and the runtime's own;
+ *   - host variables registered with host_state_add_extra.
+ *
+ * The checksum covers values the simulation decides and peers can compare:
+ * the match's frame counter, the RNG seed, each fighter's position,
+ * velocity, percent, action and animation frame, each item's kind, state,
+ * position and velocity, and every TGG_STATE variable. Not raw memory: that
+ * holds pointers, which differ between machines.
+ */
+#include <melee/ft/forward.h>
+#include <melee/ft/types.h>
+#include <melee/gm/gmvs.h>
+#include <melee/it/forward.h>
+#include <melee/it/types.h>
+#include <sysdolphin/baselib/gobj.h>
+#include <sysdolphin/baselib/random.h>
+
+#include <aurora/aurora.h>
+#include <dolphin/os.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+#include "host.h"
+#include "tgg_mods.h"
+
+extern char tgg_game_data_begin[], tgg_game_data_end[];
+extern char tgg_game_bss_begin[], tgg_game_bss_end[];
+
+/* An archive copy is checked before it's restored: one the game has let go
+ * of since (it parsed something else into the same buffer) may be gone */
+enum { REGION_FIXED, REGION_ARCHIVE };
+
+typedef struct Region {
+    int kind;
+    uint8_t* ptr;
+    size_t len;
+    uint8_t* saved;
+    size_t cap;
+} Region;
+
+struct HostState {
+    Region* regions;
+    size_t count;
+    size_t capacity;
+    size_t bytes;
+};
+
+typedef struct Extra {
+    void* ptr;
+    size_t len;
+} Extra;
+static Extra extras[16];
+static int n_extras;
+
+void host_state_add_extra(void* ptr, size_t len)
+{
+    if (n_extras == (int) (sizeof extras / sizeof extras[0])) {
+        abort();
+    }
+    extras[n_extras].ptr = ptr;
+    extras[n_extras].len = len;
+    n_extras++;
+}
+
+HostState* host_state_new(void)
+{
+    HostState* s = calloc(1, sizeof *s);
+    if (s == NULL) {
+        abort();
+    }
+    return s;
+}
+
+static void add_region(uint8_t* ptr, size_t len, void* user)
+{
+    HostState* s = ((void**) user)[0];
+    const int kind = ((void**) user)[1] != NULL ? REGION_ARCHIVE : REGION_FIXED;
+    if (s->count == s->capacity) {
+        s->capacity = s->capacity != 0 ? s->capacity * 2 : 64;
+        s->regions = realloc(s->regions, s->capacity * sizeof(*s->regions));
+        if (s->regions == NULL) {
+            abort();
+        }
+        memset(s->regions + s->count, 0, (s->capacity - s->count) * sizeof(*s->regions));
+    }
+    Region* r = &s->regions[s->count++];
+    r->kind = kind;
+    r->ptr = ptr;
+    r->len = len;
+    if (r->cap < len) {
+        free(r->saved);
+        r->saved = malloc(len);
+        if (r->saved == NULL) {
+            abort();
+        }
+        r->cap = len;
+    }
+    memcpy(r->saved, ptr, len);
+    s->bytes += len;
+}
+
+void host_state_save(HostState* s)
+{
+    s->count = 0;
+    s->bytes = 0;
+    void* fixed[2] = { s, NULL };
+    static int archive;
+    void* archives[2] = { s, &archive };
+    add_region((uint8_t*) tgg_game_data_begin,
+               (size_t) (tgg_game_data_end - tgg_game_data_begin), fixed);
+    add_region((uint8_t*) tgg_game_bss_begin,
+               (size_t) (tgg_game_bss_end - tgg_game_bss_begin), fixed);
+    add_region((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, fixed);
+    host_audio_each_state(add_region, fixed);
+    host_archives_each_state(add_region, fixed);
+    host_archives_each(add_region, archives);
+    const tgg_state_region* state;
+    int n = tgg_mods_state(&state);
+    for (int i = 0; i < n; i++) {
+        add_region(state[i].ptr, state[i].len, fixed);
+    }
+    for (int i = 0; i < n_extras; i++) {
+        add_region(extras[i].ptr, extras[i].len, fixed);
+    }
+}
+
+size_t host_state_bytes(const HostState* s)
+{
+    return s->bytes;
+}
+
+static int still_loaded_found;
+static void find_copy(uint8_t* copy, size_t size, void* user)
+{
+    const Region* r = user;
+    if (copy == r->ptr && size == r->len) {
+        still_loaded_found = 1;
+    }
+}
+
+void host_state_restore(const HostState* s)
+{
+    /* The fixed regions first: they include the archive table, which
+     * decides what is loaded */
+    host_archives_restore_begin();
+    for (size_t i = 0; i < s->count; i++) {
+        const Region* r = &s->regions[i];
+        if (r->kind == REGION_FIXED) {
+            memcpy(r->ptr, r->saved, r->len);
+        }
+    }
+    host_archives_restore_end();
+    for (size_t i = 0; i < s->count; i++) {
+        const Region* r = &s->regions[i];
+        if (r->kind == REGION_ARCHIVE) {
+            still_loaded_found = 0;
+            host_archives_each(find_copy, (void*) r);
+            if (still_loaded_found) {
+                memcpy(r->ptr, r->saved, r->len);
+            }
+        }
+    }
+}
+
+const char* const host_sum_names[HOST_SUM_PARTS] = { "frame counter", "rng", "fighters",
+                                                     "items", "mod state" };
+
+/* FNV-1a over the checksum's values; each part is hashed apart so a
+ * mismatch can say which part differs. */
+static void mix(uint64_t* h, const void* data, size_t len)
+{
+    const uint8_t* p = data;
+    for (size_t i = 0; i < len; i++) {
+        *h = (*h ^ p[i]) * 0x100000001b3ull;
+    }
+}
+
+/* A TGG_STATE region of mod id is named "id:variable". */
+static int owned_by(const char* name, const char* id)
+{
+    const size_t n = id != NULL ? strlen(id) : 0;
+    return n != 0 && strncmp(name, id, n) == 0 && name[n] == ':';
+}
+
+void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
+{
+    for (int i = 0; i < HOST_SUM_PARTS; i++) {
+        out[i] = 0xcbf29ce484222325ull;
+    }
+    const u32 frame = gm_GetFrameCount();
+    mix(&out[HOST_SUM_FRAME], &frame, sizeof(frame));
+    mix(&out[HOST_SUM_RNG], HSD_RandSeedPtr, sizeof(*HSD_RandSeedPtr));
+    for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; g != NULL; g = g->next) {
+        const Fighter* fp = g->user_data;
+        if (fp == NULL) {
+            continue;
+        }
+        mix(&out[HOST_SUM_FIGHTERS], &fp->player_idx, sizeof(fp->player_idx));
+        mix(&out[HOST_SUM_FIGHTERS], &fp->motion_id, sizeof(fp->motion_id));
+        mix(&out[HOST_SUM_FIGHTERS], &fp->cur_pos, sizeof(fp->cur_pos));
+        mix(&out[HOST_SUM_FIGHTERS], &fp->self_vel, sizeof(fp->self_vel));
+        mix(&out[HOST_SUM_FIGHTERS], &fp->dmg.x1830_percent, sizeof(fp->dmg.x1830_percent));
+        mix(&out[HOST_SUM_FIGHTERS], &fp->cur_anim_frame, sizeof(fp->cur_anim_frame));
+    }
+    for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_ITEM]; g != NULL; g = g->next) {
+        const Item* ip = g->user_data;
+        if (ip == NULL) {
+            continue;
+        }
+        mix(&out[HOST_SUM_ITEMS], &ip->kind, sizeof(ip->kind));
+        mix(&out[HOST_SUM_ITEMS], &ip->msid, sizeof(ip->msid));
+        mix(&out[HOST_SUM_ITEMS], &ip->pos, sizeof(ip->pos));
+        mix(&out[HOST_SUM_ITEMS], &ip->x40_vel, sizeof(ip->x40_vel));
+    }
+    const tgg_state_region* state;
+    int n = tgg_mods_state(&state);
+    for (int i = 0; i < n; i++) {
+        if (!owned_by(state[i].name, skip_id)) {
+            mix(&out[HOST_SUM_MODS], state[i].ptr, state[i].len);
+        }
+    }
+}

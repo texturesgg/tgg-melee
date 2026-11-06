@@ -60,6 +60,7 @@
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
+#include "tgg/emit.h"
 
 /* mods/src/events.c */
 int tgg_in_match(void);
@@ -149,13 +150,9 @@ static struct {
     size_t gecko_len;
 
     /* the run */
-    int started;
-    int frame; /* the frame being run, from FIRST_FRAME */
     int stop_at_first;
     int check_only; /* TGG_REPLAY_CHECK_ONLY: a mod plays it */
     int free_rng;
-    u32 prev_button[4];
-    int pause_ticks; /* logic frames the match has been paused for */
     int pauses;
     int first_diff;
     int first_seed_diff;
@@ -168,6 +165,14 @@ static struct {
     int ps_frames;
 } rp = { .first_diff = INT32_MIN, .first_seed_diff = INT32_MIN, .first_fod_diff = INT32_MIN,
          .first_ps_diff = INT32_MIN };
+
+/* Where the run is, which a rollback puts back with the game's state */
+static struct {
+    int started;
+    int frame; /* the frame being run, from FIRST_FRAME */
+    u32 prev_button[4];
+    int pause_ticks; /* logic frames the match has been paused for */
+} rs;
 
 static u16 be16(const u8* p)
 {
@@ -500,6 +505,7 @@ bool host_replay_open(void)
     }
     rp.enabled = 1;
     read_file();
+    host_state_add_extra(&rs, sizeof rs);
     rp.stop_at_first = getenv("TGG_REPLAY_STOP") != NULL;
     rp.free_rng = getenv("TGG_REPLAY_FREE_RNG") != NULL;
     rp.check_only = getenv("TGG_REPLAY_CHECK_ONLY") != NULL;
@@ -542,7 +548,7 @@ void host_replay_match_setup(void)
 
 static int frame_index(void)
 {
-    return rp.frame - FIRST_FRAME;
+    return rs.frame - FIRST_FRAME;
 }
 
 static const Frame* current(void)
@@ -625,7 +631,7 @@ static void inject(int port, const Pre* p)
     raw->analogB = 0;
 
     mp->err = 0;
-    mp->last_button = rp.prev_button[port];
+    mp->last_button = rs.prev_button[port];
     mp->button = p->buttons;
     mp->stickX = (s8) lrintf(p->stick_x * stick_scale);
     mp->stickY = (s8) lrintf(p->stick_y * stick_scale);
@@ -654,7 +660,7 @@ static void inject(int port, const Pre* p)
         mp->repeat = mp->button;
         mp->repeat_count = lib->repeat_interval;
     }
-    rp.prev_button[port] = mp->button;
+    rs.prev_button[port] = mp->button;
 }
 
 void host_replay_pad(void)
@@ -662,9 +668,9 @@ void host_replay_pad(void)
     if (!rp.enabled || !tgg_in_match()) {
         return;
     }
-    if (!rp.started) {
-        rp.started = 1;
-        rp.frame = FIRST_FRAME;
+    if (!rs.started) {
+        rs.started = 1;
+        rs.frame = FIRST_FRAME;
         fprintf(stderr, "replay: the match starts; the game's frame count is %u\n",
                 gm_GetFrameCount());
     }
@@ -674,13 +680,13 @@ void host_replay_pad(void)
     }
     if (f->has_seed) {
         if (*HSD_RandSeedPtr != f->seed && rp.first_seed_diff == INT32_MIN &&
-            rp.frame != FIRST_FRAME)
+            rs.frame != FIRST_FRAME)
         {
-            rp.first_seed_diff = rp.frame;
+            rp.first_seed_diff = rs.frame;
             fprintf(stderr, "replay: frame %d: the RNG seed is %08X, the console's %08X\n",
-                    rp.frame, *HSD_RandSeedPtr, f->seed);
+                    rs.frame, *HSD_RandSeedPtr, f->seed);
         }
-        if (!rp.check_only && (!rp.free_rng || rp.frame == FIRST_FRAME)) {
+        if (!rp.check_only && (!rp.free_rng || rs.frame == FIRST_FRAME)) {
             *HSD_RandSeedPtr = f->seed;
         }
     }
@@ -696,7 +702,7 @@ void host_replay_pad(void)
      * recorded inputs press Start again to unpause (or LRA-Start to end the
      * match). */
     static const Pre released = { .have = 1 };
-    const int hold = rp.pause_ticks > 0 && rp.pause_ticks <= PAUSE_TICKS;
+    const int hold = rs.pause_ticks > 0 && rs.pause_ticks <= PAUSE_TICKS;
     for (int port = 0; port < 4; port++) {
         if (f->pre[port][0].have) {
             inject(port, hold ? &released : &f->pre[port][0]);
@@ -709,7 +715,7 @@ static int same(float a, float b)
     return a == b || (isnan(a) && isnan(b));
 }
 
-static void report_fighter(int port, int follower, const Fighter* fp, const Post* p,
+static void report_fighter(FILE* out, int port, int follower, const Fighter* fp, const Post* p,
                            const int diff[F_COUNT])
 {
     const float got[F_COUNT] = {
@@ -734,42 +740,42 @@ static void report_fighter(int port, int follower, const Fighter* fp, const Post
         p->stocks,   p->anim,   p->airborne, p->air_vx, p->vy, p->kb_vx,
         p->kb_vy,    p->ground_vx, p->hitlag,
     };
-    fprintf(stderr, "  port %d%s:\n", port + 1, follower ? " (Nana)" : "");
+    fprintf(out, "  port %d%s:\n", port + 1, follower ? " (Nana)" : "");
     for (int i = 0; i < F_COUNT; i++) {
-        fprintf(stderr, "    %-15s %14.6f  console %14.6f", field_names[i], got[i], want[i]);
+        fprintf(out, "    %-15s %14.6f  console %14.6f", field_names[i], got[i], want[i]);
         if (diff[i]) {
             /* The exact values, since a difference is often in the last bit */
-            fprintf(stderr, "  <-- %a, console %a", got[i], want[i]);
+            fprintf(out, "  <-- %a, console %a", got[i], want[i]);
         }
-        fprintf(stderr, "\n");
+        fprintf(out, "\n");
     }
 }
 
 /* Everything on stage at a difference: each fighter's action and each item */
-static void report_scene(void)
+static void report_scene(FILE* out)
 {
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; g != NULL; g = g->next) {
         const Fighter* f = g->user_data;
         if (f != NULL) {
-            fprintf(stderr, "    fighter P%d%s kind %d action %d frame %.2f at %.4f,%.4f percent %.4f\n",
+            fprintf(out, "    fighter P%d%s kind %d action %d frame %.2f at %.4f,%.4f percent %.4f\n",
                     f->player_idx + 1, f->is_sub_fighter ? " (Nana)" : "", f->kind,
                     f->motion_id, f->cur_anim_frame, f->cur_pos.x, f->cur_pos.y,
                     f->dmg.x1830_percent);
             const StaleMoveTable* st = Player_GetStaleMoveTableIndexPtr(f->player_idx);
-            fprintf(stderr, "      stale queue (next %d):", st->current_index);
+            fprintf(out, "      stale queue (next %d):", st->current_index);
             for (int i = 0; i < 10; i++) {
-                fprintf(stderr, " %u/%u", st->StaleMoves[i].move_id, st->StaleMoves[i].attack_instance);
+                fprintf(out, " %u/%u", st->StaleMoves[i].move_id, st->StaleMoves[i].attack_instance);
             }
-            fprintf(stderr, "\n");
+            fprintf(out, "\n");
         }
     }
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_ITEM]; g != NULL; g = g->next) {
         const Item* ip = g->user_data;
         if (ip != NULL) {
-            fprintf(stderr, "    item kind %d state %d at %.4f,%.4f attack %d instance %u damage %.4f\n",
+            fprintf(out, "    item kind %d state %d at %.4f,%.4f attack %d instance %u damage %.4f\n",
                     ip->kind, ip->msid, ip->pos.x, ip->pos.y, ip->xD88_attackID,
                     ip->xD8C_attack_instance, ip->x5D4_hitboxes[0].hit.damage);
-            fprintf(stderr, "      xC3C %g xC40 %g xC6C %g vel %.4f,%.4f hit states %d %d %d %d dmg %g %g %g %g\n",
+            fprintf(out, "      xC3C %g xC40 %g xC6C %g vel %.4f,%.4f hit states %d %d %d %d dmg %g %g %g %g\n",
                     ip->xC3C, ip->xC40, ip->xC6C, ip->x40_vel.x, ip->x40_vel.y,
                     ip->x5D4_hitboxes[0].hit.state, ip->x5D4_hitboxes[1].hit.state,
                     ip->x5D4_hitboxes[2].hit.state, ip->x5D4_hitboxes[3].hit.state,
@@ -781,7 +787,7 @@ static void report_scene(void)
 
 static void finish(void)
 {
-    const int frames = rp.frame - FIRST_FRAME;
+    const int frames = rs.frame - FIRST_FRAME;
     fprintf(stderr, "replay: %d frames run, %d differ", frames, rp.frames_differing);
     if (rp.first_diff != INT32_MIN) {
         fprintf(stderr, ", the first at frame %d", rp.first_diff);
@@ -813,14 +819,97 @@ static void finish(void)
                 rp.missing_fighters);
     }
     fprintf(stderr, "replay: %s\n", rp.frames_differing == 0 ? "MATCH" : "DIFFERS");
+    host_rollback_report();
+    fflush(stderr);
+    tgg_emit_quit();
     fflush(stderr);
     _exit(rp.frames_differing == 0 ? 0 : 1);
+}
+
+/* A frame's comparison. Under rollback it waits until the frame is final
+ * (host_replay_commit): a frame run on a guessed input may be run again. */
+#define PENDING 128
+typedef struct Result {
+    int frame;
+    int differs;
+    int field[F_COUNT];
+    int missing;
+    int fod, ps;
+    char fod_text[160], ps_text[200];
+    char* text; /* the report, if it's the first difference */
+    size_t text_len;
+} Result;
+static Result pending[PENDING];
+static int committed = INT32_MIN; /* the newest frame counted */
+static void finish(void);
+static int end_frame = INT32_MIN; /* past the replay's last frame, once reached */
+
+static Result* result_at(int frame)
+{
+    return &pending[(unsigned) (frame - FIRST_FRAME) % PENDING];
+}
+
+static void count(const Result* r)
+{
+    if (r->fod) {
+        rp.fod_frames++;
+        if (rp.first_fod_diff == INT32_MIN) {
+            rp.first_fod_diff = r->frame;
+            fputs(r->fod_text, stderr);
+        }
+    }
+    if (r->ps) {
+        rp.ps_frames++;
+        if (rp.first_ps_diff == INT32_MIN) {
+            rp.first_ps_diff = r->frame;
+            fputs(r->ps_text, stderr);
+        }
+    }
+    rp.missing_fighters += r->missing;
+    if (r->differs) {
+        if (rp.first_diff == INT32_MIN) {
+            rp.first_diff = r->frame;
+            if (r->text != NULL) {
+                fwrite(r->text, 1, r->text_len, stderr);
+            }
+        }
+        rp.frames_differing++;
+        for (int i = 0; i < F_COUNT; i++) {
+            rp.field_frames[i] += r->field[i];
+        }
+        if (rp.stop_at_first) {
+            rs.frame = r->frame + 1;
+            finish();
+        }
+    }
+}
+
+void host_replay_commit(int final)
+{
+    if (!rp.enabled || !rs.started) {
+        return;
+    }
+    if (committed == INT32_MIN) {
+        committed = FIRST_FRAME - 1;
+    }
+    while (committed < final) {
+        const Result* r = result_at(committed + 1);
+        if (r->frame != committed + 1) {
+            break;
+        }
+        count(r);
+        committed++;
+    }
+    if (end_frame != INT32_MIN && committed >= end_frame - 1) {
+        rs.frame = end_frame;
+        finish();
+    }
 }
 
 /* Fountain of Dreams' platforms: the height each one has after the frame, as
  * Slippi records it from grIzumi_801CC358 (which platform by the side its
  * joint is on), against the replay's. */
-static void check_fod(const Frame* f)
+static void check_fod(const Frame* f, Result* r)
 {
     if (be16(rp.info + 0xE) != 2 || !(f->has_fod[0] || f->has_fod[1])) {
         return;
@@ -835,20 +924,20 @@ static void check_fod(const Frame* f)
         if (!f->has_fod[side] || same(gp->u.izumi3.xD0, f->fod[side])) {
             continue;
         }
-        rp.fod_frames++;
-        if (rp.first_fod_diff == INT32_MIN) {
-            rp.first_fod_diff = rp.frame;
-            fprintf(stderr, "replay: frame %d: the %s platform is at %.6f, the console's %.6f\n",
-                    rp.frame, side ? "left" : "right", gp->u.izumi3.xD0, f->fod[side]);
+        if (!r->fod) {
+            r->fod = 1;
+            snprintf(r->fod_text, sizeof r->fod_text,
+                     "replay: frame %d: the %s platform is at %.6f, the console's %.6f\n",
+                     rs.frame, side ? "left" : "right", gp->u.izumi3.xD0, f->fod[side]);
         }
     }
 }
 
 /* Pokémon Stadium's transformation: its step and kind after the frame, as
  * Slippi records them from grStadium_801D4548, against the replay's. */
-static void check_stadium(const Frame* f)
+static void check_stadium(const Frame* f, Result* r)
 {
-    if (be16(rp.info + 0xE) != 3 || rp.frame < -39) {
+    if (be16(rp.info + 0xE) != 3 || rs.frame < -39) {
         return;
     }
     const Ground_GObj* g = Ground_GetMapGObj(2);
@@ -861,47 +950,51 @@ static void check_stadium(const Frame* f)
     if (event == f->ps_event && type == f->ps_type) {
         return;
     }
-    rp.ps_frames++;
-    if (rp.first_ps_diff == INT32_MIN) {
-        rp.first_ps_diff = rp.frame;
-        fprintf(stderr,
-                "replay: frame %d: Stadium's transformation is at step %u of kind %u, the "
-                "console's step %u of kind %u\n",
-                rp.frame, event, type, f->ps_event, f->ps_type);
-    }
+    r->ps = 1;
+    snprintf(r->ps_text, sizeof r->ps_text,
+             "replay: frame %d: Stadium's transformation is at step %u of kind %u, the "
+             "console's step %u of kind %u\n",
+             rs.frame, event, type, f->ps_event, f->ps_type);
 }
 
 void host_replay_frame_end(void)
 {
-    if (!rp.enabled || !rp.started) {
+    if (!rp.enabled || !rs.started) {
         return;
     }
     const Frame* f = current();
     if (f == NULL) {
-        finish();
+        /* Past the replay's last frame: done once every frame counts */
+        end_frame = rs.frame;
+        host_replay_commit(host_rollback_final_frame());
+        return;
     }
     if (gm_GetDbPauseFlag(1)) {
         /* Paused (host_replay_pad): no fighter ran, and the console recorded
          * nothing */
-        if (rp.pause_ticks++ == 0) {
+        if (rs.pause_ticks++ == 0) {
             rp.pauses++;
-        } else if (rp.pause_ticks > PAUSE_TICKS + 1) {
+        } else if (rs.pause_ticks > PAUSE_TICKS + 1) {
             fprintf(stderr, "replay: frame %d: the match stays paused; the "
-                            "recorded inputs don't unpause it\n", rp.frame);
+                            "recorded inputs don't unpause it\n", rs.frame);
             rp.frames_differing++;
             if (rp.first_diff == INT32_MIN) {
-                rp.first_diff = rp.frame;
+                rp.first_diff = rs.frame;
             }
             finish();
         }
         return;
     }
-    rp.pause_ticks = 0;
-    check_fod(f);
-    check_stadium(f);
-    int frame_differs = 0;
+    rs.pause_ticks = 0;
+    Result* r = result_at(rs.frame);
+    free(r->text);
+    memset(r, 0, sizeof *r);
+    r->frame = rs.frame;
+    check_fod(f, r);
+    check_stadium(f, r);
     int seen[4][2] = { { 0 } };
-    int field_differs[F_COUNT] = { 0 };
+    /* The full report, for what may be the first difference */
+    FILE* out = NULL;
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; g != NULL; g = g->next) {
         const Fighter* fp = g->user_data;
         if (fp == NULL || fp->player_idx > 3) {
@@ -939,42 +1032,37 @@ void host_replay_frame_end(void)
         int any = 0;
         for (int i = 0; i < F_COUNT; i++) {
             any |= diff[i];
-            field_differs[i] |= diff[i];
+            r->field[i] |= diff[i];
         }
         if (any && rp.first_diff == INT32_MIN) {
-            fprintf(stderr, "replay: frame %d differs (game frame count %u):\n", rp.frame,
-                    gm_GetFrameCount());
-            report_fighter(port, follower, fp, p, diff);
-            report_scene();
+            if (out == NULL) {
+                out = open_memstream(&r->text, &r->text_len);
+                fprintf(out, "replay: frame %d differs (game frame count %u):\n", rs.frame,
+                        gm_GetFrameCount());
+            }
+            report_fighter(out, port, follower, fp, p, diff);
+            report_scene(out);
             const Pre* in = &f->pre[port][follower];
-            fprintf(stderr,
+            fprintf(out,
                     "    inputs: buttons %08X stick %.4f,%.4f (raw %d,%d%s) cstick %.4f,%.4f "
                     "L %.4f R %.4f\n",
                     in->buttons, in->stick_x, in->stick_y, in->raw_x,
                     in->has_raw_y ? in->raw_y : (int) lrintf(in->stick_y * 80),
                     in->has_raw_y ? "" : ", y rebuilt", in->cstick_x, in->cstick_y, in->l, in->r);
         }
-        frame_differs |= any;
+        r->differs |= any;
+    }
+    if (out != NULL) {
+        fclose(out);
     }
     for (int port = 0; port < 4; port++) {
         for (int follower = 0; follower < 2; follower++) {
             if (f->post[port][follower].have && !seen[port][follower]) {
-                rp.missing_fighters++;
+                r->missing++;
             }
         }
     }
-    if (frame_differs) {
-        if (rp.first_diff == INT32_MIN) {
-            rp.first_diff = rp.frame;
-        }
-        rp.frames_differing++;
-        for (int i = 0; i < F_COUNT; i++) {
-            rp.field_frames[i] += field_differs[i];
-        }
-        if (rp.stop_at_first) {
-            rp.frame++;
-            finish();
-        }
-    }
-    rp.frame++;
+    rs.frame++;
+    /* Without rollback every frame is final as it ends */
+    host_replay_commit(host_rollback_final_frame());
 }

@@ -255,6 +255,7 @@ add_executable(tgg-melee
     host/pads.c
     host/paths.c
     host/replay.c
+    host/rollback.c
     host/sdk/audio.c
     host/sdk/clock.cpp
     host/sdk/gx.cpp
@@ -264,6 +265,7 @@ add_executable(tgg-melee
     host/sdk/thp.c
     host/sdk/vi.c
     host/sdk/vtxarray.c
+    host/state.c
     host/synctest.c)
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 if(WIN32)
@@ -337,7 +339,9 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES}
     EXPORTS tgg_boot_match tgg_match_from_console tgg_pause tgg_paused tgg_step
-        tgg_set_speed tgg_speed tgg_pad_process)
+        tgg_set_speed tgg_speed tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
+        tgg_rollback_confirm tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names
+        tgg_game_build)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)

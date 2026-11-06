@@ -445,6 +445,30 @@ const void* tgg_original_(const char* symbol);
 int tgg_resim(void);
 
 /**
+ * The mod-set id: 16 hex digits over every mod that counts toward netplay, in
+ * load order (each one's id, version and the SHA-256 of its library, the
+ * built-in modules included), and every file that can affect play. Two games
+ * play alike only when their ids match, so netplay peers compare it before a
+ * match. Empty when nothing counts. Valid once every mod's TGG_INIT has run
+ * (in any event, not in TGG_INIT itself).
+ * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
+ */
+const char* tgg_mod_set_id(void);
+
+/**
+ * The mods that count toward the mod-set id, as "id version" in load order,
+ * separated by ", ": for telling a player what differs. Valid when
+ * tgg_mod_set_id is.
+ */
+const char* tgg_mod_set_names(void);
+
+/**
+ * This build of the game: "<name> <version> <layout id>". Peers compare it
+ * with the mod-set id: the game's own code differs between builds.
+ */
+const char* tgg_game_build(void);
+
+/**
  * Writes one line to the game's log, after the mod's id, with printf
  * formatting. Lines written while the port re-runs frames are dropped, so
  * each shows once.

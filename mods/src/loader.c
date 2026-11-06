@@ -1255,6 +1255,7 @@ static int by_path(const void* a, const void* b)
 }
 
 static char g_set_id[17];
+static char g_set_names[1024];
 
 static void compute_set_id(void)
 {
@@ -1275,6 +1276,9 @@ static void compute_set_id(void)
         }
         const size_t used = strlen(names);
         snprintf(names + used, sizeof names - used, "%s%s", used > 0 ? ", " : "", m->id);
+        const size_t at = strlen(g_set_names);
+        snprintf(g_set_names + at, sizeof g_set_names - at, "%s%s %s", at > 0 ? ", " : "", m->id,
+                 m->version);
         tgg_sha256_update(&s, m->id, strlen(m->id) + 1);
         tgg_sha256_update(&s, m->version, strlen(m->version) + 1);
         tgg_sha256_update(&s, m->lib_sha256, sizeof m->lib_sha256);
@@ -1309,6 +1313,16 @@ void tgg_mods_init(void)
 const char* tgg_mods_set_id(void)
 {
     return g_set_id;
+}
+
+const char* tgg_mod_set_id(void)
+{
+    return g_set_id;
+}
+
+const char* tgg_mod_set_names(void)
+{
+    return g_set_names;
 }
 
 int tgg_mods_state(const tgg_state_region** regions)

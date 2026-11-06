@@ -285,6 +285,76 @@ static void pc_sim_step(void)
     HSD_GObj_RunProcs();
     tgg_emit_tick_end();
 }
+
+/* One logic frame of the scene loop below, from reading the controllers to
+ * the end of the simulation: the host runs it, and runs it again when a mod
+ * rolls back (host/rollback.c). */
+static void (*pc_on_frame)(void);
+static void pc_logic_frame(void)
+{
+    struct gm_80479D58_t* temp_r25 = &gm_80479D58;
+
+    HSD_PerfSetStartTime();
+    /* lb_800198E0, then the pad_read event (host/pads.c) */
+    host_pads_read();
+    if (DbLevel >= DbLKind_DebugRom) {
+        gm_801A4970(&temp_r25->unk_10.db_input);
+    }
+    if (gm_801A46B8(0) || !gm_GetDbPauseFlag(0)) {
+        temp_r25->unk_10.unk_38_0 = true;
+    } else {
+        temp_r25->unk_10.unk_38_0 = false;
+    }
+    if (gm_80479D58.unk_10.unk_38_0) {
+        lb_80019900();
+        if (lb_80019A30(0)) {
+            gm_EvaluateAllControllerInputs();
+        }
+        if (lb_80019A30(0) && pc_on_frame != NULL) {
+            pc_on_frame();
+        }
+    }
+    if (gm_80479D58.unk_10.x0 != gm_80479D58.unk_10.x1 ||
+        temp_r25->unk_10.x2 != temp_r25->unk_10.x3)
+    {
+        temp_r25->unk_10.unk_20 = maybe_gm_801A48A4(temp_r25->unk_10.x0);
+        temp_r25->unk_10.x1 = temp_r25->unk_10.x0;
+        temp_r25->unk_10.x3 = temp_r25->unk_10.x2;
+        temp_r25->unk_10.x2 = 0;
+    }
+    temp_r25->unk_10.unk_28 = temp_r25->unk_10.unk_20;
+    if (!lb_80019A30(0)) {
+        temp_r25->unk_10.unk_28 |= gm_803DA8C8[temp_r25->unk_10.unk_34];
+    }
+    if (!lb_80019A30(1)) {
+        temp_r25->unk_10.unk_28 |= ~gm_803DA8C8[temp_r25->unk_10.unk_34];
+    }
+    if (DbLevel >= DbLKind_DebugRom) {
+        db_CheckScreenshot();
+    }
+    lbAudioAx_80027DF8();
+    host_sim_step(pc_sim_step);
+    host_replay_frame_end();
+    if (temp_r25->unk_0 != -2) {
+        temp_r25->unk_0++;
+    }
+    if (gm_80479D58.unk_10.unk_38_0 && lb_80019A30(0)) {
+        if (temp_r25->unk_8 != -2) {
+            temp_r25->unk_8++;
+        }
+    }
+    HSD_PerfSetCPUTime();
+    if (DbLevel >= DbLKind_DebugRom) {
+        OSCheckActiveThreads();
+    }
+    gmMainLib_8046B0F0.xC = false;
+}
+
+/* Whether the scene is leaving: a frame that ends it is the last one run */
+static int pc_scene_leaving(void)
+{
+    return gm_80479D58.unk_C != 0;
+}
 #endif
 
 void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
@@ -325,13 +395,16 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         }
 
         for (i = 0; i < pad_queue_count; i++) {
-            HSD_PerfSetStartTime();
 #ifdef TARGET_PC
-            /* lb_800198E0, then the pad_read event (host/pads.c) */
-            host_pads_read();
+            /* pc_logic_frame; the host may first run earlier frames again
+             * (rollback), or hold this one until a later displayed frame */
+            pc_on_frame = on_frame;
+            if (!host_logic_frame(pc_logic_frame, pc_scene_leaving)) {
+                break;
+            }
 #else
+            HSD_PerfSetStartTime();
             lb_800198E0();
-#endif
             if (DbLevel >= DbLKind_DebugRom) {
                 gm_801A4970(&temp_r25->unk_10.db_input);
             }
@@ -371,15 +444,10 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
                 db_CheckScreenshot();
             }
             lbAudioAx_80027DF8();
-#ifdef TARGET_PC
-            host_sim_step(pc_sim_step);
-            host_replay_frame_end();
-#else
             if (temp_r25->unk_10.pre_gobj_proc != NULL) {
                 temp_r25->unk_10.pre_gobj_proc();
             }
             HSD_GObj_RunProcs();
-#endif
             if (temp_r25->unk_0 != -2) {
                 temp_r25->unk_0++;
             }
@@ -393,6 +461,7 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
                 OSCheckActiveThreads();
             }
             gmMainLib_8046B0F0.xC = false;
+#endif
             if (temp_r25->unk_C != 0) {
                 break;
             }

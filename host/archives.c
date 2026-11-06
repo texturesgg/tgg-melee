@@ -165,13 +165,63 @@ static struct {
     size_t size;
 } copies[COPIES];
 
+/* A copy the game has let go of is freed a while later, not at once: a
+ * rollback may restore a state that still uses it (host_archives_tick). */
+#define RETIRED_MAX 256
+static struct {
+    uint8_t* copy;
+    unsigned tick;
+} retired[RETIRED_MAX];
+static unsigned n_retired;
+static unsigned ticks;
+static unsigned keep_ticks;
+
+static void retire(uint8_t* copy)
+{
+    if (copy == NULL) {
+        return;
+    }
+    if (keep_ticks == 0) {
+        host_aligned_free(copy);
+        return;
+    }
+    for (unsigned i = 0; i < n_retired; i++) {
+        if (retired[i].copy == copy) {
+            return;
+        }
+    }
+    if (n_retired == RETIRED_MAX) {
+        host_aligned_free(retired[0].copy);
+        memmove(&retired[0], &retired[1], (RETIRED_MAX - 1) * sizeof(retired[0]));
+        n_retired--;
+    }
+    retired[n_retired].copy = copy;
+    retired[n_retired].tick = ticks;
+    n_retired++;
+}
+
+void host_archives_tick(unsigned keep)
+{
+    ticks++;
+    keep_ticks = keep;
+    unsigned kept = 0;
+    for (unsigned i = 0; i < n_retired; i++) {
+        if (ticks - retired[i].tick > keep) {
+            host_aligned_free(retired[i].copy);
+        } else {
+            retired[kept++] = retired[i];
+        }
+    }
+    n_retired = kept;
+}
+
 static void remember(const uint8_t* src, uint8_t* copy, size_t size)
 {
     size_t slot = ((uintptr_t) src >> 5) % COPIES;
     for (size_t i = 0; i < COPIES; i++) {
         size_t at = (slot + i) % COPIES;
         if (copies[at].src == src || copies[at].src == NULL) {
-            host_aligned_free(copies[at].copy);
+            retire(copies[at].copy);
             copies[at].src = src;
             copies[at].copy = copy;
             copies[at].size = size;
@@ -179,6 +229,61 @@ static void remember(const uint8_t* src, uint8_t* copy, size_t size)
         }
     }
     OSPanic(__FILE__, __LINE__, "more than %d archives loaded at once", COPIES);
+}
+
+/* The copies in use, without the empty slots */
+static size_t in_use(uint8_t** out)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < COPIES; i++) {
+        if (copies[i].copy != NULL) {
+            out[n++] = copies[i].copy;
+        }
+    }
+    return n;
+}
+
+static bool listed(uint8_t* const* list, size_t n, const uint8_t* copy)
+{
+    for (size_t i = 0; i < n; i++) {
+        if (list[i] == copy) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static uint8_t* before_restore[COPIES];
+static size_t n_before_restore;
+
+void host_archives_restore_begin(void)
+{
+    n_before_restore = in_use(before_restore);
+}
+
+void host_archives_restore_end(void)
+{
+    static uint8_t* now[COPIES];
+    const size_t n = in_use(now);
+    /* A copy in use again isn't to be freed; one no longer in use is */
+    unsigned kept = 0;
+    for (unsigned i = 0; i < n_retired; i++) {
+        if (!listed(now, n, retired[i].copy)) {
+            retired[kept++] = retired[i];
+        }
+    }
+    n_retired = kept;
+    for (size_t i = 0; i < n_before_restore; i++) {
+        if (!listed(now, n, before_restore[i])) {
+            retire(before_restore[i]);
+        }
+    }
+}
+
+void host_archives_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
+                              void* user)
+{
+    fn((uint8_t*) copies, sizeof(copies), user);
 }
 
 void host_archives_each(void (*fn)(uint8_t* copy, size_t size, void* user),

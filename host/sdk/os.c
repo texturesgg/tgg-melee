@@ -19,6 +19,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "host.h"
 #include <aurora/aurora.h>
@@ -161,22 +162,61 @@ void OSCreateAlarm(OSAlarm* alarm)
     alarm->period = 0;
 }
 
+/* Whether the alarm is in the list: a rollback can restore an alarm's own
+ * fields (it's in game memory) to a time it was set, while the list, outside
+ * the simulation, has moved on */
+static bool listed(const OSAlarm* alarm)
+{
+    for (const OSAlarm* a = alarms; a != NULL; a = a->next) {
+        if (a == alarm) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void OSCancelAlarm(OSAlarm* alarm)
 {
     BOOL intr = OSDisableInterrupts();
     if (alarm->handler != NULL) {
         activity++;
-        if (alarm->prev != NULL) {
-            alarm->prev->next = alarm->next;
-        } else if (alarms == alarm) {
-            alarms = alarm->next;
-        }
-        if (alarm->next != NULL) {
-            alarm->next->prev = alarm->prev;
+        if (listed(alarm)) {
+            if (alarm->prev != NULL) {
+                alarm->prev->next = alarm->next;
+            } else if (alarms == alarm) {
+                alarms = alarm->next;
+            }
+            if (alarm->next != NULL) {
+                alarm->next->prev = alarm->prev;
+            }
         }
         alarm->handler = NULL;
         alarm->prev = alarm->next = NULL;
     }
+    OSRestoreInterrupts(intr);
+}
+
+_Static_assert(sizeof(OSAlarm) <= sizeof(((HostAlarms*) 0)->data[0]), "HostAlarms is too small");
+
+void host_alarms_save(HostAlarms* saved)
+{
+    BOOL intr = OSDisableInterrupts();
+    saved->count = 0;
+    for (OSAlarm* a = alarms; a != NULL && saved->count < HOST_ALARMS_MAX; a = a->next) {
+        saved->alarm[saved->count] = a;
+        memcpy(saved->data[saved->count], a, sizeof(*a));
+        saved->count++;
+    }
+    OSRestoreInterrupts(intr);
+}
+
+void host_alarms_load(const HostAlarms* saved)
+{
+    BOOL intr = OSDisableInterrupts();
+    for (int i = 0; i < saved->count; i++) {
+        memcpy(saved->alarm[i], saved->data[i], sizeof(OSAlarm));
+    }
+    alarms = saved->count != 0 ? saved->alarm[0] : NULL;
     OSRestoreInterrupts(intr);
 }
 
@@ -251,6 +291,27 @@ void host_run_alarms(void)
         host_audio_pump();
     }
     OSRestoreInterrupts(intr);
+}
+
+void host_io_drain(void)
+{
+    for (int i = 0; i < 64; i++) {
+        aurora_dvd_wait_idle();
+        const unsigned before = activity;
+        const uint32_t posts = aurora_async_posts();
+        host_run_alarms();
+        if (activity == before && aurora_async_posts() == posts) {
+            return;
+        }
+    }
+}
+
+void host_io_wait(void)
+{
+    if (alarms_held && is_game_thread) {
+        aurora_dvd_wait_idle();
+        host_run_alarms();
+    }
 }
 
 /* Reset and mode flags */

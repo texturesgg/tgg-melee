@@ -138,6 +138,20 @@ typedef struct tgg_pads {
     PADStatus* raw;
 } tgg_pads;
 
+/**
+ * The next logic frame, about to run, as the advance event passes it.
+ * See https://textures.gg/docs/mods/latest/events#advance
+ */
+typedef struct tgg_advance {
+    /** The frame about to run (tgg_frame(): -1 outside a match, or when
+     * rollback is off). */
+    int frame;
+    /** Set it to nonzero to hold the frame: it doesn't run now, the game draws
+     * the scene again, and advance comes again for the same frame on the next
+     * displayed frame. */
+    int hold;
+} tgg_advance;
+
 /** Every event: its phase, name, parameters and arguments, for the port's
  * emitters and checks. The events are documented on their tgg_event_<name>_fn
  * types and in the docs.
@@ -149,6 +163,11 @@ typedef struct tgg_pads {
     X(SIM, tick_end, (void), ())                                               \
     /* Once per displayed frame, before the next one starts. */               \
     X(PRESENT, frame, (void), ())                                              \
+    /* Before each logic frame runs, in every scene, outside the simulation:  \
+     * the frame may be held, and earlier frames rolled back. */              \
+    X(PRESENT, advance, (tgg_advance* adv), (adv))                             \
+    /* The game is about to exit. */                                          \
+    X(PRESENT, quit, (void), ())                                               \
     /* A match's setup starts, before the stage and the players draw from    \
      * the RNG. */                                                             \
     X(SIM, match_setup, (const StartMeleeData* data), (data))                  \
@@ -207,6 +226,21 @@ typedef void tgg_event_tick_end_fn(void);
  * starts. It never runs during a re-run, so it's the place for logging, timing
  * and anything that must happen once. See https://textures.gg/docs/mods/latest/events#frame */
 typedef void tgg_event_frame_fn(void);
+
+/** Event `advance` (PRESENT): before each logic frame runs, in every scene,
+ * once per frame and never during a re-run. Nothing a subscriber does here is
+ * part of the simulation. Set `adv->hold` to keep the frame from running
+ * until the next displayed frame; call tgg_rollback (tgg/rollback.h) to run
+ * earlier frames again first. Netplay reads the network here. With the game
+ * running behind, several logic frames run per displayed frame, each with its
+ * own advance. See https://textures.gg/docs/mods/latest/events#advance */
+typedef void tgg_event_advance_fn(tgg_advance* adv);
+
+/** Event `quit` (PRESENT): the game is about to exit (the window closed, the
+ * replay check or TGG_EXIT_FRAME ended the run). The last chance to save or
+ * say goodbye; keep it short. Not called on a crash.
+ * See https://textures.gg/docs/mods/latest/events#quit */
+typedef void tgg_event_quit_fn(void);
 
 /** Event `match_setup` (SIM): a match's setup starts (the matches match_start
  * reports), before the stage and the players draw from the game's RNG. Set

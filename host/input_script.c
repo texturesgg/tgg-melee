@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "host.h"
+#include "tgg/emit.h"
 
 #define MAX_STEPS 4096
 
@@ -197,7 +198,10 @@ void host_run_controls_frame(unsigned frame)
     if (exit_frame != 0 && frame >= exit_frame) {
         host_frame_stats_report();
         host_synctest_report();
+        host_rollback_report();
         fprintf(stderr, "exit at frame %u\n", frame);
+        fflush(stderr);
+        tgg_emit_quit();
         fflush(stderr);
         _exit(0);
     }

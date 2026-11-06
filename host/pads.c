@@ -11,11 +11,17 @@
  * `trigger` and `release` from `last_button`, and `repeat` and its count
  * from the count before the read.
  *
+ * Under rollback (rollback.c) each first run records the reports it read,
+ * and its re-runs read the same, so a port no mod plays gets the same input
+ * every time.
+ *
  * tgg_pad_process (tgg/events.h) makes a port's state from a report a
  * subscriber has, as the game's read does (HSD_PadProcessReport).
  */
 #include <melee/lb/lb_0195.h>
 #include <sysdolphin/baselib/controller.h>
+
+#include <string.h>
 
 #include "host.h"
 #include "tgg/emit.h"
@@ -42,11 +48,20 @@ void host_pads_read(void)
     for (int port = 0; port < 4; port++) {
         count_before[port] = HSD_PadMasterStatus[port].repeat_count;
     }
+    PadLibData* lib = &HSD_PadLibData;
+    /* A re-run reads the reports its first run read (host/rollback.c), from a
+     * queue that holds just them */
+    const PADStatus* rerun = host_rollback_rerun_report();
+    if (rerun != NULL) {
+        memcpy(lib->queue[lib->qread].stat, rerun, sizeof(lib->queue[0].stat));
+        lib->qcount = 1;
+        lib->qwrite = (u8) ((lib->qread + 1) % lib->qnum);
+    }
     lb_800198E0();
+    const int newest = lib->qread == 0 ? lib->qnum - 1 : lib->qread - 1;
+    host_rollback_record_report(lib->queue[newest].stat);
     host_replay_pad();
 
-    PadLibData* lib = &HSD_PadLibData;
-    const int newest = lib->qread == 0 ? lib->qnum - 1 : lib->qread - 1;
     tgg_pads pads = { HSD_PadMasterStatus, lib->queue[newest].stat };
     u32 read[4];
     for (int port = 0; port < 4; port++) {
@@ -58,6 +73,31 @@ void host_pads_read(void)
             redo_edges(&HSD_PadMasterStatus[port], count_before[port]);
         }
     }
+}
+
+_Static_assert(sizeof(HSD_PadData) * HOST_PAD_QUEUE_MAX <= sizeof(((HostPadQueue*) 0)->data),
+               "HostPadQueue is too small");
+
+void host_pads_queue_save(HostPadQueue* q)
+{
+    const PadLibData* lib = &HSD_PadLibData;
+    q->qread = lib->qread;
+    q->qwrite = lib->qwrite;
+    q->qcount = lib->qcount;
+    q->reset = lib->reset_switch;
+    const size_t n = lib->qnum < HOST_PAD_QUEUE_MAX ? lib->qnum : HOST_PAD_QUEUE_MAX;
+    memcpy(q->data, lib->queue, n * sizeof(HSD_PadData));
+}
+
+void host_pads_queue_load(const HostPadQueue* q)
+{
+    PadLibData* lib = &HSD_PadLibData;
+    lib->qread = q->qread;
+    lib->qwrite = q->qwrite;
+    lib->qcount = q->qcount;
+    lib->reset_switch = q->reset;
+    const size_t n = lib->qnum < HOST_PAD_QUEUE_MAX ? lib->qnum : HOST_PAD_QUEUE_MAX;
+    memcpy(lib->queue, q->data, n * sizeof(HSD_PadData));
 }
 
 void tgg_pad_process(HSD_PadStatus* status, const PADStatus* raw)
