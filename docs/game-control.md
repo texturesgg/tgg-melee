@@ -53,6 +53,30 @@ isn't in the match.
 
 After the match, the game goes on as after any VS match: the results, then the menus.
 
+### A match from console bytes
+
+A Slippi replay records the match's setup as the console held it in memory: the Game Info
+block of its Game Start event is the console's `StartMeleeData`, 0x138 bytes. The port lays
+the struct out differently (64-bit pointers, little-endian, bitfields in the other order), so
+the bytes can't be copied over it. `tgg_match_from_console(data, bytes)` reads them into
+`data` field by field:
+
+```c
+StartMeleeData match;
+tgg_match_from_console(&match, game_info);   /* TGG_CONSOLE_MATCH_SIZE bytes */
+tgg_boot_match(&match);
+```
+
+It sets every field the bytes hold, the rules and all six players. The rules' callbacks and
+pointers (console offsets 0x38 to 0x5F) are console addresses, so they're left as
+`gm_SetupRulesDefaults` sets them; set one yourself if the match needs it.
+
+For anyone reading the bytes by hand: they're big-endian, and the console packs bitfields
+from the most significant bit down. Byte 0 of `StartMeleeRules` holds `match_kind` in its top
+three bits, `x0_3` in the next three, then `timer_enabled` and `timer_counts_up`; in each of
+bytes 1 to 5, and in bytes 0xC and 0xD of each player, the struct's first field is the top
+bit (0x80).
+
 - It works only from `TGG_INIT`. Once the game has started, the call does nothing and the log
   says so.
 - If two mods call it, the one that loads last wins. `TGG_BOOT_MATCH` in the environment
@@ -107,5 +131,7 @@ sends it to another player.
 
 To feed a match recorded input, a mod replaces the controllers' state each logic frame in the
 [`pad_read`](events.md#pad_read) event. Together with `tgg_boot_match` and frame control, that's
-a replay player: boot the recorded match, play each frame's inputs, and let the viewer pause,
-step and fast-forward.
+a replay player: boot the recorded match, set its starting seed in
+[`match_setup`](events.md#match_setup), play each frame's inputs, count the frames that moved
+the match on in [`tick_end`](events.md#tick_end), and let the viewer pause, step and
+fast-forward.

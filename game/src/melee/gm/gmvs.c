@@ -2005,7 +2005,8 @@ void fn_8016E730(StartMeleeData* arg0)
 
     db_Setup();
 #ifdef TARGET_PC
-    host_replay_match_setup();
+    /* The match_setup event (host/boot.c) */
+    host_match_setup(arg0);
 #endif
     gm_SetDbPauseInputHandlers(gm_AnyControllerPressedStart,
                                gm_AnyControllerPressedZ);

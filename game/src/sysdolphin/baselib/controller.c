@@ -588,3 +588,48 @@ void HSD_PadInit(u8 qnum, HSD_PadData* queue, u16 nb_list,
     }
     PADInit();
 }
+
+#ifdef TARGET_PC
+/* One port's state made from a controller report, as HSD_PadRenewMasterStatus
+ * makes it from the pad queue: tgg_pad_process (host/pads.c). It leaves
+ * last_button and the edges (trigger, release, repeat) to the caller. */
+void HSD_PadProcessReport(HSD_PadStatus* mp, const PADStatus* report)
+{
+    mp->err = report->err;
+    if (mp->err == 0) {
+        mp->button = report->button;
+        mp->stickX = report->stickX;
+        mp->stickY = report->stickY;
+        mp->subStickX = report->substickX;
+        mp->subStickY = report->substickY;
+        mp->analogL = report->triggerLeft;
+        mp->analogR = report->triggerRight;
+        mp->analogA = report->analogA;
+        mp->analogB = report->analogB;
+        HSD_PadClamp(mp);
+        HSD_PadADConvert(mp);
+        HSD_PadScale(mp);
+        HSD_PadCrossDir(mp);
+    } else if (mp->err == -3) {
+        mp->err = 0;
+    } else {
+        mp->button = 0;
+        mp->subStickY = 0;
+        mp->subStickX = 0;
+        mp->stickY = 0;
+        mp->stickX = 0;
+        mp->analogB = 0;
+        mp->analogA = 0;
+        mp->analogR = 0;
+        mp->analogL = 0;
+        mp->nml_subStickY = 0.0;
+        mp->nml_subStickX = 0.0;
+        mp->nml_stickY = 0.0;
+        mp->nml_stickX = 0.0;
+        mp->nml_analogB = 0.0;
+        mp->nml_analogA = 0.0;
+        mp->nml_analogR = 0.0;
+        mp->nml_analogL = 0.0;
+    }
+}
+#endif

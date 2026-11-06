@@ -283,6 +283,7 @@ static void pc_sim_step(void)
     }
     tgg_emit_tick();
     HSD_GObj_RunProcs();
+    tgg_emit_tick_end();
 }
 #endif
 

@@ -47,6 +47,22 @@ typedef struct StartMeleeData StartMeleeData;
  */
 void tgg_boot_match(const StartMeleeData* data);
 
+/** The size of a StartMeleeData as the console holds it: the bytes
+ * tgg_match_from_console reads. */
+#define TGG_CONSOLE_MATCH_SIZE 0x138
+
+/**
+ * Fills `data` from a match's setup as the console holds it in memory
+ * (TGG_CONSOLE_MATCH_SIZE bytes, big-endian, bitfields most significant bit
+ * first), such as the Game Info block of a Slippi replay's Game Start event.
+ * The port lays StartMeleeData out differently, so its fields can't be
+ * copied as bytes. Every field the bytes hold is set, the rules and all six
+ * players; the rules' callbacks and pointers (console offsets 0x38 to 0x5F)
+ * are left as gm_SetupRulesDefaults sets them.
+ * See https://textures.gg/docs/mods/latest/game-control#a-match-from-console-bytes
+ */
+void tgg_match_from_console(StartMeleeData* data, const void* console);
+
 /**
  * Pauses the simulation (nonzero) or lets it go on (0). While paused, no
  * logic frame runs, so nothing in the game moves, but the game keeps

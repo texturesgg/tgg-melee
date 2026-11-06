@@ -35,7 +35,9 @@ parameters, and the `tgg_*` structs.
 | Event | Phase | Parameters | Adjusts |
 |---|---|---|---|
 | [`tick`](#tick) | sim | none | |
+| [`tick_end`](#tick_end) | sim | none | |
 | [`frame`](#frame) | present | none | |
+| [`match_setup`](#match_setup) | sim | `const StartMeleeData* data` | |
 | [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
 | [`match_end`](#match_end) | sim | none | |
 | [`pad_read`](#pad_read) | sim | `tgg_pads* pads` | every port's input |
@@ -56,11 +58,54 @@ Each logic frame, before the game's objects run, in every scene: menus too, not 
 matches. Use it for per-frame simulation work. Check `tgg_in_match()` if you only care
 about matches.
 
+### tick_end
+
+Each logic frame, after the game's objects ran, in every scene: the pair of `tick`, for work
+that needs the frame's result, like counting the frames that moved the match on. Every logic
+frame runs, in order:
+
+1. [`pad_read`](#pad_read): the frame's input.
+2. `tick`.
+3. The game's objects: the scene, every fighter, item and stage object, with their hooks and
+   events.
+4. `tick_end`.
+
+- **The game's pause.** While a match is on its pause screen, logic frames still run, with
+  the fighters and the stage held: `tick` and `tick_end` run, and `gm_GetDbPauseFlag(1)`
+  (`melee/gm/gmscene.h`) is nonzero in `tick_end` for a frame that ran paused.
+- **Frame control.** While [`tgg_pause`](game-control.md#frame-control) holds the simulation,
+  no logic frame runs, so none of the four does. A step runs whole frames.
+- **Re-runs.** Synctest runs each frame from `tick` to `tick_end` twice, from the input
+  `pad_read` left; a rollback re-runs whole frames, `pad_read` included. Keep what
+  `tick_end` counts in `TGG_STATE`, as for any sim event.
+
 ### frame
 
 Once per displayed frame, before the next one starts. It never runs during a re-run, so it's
 the place for anything that only reads or reports, like logging or timing, and anything
 that must happen once.
+
+### match_setup
+
+A match's setup starts, before the stage and the players draw from the game's RNG. It comes
+for the same matches as `match_start`, before it (both are in the match setup,
+`fn_8016E730` in `melee/gm/gmvs.c`). It's the place to set the seed the match starts from, as
+a replay or netplay must:
+
+```c
+#include <sysdolphin/baselib/random.h>
+
+static void on_setup(const StartMeleeData* data)
+{
+    *HSD_RandSeedPtr = recorded_seed;
+}
+TGG_ON(match_setup, on_setup);
+```
+
+`data` is the setup the match is made from, to read. It belongs to whoever started the match
+(the menus keep it for the next match, sudden death reuses it), so a mod doesn't change it
+here; a mod picks a match with [`tgg_boot_match`](game-control.md#starting-a-match).
+`tgg_in_match()` is still 0.
 
 ### match_start
 
@@ -94,16 +139,35 @@ Both are arrays of four in the game's own memory, indexed by port (0 is port 1).
   `sysdolphin/baselib/controller.h`).
 - `raw` is what the controller reported, before the game clamped and scaled it (`PADStatus`,
   `dolphin/pad.h`): the pad queue entry the game just read. UCF reads raw sticks from it,
-  so a mod that replaces a port's input sets both. The game doesn't process `raw` again:
-  `HSD_PadRenewMasterStatus` (`controller.c`) shows how it turns a report into `status`.
+  so a mod that replaces a port's input sets both. The game doesn't process `raw` again.
 - Set `button`, and leave `trigger`, `release` and `repeat`: after every subscriber, wherever
   `button` changed, the game works them out again from it, as it does when it reads a report.
 - `err` is nonzero for a port with no controller; set it to 0 for a port you play.
 
+A mod that has only controller reports (a remote player's, a recorded controller's) sets
+`raw` and has the game make `status` from it with `tgg_pad_process`, as the game does when it
+reads a controller: the sticks and triggers clamped, the stick directions added to the
+buttons, the -1 to 1 values worked out.
+
+```c
+static void on_pads(tgg_pads* pads)
+{
+    pads->raw[1] = remote_report;   /* a PADStatus */
+    tgg_pad_process(&pads->status[1], &pads->raw[1]);
+}
+TGG_ON(pad_read, on_pads);
+```
+
+It leaves `trigger`, `release` and `repeat` to the game, as above. A report's `err` counts as
+in the game's read: `PAD_ERR_TRANSFER` keeps the port's last state, any other error releases
+the port. `HSD_PadRenewMasterStatus` (`sysdolphin/baselib/controller.c`) is the game's own
+read.
+
 It's part of the simulation. When frames are run again (rollback), the input for each frame
 is read again, so a mod that plays input from a recording keeps its place in the recording
 in `TGG_STATE` ([state and rollback](state-and-rollback.md)) and gives every frame its own
-input. Synctest re-runs each frame from just after this event, with the input it left.
+input. Synctest re-runs each frame from just after this event, with the input it left. A
+frame's own order is in [`tick_end`](#tick_end).
 
 ### fighter_spawn
 

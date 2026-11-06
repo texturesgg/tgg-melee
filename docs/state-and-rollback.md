@@ -55,7 +55,9 @@ Do:
 - Keep state in game memory or `TGG_STATE` variables.
 - Use the game's RNG for anything random: `HSD_Randi(n)` and `HSD_Randf()`, from
   `sysdolphin/baselib/random.h`. It's part of the game's state, so it rolls back. Calling it
-  changes the game's own sequence of rolls.
+  changes the game's own sequence of rolls. Setting its seed, `*HSD_RandSeedPtr`, from
+  simulation code is fine too and rolls back the same way: a replay or netplay sets the
+  match's starting seed in [`match_setup`](events.md#match_setup).
 - Use the game's math. The SDK's `math.h` maps `sinf`, `cosf`, `tanf`, `atanf`, `atan2f`,
   `acosf`, `asinf`, `powf`, `expf`, `logf` and `frexp` to the game's own versions, so your
   mod gets the same results as the game on every machine. `sqrtf`, `fabsf`, `fmaf`,

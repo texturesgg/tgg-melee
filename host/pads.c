@@ -10,6 +10,9 @@
  * game does when it reads a report, from the button state before the read:
  * `trigger` and `release` from `last_button`, and `repeat` and its count
  * from the count before the read.
+ *
+ * tgg_pad_process (tgg/events.h) makes a port's state from a report a
+ * subscriber has, as the game's read does (HSD_PadProcessReport).
  */
 #include <melee/lb/lb_0195.h>
 #include <sysdolphin/baselib/controller.h>
@@ -55,4 +58,9 @@ void host_pads_read(void)
             redo_edges(&HSD_PadMasterStatus[port], count_before[port]);
         }
     }
+}
+
+void tgg_pad_process(HSD_PadStatus* status, const PADStatus* raw)
+{
+    HSD_PadProcessReport(status, raw);
 }

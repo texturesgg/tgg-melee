@@ -18,6 +18,10 @@
  * StKind number, as for TGG_FORCE_STAGE. The rules are a new save's, a
  * two-minute time match with items, with the TGG_VS_* rules (host_vs_rules)
  * on top.
+ *
+ * Also here: the start of every match's setup (host_match_setup, the
+ * match_setup event), and tgg_match_from_console, which reads a match's
+ * setup as the console holds it in memory.
  */
 #include <melee/ft/forward.h>
 #include <melee/gm/gm_1601.h>
@@ -33,6 +37,7 @@
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
+#include "tgg/emit.h"
 
 static struct {
     int pending;
@@ -67,6 +72,145 @@ void host_boot_match_set(const StartMeleeData* data, const char* by)
 void tgg_boot_match(const StartMeleeData* data)
 {
     host_boot_match_set(data, "a mod");
+}
+
+static u16 be16(const u8* p)
+{
+    return (u16) (p[0] << 8 | p[1]);
+}
+
+static u32 be32(const u8* p)
+{
+    return (u32) p[0] << 24 | (u32) p[1] << 16 | (u32) p[2] << 8 | p[3];
+}
+
+static float bef(const u8* p)
+{
+    const u32 bits = be32(p);
+    float f;
+    memcpy(&f, &bits, sizeof f);
+    return f;
+}
+
+/* Bit k of a byte, most significant first, as the console lays out bitfields */
+#define BIT(byte, k) (((byte) >> (7 - (k))) & 1)
+
+void tgg_match_from_console(StartMeleeData* data, const void* console)
+{
+    const u8* b = console;
+    StartMeleeRules* r = &data->rules;
+    gm_SetupRulesDefaults(r);
+    gm_SetupAllPlayerDefaults(data->players);
+
+    r->match_kind = b[0] >> 5;
+    r->x0_3 = (b[0] >> 2) & 7;
+    r->timer_enabled = BIT(b[0], 6);
+    r->timer_counts_up = BIT(b[0], 7);
+    r->x1_0 = BIT(b[1], 0);
+    r->x1_1 = BIT(b[1], 1);
+    r->x1_2 = BIT(b[1], 2);
+    r->x1_3 = BIT(b[1], 3);
+    r->x1_4 = BIT(b[1], 4);
+    r->x1_5 = BIT(b[1], 5);
+    r->timer_shows_hours = BIT(b[1], 6);
+    r->friendly_fire = BIT(b[1], 7);
+    r->is_stock = BIT(b[2], 0);
+    r->x2_1 = BIT(b[2], 1);
+    r->x2_2 = BIT(b[2], 2);
+    r->single_button = BIT(b[2], 3);
+    r->disable_pausing = BIT(b[2], 4);
+    r->x2_5 = BIT(b[2], 5);
+    r->x2_6 = BIT(b[2], 6);
+    r->x2_7 = BIT(b[2], 7);
+    r->x3_0 = BIT(b[3], 0);
+    r->x3_1 = BIT(b[3], 1);
+    r->x3_2 = BIT(b[3], 2);
+    r->x3_3 = BIT(b[3], 3);
+    r->x3_4 = BIT(b[3], 4);
+    r->x3_5 = BIT(b[3], 5);
+    r->x3_6 = BIT(b[3], 6);
+    r->x3_7 = BIT(b[3], 7);
+    r->x4_0 = BIT(b[4], 0);
+    r->is_vs = BIT(b[4], 1);
+    r->x4_2 = BIT(b[4], 2);
+    r->x4_3 = BIT(b[4], 3);
+    r->x4_4 = BIT(b[4], 4);
+    r->x4_5 = BIT(b[4], 5);
+    r->x4_6 = BIT(b[4], 6);
+    r->x4_7 = BIT(b[4], 7);
+    r->x5_0 = BIT(b[5], 0);
+    r->x5_1 = BIT(b[5], 1);
+    r->x5_2 = BIT(b[5], 2);
+    r->x5_3 = BIT(b[5], 3);
+    r->x5_4 = BIT(b[5], 4);
+    r->x5_5 = BIT(b[5], 5);
+    r->x5_6 = BIT(b[5], 6);
+    r->x5_7 = BIT(b[5], 7);
+    r->x6 = b[0x6];
+    r->x7 = b[0x7];
+    r->is_teams = b[0x8];
+    r->x9 = b[0x9];
+    r->xA = b[0xA];
+    r->item_freq = (s8) b[0xB];
+    r->sd_penalty = (s8) b[0xC];
+    r->xD = b[0xD];
+    r->stkind = be16(b + 0xE);
+    r->time_limit = be32(b + 0x10);
+    r->x14 = b[0x14];
+    r->x18 = be32(b + 0x18);
+    r->x20 = (u64) be32(b + 0x20) << 32 | be32(b + 0x24);
+    r->x28 = (int) be32(b + 0x28);
+    r->x2C = bef(b + 0x2C);
+    r->x30 = bef(b + 0x30);
+    r->game_speed = bef(b + 0x34);
+    /* 0x38 to 0x5F are the console's callbacks and pointers */
+
+    for (int i = 0; i < Gm_Player_NumMax; i++) {
+        const u8* p = b + 0x60 + 0x24 * i;
+        PlayerInitData* pl = &data->players[i];
+        pl->ckind = (s8) p[0x0];
+        pl->slot_type = p[0x1];
+        pl->stocks = (s8) p[0x2];
+        pl->color = p[0x3];
+        pl->slot = p[0x4];
+        pl->spawn_pos = (s8) p[0x5];
+        pl->spawn_dir = (s8) p[0x6];
+        pl->sub_color = p[0x7];
+        pl->handicap = (s8) p[0x8];
+        pl->team = p[0x9];
+        pl->nametag = p[0xA];
+        pl->xB = p[0xB];
+        pl->rumble_enabled = BIT(p[0xC], 0);
+        pl->xC_b1 = BIT(p[0xC], 1);
+        pl->vs_metal = BIT(p[0xC], 2);
+        pl->xC_b3 = BIT(p[0xC], 3);
+        pl->vs_invisible = BIT(p[0xC], 4);
+        pl->xC_b5 = BIT(p[0xC], 5);
+        pl->xC_b6 = BIT(p[0xC], 6);
+        pl->xC_b7 = BIT(p[0xC], 7);
+        pl->xD_b0 = BIT(p[0xD], 0);
+        pl->xD_b1 = BIT(p[0xD], 1);
+        pl->xD_b2 = BIT(p[0xD], 2);
+        pl->xD_b3 = BIT(p[0xD], 3);
+        pl->xD_b4 = BIT(p[0xD], 4);
+        pl->xD_b5 = BIT(p[0xD], 5);
+        pl->xD_b6 = BIT(p[0xD], 6);
+        pl->xD_b7 = BIT(p[0xD], 7);
+        pl->cpu_kind = p[0xE];
+        pl->cpu_level = p[0xF];
+        pl->damage = be16(p + 0x10);
+        pl->damage1 = be16(p + 0x12);
+        pl->hp = be16(p + 0x14);
+        pl->attack_ratio = bef(p + 0x18);
+        pl->defense_ratio = bef(p + 0x1C);
+        pl->model_scale = bef(p + 0x20);
+    }
+}
+
+void host_match_setup(StartMeleeData* data)
+{
+    host_replay_match_setup();
+    tgg_emit_match_setup(data);
 }
 
 const StartMeleeData* host_boot_match(void)

@@ -57,6 +57,9 @@
 
 #include "host.h"
 #include "tgg_mods.h"
+/* The port's own code: the API's declarations, without a mod's records */
+#define TGG_RUNTIME 1
+#include "tgg/control.h"
 
 /* mods/src/events.c */
 int tgg_in_match(void);
@@ -465,8 +468,6 @@ static void print_gecko(void)
     }
 }
 
-#define BIT(byte, k) (((byte) >> (7 - (k))) & 1)
-
 /* Slippi Online pauses on the client only (Online/Core/InitPause.asm): its
  * pauser check shows the pause screen to the local player and always returns
  * -1, so the match itself never pauses. */
@@ -475,127 +476,19 @@ static int online_pauser(void)
     return -1;
 }
 
-/* The match as the replay's Game Info block sets it up: its rules and every
- * player. */
+/* The match as the replay's Game Info block (the console's StartMeleeData)
+ * sets it up: its rules and every player. */
 static void replay_start(StartMeleeData* start)
 {
-    const u8* info = rp.info;
-    StartMeleeRules* r = &start->rules;
-    gm_SetupRulesDefaults(r);
-    gm_SetupAllPlayerDefaults(start->players);
-
-    /* The bitfields, most significant bit first as the console lays
-     * them out */
-    r->match_kind = info[0] >> 5;
-    r->x0_3 = (info[0] >> 2) & 7;
-    r->timer_enabled = BIT(info[0], 6);
-    r->timer_counts_up = BIT(info[0], 7);
-    r->x1_0 = BIT(info[1], 0);
-    r->x1_1 = BIT(info[1], 1);
-    r->x1_2 = BIT(info[1], 2);
-    r->x1_3 = BIT(info[1], 3);
-    r->x1_4 = BIT(info[1], 4);
-    r->x1_5 = BIT(info[1], 5);
-    r->timer_shows_hours = BIT(info[1], 6);
-    r->friendly_fire = BIT(info[1], 7);
-    r->is_stock = BIT(info[2], 0);
-    r->x2_1 = BIT(info[2], 1);
-    r->x2_2 = BIT(info[2], 2);
-    r->single_button = BIT(info[2], 3);
-    r->disable_pausing = BIT(info[2], 4);
+    tgg_match_from_console(start, rp.info);
     /* An online game (major scene 8) never pauses: unranked games record
      * pausing as on, but Slippi's online code (Online/Core/InitPause.asm)
      * replaces the game's pause with one only that player's screen shows */
     if (rp.major_scene == 8) {
-        r->disable_pausing = 1;
+        start->rules.disable_pausing = 1;
     }
-    r->x2_5 = BIT(info[2], 5);
-    r->x2_6 = BIT(info[2], 6);
-    r->x2_7 = BIT(info[2], 7);
-    r->x3_0 = BIT(info[3], 0);
-    r->x3_1 = BIT(info[3], 1);
-    r->x3_2 = BIT(info[3], 2);
-    r->x3_3 = BIT(info[3], 3);
-    r->x3_4 = BIT(info[3], 4);
-    r->x3_5 = BIT(info[3], 5);
-    r->x3_6 = BIT(info[3], 6);
-    r->x3_7 = BIT(info[3], 7);
-    r->x4_0 = BIT(info[4], 0);
-    r->is_vs = BIT(info[4], 1);
-    r->x4_2 = BIT(info[4], 2);
-    r->x4_3 = BIT(info[4], 3);
-    r->x4_4 = BIT(info[4], 4);
-    r->x4_5 = BIT(info[4], 5);
-    r->x4_6 = BIT(info[4], 6);
-    r->x4_7 = BIT(info[4], 7);
-    r->x5_0 = BIT(info[5], 0);
-    r->x5_1 = BIT(info[5], 1);
-    r->x5_2 = BIT(info[5], 2);
-    r->x5_3 = BIT(info[5], 3);
-    r->x5_4 = BIT(info[5], 4);
-    r->x5_5 = BIT(info[5], 5);
-    r->x5_6 = BIT(info[5], 6);
-    r->x5_7 = BIT(info[5], 7);
-    r->x6 = info[0x6];
-    r->x7 = info[0x7];
-    r->is_teams = info[0x8];
-    r->x9 = info[0x9];
-    r->xA = info[0xA];
-    r->item_freq = (s8) info[0xB];
-    r->sd_penalty = (s8) info[0xC];
-    r->xD = info[0xD];
-    r->stkind = be16(info + 0xE);
-    r->time_limit = be32(info + 0x10);
-    r->x14 = info[0x14];
-    r->x18 = be32(info + 0x18);
-    r->x20 = (u64) be32(info + 0x20) << 32 | be32(info + 0x24);
-    r->x28 = (int) be32(info + 0x28);
-    r->x2C = bef(info + 0x2C);
-    r->x30 = bef(info + 0x30);
-    r->game_speed = bef(info + 0x34);
     if (rp.online) {
-        r->check_for_pauser_override = online_pauser;
-    }
-
-    for (int i = 0; i < 4; i++) {
-        const u8* p = info + 0x60 + 0x24 * i;
-        PlayerInitData* pl = &start->players[i];
-        pl->ckind = (s8) p[0x0];
-        pl->slot_type = p[0x1];
-        pl->stocks = (s8) p[0x2];
-        pl->color = p[0x3];
-        pl->slot = p[0x4];
-        pl->spawn_pos = (s8) p[0x5];
-        pl->spawn_dir = (s8) p[0x6];
-        pl->sub_color = p[0x7];
-        pl->handicap = (s8) p[0x8];
-        pl->team = p[0x9];
-        pl->nametag = p[0xA];
-        pl->xB = p[0xB];
-        pl->rumble_enabled = BIT(p[0xC], 0);
-        pl->xC_b1 = BIT(p[0xC], 1);
-        pl->vs_metal = BIT(p[0xC], 2);
-        pl->xC_b3 = BIT(p[0xC], 3);
-        pl->vs_invisible = BIT(p[0xC], 4);
-        pl->xC_b5 = BIT(p[0xC], 5);
-        pl->xC_b6 = BIT(p[0xC], 6);
-        pl->xC_b7 = BIT(p[0xC], 7);
-        pl->xD_b0 = BIT(p[0xD], 0);
-        pl->xD_b1 = BIT(p[0xD], 1);
-        pl->xD_b2 = BIT(p[0xD], 2);
-        pl->xD_b3 = BIT(p[0xD], 3);
-        pl->xD_b4 = BIT(p[0xD], 4);
-        pl->xD_b5 = BIT(p[0xD], 5);
-        pl->xD_b6 = BIT(p[0xD], 6);
-        pl->xD_b7 = BIT(p[0xD], 7);
-        pl->cpu_kind = p[0xE];
-        pl->cpu_level = p[0xF];
-        pl->damage = be16(p + 0x10);
-        pl->damage1 = be16(p + 0x12);
-        pl->hp = be16(p + 0x14);
-        pl->attack_ratio = bef(p + 0x18);
-        pl->defense_ratio = bef(p + 0x1C);
-        pl->model_scale = bef(p + 0x20);
+        start->rules.check_for_pauser_override = online_pauser;
     }
 }
 

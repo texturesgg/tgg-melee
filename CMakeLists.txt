@@ -336,7 +336,8 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES}
-    EXPORTS tgg_boot_match tgg_pause tgg_paused tgg_step tgg_set_speed tgg_speed)
+    EXPORTS tgg_boot_match tgg_match_from_console tgg_pause tgg_paused tgg_step
+        tgg_set_speed tgg_speed tgg_pad_process)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)

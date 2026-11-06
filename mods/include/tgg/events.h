@@ -133,7 +133,8 @@ typedef struct tgg_pads {
     HSD_PadStatus* status;
     /** The controller reports `status` was made from (PADStatus, dolphin/
      * pad.h): the pad queue entry the game just read, where UCF reads raw
-     * sticks. The game doesn't process it again, so set `status` as well. */
+     * sticks. The game doesn't process it again, so set `status` as well,
+     * or make it from the report with tgg_pad_process. */
     PADStatus* raw;
 } tgg_pads;
 
@@ -144,8 +145,13 @@ typedef struct tgg_pads {
 #define TGG_EVENT_LIST(X)                                                      \
     /* Each logic frame, before the game's objects run, in every scene. */    \
     X(SIM, tick, (void), ())                                                   \
+    /* Each logic frame, after the game's objects ran, in every scene. */     \
+    X(SIM, tick_end, (void), ())                                               \
     /* Once per displayed frame, before the next one starts. */               \
     X(PRESENT, frame, (void), ())                                              \
+    /* A match's setup starts, before the stage and the players draw from    \
+     * the RNG. */                                                             \
+    X(SIM, match_setup, (const StartMeleeData* data), (data))                  \
     /* A match (any mode) is set up, before its first frame. */               \
     X(SIM, match_start, (const StartMeleeData* data), (data))                  \
     /* A match scene is leaving, after GAME! or a quit. */                    \
@@ -188,10 +194,28 @@ typedef struct tgg_pads {
  * matches. See https://textures.gg/docs/mods/latest/events#tick */
 typedef void tgg_event_tick_fn(void);
 
+/** Event `tick_end` (SIM): each logic frame, after the game's objects ran, in
+ * every scene: the pair of `tick`. A frame runs pad_read, tick, the game's
+ * objects, then tick_end. It runs while the match is on the game's own pause
+ * screen (the objects ran paused; gm_GetDbPauseFlag(1) is nonzero), and not
+ * while tgg_pause holds the simulation, when no logic frame runs at all.
+ * Synctest runs each frame from tick to tick_end twice, from the input
+ * pad_read left. See https://textures.gg/docs/mods/latest/events#tick_end */
+typedef void tgg_event_tick_end_fn(void);
+
 /** Event `frame` (PRESENT): once per displayed frame, before the next one
  * starts. It never runs during a re-run, so it's the place for logging, timing
  * and anything that must happen once. See https://textures.gg/docs/mods/latest/events#frame */
 typedef void tgg_event_frame_fn(void);
+
+/** Event `match_setup` (SIM): a match's setup starts (the matches match_start
+ * reports), before the stage and the players draw from the game's RNG. Set
+ * the RNG's seed the match starts from here (sysdolphin/baselib/random.h),
+ * as a replay or netplay must. `data` is the setup the match is made from,
+ * to read: a mod
+ * chooses a match with tgg_boot_match. tgg_in_match() is still 0.
+ * See https://textures.gg/docs/mods/latest/events#match_setup */
+typedef void tgg_event_match_setup_fn(const StartMeleeData* data);
 
 /** Event `match_start` (SIM): a match of any mode is set up, before its first
  * frame. `data` is the match's setup (rules, stage, players). Reset your
@@ -286,6 +310,20 @@ TGG_EVENT_LIST(TGG_EVENT_TYPE_)
  * See https://textures.gg/docs/mods/latest/events#match_end
  */
 int tgg_in_match(void);
+
+/**
+ * Makes a port's state from a controller report as the game does when it
+ * reads one: the sticks and triggers clamped, the stick directions added to
+ * the buttons, the -1 to 1 values worked out. For a mod that has only reports
+ * (a remote player's, a recorded controller's): in pad_read, set
+ * `pads->raw[port]` and call tgg_pad_process(&pads->status[port],
+ * &pads->raw[port]). It leaves `last_button`, `trigger`, `release` and
+ * `repeat`, which the game works out after pad_read. A report's `err` counts
+ * as in the game's read: PAD_ERR_TRANSFER keeps the port's last state, and
+ * any other error (no controller) releases it.
+ * See https://textures.gg/docs/mods/latest/events#pad_read
+ */
+void tgg_pad_process(HSD_PadStatus* status, const PADStatus* raw);
 
 #ifdef __cplusplus
 }

@@ -132,6 +132,9 @@ const struct StartMeleeData* host_boot_match(void);
 void host_boot_rules(struct StartMeleeData* start);
 /* The TGG_VS_* rules, for matches started from the menus and TGG_BOOT_MATCH. */
 void host_vs_rules(struct StartMeleeData* start);
+/* As a match's setup (fn_8016E730) starts, before the stage and the players
+ * draw from the RNG: the replay check's seed, then the match_setup event. */
+void host_match_setup(struct StartMeleeData* data);
 
 /* control.c */
 /* The scene loop asks before it waits for the pad queue: -1 to run as

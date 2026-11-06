@@ -82,6 +82,15 @@ places to start:
   `_IASA` (what can interrupt it), `_Phys` and `_Coll` functions, all hookable.
 - `game/melee/ft/kinds/ftFox/`, `ftMario/` and so on: each character's own code.
 - `game/melee/gm/`: scenes and game modes. `mn/`: menus. `gr/`: stages. `it/`: items.
+- Matches: `game/melee/mn/types.h` has `StartMeleeData`, a match's rules and players.
+  `gm_SetupRulesDefaults` and `gm_SetupAllPlayerDefaults` (`melee/gm/gm_1601.h`) fill one in
+  as the game starts from. `game/melee/gm/gmvs.c` sets a match up (`fn_8016E730`, where the
+  `match_setup` and `match_start` events are) and runs it; `gmscene.c` is the scene loop that
+  reads the controllers and runs each logic frame, and `gm_GetDbPauseFlag(1)` there is
+  nonzero while a match is on its pause screen.
+- Controllers: `game/sysdolphin/baselib/controller.c` turns each controller report into
+  `HSD_PadMasterStatus` and copies it to `HSD_PadGameStatus` for the frame. The
+  [`pad_read`](events.md#pad_read) event is where a mod replaces it.
 - `symbols.txt`, beside `game/`: every function and variable a mod can name.
 
 Many functions still have address names like `ftCo_80099794`. They work the same as named
