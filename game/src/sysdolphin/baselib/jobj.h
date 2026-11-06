@@ -624,6 +624,22 @@ static inline void HSD_JObjAddRotationY(HSD_JObj* jobj, float y)
     }
 }
 
+/// HSD_JObjAddRotationY(jobj, -(a * b)), where the console fuses the inlined
+/// add into one fnmsubs (rotate.y - a * b, rounded once)
+#ifdef TARGET_PC
+static inline void HSD_JObjSubRotationYMul(HSD_JObj* jobj, float a, float b)
+{
+    HSD_ASSERT(1041, jobj);
+    FNMSUB_ASSIGN(jobj->rotate.y, a, b);
+    if (!(jobj->flags & JOBJ_MTX_INDEP_SRT)) {
+        HSD_JObjSetMtxDirty(jobj);
+    }
+}
+#else
+#define HSD_JObjSubRotationYMul(jobj, a, b)                                   \
+    HSD_JObjAddRotationY((jobj), -((a) * (b)))
+#endif
+
 static inline void HSD_JObjAddRotationZ(HSD_JObj* jobj, float z)
 {
     HSD_ASSERT(1053, jobj);
