@@ -1,0 +1,187 @@
+# Rollback
+
+Rollback netplay runs the game ahead on a guess of the other player's input, and when the
+real input arrives and differs, it puts the game back to the frame the guess was first used
+on and runs the frames since again. The port does the saving, restoring and re-running; a
+netplay mod decides when, from what it hears on the network. [`tgg/rollback.h`](../mods/include/tgg/rollback.h)
+is the API, and the [`advance`](events.md#advance) event is where a mod uses it.
+
+Your simulation code has to follow the [rules for simulation code](state-and-rollback.md)
+for any of this to work. This page is for the mod that drives rollback.
+
+## Turning it on
+
+```c
+#include "tgg/rollback.h"
+
+static void init(void)
+{
+    tgg_rollback_init(8);
+}
+TGG_INIT(init);
+```
+
+From the next match on, the port saves the simulation's state before every logic frame of a
+match and keeps the last 8, so a rollback can go back 8 frames. If several mods ask, the most
+frames asked for wins. Outside a match nothing is saved.
+
+What it costs, measured on a Ryzen desktop (the numbers are averages over whole matches):
+
+- Memory: each frame kept is a copy of the game's memory, about 34 MB (24 MB of it is MEM1,
+  the game's heaps). 8 frames kept is about 300 MB.
+- Time: saving a frame takes about 2 ms, every logic frame. Restoring takes about 2 ms, plus
+  the frames run again, each a little cheaper than a normal frame since nothing is drawn.
+
+With rollback on, a few things in a match work differently, so the simulation comes out the
+same on every machine and in every re-run:
+
+- **The frame boundary.** Disc reads, ARAM copies and memory card calls the game starts are
+  finished, and their completions delivered, at the boundary before the next logic frame,
+  whatever the disc's speed. Alarms fire at the boundary too, not in the middle of a frame.
+  The game sees a file it streams (a Stadium transformation, a sound bank) finish loading
+  sooner than on a console; the frame it finishes on is the same on every machine.
+- **Sound.** The game's sound code decides things the simulation reads (whether a voice is
+  free, a random pan), so the mixer runs at each boundary, as many 5 ms mixer frames as the
+  logic frames so far call for, instead of following the wall clock. A re-run mixes again
+  without playing.
+- **The RNG.** Presentation code (particles, effects drawn on screen) draws from the game's
+  RNG too, a different number of times on each machine. Each frame starts from the seed the
+  frame before it left, so those draws never reach the simulation.
+- **ARAM.** The game streams files into ARAM and copies them back as it needs them. Each copy
+  into ARAM keeps what it overwrote, and a rollback puts that back.
+
+## Frames
+
+`tgg_frame()` is the match's frame: how many logic frames the match ran before this one, so 0
+is the first. It counts every logic frame, the game's pause included, and it is the same on
+every machine playing the match, so it's what two machines talk about.
+
+- In simulation code (`pad_read`, `tick`, hooks), it's the frame being run, re-runs included.
+- In the `advance` event and other presentation code, it's the next frame to run.
+- It's -1 outside a match, and when rollback is off.
+
+## The advance event
+
+```c
+static void on_advance(tgg_advance* adv)
+{
+    ...
+}
+TGG_ON(advance, on_advance);
+```
+
+`advance` comes before each logic frame, in every scene, outside the simulation: it never runs
+during a re-run, and nothing it does is rolled back. It's where a netplay mod reads the
+network, rolls back and confirms frames. `adv->frame` is `tgg_frame()`.
+
+Set `adv->hold` to keep the frame from running. The game draws the scene again, and `advance`
+comes again for the same frame on the next displayed frame. Hold when the other machine is too
+far behind to guess for (more frames than you can roll back), and now and then when you are
+ahead of it, so both run at the same pace. Before a match, holding keeps the game where it is,
+which is how a mod waits for the other side's hello.
+
+When the game is running behind, several logic frames run in one displayed frame, each with
+its own `advance`.
+
+## Rolling back
+
+```c
+int r = tgg_rollback(frame);
+```
+
+Before the next frame runs, the port restores the state saved before `frame` ran, then runs
+`frame` and every frame after it again, up to the one about to run, all within the current
+displayed frame. Each re-run calls `pad_read`, where the mod hands the frame the input it now
+knows; `tgg_resim()` is nonzero, and present events don't run. A rollback asked for runs
+even when the frame is then held.
+
+Call it from `advance`. If you call it more than once before a frame, the oldest frame wins.
+It returns 0, or a reason nothing happened:
+
+| Value | Why |
+|---|---|
+| `TGG_ROLLBACK_OFF` | rollback isn't on, or no match is running |
+| `TGG_ROLLBACK_NOT_NOW` | called outside `advance` |
+| `TGG_ROLLBACK_NOT_RUN` | the frame hasn't run yet |
+| `TGG_ROLLBACK_TOO_OLD` | older than the frames kept, already confirmed, or before a frame that waited for the display |
+
+A frame that waits for the display (a load that runs the screen while it waits, which the
+game does at a match's start) can't be run again, so a rollback can't go back past it. In the
+matches tested no frame did.
+
+During a re-run a mod gives each frame its input from what it knows by frame number, not from
+anything it counts as frames run: the same frame can run several times.
+
+The controller reports a frame read the first time are kept, and a re-run reads the same
+ones, so a port no mod plays gets the same input every time.
+
+## Confirming frames
+
+```c
+tgg_rollback_confirm(frame);
+```
+
+Tells the port the input of every frame up to `frame` is final: those frames will never be
+rolled back. Confirm a frame once you have every player's input for it. The port then:
+
+- counts the frame for good in its own reports (the [replay check](debugging.md) compares a
+  frame with the console only once it's confirmed);
+- holds the end of a match until its last frame is confirmed. A corrected input could still
+  change how the match ends, and once the scene leaves, nothing can be rolled back. While it
+  waits, `advance` keeps coming for the frame after, so you can keep reading the network;
+  leave the frame held while you wait.
+
+## Checksums
+
+```c
+uint64_t sum;
+if (tgg_frame_checksum(frame, &sum) == 0) {
+    ...
+}
+```
+
+The checksum of the simulation after `frame` ran, from its latest run: the frame counter, the
+RNG seed, each fighter's position, velocity, percent, action and animation frame, each item's
+kind, state, position and velocity, and every `TGG_STATE` variable. The port keeps the last 256
+frames. Two machines that played the same frame with the same inputs have the same checksum;
+the first frame that differs is a desync.
+
+Compare a frame once it's confirmed and has run on its final input. A rollback asked for in
+this `advance` hasn't run yet, so a frame you confirm now may still change: compare frames you
+confirmed at an earlier `advance`.
+
+## What peers compare
+
+Two games only play the same match if they run the same code and the same mods. Before a match:
+
+- `tgg_game_build()` is the game's build: its version and layout id.
+- `tgg_mod_set_id()` is the mod-set id, 16 hex digits over every mod that counts for netplay
+  (each one's id, version and library hash, the built-in modules included) and every file
+  that can affect play. `tgg_mod_set_names()` lists those mods, for telling a player what's
+  different.
+- The match's setup (`StartMeleeData`, from [`match_setup`](events.md#match_setup)) and the
+  seed it starts from, which one side picks and the other takes.
+
+Settings a mod reads from the environment aren't in the mod-set id; peers have to agree on
+those too.
+
+## Testing
+
+`TGG_ROLLBACK_TEST=<n>` rolls back `n` frames before every frame of a match and runs them again
+on the same input, and compares each re-run's checksum with the frame's first run. With the
+replay check, the match must still end as the console's did:
+
+```sh
+TGG_REPLAY=game.slp TGG_ROLLBACK_TEST=7 TGG_UNPACED=1 TGG_BACKEND=null "$(tgg port path)/tgg-melee" ~/melee.iso
+```
+
+```text
+replay: MATCH
+rollback: 10367 rollbacks, 72569 frames re-run, deepest 7; state 33.6 MB, save 1.9 ms, restore 2.1 ms on average; 0 frames waited for the display
+rollback test: 72569 frames re-run, 0 mismatched
+```
+
+`TGG_ROLLBACK_KEEP=<n>` turns rollback on without a mod, to see what it costs.
+`TGG_ROLLBACK_SUMS=<file>` writes each confirmed frame's checksum, part by part and with each
+`TGG_STATE` variable's own, one line per frame: run two machines with it and the first line
+that differs says what desynced first.

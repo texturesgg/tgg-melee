@@ -170,6 +170,8 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_RNG_SEED=<n>` | starts the game's RNG from n, so runs repeat |
 | `TGG_UNLOCK_CHARS=<hex>`, `TGG_UNLOCK_STAGES=<hex>` | the save's unlocked characters and stages, as bit masks |
 | `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](state-and-rollback.md#checking-a-mod-with-synctest)) |
+| `TGG_ROLLBACK_TEST=<n>` | rolls back n frames before every frame of a match and compares the re-runs ([rollback](rollback.md#testing)) |
+| `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file ([rollback](rollback.md#testing)) |
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
 | `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: runs the game and draws nothing) |

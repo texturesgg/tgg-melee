@@ -26,8 +26,9 @@ parameters, and the `tgg_*` structs.
 - **Fixed at load.** Subscriptions come from records, so they can't be added or removed
   while the game runs.
 - **Sim or present.** Sim events run inside the game's logic frame and again whenever
-  frames are re-run after a rollback. Present events run once per displayed frame and never
-  during a re-run. See [state and rollback](state-and-rollback.md).
+  frames are re-run after a rollback. Present events run outside the simulation and never
+  during a re-run: most once per displayed frame, `advance` once per logic frame. See
+  [state and rollback](state-and-rollback.md).
 - **Free when unused.** An event nobody subscribes to costs the game a check of a count.
 
 ## Every event
@@ -37,6 +38,8 @@ parameters, and the `tgg_*` structs.
 | [`tick`](#tick) | sim | none | |
 | [`tick_end`](#tick_end) | sim | none | |
 | [`frame`](#frame) | present | none | |
+| [`advance`](#advance) | present | `tgg_advance* adv` | hold the frame |
+| [`quit`](#quit) | present | none | |
 | [`match_setup`](#match_setup) | sim | `const StartMeleeData* data` | |
 | [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
 | [`match_end`](#match_end) | sim | none | |
@@ -74,7 +77,8 @@ frame runs, in order:
   the fighters and the stage held: `tick` and `tick_end` run, and `gm_GetDbPauseFlag(1)`
   (`melee/gm/gmscene.h`) is nonzero in `tick_end` for a frame that ran paused.
 - **Frame control.** While [`tgg_pause`](game-control.md#frame-control) holds the simulation,
-  no logic frame runs, so none of the four does. A step runs whole frames.
+  no logic frame runs, so none of the four does, and neither does `advance`. A step runs
+  whole frames.
 - **Re-runs.** Synctest runs each frame from `tick` to `tick_end` twice, from the input
   `pad_read` left; a rollback re-runs whole frames, `pad_read` included. Keep what
   `tick_end` counts in `TGG_STATE`, as for any sim event.
@@ -84,6 +88,30 @@ frame runs, in order:
 Once per displayed frame, before the next one starts. It never runs during a re-run, so it's
 the place for anything that only reads or reports, like logging or timing, and anything
 that must happen once.
+
+### advance
+
+Before each logic frame runs, in every scene, outside the simulation: once per frame, and
+never during a re-run, so nothing a subscriber does here is rolled back. It's where netplay
+reads the network, [rolls back](rollback.md#rolling-back) and confirms frames.
+
+```c
+typedef struct tgg_advance {
+    int frame;  /* the frame about to run: tgg_frame(), -1 outside a match */
+    int hold;   /* set it to keep the frame from running now */
+} tgg_advance;
+```
+
+Set `hold` and the frame doesn't run: the game draws the scene again, and `advance` comes again
+for the same frame on the next displayed frame. When the game runs behind, several logic
+frames run in one displayed frame, each with its own `advance`. The details are on the
+[rollback](rollback.md#the-advance-event) page.
+
+### quit
+
+The game is about to exit: the window closed, or the replay check or `TGG_EXIT_FRAME` ended the
+run. The last chance to save something or say goodbye to a peer; keep it short. It doesn't
+come after a crash.
 
 ### match_setup
 

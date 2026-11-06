@@ -6,7 +6,8 @@ the same frames from the same state gives exactly the same result, on every mach
 are part of the game while they run, so they follow the same rules.
 
 Most mods only need two things: declare the variables they keep with `TGG_STATE`, and use
-the game's RNG and math in simulation code. The rest of this page is the detail.
+the game's RNG and math in simulation code. The rest of this page is the detail. A mod that
+drives rollback itself, like a netplay mod, also reads [rollback](rollback.md).
 
 ## Simulation and presentation
 
@@ -93,7 +94,7 @@ like a `HSD_GObj*` or a text object, is a case worth knowing the details of toda
   same places. Offline and under synctest this works.
 - The checksum hashes the variable's bytes, so the address is part of it. An address can
   differ between two machines, and there's no way to leave one variable out of the checksum
-  yet. That only matters once there's netplay to compare checksums.
+  yet, so netplay, which compares checksums between machines, reports a desync.
 - A pointer to an object that's been freed dangles, as it would anywhere.
 
 So for now it's okay to keep a game-heap pointer in `TGG_STATE` if you only run offline,
@@ -156,6 +157,9 @@ events don't run.
 
 - `tgg_resim()` is nonzero during a re-run. Use it to skip effects outside the game that
   already happened, like writing a file.
+- A frame can run several times, so give it what you know by its number (`tgg_frame()`, in
+  [`tgg/rollback.h`](../mods/include/tgg/rollback.h)), not by how many frames you have seen
+  run.
 - `tgg_log` drops lines during a re-run on its own, so logging from a hook or sim event
   prints each line once.
 
