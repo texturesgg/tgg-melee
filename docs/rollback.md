@@ -55,16 +55,10 @@ same on every machine and in every re-run:
   simulation reads, so each logic frame is drawn once, as on a console. A game running behind
   runs slower instead of running several frames before one drawing (and faster than 1,
   `tgg_set_speed` has no effect); the other machine waits for it.
-- **Drawing a held frame.** The game's drawing writes a little state the simulation reads
-  (the camera, whether a fighter is on screen). A displayed frame that runs no logic frame
-  (held, below) still draws, and what that drawing writes is put back after it, so holding a
-  frame on one machine and not the other changes nothing.
-
-A re-run draws nothing, so what drawing writes for the simulation (the camera's state, whether
-a fighter is on screen) is, during re-runs, what the last drawing left. Two machines that
-re-ran different frames can therefore come out different where the game reads it; in the
-tests, one replay in about a hundred did (a desync on Dream Land), and the checksum
-comparison reports it.
+- **Drawing.** The game's drawing writes a little state the next frame reads (the camera,
+  whether a fighter is on screen), so every logic frame is drawn once on every machine. A
+  re-run frame is drawn without being shown. A displayed frame that runs no logic frame
+  (held, below) still draws, and what that drawing writes is put back after it.
 
 ## Frames
 
@@ -200,7 +194,9 @@ rollback test: 72569 frames re-run, 0 mismatched
 Two more letters test what netplay does: `TGG_ROLLBACK_TEST=4,guess` plays each port's input of
 the frame before on a frame's first run, as netplay guesses a remote player's, so the re-runs
 have to correct it; `TGG_ROLLBACK_TEST=4,hold` holds every seventh frame for a displayed frame.
-Both together is the closest one process gets to a match over a network.
+`TGG_ROLLBACK_TEST=2,sparse` rolls back only every fifth frame, so frames run once and frames run
+again mix, as they do on two machines. Together they are the closest one process gets to a
+match over a network.
 
 `TGG_ROLLBACK_KEEP=<n>` turns rollback on without a mod, to see what it costs.
 `TGG_ROLLBACK_COPY=1` saves the whole state every frame instead of the pages written, as the

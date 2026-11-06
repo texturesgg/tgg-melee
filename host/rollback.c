@@ -50,14 +50,14 @@
  * input of the frame before instead, as netplay guesses, and only the re-runs
  * play the real input: the replay check then shows the corrections are whole.
  * With ",hold" every seventh frame is held for a displayed frame first, as
- * netplay holds one; both can be given (TGG_ROLLBACK_TEST=4,guess,hold).
+ * netplay holds one; with ",sparse" only every fifth frame rolls back, so
+ * frames run once and frames run again mix, as on two machines.
  *
- * Drawing: the game draws the scene once per displayed frame, and its
- * drawing writes a little state the simulation reads (whether a fighter is on
- * screen, for the magnifier and its offscreen timer). A displayed frame that
- * ran no logic frame (held) would draw an extra time on one machine and not
- * the other, so under rollback what that drawing writes is undone
- * (host_draw_begin, host_draw_end).
+ * Drawing: the game's drawing writes a little state the next frame reads (the
+ * camera, whether a fighter is on screen), so every logic frame is drawn
+ * exactly once, as on a console: one logic frame per displayed frame, each
+ * re-run frame drawn without being shown, and what a held displayed frame's
+ * drawing writes undone (host_draw_begin, host_draw_end).
  */
 #include <melee/gm/gmvs.h>
 #include <sysdolphin/baselib/controller.h>
@@ -96,6 +96,7 @@ static struct {
     int test;    /* TGG_ROLLBACK_TEST */
     int guess;   /* and its first runs guess the input */
     int hold_test; /* and it holds a frame now and then */
+    int sparse;    /* and rolls back only every fifth frame */
     int held;    /* this displayed frame ran no logic frame */
     int ran;     /* this displayed frame ran a logic frame */
     int drawing_held;
@@ -288,6 +289,7 @@ static void init(void)
         rb.test = atoi(test);
         rb.guess = strstr(test, "guess") != NULL;
         rb.hold_test = strstr(test, "hold") != NULL;
+        rb.sparse = strstr(test, "sparse") != NULL;
         if (rb.test > TGG_ROLLBACK_MAX - 1) {
             rb.test = TGG_ROLLBACK_MAX - 1;
         }
@@ -455,7 +457,7 @@ static void compare_test(int frame)
 /* Runs frames `from` up to the frame before rb.frame again, with alarms and
  * interrupts held by the caller. Returns 0 if the scene left during them (a
  * corrected input ended the match sooner). */
-static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
+static int roll_back(int from, void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
 {
     const int end = rb.frame;
     const uint64_t t0 = now_ns();
@@ -483,6 +485,13 @@ static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
         run(frame_fn, f);
         rb.rerun_report = NULL;
         host_pads_queue_load(&queue);
+        /* Every logic frame is drawn once, re-runs too: the drawing writes
+         * state the next frame reads (the camera, a fighter on screen). It
+         * isn't shown; the displayed frame's own drawing comes later */
+        static Live live;
+        live_save(&live);
+        draw_fn();
+        live_load(&live);
         rb.reruns++;
         if (rb.test != 0 && !rb.guess) {
             compare_test(f);
@@ -515,17 +524,17 @@ static int advance(void)
 }
 
 /* Runs the rollback a mod asked for, if any; 0 if the scene left in it */
-static int pending_rollback(void (*frame_fn)(void), int (*leaving)(void))
+static int pending_rollback(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
 {
     if (rb.request == INT_MAX) {
         return 1;
     }
     const int from = rb.request;
     rb.request = INT_MAX;
-    return roll_back(from, frame_fn, leaving);
+    return roll_back(from, frame_fn, draw_fn, leaving);
 }
 
-int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
+int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
 {
     init();
     if (rb.window == 0 || !tgg_in_match()) {
@@ -597,7 +606,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
          * frame, as netplay holds one */
         hold = 1;
     }
-    if (rb.test != 0 && rb.frame - rb.test >= rb.barrier) {
+    if (rb.test != 0 && rb.frame - rb.test >= rb.barrier && (!rb.sparse || rb.frame % 5 == 0)) {
         rb.in_advance = 1;
         tgg_rollback(rb.frame - rb.test);
         rb.in_advance = 0;
@@ -606,7 +615,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
      * a restore leaves as it is. A rollback runs even when the frame is held,
      * so the frames run are always the latest */
     host_hold_interrupts(true);
-    if (!pending_rollback(frame_fn, leaving)) {
+    if (!pending_rollback(frame_fn, draw_fn, leaving)) {
         host_hold_interrupts(false);
         host_hold_alarms(false);
         return 1;
@@ -655,7 +664,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
             continue;
         }
         host_hold_interrupts(true);
-        const int stayed = pending_rollback(frame_fn, leaving);
+        const int stayed = pending_rollback(frame_fn, draw_fn, leaving);
         host_hold_interrupts(false);
         host_hold_alarms(false);
         if (!stayed || !leaving()) {

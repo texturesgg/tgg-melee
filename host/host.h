@@ -259,10 +259,11 @@ void host_pads_queue_load(const HostPadQueue* queue);
 /* rollback.c */
 /* Runs one logic frame of the scene loop (gmscene.c): the frame boundary,
  * the advance event, a rollback a mod asked for, then the frame, saving the
- * state first in a match with rollback on. Returns 0 when the frame is held
+ * state first in a match with rollback on. `draw` draws the scene without
+ * showing it, after each re-run frame. Returns 0 when the frame is held
  * (it didn't run). `leaving` says whether the scene ends after the frame
  * that just ran. */
-int host_logic_frame(void (*frame)(void), int (*leaving)(void));
+int host_logic_frame(void (*frame)(void), void (*draw)(void), int (*leaving)(void));
 bool host_rollback_enabled(void);
 /* The newest frame whose result is final (INT_MAX when rollback is off). */
 int host_rollback_final_frame(void);

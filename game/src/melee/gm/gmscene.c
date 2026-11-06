@@ -350,6 +350,17 @@ static void pc_logic_frame(void)
     gmMainLib_8046B0F0.xC = false;
 }
 
+/* The scene's drawing without showing it: what a re-run frame gets, since
+ * the drawing writes state the next frame reads (host/rollback.c) */
+static void pc_draw_scene(void)
+{
+    GXInvalidateVtxCache();
+    GXInvalidateTexAll();
+    HSD_StartRender(HSD_RP_SCREEN);
+    HSD_GObj_80390FC0();
+    HSD_Init_803755A8();
+}
+
 /* Whether the scene is leaving: a frame that ends it is the last one run */
 static int pc_scene_leaving(void)
 {
@@ -399,7 +410,7 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
             /* pc_logic_frame; the host may first run earlier frames again
              * (rollback), or hold this one until a later displayed frame */
             pc_on_frame = on_frame;
-            if (!host_logic_frame(pc_logic_frame, pc_scene_leaving)) {
+            if (!host_logic_frame(pc_logic_frame, pc_draw_scene, pc_scene_leaving)) {
                 break;
             }
 #else
