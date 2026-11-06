@@ -227,7 +227,9 @@ int host_rollback_final_frame(void)
     if (rb.window == 0 || !rb.active) {
         return INT_MAX;
     }
-    return rb.confirmed;
+    /* A frame older than the frames kept can't be rolled back either */
+    const int kept = rb.frame - rb.window - 1;
+    return rb.confirmed > kept ? rb.confirmed : kept;
 }
 
 bool host_rollback_guessing(void)
@@ -559,7 +561,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
     if (rb.test != 0) {
         tgg_rollback_confirm(rb.frame - rb.test - 1);
     }
-    host_replay_commit(rb.confirmed);
+    host_replay_commit(host_rollback_final_frame());
     if (sums_file != NULL) {
         write_sums();
     }
@@ -602,7 +604,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
     while (leaving() && rb.confirmed < frame && rb.test == 0) {
         host_hold_alarms(true);
         boundary(rb.frame, true);
-        host_replay_commit(rb.confirmed);
+        host_replay_commit(host_rollback_final_frame());
         const int hold = advance();
         if (rb.request == INT_MAX) {
             host_hold_alarms(false);
