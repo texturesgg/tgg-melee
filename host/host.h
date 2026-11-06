@@ -21,8 +21,9 @@ void host_run_alarms(void);
  * host_async_activity along with every alarm set or cancelled. */
 void host_hold_interrupts(bool hold);
 /* While held, re-enabling interrupts delivers nothing but ARAM transfers, which a
- * synchronous copy waits for (host_resim_arq_delivered): for the re-run of a
- * frame in which host_async_activity didn't change. */
+ * synchronous copy waits for (host_resim_arq_delivered): for synctest's re-run
+ * of a frame in which host_async_activity didn't change, and for every frame
+ * under rollback. */
 void host_hold_alarms(bool hold);
 /* Finishes the disc, ARAM and memory card work posted so far and fires the
  * alarms that are due, until nothing more happens: the boundary between two
@@ -41,6 +42,18 @@ typedef struct HostAlarms {
 } HostAlarms;
 void host_alarms_save(HostAlarms* alarms);
 void host_alarms_load(const HostAlarms* alarms);
+/* What host_async_activity counts, by kind, so far */
+enum {
+    HOST_IO_ALARM_SET,
+    HOST_IO_ALARM_CANCEL,
+    HOST_IO_ALARM_FIRE,     /* a one-shot alarm */
+    HOST_IO_ALARM_PERIODIC, /* the controller poll's */
+    HOST_IO_ARAM,           /* ARAM transfers delivered */
+    HOST_IO_CARD,
+    HOST_IO_DISC,
+    HOST_IO_KINDS
+};
+void host_io_counts(unsigned counts[HOST_IO_KINDS]);
 /* Counts what happened outside the game's own state: alarms set, cancelled
  * or fired, and disc, ARAM and card completions delivered. */
 unsigned host_async_activity(void);

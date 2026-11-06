@@ -47,6 +47,8 @@ void host_os_init(void)
 static int held;
 static int alarms_held;
 static unsigned activity;
+/* The same, by kind (host_io_counts) */
+static unsigned io_count[HOST_IO_KINDS];
 #define DEFERRED_MAX 64
 static void (*deferred[DEFERRED_MAX])(void);
 static int deferred_count;
@@ -76,6 +78,11 @@ unsigned host_async_activity(void)
     return activity;
 }
 
+void host_io_counts(unsigned counts[HOST_IO_KINDS])
+{
+    memcpy(counts, io_count, sizeof io_count);
+}
+
 bool host_interrupt_deferred(void (*callback)(void))
 {
     BOOL intr = OSDisableInterrupts();
@@ -102,13 +109,15 @@ static void deliver_alarms(void)
     }
     delivering = 1;
     if (alarms_held) {
-        /* A re-run may reach a synchronous ARAM copy the first run didn't
-         * (a mod left out of the frame changed what the game did), which
-         * spins until the transfer is delivered. Everything else waits for
-         * the hold to end. */
+        /* Held (under rollback, and in synctest's re-runs): only an ARAM
+         * transfer is delivered, since the game spins on a synchronous copy
+         * until it is (a fighter's animation; in synctest, a re-run may reach
+         * one the first run didn't). Everything else waits for the frame
+         * boundary or a wait point (host_io_wait). */
         const unsigned delivered = (unsigned) aurora_arq_deliver();
         resim_arq += delivered;
         activity += delivered;
+        io_count[HOST_IO_ARAM] += delivered;
     } else {
         host_run_alarms();
     }
@@ -180,6 +189,7 @@ void OSCancelAlarm(OSAlarm* alarm)
     BOOL intr = OSDisableInterrupts();
     if (alarm->handler != NULL) {
         activity++;
+        io_count[HOST_IO_ALARM_CANCEL]++;
         if (listed(alarm)) {
             if (alarm->prev != NULL) {
                 alarm->prev->next = alarm->next;
@@ -224,6 +234,7 @@ static void insert_alarm(OSAlarm* alarm, OSTime fire, OSAlarmHandler handler)
 {
     BOOL intr = OSDisableInterrupts();
     activity++;
+    io_count[HOST_IO_ALARM_SET]++;
     if (alarm->handler != NULL) {
         OSCancelAlarm(alarm);
     }
@@ -256,9 +267,13 @@ void host_run_alarms(void)
 {
     /* ARAM transfers, memory-card calls and disc reads finish here, as
      * their interrupts would */
-    activity += (unsigned) aurora_arq_deliver();
-    activity += (unsigned) aurora_card_deliver();
-    activity += (unsigned) aurora_dvd_deliver();
+    const unsigned aram = (unsigned) aurora_arq_deliver();
+    const unsigned card = (unsigned) aurora_card_deliver();
+    const unsigned disc = (unsigned) aurora_dvd_deliver();
+    activity += aram + card + disc;
+    io_count[HOST_IO_ARAM] += aram;
+    io_count[HOST_IO_CARD] += card;
+    io_count[HOST_IO_DISC] += disc;
 
     OSTime now = OSGetTime();
     BOOL intr = OSDisableInterrupts();
@@ -266,6 +281,7 @@ void host_run_alarms(void)
         OSAlarm* next = a->next;
         if (a->fire <= now) {
             activity++;
+            io_count[a->period > 0 ? HOST_IO_ALARM_PERIODIC : HOST_IO_ALARM_FIRE]++;
             OSAlarmHandler handler = a->handler;
             if (a->period > 0) {
                 /* Catch up on missed periods, up to a point, so periodic

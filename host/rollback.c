@@ -102,6 +102,10 @@ static struct {
     Sum first[SUMS]; /* TGG_ROLLBACK_TEST: each frame's first run */
     /* Saved with the state: the seed the last frame left */
     u32 sim_seed;
+    /* What frames' first runs and the boundaries did outside the game's own
+     * state, by kind (host_io_counts) */
+    unsigned io_frames[HOST_IO_KINDS], io_boundaries[HOST_IO_KINDS];
+    unsigned aram_undone;
     /* Statistics */
     unsigned rollbacks, reruns, max_depth, mismatches, display_waits;
     unsigned saves;
@@ -329,7 +333,11 @@ static void save_state(int frame)
 static void restore_state(int frame)
 {
     if (rb.tracked) {
+        /* The archive table comes back with the pages: copies it no longer
+         * uses are let go of, and the ones it uses again kept */
+        host_archives_restore_begin();
         host_track_restore(rb.ring[slot(frame)]);
+        host_archives_restore_end();
     } else {
         host_state_restore(rb.copies[slot(frame)]);
     }
@@ -358,10 +366,24 @@ static void keep_sum(Sum* sums, int frame)
  * sound isn't played again), then the disc, ARAM and card work posted so far,
  * the sound code's streaming included, is finished and the alarms due have
  * fired (host_io_drain) */
+static void count_io(unsigned* into, const unsigned before[HOST_IO_KINDS])
+{
+    unsigned now[HOST_IO_KINDS];
+    host_io_counts(now);
+    for (int i = 0; i < HOST_IO_KINDS; i++) {
+        into[i] += now[i] - before[i];
+    }
+}
+
 static void boundary(int frame, bool output)
 {
+    unsigned before[HOST_IO_KINDS];
+    host_io_counts(before);
     host_audio_sim_pump(frame, output);
     host_io_drain();
+    if (output) {
+        count_io(rb.io_boundaries, before);
+    }
 }
 
 /* One run of a frame, from the seed the frame before left. The caller holds
@@ -555,7 +577,10 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
     host_archives_tick((unsigned) rb.window + 2);
     save_state(rb.frame);
     const int frame = rb.frame;
+    unsigned before[HOST_IO_KINDS];
+    host_io_counts(before);
     run(frame_fn, frame);
+    count_io(rb.io_frames, before);
     host_hold_interrupts(false);
     host_hold_alarms(false);
     if (rb.test != 0) {
@@ -610,6 +635,15 @@ void host_rollback_report(void)
             rb.saves != 0 ? (double) rb.save_ns * ms / rb.saves : 0.0,
             rb.rollbacks != 0 ? (double) rb.restore_ns * ms / rb.rollbacks : 0.0,
             rb.display_waits);
+    const unsigned* f = rb.io_frames;
+    const unsigned* b = rb.io_boundaries;
+    fprintf(stderr,
+            "rollback: in frames: %u ARAM copies, %u disc reads, %u alarms set, %u fired; at "
+            "boundaries: %u ARAM copies, %u disc reads, %u card calls, %u alarms set, %u fired "
+            "(and %u controller polls)\n",
+            f[HOST_IO_ARAM], f[HOST_IO_DISC], f[HOST_IO_ALARM_SET], f[HOST_IO_ALARM_FIRE],
+            b[HOST_IO_ARAM], b[HOST_IO_DISC], b[HOST_IO_CARD], b[HOST_IO_ALARM_SET],
+            b[HOST_IO_ALARM_FIRE], b[HOST_IO_ALARM_PERIODIC]);
     if (rb.test != 0) {
         fprintf(stderr, "rollback test: %u frames re-run, %u mismatched\n", rb.reruns,
                 rb.mismatches);
