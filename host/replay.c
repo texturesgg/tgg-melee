@@ -11,9 +11,9 @@
  * the processed buttons, sticks and triggers the game uses, and the raw stick
  * values in the pad queue that UCF reads (from the replay where it has them,
  * Slippi 3.15 and later for the main stick and 3.17 for the C-stick, and
- * rebuilt from the processed values otherwise, which is exact after the
- * game's clamp). After the frame runs, each fighter's state is compared with
- * the replay's post-frame update.
+ * rebuilt from the processed values otherwise: see rebuild_raw_cstick). After
+ * the frame runs, each fighter's state is compared with the replay's
+ * post-frame update.
  *
  * The RNG seed is compared with the replay's at the start of every frame and
  * then set to it, as Slippi's own playback does: things outside the
@@ -25,6 +25,7 @@
  * frames that differ, and exits when the replay ends: 0 if every frame matched,
  * 1 if not. TGG_REPLAY_STOP=1 exits at the first difference.
  */
+#include <melee/ft/fighter.h>
 #include <melee/ft/forward.h>
 #include <melee/ft/types.h>
 #include <melee/it/forward.h>
@@ -659,6 +660,54 @@ static const Frame* current(void)
     return i >= 0 && i < rp.frame_count ? &rp.frames[i] : NULL;
 }
 
+/*
+ * Whether the console's UCF snapped a C-stick reading the replay can't tell
+ * apart. The game's clamp scales a stick past the rim (80) back onto it,
+ * rounding toward zero, and its dead zone zeroes an axis near center, so a
+ * C-stick cardinal reads 79 (0.9875) both from a raw 79 and from past the rim
+ * with the other axis a little off center. UCF's 1.0 cardinals test the raw
+ * value (at least 80, the other axis within 6), which replays before Slippi
+ * 3.17 don't record. The difference shows only where the magnitude is used:
+ * the C-stick's ASDI on leaving hitlag, which moves the fighter by the stick
+ * times x4BC between this frame's post-frame update and the next frame's
+ * pre-frame update. So the reading counts as snapped when that recorded move
+ * is the full one (1.0, not 0.9875, along the stick's axis `dir`).
+ */
+static int asdi_moved_full(int port, int vertical, float dir)
+{
+    const int i = frame_index();
+    if (i < 0 || i + 1 >= rp.frame_count) {
+        return 0;
+    }
+    const Post* now = &rp.frames[i].post[port][0];
+    const Pre* next = &rp.frames[i + 1].pre[port][0];
+    if (!now->have || !next->have) {
+        return 0;
+    }
+    const float moved = vertical ? next->y - now->y : next->x - now->x;
+    const float full = dir * p_ftCommonData->x4BC;
+    return fabsf(moved - full) < fabsf(moved - full * (79.0f / 80.0f));
+}
+
+/* The C-stick's raw values, rebuilt from the processed ones where the replay
+ * doesn't have them. */
+static void rebuild_raw_cstick(int port, const Pre* p, float scale, s8* raw_x, s8* raw_y)
+{
+    const int rim = 79;
+    const int snap = 6;
+    int rx = (int) lrintf(p->cstick_x * scale);
+    int ry = (int) lrintf(p->cstick_y * scale);
+    if (abs(rx) == rim && abs(ry) <= snap && asdi_moved_full(port, 0, rx < 0 ? -1.0f : 1.0f)) {
+        rx = rx < 0 ? -rim - 1 : rim + 1;
+    } else if (abs(ry) == rim && abs(rx) <= snap &&
+               asdi_moved_full(port, 1, ry < 0 ? -1.0f : 1.0f))
+    {
+        ry = ry < 0 ? -rim - 1 : rim + 1;
+    }
+    *raw_x = (s8) rx;
+    *raw_y = (s8) ry;
+}
+
 static void inject(int port, const Pre* p)
 {
     PadLibData* lib = &HSD_PadLibData;
@@ -673,8 +722,12 @@ static void inject(int port, const Pre* p)
     raw->button = p->physical;
     raw->stickX = p->raw_x;
     raw->stickY = p->has_raw_y ? p->raw_y : (s8) lrintf(p->stick_y * stick_scale);
-    raw->substickX = p->has_raw_c ? p->raw_cx : (s8) lrintf(p->cstick_x * stick_scale);
-    raw->substickY = p->has_raw_c ? p->raw_cy : (s8) lrintf(p->cstick_y * stick_scale);
+    if (p->has_raw_c) {
+        raw->substickX = p->raw_cx;
+        raw->substickY = p->raw_cy;
+    } else {
+        rebuild_raw_cstick(port, p, stick_scale, &raw->substickX, &raw->substickY);
+    }
     raw->triggerLeft = (u8) lrintf(p->l * lr_scale);
     raw->triggerRight = (u8) lrintf(p->r * lr_scale);
     raw->analogA = 0;
