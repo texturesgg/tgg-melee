@@ -793,7 +793,8 @@ typedef struct itSeakChain_Attrs {
     /* +40 */ f32 x40;
     /* +44 */ f32 x44;
     /* +48 */ f32 x48;
-    /* +4C */ u8 pad_4C[0x8];
+    /* +4C */ f32 x4C;
+    /* +50 */ f32 x50;
     /* +54 */ f32 x54;
     /* +58 */ f32 x58;
     /* +5C */ f32 x5C;
