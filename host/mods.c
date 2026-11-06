@@ -697,5 +697,6 @@ void host_mods_load(const TggConvert* ctx)
     /* The entries stay allocated: the overlay's open callback reads
      * their host paths for as long as the game runs */
 
+    tgg_mods_settings_load(host_settings_path());
     tgg_mods_init();
 }

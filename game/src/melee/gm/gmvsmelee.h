@@ -48,4 +48,8 @@ gmVsMelee_EnterVs(GameModeState*, struct VsModeData*,
 /* 479D98 */ extern MatchExitInfo gmVsMelee_VsExitInfo;
 /* 480668 */ extern SSSData gmVsMelee_SssData;
 
+#ifdef TARGET_PC
+void gmVsMelee_PreloadMatch(const StartMeleeData* start);
+#endif
+
 #endif

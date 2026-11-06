@@ -1,0 +1,127 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Drawing over the game: rectangles, text in the game's own font, and
+ * images from the game's own files, on top of every scene.
+ *
+ *     static void on_hud(void)
+ *     {
+ *         tgg_draw_rect(20, 20, 200, 40, TGG_RGBA(0, 0, 0, 160));
+ *         tgg_draw_text(30, 26, 28, TGG_RGBA(255, 255, 255, 255), TGG_ALIGN_LEFT, "Hello");
+ *     }
+ *     TGG_ON(hud_draw, on_hud);
+ *
+ * Coordinates are the game's screen, 640 by 480 with (0, 0) at the top left,
+ * in every window size. A window wider than 4:3 shows more on both sides:
+ * tgg_draw_bounds says how much. Draw calls work only inside the hud_draw
+ * event and a screen's draw function (tgg/screen.h); anywhere else they do
+ * nothing and the log says so once. Drawing never touches the game's state,
+ * so it is free for rollback and netplay.
+ *
+ * Docs: https://textures.gg/docs/mods/latest/drawing
+ */
+#ifndef TGG_DRAW_H
+#define TGG_DRAW_H
+
+#include "tgg/mod.h"
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** A color, 0 to 255 per channel; alpha 255 is opaque. GXColor's layout. */
+typedef struct tgg_color {
+    uint8_t r, g, b, a;
+} tgg_color;
+
+#define TGG_RGBA(r, g, b, a) ((tgg_color) { (uint8_t) (r), (uint8_t) (g), (uint8_t) (b), (uint8_t) (a) })
+
+/** A rectangle in screen coordinates. */
+typedef struct tgg_rect {
+    float x, y, w, h;
+} tgg_rect;
+
+/** Where text goes relative to its x. */
+enum {
+    TGG_ALIGN_LEFT = 0,
+    TGG_ALIGN_CENTER = 1,
+    TGG_ALIGN_RIGHT = 2,
+};
+
+/**
+ * The part of the screen the player sees, in the game's 640 by 480
+ * coordinates: (0, 0, 640, 480) in a 4:3 window, and wider on both sides in a
+ * wider one (x below 0 and past 640). Lay out against it to use a widescreen
+ * window's edges; anything kept inside 0 to 640 is seen in every window.
+ * See https://textures.gg/docs/mods/latest/drawing#screen-coordinates
+ */
+tgg_rect tgg_draw_bounds(void);
+
+/** Fills a rectangle; alpha below 255 blends with what's under it. */
+void tgg_draw_rect(float x, float y, float w, float h, tgg_color color);
+
+/**
+ * Draws one line of text in the game's font (the one its menus and HUD use).
+ * `size` is the line's height in screen units (the menus' text is about 20 to
+ * 30); `y` is the line's top. Characters the font has no glyph for are left
+ * out. Returns the width drawn.
+ * See https://textures.gg/docs/mods/latest/drawing#text
+ */
+float tgg_draw_text(float x, float y, float size, tgg_color color, int align, const char* text);
+
+/** The width `text` takes at `size`, without drawing it. Works anywhere. */
+float tgg_text_width(float size, const char* text);
+
+/**
+ * Text cut to fit `width`: the longest start of `text` that fits, with "..."
+ * when it was cut, written to `out` (`cap` bytes). Works anywhere.
+ */
+void tgg_text_fit(char* out, int cap, float size, float width, const char* text);
+
+/**
+ * Limits the drawing that follows to a rectangle (a scrolling list, say);
+ * NULL draws everywhere again. Set it back to NULL when done: a clip lasts
+ * until the frame's drawing ends.
+ */
+void tgg_draw_clip(const tgg_rect* rect);
+
+/** An image from the game's files, which the port loads and keeps. */
+typedef struct tgg_image tgg_image;
+
+/**
+ * The stock icon of a fighter in a costume, as the game's HUD shows it:
+ * `ckind` is a CharacterKind (melee/ft/forward.h, the ids StartMeleeData
+ * uses) and `costume` its color, 0 to 5. NULL when the game has none.
+ * Works anywhere; the first call for an image reads it from the disc.
+ */
+const tgg_image* tgg_image_stock_icon(int ckind, int costume);
+
+/**
+ * A stage's picture from the stage select, by StKind (melee/gr/forward.h, as
+ * StartMeleeRules::stkind has it), or NULL for a stage the stage select
+ * doesn't show.
+ */
+const tgg_image* tgg_image_stage(int stkind);
+
+/**
+ * A stage's name as the stage select shows it, as an image, by StKind, or
+ * NULL.
+ */
+const tgg_image* tgg_image_stage_name(int stkind);
+
+/** The image's size in its own pixels. */
+void tgg_image_size(const tgg_image* image, int* width, int* height);
+
+/**
+ * Draws an image stretched over a rectangle, its colors multiplied by
+ * `tint` (TGG_RGBA(255, 255, 255, 255) leaves them as they are). NULL draws
+ * nothing.
+ */
+void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, tgg_color tint);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

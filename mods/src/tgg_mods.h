@@ -93,6 +93,29 @@ typedef struct tgg_state_region {
 } tgg_state_region;
 int tgg_mods_state(const tgg_state_region** regions);
 
+/* Calls fn for each record of `kind` of the accepted mods, in load order:
+ * the mod, the record's symbol, and what its fn points at (relocated).
+ * Valid after tgg_mods_load. */
+typedef void tgg_mods_record_fn(int mod, const char* symbol, const void* fn, void* user);
+void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user);
+/* The index of the mod with this id, or -1 */
+int tgg_mods_index(const char* id);
+/* The mod's name from its manifest, or its id */
+const char* tgg_mods_name(int mod);
+
+/* Settings (tgg/settings.h): fills every accepted mod's setting variables
+ * from their defaults, then `path` (settings.json), then TGG_SET. Before
+ * tgg_mods_init. */
+void tgg_mods_settings_load(const char* path);
+/* Every setting, in load order: its mod, key and description */
+typedef struct tgg_setting tgg_setting;
+int tgg_mods_settings_count(void);
+const tgg_setting* tgg_mods_setting(int i, int* mod, const char** key);
+/* Setting i's variable changed: checked, saved to the file, and the mod-set
+ * id made again when the mod counts. Refused in a match (-1), and the
+ * variable goes back to its saved value. */
+int tgg_mods_setting_changed(int i);
+
 /* Set while the port re-runs frames; tgg_resim() returns it. */
 void tgg_mods_set_resim(bool resim);
 

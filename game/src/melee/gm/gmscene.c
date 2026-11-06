@@ -491,6 +491,11 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         GXInvalidateTexAll();
         HSD_StartRender(HSD_RP_SCREEN);
         HSD_GObj_80390FC0();
+#ifdef TARGET_PC
+        /* The port's screens and the hud_draw event, over the scene
+         * (host/draw.c) */
+        host_hud_draw();
+#endif
         HSD_Init_803755A8();
         HSD_PerfSetDrawTime();
         HSD_VICopyXFBAsync(HSD_RP_SCREEN);

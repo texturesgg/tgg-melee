@@ -13,6 +13,8 @@
  */
 #include "platform.h"
 #include "tgg/builtin.h"
+#include "tgg/events.h"
+#include "tgg/settings.h"
 #include "tgg_mods.h"
 
 #include <stdarg.h>
@@ -33,6 +35,7 @@ typedef struct dep {
 typedef struct mod {
     char id[TGG_ID_MAX + 1];
     char version[64];
+    char name[64]; /* the manifest's name, or "" */
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
@@ -285,6 +288,7 @@ typedef struct {
     char api[32];
     char id[TGG_ID_MAX + 2];
     char version[64];
+    char name[64];
     char entry[128];
     bool has_netplay; /* the removed field: refused */
     dep* deps;
@@ -357,6 +361,8 @@ static int manifest_field(json* j, const char* key, void* user)
         field = m->id, cap = sizeof m->id;
     } else if (strcmp(key, "version") == 0) {
         field = m->version, cap = sizeof m->version;
+    } else if (strcmp(key, "name") == 0) {
+        field = m->name, cap = sizeof m->name;
     } else if (strcmp(key, "entry") == 0) {
         field = m->entry, cap = sizeof m->entry;
     } else if (strcmp(key, "netplay") == 0) {
@@ -509,6 +515,8 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
 #define DOC_DEPENDS "manifest#dependencies"
 #define DOC_NETPLAY "manifest#what-counts-for-netplay"
 #define DOC_API "writing-mods#mods-that-build-on-each-other"
+#define DOC_SCREENS "screens"
+#define DOC_SETTINGS "settings"
 
 /* The reason, then the link, in one line. */
 static void with_link(char* out, size_t size, const char* doc, const char* fmt, va_list ap)
@@ -636,6 +644,32 @@ static void check_records(mod* m)
             }
             break;
         }
+        case TGG_KIND_CONTENT: {
+            const char* colon = strchr(d->symbol, ':');
+            if (strncmp(d->symbol, "screen:", 7) != 0 || colon == NULL || !valid_id(colon + 1)) {
+                refuse_at(m, DOC_SCREENS, "declares content \"%s\", which isn't a screen with a valid id",
+                    d->symbol);
+            }
+            for (int e = 0; e < i; e++) {
+                if (m->records[e].kind == TGG_KIND_CONTENT &&
+                    strcmp(m->records[e].symbol, d->symbol) == 0) {
+                    refuse_at(m, DOC_SCREENS, "declares %s twice", d->symbol);
+                }
+            }
+            break;
+        }
+        case TGG_KIND_SETTING:
+            if (!valid_id(d->symbol)) {
+                refuse_at(m, DOC_SETTINGS, "declares a setting with the key \"%s\"; keys use a-z, "
+                    "0-9, '.', '-' and '_'", d->symbol);
+            }
+            for (int e = 0; e < i; e++) {
+                if (m->records[e].kind == TGG_KIND_SETTING &&
+                    strcmp(m->records[e].symbol, d->symbol) == 0) {
+                    refuse_at(m, DOC_SETTINGS, "declares the setting %s twice", d->symbol);
+                }
+            }
+            break;
         case TGG_KIND_SYMBOL:
             if (tgg_game_symbol(d->symbol, &why) == NULL) {
                 refuse_at(m, DOC_STATICS, "can't find %s: it %s", d->symbol, why);
@@ -741,6 +775,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     snprintf(m->version, sizeof m->version, "%s", mf.version);
+    snprintf(m->name, sizeof m->name, "%s", mf.name);
     for (int i = 0; i < m->n_deps; i++) {
         if (!valid_id(m->deps[i].id) || in_range(m->deps[i].range, "0.0.0") < 0) {
             refuse_at(m, DOC_DEPENDS, "depends on \"%s\": \"%s\" isn't a version range", m->deps[i].id,
@@ -1257,8 +1292,13 @@ static int by_path(const void* a, const void* b)
 static char g_set_id[17];
 static char g_set_names[1024];
 
+static void hash_settings(tgg_sha256* s, int mod);
+
+/* Again whenever a counted mod's setting changes */
 static void compute_set_id(void)
 {
+    g_set_id[0] = '\0';
+    g_set_names[0] = '\0';
     int counted = 0;
     for (int i = 0; i < g_n_order; i++) {
         counted += g_mods[g_order[i]].counted;
@@ -1282,6 +1322,7 @@ static void compute_set_id(void)
         tgg_sha256_update(&s, m->id, strlen(m->id) + 1);
         tgg_sha256_update(&s, m->version, strlen(m->version) + 1);
         tgg_sha256_update(&s, m->lib_sha256, sizeof m->lib_sha256);
+        hash_settings(&s, g_order[i]);
     }
     qsort(g_files, (size_t) g_n_files, sizeof *g_files, by_path);
     for (int i = 0; i < g_n_files; i++) {
@@ -1343,4 +1384,416 @@ void tgg_mods_allow_skip(bool allow)
 void tgg_mods_set_skip(int mod)
 {
     tgg_skipped_mod = mod;
+}
+
+/* ---- Records the host reads -------------------------------------------------- */
+
+void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user)
+{
+    for (int i = 0; i < g_n_order; i++) {
+        const mod* m = &g_mods[g_order[i]];
+        for (int r = 0; r < m->n_records && m->live != NULL; r++) {
+            if (m->live[r].kind == kind) {
+                fn(g_order[i], m->live[r].symbol, m->live[r].fn, user);
+            }
+        }
+    }
+}
+
+int tgg_mods_index(const char* id)
+{
+    for (int i = 0; i < g_n_mods; i++) {
+        if (strcmp(g_mods[i].id, id) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+const char* tgg_mods_name(int i)
+{
+    return g_mods[i].name[0] != '\0' ? g_mods[i].name : g_mods[i].id;
+}
+
+/* ---- Settings ----------------------------------------------------------------
+ * Every accepted mod's TGG_SETTING_* records, in load order. A setting's
+ * variable holds its value; `saved` is what settings.json holds for it (the
+ * value to go back to when a change is refused). The file keeps the
+ * settings of mods that aren't loaded as it found them. */
+
+typedef struct setting {
+    int mod;
+    const char* key;
+    const tgg_setting* desc;
+    int saved_int;
+    char* saved_text;
+} setting;
+
+static setting* g_settings;
+static int g_n_settings;
+static char* g_settings_path;
+
+typedef struct kept_object {
+    char id[TGG_ID_MAX + 1];
+    char* text; /* the object's JSON, as the file had it */
+} kept_object;
+static kept_object* g_kept;
+static int g_n_kept;
+
+static int clamp_setting(const tgg_setting* d, int v)
+{
+    switch (d->kind) {
+    case TGG_SETTING_KIND_BOOL:
+        return v != 0;
+    case TGG_SETTING_KIND_INT:
+        return v < d->min || v > d->max ? d->def : v;
+    case TGG_SETTING_KIND_CHOICE:
+        return v < 0 || v >= d->n_choices ? d->def : v;
+    default:
+        return v;
+    }
+}
+
+/* Sets a setting from text, as settings.json or TGG_SET give it: a number, a
+ * choice's text or index, true or false, or a string */
+static void set_from_text(setting* s, const char* text)
+{
+    const tgg_setting* d = s->desc;
+    if (d->kind == TGG_SETTING_KIND_TEXT) {
+        snprintf((char*) d->var, d->size, "%s", text);
+        return;
+    }
+    int v;
+    char* end;
+    if (equal_nocase(text, "true") || equal_nocase(text, "on") || equal_nocase(text, "yes")) {
+        v = 1;
+    } else if (equal_nocase(text, "false") || equal_nocase(text, "off") ||
+               equal_nocase(text, "no")) {
+        v = 0;
+    } else {
+        v = (int) strtol(text, &end, 10);
+        if (*end != '\0' || end == text) {
+            v = -1;
+            for (int c = 0; d->kind == TGG_SETTING_KIND_CHOICE && c < d->n_choices; c++) {
+                if (equal_nocase(d->choices[c], text)) {
+                    v = c;
+                }
+            }
+            if (v < 0) {
+                tgg_mods_log("%s: setting %s can't be \"%s\"; it stays %d (see %s/%s)",
+                    g_mods[s->mod].id, s->key, text, *(int*) d->var, tgg_game_docs_url, DOC_SETTINGS);
+                return;
+            }
+        }
+    }
+    const int c = clamp_setting(d, v);
+    if (c != v) {
+        tgg_mods_log("%s: setting %s can't be %d; it's %d (see %s/%s)", g_mods[s->mod].id,
+            s->key, v, c, tgg_game_docs_url, DOC_SETTINGS);
+    }
+    *(int*) d->var = c;
+}
+
+static void remember_saved(setting* s)
+{
+    if (s->desc->kind == TGG_SETTING_KIND_TEXT) {
+        free(s->saved_text);
+        s->saved_text = xstrdup((const char*) s->desc->var);
+    } else {
+        s->saved_int = *(int*) s->desc->var;
+    }
+}
+
+static setting* find_setting(int mod, const char* key)
+{
+    for (int i = 0; i < g_n_settings; i++) {
+        if (g_settings[i].mod == mod && strcmp(g_settings[i].key, key) == 0) {
+            return &g_settings[i];
+        }
+    }
+    return NULL;
+}
+
+static void collect_setting(int mod, const char* symbol, const void* fn, void* user)
+{
+    (void) user;
+    g_settings = xrealloc(g_settings, (size_t) (g_n_settings + 1) * sizeof *g_settings);
+    setting* s = &g_settings[g_n_settings++];
+    memset(s, 0, sizeof *s);
+    s->mod = mod;
+    s->key = symbol;
+    s->desc = fn;
+    if (s->desc->kind == TGG_SETTING_KIND_TEXT) {
+        snprintf((char*) s->desc->var, s->desc->size, "%s",
+            s->desc->def_text != NULL ? s->desc->def_text : "");
+    } else {
+        *(int*) s->desc->var = clamp_setting(s->desc, s->desc->def);
+    }
+}
+
+typedef struct {
+    int mod;
+} mod_object;
+
+static int setting_field(json* j, const char* key, void* user)
+{
+    const int mod = ((const mod_object*) user)->mod;
+    setting* s = find_setting(mod, key);
+    if (s == NULL) {
+        return 1;
+    }
+    char text[1024];
+    if (j->p < j->end && *j->p == '"') {
+        if (json_string(j, text, sizeof text) != 0) {
+            return -1;
+        }
+    } else {
+        const char* start = j->p;
+        if (json_skip(j) != 0) {
+            return -1;
+        }
+        const size_t n = (size_t) (j->p - start) < sizeof text - 1 ? (size_t) (j->p - start)
+                                                                     : sizeof text - 1;
+        memcpy(text, start, n);
+        text[n] = '\0';
+    }
+    set_from_text(s, text);
+    return 0;
+}
+
+static int file_field(json* j, const char* key, void* user)
+{
+    (void) user;
+    int mod = -1;
+    for (int i = 0; i < g_n_order; i++) {
+        if (strcmp(g_mods[g_order[i]].id, key) == 0) {
+            mod = g_order[i];
+        }
+    }
+    if (mod < 0) {
+        /* Kept as it is, for when the mod is back */
+        const char* start = j->p;
+        if (json_skip(j) != 0) {
+            return -1;
+        }
+        g_kept = xrealloc(g_kept, (size_t) (g_n_kept + 1) * sizeof *g_kept);
+        snprintf(g_kept[g_n_kept].id, sizeof g_kept[g_n_kept].id, "%s", key);
+        g_kept[g_n_kept].text = xrealloc(NULL, (size_t) (j->p - start) + 1);
+        memcpy(g_kept[g_n_kept].text, start, (size_t) (j->p - start));
+        g_kept[g_n_kept].text[j->p - start] = '\0';
+        g_n_kept++;
+        return 0;
+    }
+    mod_object o = { mod };
+    return json_object(j, setting_field, &o);
+}
+
+/* TGG_SET="<mod id>:<key>=<value>;...": values for this run only */
+static void apply_env(void)
+{
+    const char* env = getenv("TGG_SET");
+    if (env == NULL) {
+        return;
+    }
+    char* list = xstrdup(env);
+    char* save = NULL;
+    for (char* item = strtok_r(list, ";\n", &save); item != NULL; item = strtok_r(NULL, ";\n", &save)) {
+        char* colon = strchr(item, ':');
+        char* eq = colon != NULL ? strchr(colon, '=') : NULL;
+        if (colon == NULL || eq == NULL) {
+            tgg_mods_log("TGG_SET: can't read \"%s\"; want <mod id>:<key>=<value>", item);
+            continue;
+        }
+        *colon = '\0';
+        *eq = '\0';
+        const int mod = tgg_mods_index(item);
+        setting* s = mod >= 0 ? find_setting(mod, colon + 1) : NULL;
+        if (s == NULL) {
+            tgg_mods_log("TGG_SET: %s has no setting %s", item, colon + 1);
+            continue;
+        }
+        set_from_text(s, eq + 1);
+    }
+    free(list);
+}
+
+void tgg_mods_settings_load(const char* path)
+{
+    g_settings_path = xstrdup(path);
+    tgg_mods_each_record(TGG_KIND_SETTING, collect_setting, NULL);
+    size_t size = 0;
+    uint8_t* data = read_file(path, 1024 * 1024, &size);
+    if (data != NULL) {
+        json j = { (const char*) data, (const char*) data + size };
+        if (json_object(&j, file_field, NULL) != 0) {
+            tgg_mods_log("%s isn't valid JSON; the settings in it are left as they were "
+                "until a setting changes", path);
+        }
+        free(data);
+    }
+    for (int i = 0; i < g_n_settings; i++) {
+        remember_saved(&g_settings[i]);
+    }
+    apply_env();
+}
+
+static void write_json_string(FILE* f, const char* s)
+{
+    fputc('"', f);
+    for (; *s != '\0'; s++) {
+        if (*s == '"' || *s == '\\') {
+            fprintf(f, "\\%c", *s);
+        } else if ((unsigned char) *s < 0x20) {
+            fprintf(f, "\\u%04x", (unsigned char) *s);
+        } else {
+            fputc(*s, f);
+        }
+    }
+    fputc('"', f);
+}
+
+static int save_settings(void)
+{
+    if (g_settings_path == NULL) {
+        return -1;
+    }
+    char* tmp = xasprintf("%s.tmp", g_settings_path);
+    FILE* f = fopen(tmp, "w");
+    if (f == NULL) {
+        tgg_mods_log("can't write %s", tmp);
+        free(tmp);
+        return -1;
+    }
+    fprintf(f, "{");
+    int first_mod = 1;
+    for (int i = 0; i < g_n_order; i++) {
+        const int mod = g_order[i];
+        int first = 1;
+        for (int k = 0; k < g_n_settings; k++) {
+            const setting* s = &g_settings[k];
+            if (s->mod != mod) {
+                continue;
+            }
+            if (first) {
+                fprintf(f, "%s\n  ", first_mod ? "" : ",");
+                write_json_string(f, g_mods[mod].id);
+                fprintf(f, ": {");
+                first_mod = 0;
+            }
+            fprintf(f, "%s\n    ", first ? "" : ",");
+            write_json_string(f, s->key);
+            fprintf(f, ": ");
+            const tgg_setting* d = s->desc;
+            switch (d->kind) {
+            case TGG_SETTING_KIND_TEXT:
+                write_json_string(f, s->saved_text != NULL ? s->saved_text : "");
+                break;
+            case TGG_SETTING_KIND_CHOICE:
+                write_json_string(f, d->choices[s->saved_int]);
+                break;
+            case TGG_SETTING_KIND_BOOL:
+                fprintf(f, "%s", s->saved_int ? "true" : "false");
+                break;
+            default:
+                fprintf(f, "%d", s->saved_int);
+                break;
+            }
+            first = 0;
+        }
+        if (!first) {
+            fprintf(f, "\n  }");
+        }
+    }
+    for (int i = 0; i < g_n_kept; i++) {
+        fprintf(f, "%s\n  ", first_mod ? "" : ",");
+        write_json_string(f, g_kept[i].id);
+        fprintf(f, ": %s", g_kept[i].text);
+        first_mod = 0;
+    }
+    fprintf(f, "\n}\n");
+    const int failed = fclose(f) != 0;
+#ifdef _WIN32
+    remove(g_settings_path);
+#endif
+    if (failed || rename(tmp, g_settings_path) != 0) {
+        tgg_mods_log("can't write %s", g_settings_path);
+        remove(tmp);
+        free(tmp);
+        return -1;
+    }
+    free(tmp);
+    return 0;
+}
+
+static void hash_settings(tgg_sha256* s, int mod)
+{
+    for (int i = 0; i < g_n_settings; i++) {
+        const setting* st = &g_settings[i];
+        if (st->mod != mod) {
+            continue;
+        }
+        char value[1100];
+        if (st->desc->kind == TGG_SETTING_KIND_TEXT) {
+            snprintf(value, sizeof value, "%s=%s", st->key, (const char*) st->desc->var);
+        } else {
+            snprintf(value, sizeof value, "%s=%d", st->key, *(const int*) st->desc->var);
+        }
+        tgg_sha256_update(s, value, strlen(value) + 1);
+    }
+}
+
+int tgg_mods_settings_count(void)
+{
+    return g_n_settings;
+}
+
+const tgg_setting* tgg_mods_setting(int i, int* mod, const char** key)
+{
+    if (i < 0 || i >= g_n_settings) {
+        return NULL;
+    }
+    *mod = g_settings[i].mod;
+    *key = g_settings[i].key;
+    return g_settings[i].desc;
+}
+
+/* The variable of setting i changed: checked, saved, and the mod-set id
+ * again when its mod counts */
+int tgg_mods_setting_changed(int i)
+{
+    if (i < 0 || i >= g_n_settings) {
+        return -1;
+    }
+    setting* s = &g_settings[i];
+    const tgg_setting* d = s->desc;
+    if (tgg_in_match()) {
+        if (d->kind == TGG_SETTING_KIND_TEXT) {
+            snprintf((char*) d->var, d->size, "%s", s->saved_text != NULL ? s->saved_text : "");
+        } else {
+            *(int*) d->var = s->saved_int;
+        }
+        return -1;
+    }
+    if (d->kind == TGG_SETTING_KIND_TEXT) {
+        ((char*) d->var)[d->size - 1] = '\0';
+    } else {
+        *(int*) d->var = clamp_setting(d, *(int*) d->var);
+    }
+    remember_saved(s);
+    const int rc = save_settings();
+    if (g_mods[s->mod].counted) {
+        compute_set_id();
+    }
+    return rc;
+}
+
+int tgg_setting_store_(const void* self, const void* var)
+{
+    const mod* m = mod_at(self);
+    for (int i = 0; m != NULL && i < g_n_settings; i++) {
+        if (&g_mods[g_settings[i].mod] == m && g_settings[i].desc->var == var) {
+            return tgg_mods_setting_changed(i);
+        }
+    }
+    return -1;
 }

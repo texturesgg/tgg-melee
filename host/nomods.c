@@ -67,3 +67,35 @@ void tgg_mods_set_skip(int mod)
 {
     (void) mod;
 }
+
+void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user)
+{
+    (void) kind;
+    (void) fn;
+    (void) user;
+}
+
+const char* tgg_mods_name(int mod)
+{
+    (void) mod;
+    return NULL;
+}
+
+int tgg_mods_settings_count(void)
+{
+    return 0;
+}
+
+const tgg_setting* tgg_mods_setting(int i, int* mod, const char** key)
+{
+    (void) i;
+    (void) mod;
+    (void) key;
+    return NULL;
+}
+
+int tgg_mods_setting_changed(int i)
+{
+    (void) i;
+    return -1;
+}

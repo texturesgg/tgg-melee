@@ -225,6 +225,9 @@ bool host_unpaced(void)
 void VIWaitForRetrace(void)
 {
     stats_frame_end();
+    /* The viewer's input, then the shown screen, then the frame event */
+    host_viewer_input_update();
+    host_screens_frame();
     tgg_emit_frame();
     if (in_frame) {
         aurora_end_frame();

@@ -128,6 +128,8 @@ const char* host_pack_path(void);
 const char* host_mods_dir(void);
 /* $TGG_CACHE_DIR, else tgg-melee in $XDG_CACHE_HOME or ~/.cache */
 const char* host_cache_dir(void);
+/* settings.json in the data directory (mods' settings, tgg/settings.h) */
+const char* host_settings_path(void);
 /* mkdir -p */
 bool host_mkdirs(const char* path);
 /* mkdir -p of the directory a file goes in */
@@ -180,6 +182,44 @@ void host_archives_tick(unsigned keep);
  * go of, and the ones it uses again are kept. */
 void host_archives_restore_begin(void);
 void host_archives_restore_end(void);
+/* A disc file's archive, converted and parsed into memory the port keeps for
+ * good: outside the game's heaps and the state rollback saves, for the
+ * port's own drawing (draw.c). NULL if the disc has no such archive. */
+struct HSD_Archive;
+struct HSD_Archive* host_archive_private(const char* disc_path);
+
+/* draw.c */
+/* Draws the port's screens and runs the hud_draw event, over the scene just
+ * drawn (gmscene.c) */
+void host_hud_draw(void);
+
+/* input.c */
+/* Reads the viewer's controllers and keyboard for the frame event */
+void host_viewer_input_update(void);
+
+/* screen.c */
+/* Each displayed frame, before the frame event: the shown screen's frame
+ * function, and the port's own requests */
+void host_screens_frame(void);
+/* In hud_draw: the shown screen's draw function, and the main menu's hint */
+void host_screens_draw(void);
+/* The screen mode's scene (gmscdata.c): the menus' background, under the
+ * screen the mods draw */
+void host_screen_scene_enter(void* data);
+void host_screen_scene_exit(void* data);
+/* The screen mode's match: the setup a screen asked for, and its exit */
+struct GameModeState;
+struct StartMeleeData;
+struct MatchExitInfo;
+extern struct StartMeleeData host_screen_start;
+extern struct MatchExitInfo host_screen_exit;
+void host_screen_match_enter(struct GameModeState* state);
+void host_screen_match_exit(struct GameModeState* state);
+/* As VS mode enters a match (gmvsmelee.c): a screen's match in place of the
+ * saved rules, once */
+void host_screen_match_rules(struct StartMeleeData* start);
+/* The main menu's top level is showing (mnmain.c), for its hint */
+void host_main_menu_top(void);
 
 /* mods.c */
 /* Loads the mods: reads their manifests and records, converts their

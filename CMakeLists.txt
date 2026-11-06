@@ -249,6 +249,9 @@ add_executable(tgg-melee
     host/boot.c
     host/control.c
     host/disc.c
+    host/draw.c
+    host/files.c
+    host/input.c
     host/dol.c
     host/input_script.c
     host/main.c
@@ -257,6 +260,7 @@ add_executable(tgg-melee
     host/paths.c
     host/replay.c
     host/rollback.c
+    host/screen.c
     host/sdk/audio.c
     host/sdk/clock.cpp
     host/sdk/gx.cpp
@@ -348,7 +352,12 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     EXPORTS tgg_boot_match tgg_match_from_console tgg_pause tgg_paused tgg_step
         tgg_set_speed tgg_speed tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
         tgg_rollback_confirm tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names
-        tgg_game_build)
+        tgg_game_build tgg_draw_bounds tgg_draw_rect tgg_draw_text tgg_text_width
+        tgg_text_fit tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
+        tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down
+        tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown
+        tgg_screen_play_match tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix
+        tgg_slippi_folders tgg_data_dir tgg_setting_store_)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)

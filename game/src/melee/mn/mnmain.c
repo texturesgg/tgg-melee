@@ -23,6 +23,9 @@
 #include "mnsoundtest.h"
 #include "mnvibration.h"
 #include "types.h"
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 #include <dolphin/pad.h>
 #include <melee/gm/gm_unsplit.h>
 #include <melee/gm/gmevent.h>
@@ -2664,6 +2667,16 @@ void mn_8022DB10(HSD_GObj* gp)
     selection_count = mn_803EB6B0[MENU_KIND_MAIN].selection_count & 0xFF;
     buttons = mn_80229624(4);
     mf->buttons = buttons;
+#ifdef TARGET_PC
+    /* Y opens the port's Mods page (host/screen.c) */
+    host_main_menu_top();
+    if (buttons & MenuInput_YButton) {
+        sfxForward();
+        mn_804D6BC8.cooldown = 5;
+        mn_80229860(GM_TGG_SCREEN);
+        return;
+    }
+#endif
     if (buttons & MenuInput_Confirm) {
         mn_804D6BC8.cooldown = 5;
         mf->entering_menu = 1;

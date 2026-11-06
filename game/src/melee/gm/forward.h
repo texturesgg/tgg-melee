@@ -139,6 +139,13 @@ typedef enum GameSceneKind {
     /* +2D */ GS_COUNT
 } GameSceneKind;
 
+#ifdef TARGET_PC
+/// The port's mode and scene for mods' screens (host/screen.c), numbered
+/// past the game's own so the tables' GM_COUNT and GS_COUNT ends still hold
+#define GM_TGG_SCREEN (GM_COUNT + 1)
+#define GS_TGG_SCREEN (GS_COUNT + 1)
+#endif
+
 typedef enum MatchOutcome {
     /* 0 */ OUTCOME_NONE, ///< Match in progress, or no match played since boot
     /* 1 */ OUTCOME_TIMEOUT,

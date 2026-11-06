@@ -58,6 +58,10 @@
 #include <melee/vi/vi0601.h>
 #include <melee/vi/vi0801.h>
 #include <melee/vi/vi1101.h>
+#ifdef TARGET_PC
+#include <host.h>
+#include <melee/lb/forward.h>
+#endif
 #include <melee/vi/vi1201v1.h>
 #include <melee/vi/vi1201v2.h>
 #include <melee/vi/vi1202.h>
@@ -371,6 +375,15 @@ static GameScene scenes[] = {
         gm_Scene_CameraVs_OnExit,
         NULL,
     },
+#ifdef TARGET_PC
+    {
+        GS_TGG_SCREEN,
+        NULL,
+        host_screen_scene_enter,
+        host_screen_scene_exit,
+        NULL,
+    },
+#endif
     {
         GS_COUNT,
         NULL,
@@ -379,6 +392,38 @@ static GameScene scenes[] = {
         NULL,
     },
 };
+
+#ifdef TARGET_PC
+/// Mods' screens (host/screen.c): the screen, then the matches it starts,
+/// after which the screen comes back
+static GameModeState host_screen_states[] = {
+    {
+        0,
+        lbDvdPreload_2,
+        0,
+        NULL,
+        NULL,
+        {
+            GS_TGG_SCREEN,
+            NULL,
+            NULL,
+        },
+    },
+    {
+        1,
+        3,
+        0,
+        host_screen_match_enter,
+        host_screen_match_exit,
+        {
+            GS_VS,
+            &host_screen_start,
+            &host_screen_exit,
+        },
+    },
+    { -1 },
+};
+#endif
 
 static GameMode modes[] = {
     {
@@ -741,6 +786,16 @@ static GameMode modes[] = {
         gm_Mode_SingleButtonVs_OnInit,
         gm_Mode_SingleButtonVs_States,
     },
+#ifdef TARGET_PC
+    {
+        false,
+        GM_TGG_SCREEN,
+        NULL,
+        NULL,
+        NULL,
+        host_screen_states,
+    },
+#endif
     {
         false,
         GM_COUNT,

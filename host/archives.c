@@ -303,8 +303,15 @@ void host_archives_each(void (*fn)(uint8_t* copy, size_t size, void* user),
     }
 }
 
+/* While host_archive_private parses its own copy, the copy is already native */
+static const u8* private_native;
+
 u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
 {
+    if (src != NULL && src == private_native) {
+        *native_size = size;
+        return (u8*) src;
+    }
     uint64_t key = hash(src, size);
     const Pack* pack = NULL;
     const PackEntry* entry = NULL;
@@ -336,6 +343,45 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
     remember(src, copy, bytes);
     *native_size = bytes;
     return copy;
+}
+
+HSD_Archive* host_archive_private(const char* disc_path)
+{
+    size_t size = 0;
+    uint8_t* bytes = host_disc_read(disc_path, &size);
+    if (bytes == NULL) {
+        return NULL;
+    }
+    const uint64_t key = hash(bytes, size);
+    const Pack* pack = NULL;
+    const PackEntry* entry = NULL;
+    for (size_t i = pack_count; i > 0 && entry == NULL; i--) {
+        pack = &packs[i - 1];
+        entry = find_in(pack, key, (uint32_t) size);
+    }
+    free(bytes);
+    if (entry == NULL) {
+        return NULL;
+    }
+    /* Memory of the port's own: the game never frees it, and rollback
+     * neither watches nor restores it */
+    uint8_t* copy = host_aligned_alloc(32, (size_t) entry->native_size);
+    HSD_Archive* archive = calloc(1, sizeof *archive);
+    if (copy == NULL || archive == NULL) {
+        host_aligned_free(copy);
+        free(archive);
+        return NULL;
+    }
+    memcpy(copy, pack->base + entry->offset, (size_t) entry->native_size);
+    private_native = copy;
+    const s32 parsed = HSD_ArchiveParse(archive, copy, (size_t) entry->native_size);
+    private_native = NULL;
+    if (parsed != 0) {
+        host_aligned_free(copy);
+        free(archive);
+        return NULL;
+    }
+    return archive;
 }
 
 /* Building the vanilla pack */

@@ -94,7 +94,12 @@ enum tgg_decl_kind {
     TGG_KIND_STATE = 9,
     /* An event subscription (tgg/events.h); symbol is the event's name. */
     TGG_KIND_EVENT = 10,
-    /* 11 and 12 are content and settings. */
+    /* Content the mod adds; symbol is "<kind>:<id>" ("screen:browser", a
+     * tgg/screen.h screen), fn points at its description. */
+    TGG_KIND_CONTENT = 11,
+    /* A setting (tgg/settings.h); symbol is its key, fn points at its
+     * tgg_setting. */
+    TGG_KIND_SETTING = 12,
     /* The function TGG_INIT names. */
     TGG_KIND_INIT = 13,
     /* The API version the mod was built against, "major.minor". */

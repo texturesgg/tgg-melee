@@ -168,6 +168,9 @@ typedef struct tgg_advance {
     X(PRESENT, advance, (tgg_advance* adv), (adv))                             \
     /* The game is about to exit. */                                          \
     X(PRESENT, quit, (void), ())                                               \
+    /* Each displayed frame, after the scene is drawn: draw over it with      \
+     * tgg/draw.h, in every scene. */                                          \
+    X(PRESENT, hud_draw, (void), ())                                           \
     /* A match's setup starts, before the stage and the players draw from    \
      * the RNG. */                                                             \
     X(SIM, match_setup, (const StartMeleeData* data), (data))                  \
@@ -241,6 +244,14 @@ typedef void tgg_event_advance_fn(tgg_advance* adv);
  * say goodbye; keep it short. Not called on a crash.
  * See https://textures.gg/docs/mods/latest/events#quit */
 typedef void tgg_event_quit_fn(void);
+
+/** Event `hud_draw` (PRESENT): each displayed frame, after the scene is drawn
+ * and before it is shown, in every scene. The tgg/draw.h calls work here:
+ * rectangles, text in the game's font and the game's images, in the 640x480
+ * screen. Subscribers draw in load order, so a later mod draws over an
+ * earlier one. Nothing drawn is part of the game's state.
+ * See https://textures.gg/docs/mods/latest/drawing */
+typedef void tgg_event_hud_draw_fn(void);
 
 /** Event `match_setup` (SIM): a match's setup starts (the matches match_start
  * reports), before the stage and the players draw from the game's RNG. Set

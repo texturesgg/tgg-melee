@@ -184,3 +184,26 @@ bool host_mkdirs(const char* path)
     free(copy);
     return ok;
 }
+
+/* tgg/files.h: the data folder, without its trailing '/' */
+const char* tgg_data_dir(void)
+{
+    static char* path;
+    if (path == NULL) {
+        path = data_path("");
+        const size_t n = strlen(path);
+        if (n > 1 && path[n - 1] == '/') {
+            path[n - 1] = '\0';
+        }
+    }
+    return path;
+}
+
+const char* host_settings_path(void)
+{
+    static char* path;
+    if (path == NULL) {
+        path = data_path("settings.json");
+    }
+    return path;
+}

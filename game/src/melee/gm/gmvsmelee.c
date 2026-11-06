@@ -114,28 +114,18 @@ void gmVsMelee_ResetKOCounts(void)
 }
 
 #ifdef TARGET_PC
-/// A match a mod (tgg_boot_match) or TGG_BOOT_MATCH asked for goes straight
-/// from the boot into VS mode, which loads it here as the character and
-/// stage selects would leave it and enters the match (host/boot.c).
-static void gmVsMelee_BootMatch(void)
+/// Loads a match's fighters, stage and sound banks as the character and
+/// stage selects leave them, for a match that skips them: a boot match, or
+/// one a mod's screen starts (host/screen.c).
+void gmVsMelee_PreloadMatch(const StartMeleeData* start)
 {
-    static bool booted;
-    const StartMeleeData* boot = host_boot_match();
-    VsModeData* vs = gmVsMelee_GetVsData();
     u64 mask = 0;
     struct GameCache* cache;
     ssize_t i;
 
-    if (boot == NULL || booted) {
-        return;
-    }
-    booted = true;
-    vs->start = *boot;
-
-    /* What the character and stage selects do when they leave */
     cache = &lbDvd_GetPreloadCacheScene()->game_cache;
     for (i = 0; i < 4; i++) {
-        const struct PlayerInitData* player = &vs->start.players[i];
+        const struct PlayerInitData* player = &start->players[i];
         CharacterKind ckind =
             player->slot_type != Gm_PKind_NA ? player->ckind : ChKind_None;
         mask |= lbAudioAx_80026E84(ckind);
@@ -145,12 +135,28 @@ static void gmVsMelee_BootMatch(void)
     lbAudioAx_80026F2C(20);
     lbAudioAx_8002702C(4, mask);
     lbAudioAx_80027168();
-    cache->stkind = vs->start.rules.stkind;
+    cache->stkind = start->rules.stkind;
     lbDvd_80018254();
     lbAudioAx_80026F2C(24);
-    lbAudioAx_8002702C(8, lbAudioAx_80026EBC(vs->start.rules.stkind));
+    lbAudioAx_8002702C(8, lbAudioAx_80026EBC(start->rules.stkind));
     lbAudioAx_80027168();
+}
 
+/// A match a mod (tgg_boot_match) or TGG_BOOT_MATCH asked for goes straight
+/// from the boot into VS mode, which loads it here as the character and
+/// stage selects would leave it and enters the match (host/boot.c).
+static void gmVsMelee_BootMatch(void)
+{
+    static bool booted;
+    const StartMeleeData* boot = host_boot_match();
+    VsModeData* vs = gmVsMelee_GetVsData();
+
+    if (boot == NULL || booted) {
+        return;
+    }
+    booted = true;
+    vs->start = *boot;
+    gmVsMelee_PreloadMatch(&vs->start);
     gm_SetGameModeStateId(gmVsMode_State_Vs);
 }
 #endif
@@ -227,6 +233,7 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
 #ifdef TARGET_PC
     host_vs_rules(&vs->start);
     host_boot_rules(&vs->start);
+    host_screen_match_rules(&vs->start);
 #endif
     start->rules = vs->start.rules;
 
