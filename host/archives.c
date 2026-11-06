@@ -248,7 +248,15 @@ static void add_archive(void* user, const char* name, uint64_t key,
                         uint32_t disc_size, const uint8_t* native,
                         size_t native_size, const TggQuality* quality)
 {
-    (void) quality;
+    /* A typed object running into a command script means the type is longer
+     * than its data: the script's first words were converted as that type's
+     * fields, and the game will read nonsense commands from them */
+    if (quality->overlaps != 0) {
+        fprintf(stderr,
+                "archives: %s: %llu objects run into a script; a type is longer than "
+                "its data (game/tools/dat-cli convert says which)\n",
+                name, (unsigned long long) quality->overlaps);
+    }
     tgg_pack_add(user, name, key, disc_size, native, native_size);
 }
 
