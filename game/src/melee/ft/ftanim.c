@@ -571,9 +571,9 @@ float ftAnim_8006F3DC(Fighter_GObj* fighter_gobj)
         return lbGetJObjCurrFrame(fp->x8AC_animSkeleton);
     }
 #ifdef TARGET_PC
-    // Console returns whatever float register is left when no part has an
-    // aobj
-    return 0.0F;
+    // Console returns whatever is left in f1 when no part has an aobj: the
+    // last AObj ftAnim_8006E7B8 animated left it
+    return HSD_AObjLastF1;
 #endif
 }
 
