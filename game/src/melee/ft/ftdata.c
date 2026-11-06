@@ -1822,6 +1822,19 @@ FigaTree* ftData_80085E50(Fighter* arg0, int msid)
             if (temp_r3_2 != 0) {
                 temp_r3_3 = ftData_80086060(arg0);
                 if ((temp_r3_3 != NULL) && (temp_r3->x14 == temp_r3_3->x5A4)) {
+#ifdef TARGET_PC
+                    /* The copy goes to x59C, the primary animation's buffer.
+                     * When that already holds this animation, the console
+                     * copies the same bytes over it and both animations read
+                     * them. Parsing it again here would give x59C a new
+                     * native copy and free the one x590 (and Nana's running
+                     * animation) still reads, so share x590's instead. */
+                    if (temp_r3->x14 == arg0->x5A4 && arg0->x590 != NULL) {
+                        arg0->x598 = arg0->x590;
+                        arg0->x5A8 = temp_r3->x14;
+                        return arg0->x598;
+                    }
+#endif
                     memcpy(arg0->x59C, temp_r3_3->x59C, temp_r3->x8);
                     temp_r4 = arg0->x59C;
 #ifdef TARGET_PC
