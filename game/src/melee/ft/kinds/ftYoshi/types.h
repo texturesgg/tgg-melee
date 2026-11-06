@@ -71,7 +71,16 @@ typedef struct _ftYoshiAttributes { // x2D4 (fp->dat_attrs)
     float xE0;
     float xE4;
     float xE8;
-    u8 pad_xEC[0x114 - 0xEC];
+    float xEC;
+    float xF0;
+    float xF4;
+    float specialhi_base_angle;
+    float xFC;
+    float x100;
+    float x104;
+    float x108;
+    float x10C;
+    float x110;
     float x114;
     float x118;
     float x11C;
