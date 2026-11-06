@@ -97,6 +97,7 @@ static struct {
     int guess;   /* and its first runs guess the input */
     int hold_test; /* and it holds a frame now and then */
     int held;    /* this displayed frame ran no logic frame */
+    int ran;     /* this displayed frame ran a logic frame */
     int drawing_held;
     HostTrackSave* draw_save;
     HostState* draw_copy;
@@ -542,6 +543,15 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         frame_fn();
         return 1;
     }
+    if (rb.active && rb.ran) {
+        /* One logic frame per displayed frame: the game's drawing writes
+         * state the simulation reads, so every logic frame is drawn once, as
+         * on the console, however far behind the game runs. Behind, it runs
+         * slower rather than running several frames before one drawing; the
+         * other machine waits for it. */
+        HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
+        return 0;
+    }
     if (!rb.active) {
         /* The match's first frame */
         rb.active = 1;
@@ -612,6 +622,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
     host_archives_tick((unsigned) rb.window + 2);
     save_state(rb.frame);
     const int frame = rb.frame;
+    rb.ran = 1;
     unsigned before[HOST_IO_KINDS];
     host_io_counts(before);
     run(frame_fn, frame);
@@ -656,6 +667,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
 
 void host_draw_begin(void)
 {
+    rb.ran = 0;
     if (!rb.active || !rb.held) {
         return;
     }
