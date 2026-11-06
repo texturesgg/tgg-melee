@@ -4405,12 +4405,20 @@ bool mpLib_80054ED8(int line_id)
     return true;
 }
 
+/// The flags of line @p id. The console steps from line 0's flags by its
+/// 8-byte CollLine; a 64-bit CollLine is 16 bytes.
+#ifdef TARGET_PC
+#define LINE_FLAGS_AT(flags_base, id) (groundCollLine[id].flags)
+#else
+#define LINE_FLAGS_AT(flags_base, id) ((flags_base)[(id) * 2])
+#endif
+
 static inline int mpLineGetNextFrom(MapLine* line, const u32* flags_base)
 {
     int result = line->next_id1;
 
     if (result != -1) {
-        u32 flags = flags_base[result * 2];
+        u32 flags = LINE_FLAGS_AT(flags_base, result);
 
         if ((flags & LINE_FLAG_ENABLED) && !(flags & LINE_FLAG_HIDDEN)) {
             CollVtx* v1 = &groundCollVtx[line->v1_idx];
@@ -4430,7 +4438,7 @@ static inline int mpLineGetPrevFrom(MapLine* line, const u32* flags_base)
     int result = line->prev_id1;
 
     if (result != -1) {
-        u32 flags = flags_base[result * 2];
+        u32 flags = LINE_FLAGS_AT(flags_base, result);
 
         if ((flags & LINE_FLAG_ENABLED) && !(flags & LINE_FLAG_HIDDEN)) {
             CollVtx* v0 = &groundCollVtx[line->v0_idx];
@@ -4460,7 +4468,7 @@ bool mpLinesConnected(int start_id, int target_id)
 
     start_line = groundCollLine[start_id].inner;
     flags_base = &groundCollLine->flags;
-    kind = flags_base[start_id * 2] & LINE_FLAG_KIND;
+    kind = LINE_FLAGS_AT(flags_base, start_id) & LINE_FLAG_KIND;
     line_id = mpLineGetNextFrom(start_line, flags_base);
     while (line_id != -1 &&
            kind == (groundCollLine[line_id].flags & LINE_FLAG_KIND))
