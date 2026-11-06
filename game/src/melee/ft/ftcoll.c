@@ -2207,6 +2207,29 @@ struct DmgResult {
     /* 0x28 */ float damage;
 };
 
+#ifdef TARGET_PC
+/* Fighter's dmg holds two of them, as named fields */
+_Static_assert(offsetof(struct dmg, x1868_source) - offsetof(struct dmg, facing_dir_1) ==
+                   offsetof(struct DmgResult, source) &&
+               offsetof(struct dmg, x186c) - offsetof(struct dmg, facing_dir_1) ==
+                   offsetof(struct DmgResult, damage),
+               "fp->dmg.facing_dir_1 is a DmgResult");
+_Static_assert(offsetof(struct dmg, x187c) - offsetof(struct dmg, x1870) ==
+                       offsetof(struct DmgResult, kb) &&
+                   offsetof(struct dmg, x1880) - offsetof(struct dmg, x1870) ==
+                       offsetof(struct DmgResult, pos) &&
+                   offsetof(struct dmg, x188c) - offsetof(struct dmg, x1870) ==
+                       offsetof(struct DmgResult, element) &&
+                   offsetof(struct dmg, x1890) - offsetof(struct dmg, x1870) ==
+                       offsetof(struct DmgResult, sfx_severity) &&
+                   offsetof(struct dmg, x1894) - offsetof(struct dmg, x1870) ==
+                       offsetof(struct DmgResult, source) &&
+                   offsetof(struct dmg, x1898) - offsetof(struct dmg, x1870) ==
+                       offsetof(struct DmgResult, damage) &&
+                   offsetof(struct dmg, x1870) % _Alignof(struct DmgResult) == 0,
+               "fp->dmg.x1870 is a DmgResult");
+#endif
+
 struct ftColl_8007A06C_best_kb {
     float v;
 };
