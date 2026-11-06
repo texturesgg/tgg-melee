@@ -271,6 +271,9 @@ int host_rollback_final_frame(void);
 struct PADStatus;
 const struct PADStatus* host_rollback_rerun_report(void);
 void host_rollback_record_report(const struct PADStatus* report);
+/* TGG_ROLLBACK_TEST=<n>,guess, in a frame's first run: each port plays the
+ * frame before's input, and the re-runs the real one. */
+bool host_rollback_guessing(void);
 /* Prints the rollback summary, if rollback is on. */
 void host_rollback_report(void);
 

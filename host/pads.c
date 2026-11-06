@@ -68,6 +68,33 @@ void host_pads_read(void)
         read[port] = HSD_PadMasterStatus[port].button;
     }
     tgg_emit_pad_read(&pads);
+    if (host_rollback_guessing()) {
+        /* TGG_ROLLBACK_TEST=<n>,guess: a frame's first run plays each port's
+         * input of the frame before, as netplay guesses a remote player's,
+         * and the re-runs play the real one */
+        static HSD_PadStatus real_status[4];
+        static PADStatus real_raw[4];
+        for (int port = 0; port < 4; port++) {
+            const HSD_PadStatus status = HSD_PadMasterStatus[port];
+            const PADStatus raw = pads.raw[port];
+            HSD_PadMasterStatus[port].button = real_status[port].button;
+            HSD_PadMasterStatus[port].stickX = real_status[port].stickX;
+            HSD_PadMasterStatus[port].stickY = real_status[port].stickY;
+            HSD_PadMasterStatus[port].subStickX = real_status[port].subStickX;
+            HSD_PadMasterStatus[port].subStickY = real_status[port].subStickY;
+            HSD_PadMasterStatus[port].analogL = real_status[port].analogL;
+            HSD_PadMasterStatus[port].analogR = real_status[port].analogR;
+            HSD_PadMasterStatus[port].nml_stickX = real_status[port].nml_stickX;
+            HSD_PadMasterStatus[port].nml_stickY = real_status[port].nml_stickY;
+            HSD_PadMasterStatus[port].nml_subStickX = real_status[port].nml_subStickX;
+            HSD_PadMasterStatus[port].nml_subStickY = real_status[port].nml_subStickY;
+            HSD_PadMasterStatus[port].nml_analogL = real_status[port].nml_analogL;
+            HSD_PadMasterStatus[port].nml_analogR = real_status[port].nml_analogR;
+            pads.raw[port] = real_raw[port];
+            real_status[port] = status;
+            real_raw[port] = raw;
+        }
+    }
     for (int port = 0; port < 4; port++) {
         if (HSD_PadMasterStatus[port].button != read[port]) {
             redo_edges(&HSD_PadMasterStatus[port], count_before[port]);

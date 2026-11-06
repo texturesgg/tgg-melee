@@ -45,7 +45,10 @@
  * TGG_ROLLBACK_KEEP=<n> turns rollback on, keeping n frames, without a mod.
  * TGG_ROLLBACK_TEST=<n>: every frame of a match rolls back n frames and runs
  * them again with the same input, and each re-run's checksum is compared
- * with the frame's first run. It turns rollback on for n + 1 frames.
+ * with the frame's first run. It turns rollback on for n + 1 frames. With
+ * ",guess" (TGG_ROLLBACK_TEST=7,guess) a frame's first run plays each port's
+ * input of the frame before instead, as netplay guesses, and only the re-runs
+ * play the real input: the replay check then shows the corrections are whole.
  */
 #include <melee/gm/gmvs.h>
 #include <sysdolphin/baselib/controller.h>
@@ -82,6 +85,7 @@ typedef struct Sum {
 static struct {
     int window;  /* states kept; 0 is off */
     int test;    /* TGG_ROLLBACK_TEST */
+    int guess;   /* and its first runs guess the input */
     int active;  /* saving states in this match */
     int frame;   /* the frame being run, or the next to run */
     int request; /* the frame a mod asked to roll back to, or INT_MAX */
@@ -226,6 +230,11 @@ int host_rollback_final_frame(void)
     return rb.confirmed;
 }
 
+bool host_rollback_guessing(void)
+{
+    return rb.guess && rb.active && !tgg_resim();
+}
+
 bool host_rollback_enabled(void)
 {
     return rb.window != 0;
@@ -259,6 +268,7 @@ static void init(void)
     const char* test = getenv("TGG_ROLLBACK_TEST");
     if (test != NULL && atoi(test) > 0) {
         rb.test = atoi(test);
+        rb.guess = strstr(test, "guess") != NULL;
         if (rb.test > TGG_ROLLBACK_MAX - 1) {
             rb.test = TGG_ROLLBACK_MAX - 1;
         }
@@ -455,7 +465,7 @@ static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
         rb.rerun_report = NULL;
         host_pads_queue_load(&queue);
         rb.reruns++;
-        if (rb.test != 0) {
+        if (rb.test != 0 && !rb.guess) {
             compare_test(f);
         }
         if (leaving()) {
