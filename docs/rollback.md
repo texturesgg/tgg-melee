@@ -51,6 +51,10 @@ same on every machine and in every re-run:
   frame before it left, so those draws never reach the simulation.
 - **ARAM.** The game streams files into ARAM and copies them back as it needs them. Each copy
   into ARAM keeps what it overwrote, and a rollback puts that back.
+- **One logic frame per displayed frame.** The game's drawing writes a little state the
+  simulation reads, so each logic frame is drawn once, as on a console. A game running behind
+  runs slower instead of running several frames before one drawing (and faster than 1,
+  `tgg_set_speed` has no effect); the other machine waits for it.
 - **Drawing a held frame.** The game's drawing writes a little state the simulation reads
   (the camera, whether a fighter is on screen). A displayed frame that runs no logic frame
   (held, below) still draws, and what that drawing writes is put back after it, so holding a
