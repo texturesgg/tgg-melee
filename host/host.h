@@ -116,19 +116,47 @@ bool host_synctest_enabled(void);
 /* Prints the synctest summary, if it ran. */
 void host_synctest_report(void);
 
+/* boot.c */
+struct StartMeleeData;
+/* Reads TGG_BOOT_MATCH, if set, into the boot match; after the mods' init,
+ * so it wins over theirs. */
+void host_boot_match_env(void);
+/* Sets the boot match (tgg_boot_match is this from a mod); `by` names who
+ * asked, for the log. Only before the game starts. */
+void host_boot_match_set(const struct StartMeleeData* data, const char* by);
+/* The match to boot into, or NULL: the boot and memory card scenes and VS
+ * mode ask. */
+const struct StartMeleeData* host_boot_match(void);
+/* As VS mode enters a match: the boot match in place of the menus' setup
+ * and the saved rules, once. */
+void host_boot_rules(struct StartMeleeData* start);
+/* The TGG_VS_* rules, for matches started from the menus and TGG_BOOT_MATCH. */
+void host_vs_rules(struct StartMeleeData* start);
+
+/* control.c */
+/* The scene loop asks before it waits for the pad queue: -1 to run as
+ * usual, else the number of logic frames to run now (tgg_pause, tgg_step). */
+int host_frame_control(void);
+/* sdk/clock.cpp: the game clock's rate, tgg_set_speed's */
+void host_clock_set_scale(float scale);
+
+/* pads.c */
+/* Reads the controllers for a logic frame (lb_800198E0), then the replay
+ * check's inputs and the pad_read event. */
+void host_pads_read(void);
+
 /* replay.c */
 /* TGG_REPLAY=<file.slp>: plays a Slippi replay's match and compares each
  * frame with the console's (replay.c has the details). Reads the replay and
- * sets TGG_BOOT_MATCH; must run before the game boots. */
+ * sets the boot match, unless TGG_REPLAY_CHECK_ONLY=1 leaves the playback to
+ * a mod; must run before the game boots. */
 bool host_replay_open(void);
 bool host_replay_enabled(void);
-struct StartMeleeData;
-/* Sets the match's rules and players from the replay. */
-void host_replay_rules(struct StartMeleeData* start);
 /* As a VS match is set up: sets the RNG seed the replay's match started
  * with, before the stage and players draw from it. */
 void host_replay_match_setup(void);
-/* After the game reads its controllers: sets the replay's inputs. */
+/* After the game reads its controllers: compares the RNG seed and sets it
+ * and the replay's inputs (only compares it, checking only). */
 void host_replay_pad(void);
 /* After a logic frame: compares the fighters with the replay. */
 void host_replay_frame_end(void);

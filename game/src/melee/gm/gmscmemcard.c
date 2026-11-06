@@ -11,6 +11,7 @@
 #include <sysdolphin/baselib/controller.h>
 
 #ifdef TARGET_PC
+#include <host.h>
 #include <stdlib.h>
 #endif
 
@@ -349,9 +350,9 @@ void gm_Scene_MemCard_OnFrame(void)
         break;
     case 5:
 #ifdef TARGET_PC
-        // TGG_SKIP_INTRO answers "create game data?" with yes (off-screen
-        // runs on a new home have no one to press a button).
-        if (getenv("TGG_SKIP_INTRO") != NULL || getenv("TGG_BOOT_MATCH") != NULL) {
+        // TGG_SKIP_INTRO and a boot match answer "create game data?" with
+        // yes (off-screen runs on a new home have no one to press a button).
+        if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL) {
             gm_801AEE6C(0, 0xB, get_lang_val(0xB));
             enter_data.decision = 6;
             break;
@@ -380,7 +381,7 @@ void gm_Scene_MemCard_OnFrame(void)
     case 7:
 #ifdef TARGET_PC
         // ... and goes on once it is created.
-        if (getenv("TGG_SKIP_INTRO") != NULL || getenv("TGG_BOOT_MATCH") != NULL) {
+        if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL) {
             enter_data.unk8.unk0 = 1;
             enter_data.decision = 0x14;
             lbCardGame_SetCardStatus(0);

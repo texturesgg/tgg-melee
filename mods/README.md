@@ -6,6 +6,7 @@ works, for people changing it. To write mods, start with [docs/](../docs/README.
 ```text
 include/tgg/mod.h       the API mods are written against
 include/tgg/events.h    the events mods subscribe to
+include/tgg/control.h   what mods call to drive the game: boot match, frame control (host/boot.c, host/control.c)
 include/tgg/emit.h      how the port's own code emits events (not in the SDK)
 include/tgg/check.h     TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
 include/tgg/builtin.h   how a module is built into the executable (not in the SDK)

@@ -1,11 +1,5 @@
 #include "gmvsmelee.h"
 
-#ifdef TARGET_PC
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#endif
-
 #include <Runtime/platform.h>
 
 #include <melee/pl/forward.h>
@@ -120,131 +114,33 @@ void gmVsMelee_ResetKOCounts(void)
 }
 
 #ifdef TARGET_PC
-/// TGG_BOOT_MATCH=<p1>,<p2>,<stage>[,<p3>[,<p4>]] starts a VS match without
-/// the menus, as the character and stage selects would leave it, with the
-/// TGG_VS_* rules on top. A player is a character's name or CharacterKind
-/// number, and `:cpu` or `:cpu<level>` (1 to 9, default 9) makes it a CPU
-/// instead of a human on the controller of its number. `:c<n>` (0 to 5) picks
-/// costume n (costume 0 past the character's last), before or after `:cpu`.
-/// The stage is a StKind number, as for TGG_FORCE_STAGE.
-static const struct {
-    const char* name;
-    CharacterKind ckind;
-} boot_match_chars[] = {
-    { "captain", CKind_Captain }, { "falcon", CKind_Captain },
-    { "donkey", CKind_Donkey },   { "dk", CKind_Donkey },
-    { "fox", CKind_Fox },         { "gamewatch", CKind_GameWatch },
-    { "gw", CKind_GameWatch },    { "kirby", CKind_Kirby },
-    { "bowser", CKind_Koopa },    { "koopa", CKind_Koopa },
-    { "link", CKind_Link },       { "luigi", CKind_Luigi },
-    { "mario", CKind_Mario },     { "marth", CKind_Mars },
-    { "mewtwo", CKind_Mewtwo },   { "ness", CKind_Ness },
-    { "peach", CKind_Peach },     { "pikachu", CKind_Pikachu },
-    { "popo", CKind_PopoNana },   { "iceclimbers", CKind_PopoNana },
-    { "puff", CKind_Purin },      { "jigglypuff", CKind_Purin },
-    { "samus", CKind_Samus },     { "yoshi", CKind_Yoshi },
-    { "zelda", CKind_Zelda },     { "sheik", CKind_Seak },
-    { "falco", CKind_Falco },     { "younglink", CKind_CLink },
-    { "doc", CKind_DrMario },     { "drmario", CKind_DrMario },
-    { "roy", CKind_Emblem },      { "pichu", CKind_Pichu },
-    { "ganon", CKind_Ganon },     { "ganondorf", CKind_Ganon },
-};
-
-static bool gmVsMelee_ParseBootPlayer(const char* text,
-                                      struct PlayerInitData* player)
-{
-    char name[32];
-    const char* colon = strchr(text, ':');
-    size_t len = colon != NULL ? (size_t) (colon - text) : strlen(text);
-    size_t i;
-
-    if (len == 0 || len >= sizeof name) {
-        return false;
-    }
-    memcpy(name, text, len);
-    name[len] = '\0';
-    if (name[0] >= '0' && name[0] <= '9') {
-        player->ckind = atoi(name);
-        if (player->ckind >= CKind_Playable_Count) {
-            return false;
-        }
-    } else {
-        for (i = 0; i < sizeof boot_match_chars / sizeof *boot_match_chars; i++) {
-            if (strcmp(name, boot_match_chars[i].name) == 0) {
-                player->ckind = boot_match_chars[i].ckind;
-                break;
-            }
-        }
-        if (i == sizeof boot_match_chars / sizeof *boot_match_chars) {
-            return false;
-        }
-    }
-    player->slot_type = Gm_PKind_Human;
-    while (colon != NULL) {
-        if (strncmp(colon, ":cpu", 4) == 0) {
-            player->slot_type = Gm_PKind_Cpu;
-            player->cpu_level =
-                colon[4] != ':' && colon[4] != '\0' ? atoi(colon + 4) : 9;
-            if (player->cpu_level < 1 || player->cpu_level > 9) {
-                return false;
-            }
-        } else if (colon[1] == 'c' && colon[2] >= '0' && colon[2] <= '5' &&
-                   (colon[3] == ':' || colon[3] == '\0'))
-        {
-            player->color = colon[2] - '0';
-        } else {
-            return false;
-        }
-        colon = strchr(colon + 1, ':');
-    }
-    return true;
-}
-
+/// A match a mod (tgg_boot_match) or TGG_BOOT_MATCH asked for goes straight
+/// from the boot into VS mode, which loads it here as the character and
+/// stage selects would leave it and enters the match (host/boot.c).
 static void gmVsMelee_BootMatch(void)
 {
     static bool booted;
-    const char* env = getenv("TGG_BOOT_MATCH");
+    const StartMeleeData* boot = host_boot_match();
     VsModeData* vs = gmVsMelee_GetVsData();
-    char list[128];
-    char* token;
-    char* save = NULL;
-    int n = 0;
     u64 mask = 0;
     struct GameCache* cache;
     ssize_t i;
 
-    if (env == NULL || booted) {
+    if (boot == NULL || booted) {
         return;
     }
     booted = true;
-    snprintf(list, sizeof list, "%s", env);
-    for (token = strtok_r(list, ",", &save); token != NULL;
-         token = strtok_r(NULL, ",", &save), n++)
-    {
-        if (n == 2) {
-            vs->start.rules.stkind = atoi(token);
-        } else if (n < 5) {
-            i = n < 2 ? n : n - 1;
-            if (!gmVsMelee_ParseBootPlayer(token, &vs->start.players[i])) {
-                fprintf(stderr, "TGG_BOOT_MATCH: can't read \"%s\"\n", token);
-                fflush(stderr);
-                _Exit(1);
-            }
-        }
-    }
-    if (n < 3 || n > 5) {
-        fprintf(stderr, "TGG_BOOT_MATCH: want <p1>,<p2>,<stage>[,<p3>[,<p4>]]\n");
-        fflush(stderr);
-        _Exit(1);
-    }
-    host_replay_rules(&vs->start);
+    vs->start = *boot;
 
     /* What the character and stage selects do when they leave */
     cache = &lbDvd_GetPreloadCacheScene()->game_cache;
     for (i = 0; i < 4; i++) {
-        mask |= lbAudioAx_80026E84(vs->start.players[i].ckind);
-        cache->entries[i].char_id = vs->start.players[i].ckind;
-        cache->entries[i].color = vs->start.players[i].color;
+        const struct PlayerInitData* player = &vs->start.players[i];
+        CharacterKind ckind =
+            player->slot_type != Gm_PKind_NA ? player->ckind : ChKind_None;
+        mask |= lbAudioAx_80026E84(ckind);
+        cache->entries[i].char_id = ckind;
+        cache->entries[i].color = player->color;
     }
     lbAudioAx_80026F2C(20);
     lbAudioAx_8002702C(4, mask);
@@ -321,44 +217,6 @@ void gmVsMelee_ExitSss(GameModeState* state, VsModeData* vs,
     }
 }
 
-#ifdef TARGET_PC
-/// Off-screen runs pick the rules without the menus: TGG_VS_MODE=<MatchKind>
-/// (1 is stock), TGG_VS_STOCKS=<n>, TGG_VS_TEAMS=1 (even slots against odd),
-/// TGG_VS_ITEMS=<frequency> (4 is very high, every item enabled),
-/// TGG_VS_TIME=<minutes> (the time limit of a time match).
-static void gmVsMelee_ApplyHostRules(VsModeData* vs)
-{
-    const char* mode = getenv("TGG_VS_MODE");
-    const char* stocks = getenv("TGG_VS_STOCKS");
-    const char* teams = getenv("TGG_VS_TEAMS");
-    const char* items = getenv("TGG_VS_ITEMS");
-    const char* time = getenv("TGG_VS_TIME");
-    ssize_t i;
-
-    if (mode != NULL) {
-        vs->start.rules.match_kind = atoi(mode);
-    }
-    if (time != NULL) {
-        vs->start.rules.time_limit = atoi(time);
-    }
-    if (items != NULL) {
-        vs->start.rules.item_freq = atoi(items);
-        vs->start.rules.x20 = -1;
-    }
-    if (stocks != NULL) {
-        for (i = 0; i < Gm_Player_NumMax; i++) {
-            vs->start.players[i].stocks = atoi(stocks);
-        }
-    }
-    if (teams != NULL && atoi(teams) != 0) {
-        vs->start.rules.is_teams = 1;
-        for (i = 0; i < Gm_Player_NumMax; i++) {
-            vs->start.players[i].team = i & 1;
-        }
-    }
-}
-#endif
-
 void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
                        gm_StartMeleeCallback start_cb,
                        gm_PlayerInitCallback player_cb)
@@ -367,8 +225,8 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
 
     gm_80167BC8(vs);
 #ifdef TARGET_PC
-    gmVsMelee_ApplyHostRules(vs);
-    host_replay_rules(&vs->start);
+    host_vs_rules(&vs->start);
+    host_boot_rules(&vs->start);
 #endif
     start->rules = vs->start.rules;
 

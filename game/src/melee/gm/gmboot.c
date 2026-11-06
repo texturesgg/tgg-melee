@@ -7,6 +7,7 @@
 #include <melee/lb/lblanguage.h>
 #include <melee/ty/toy.h>
 #ifdef TARGET_PC
+#include <host.h>
 #include <stdlib.h>
 #endif
 
@@ -56,13 +57,14 @@ void bootOnLoad(GameModeState* scene)
     scene_data->x0 = 0;
 #ifdef TARGET_PC
     // TGG_SKIP_INTRO skips the opening movie (off-screen runs).
-    // TGG_BOOT_MATCH goes straight to a VS match (gmvsmelee.c).
-    if (getenv("TGG_SKIP_INTRO") != NULL || getenv("TGG_BOOT_MATCH") != NULL) {
+    // A boot match (tgg_boot_match, TGG_BOOT_MATCH) goes straight to a VS
+    // match (gmvsmelee.c).
+    if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL) {
         gmMainLib_8046B0F0.skip_intro = true;
     }
 #endif
 #ifdef TARGET_PC
-    if (getenv("TGG_BOOT_MATCH") != NULL) {
+    if (host_boot_match() != NULL) {
         scene_data->mode_id = GM_VS;
     } else
 #endif

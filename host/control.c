@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Frame control (tgg/control.h): pause, single step and speed, for mods.
+ *
+ * The scene loop (gmscene.c) runs one logic frame for each controller report
+ * in the pad queue, which a periodic alarm on the OS clock fills once per
+ * 1/60 s of game time, then draws the scene and waits for the retrace (VI).
+ *
+ * - Speed scales the game's OS clock (sdk/clock.cpp): at 2 the alarm fills
+ *   the queue twice per retrace and the loop runs two logic frames before it
+ *   draws, as it does to catch up after a slow frame; at 0.5 the loop waits
+ *   two retraces for each. The queue holds five reports, so the speed stops
+ *   at 4.
+ * - Paused, the loop runs no logic frame and draws the scene again each
+ *   retrace, so the window and the frame event go on. The queue is cut to
+ *   its newest report each time, so nothing piles up to run at once when the
+ *   pause ends. A step waits for a report and runs one frame.
+ *
+ * Neither changes what a logic frame does, only when it runs.
+ */
+#include <sysdolphin/baselib/controller.h>
+#include <melee/lb/lb_0195.h>
+
+#include "host.h"
+/* The port's own code: the API's declarations, without a mod's records */
+#define TGG_RUNTIME 1
+#include "tgg/control.h"
+
+#define MIN_SPEED (1.0f / 16)
+#define MAX_SPEED 4.0f
+
+static struct {
+    int paused;
+    int steps;
+    float speed;
+} control = { .speed = 1.0f };
+
+void tgg_pause(int paused)
+{
+    control.paused = paused != 0;
+    if (!control.paused) {
+        control.steps = 0;
+    }
+}
+
+int tgg_paused(void)
+{
+    return control.paused;
+}
+
+void tgg_step(int frames)
+{
+    if (control.paused && frames > 0) {
+        control.steps += frames;
+    }
+}
+
+void tgg_set_speed(float speed)
+{
+    if (!(speed >= MIN_SPEED)) {
+        speed = MIN_SPEED;
+    } else if (speed > MAX_SPEED) {
+        speed = MAX_SPEED;
+    }
+    control.speed = speed;
+    host_clock_set_scale(speed);
+}
+
+float tgg_speed(void)
+{
+    return control.speed;
+}
+
+int host_frame_control(void)
+{
+    if (!control.paused) {
+        return -1;
+    }
+    if (control.steps == 0) {
+        HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
+        return 0;
+    }
+    control.steps--;
+    while (lb_80019894() == 0) {
+        lb_800195D0();
+    }
+    HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
+    return 1;
+}

@@ -5,9 +5,9 @@
  * port.
  *
  * The match starts as the replay's Game Start block describes it (characters,
- * costumes, stage, rules), through TGG_BOOT_MATCH. Each logic frame, after
- * the game reads its controllers (HSD_PadRenewMasterStatus), every human
- * port's state is replaced with the replay's pre-frame update for that frame:
+ * costumes, stage, rules), as the boot match (host/boot.c). Each logic frame,
+ * after the game reads its controllers (host_pads_read), every human port's
+ * state is replaced with the replay's pre-frame update for that frame:
  * the processed buttons, sticks and triggers the game uses, and the raw stick
  * values in the pad queue that UCF reads (from the replay where it has them,
  * Slippi 3.15 and later for the main stick and 3.17 for the C-stick, and
@@ -21,6 +21,11 @@
  * generator, so the seed isn't the simulation's alone. TGG_REPLAY_FREE_RNG=1
  * sets it only on the first frame.
  *
+ * TGG_REPLAY_CHECK_ONLY=1 leaves the playback to a mod (one that boots the
+ * match with tgg_boot_match and sets the inputs and the seed in the pad_read
+ * event, which runs after this check reads the seed): the check doesn't boot
+ * the match, set the seed or the inputs, and only compares.
+ *
  * It prints the first frame that differs in full, then per field the number of
  * frames that differ, and exits when the replay ends: 0 if every frame matched,
  * 1 if not. TGG_REPLAY_STOP=1 exits at the first difference.
@@ -29,6 +34,7 @@
 #include <melee/ft/types.h>
 #include <melee/it/forward.h>
 #include <melee/it/types.h>
+#include <melee/gm/gm_1601.h>
 #include <melee/gm/gmscene.h>
 #include <melee/gm/gmvs.h>
 #include <melee/mn/types.h>
@@ -142,6 +148,7 @@ static struct {
     int started;
     int frame; /* the frame being run, from FIRST_FRAME */
     int stop_at_first;
+    int check_only; /* TGG_REPLAY_CHECK_ONLY: a mod plays it */
     int free_rng;
     u32 prev_button[4];
     int pause_ticks; /* logic frames the match has been paused for */
@@ -449,57 +456,6 @@ static void print_gecko(void)
     }
 }
 
-bool host_replay_open(void)
-{
-    rp.path = getenv("TGG_REPLAY");
-    if (rp.path == NULL || rp.path[0] == '\0') {
-        return false;
-    }
-    rp.enabled = 1;
-    read_file();
-    rp.stop_at_first = getenv("TGG_REPLAY_STOP") != NULL;
-    rp.free_rng = getenv("TGG_REPLAY_FREE_RNG") != NULL;
-
-    const u8* info = rp.info;
-    char boot[64];
-    int n = 0;
-    int players = 0;
-    for (int i = 0; i < 4; i++) {
-        players += info[0x61 + 0x24 * i] != 3;
-    }
-    /* TGG_BOOT_MATCH names players 1 and 2 and the stage, then players 3
-     * and 4; host_replay_rules fills in the rest. */
-    /* An empty port 1 or 2 still needs a valid character here */
-    const unsigned p1 = info[0x61] != 3 ? info[0x60] : 0;
-    const unsigned p2 = info[0x61 + 0x24] != 3 ? info[0x60 + 0x24] : 0;
-    n += snprintf(boot + n, sizeof boot - (size_t) n, "%u,%u,%u", p1, p2, be16(info + 0xE));
-    for (int i = 2; i < 4; i++) {
-        if (info[0x61 + 0x24 * i] != 3) {
-            n += snprintf(boot + n, sizeof boot - (size_t) n, ",%u", info[0x60 + 0x24 * i]);
-        }
-    }
-    setenv("TGG_BOOT_MATCH", boot, 1);
-    setenv("TGG_SYNC_DISC", "1", 0);
-    fprintf(stderr,
-            "replay: %s: Slippi %u.%u.%u, %d players, stage %u, %d frames "
-            "(TGG_BOOT_MATCH=%s)\n",
-            rp.path, rp.version[0], rp.version[1], rp.version[2], players,
-            be16(info + 0xE), rp.frame_count, boot);
-    if (rp.frozen_ps) {
-        fprintf(stderr, "replay: the console froze Pokemon Stadium; the port "
-                        "has no frozen Stadium yet\n");
-    }
-    if (getenv("TGG_REPLAY_GECKO") != NULL) {
-        print_gecko();
-    }
-    return true;
-}
-
-bool host_replay_enabled(void)
-{
-    return rp.enabled;
-}
-
 #define BIT(byte, k) (((byte) >> (7 - (k))) & 1)
 
 /* Slippi Online pauses on the client only (Online/Core/InitPause.asm): its
@@ -510,13 +466,14 @@ static int online_pauser(void)
     return -1;
 }
 
-void host_replay_rules(StartMeleeData* start)
+/* The match as the replay's Game Info block sets it up: its rules and every
+ * player. */
+static void replay_start(StartMeleeData* start)
 {
-    if (!rp.enabled) {
-        return;
-    }
     const u8* info = rp.info;
     StartMeleeRules* r = &start->rules;
+    gm_SetupRulesDefaults(r);
+    gm_SetupAllPlayerDefaults(start->players);
 
     /* The bitfields, most significant bit first as the console lays
      * them out */
@@ -633,9 +590,50 @@ void host_replay_rules(StartMeleeData* start)
     }
 }
 
+bool host_replay_open(void)
+{
+    rp.path = getenv("TGG_REPLAY");
+    if (rp.path == NULL || rp.path[0] == '\0') {
+        return false;
+    }
+    rp.enabled = 1;
+    read_file();
+    rp.stop_at_first = getenv("TGG_REPLAY_STOP") != NULL;
+    rp.free_rng = getenv("TGG_REPLAY_FREE_RNG") != NULL;
+    rp.check_only = getenv("TGG_REPLAY_CHECK_ONLY") != NULL;
+
+    const u8* info = rp.info;
+    int players = 0;
+    for (int i = 0; i < 4; i++) {
+        players += info[0x61 + 0x24 * i] != 3;
+    }
+    if (!rp.check_only) {
+        static StartMeleeData start;
+        replay_start(&start);
+        host_boot_match_set(&start, "TGG_REPLAY");
+    }
+    setenv("TGG_SYNC_DISC", "1", 0);
+    fprintf(stderr, "replay: %s: Slippi %u.%u.%u, %d players, stage %u, %d frames%s\n",
+            rp.path, rp.version[0], rp.version[1], rp.version[2], players, be16(info + 0xE),
+            rp.frame_count, rp.check_only ? " (checking only: a mod plays it)" : "");
+    if (rp.frozen_ps) {
+        fprintf(stderr, "replay: the console froze Pokemon Stadium; the port "
+                        "has no frozen Stadium yet\n");
+    }
+    if (getenv("TGG_REPLAY_GECKO") != NULL) {
+        print_gecko();
+    }
+    return true;
+}
+
+bool host_replay_enabled(void)
+{
+    return rp.enabled;
+}
+
 void host_replay_match_setup(void)
 {
-    if (rp.enabled) {
+    if (rp.enabled && !rp.check_only) {
         *HSD_RandSeedPtr = rp.start_seed;
     }
 }
@@ -728,9 +726,12 @@ void host_replay_pad(void)
             fprintf(stderr, "replay: frame %d: the RNG seed is %08X, the console's %08X\n",
                     rp.frame, *HSD_RandSeedPtr, f->seed);
         }
-        if (!rp.free_rng || rp.frame == FIRST_FRAME) {
+        if (!rp.check_only && (!rp.free_rng || rp.frame == FIRST_FRAME)) {
             *HSD_RandSeedPtr = f->seed;
         }
+    }
+    if (rp.check_only) {
+        return;
     }
     /* A replay leaves out the frames the match is paused for: the console
      * counts a frame when the scene's think starts unpaused, so the frame
