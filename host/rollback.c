@@ -40,6 +40,7 @@
  * With rollback on, each frame starts from the seed the frame before it
  * left, so those draws never reach the simulation.
  *
+ * TGG_ROLLBACK_COPY=1 saves whole states instead of the pages written.
  * TGG_ROLLBACK_SUMS=<file> writes each confirmed frame's checksum parts.
  * TGG_ROLLBACK_KEEP=<n> turns rollback on, keeping n frames, without a mod.
  * TGG_ROLLBACK_TEST=<n>: every frame of a match rolls back n frames and runs
@@ -87,7 +88,11 @@ static struct {
     int in_advance;
     int barrier;   /* the oldest frame whose saved state can be restored */
     int confirmed; /* the newest frame a mod confirmed */
-    HostState* ring[TGG_ROLLBACK_MAX + 1];
+    /* Each frame's save: by what changed (track.c) where the platform can
+     * watch writes, else a whole copy */
+    int tracked;
+    HostTrackSave* ring[TGG_ROLLBACK_MAX + 1];
+    HostState* copies[TGG_ROLLBACK_MAX + 1];
     int ring_frame[TGG_ROLLBACK_MAX + 1];
     uint64_t ring_aram[TGG_ROLLBACK_MAX + 1]; /* the ARAM log's mark at each save */
     /* The controller reports each frame's first run read, for its re-runs */
@@ -293,23 +298,43 @@ static void live_load(const Live* live)
 static void save_state(int frame)
 {
     const uint64_t t = now_ns();
-    HostState** s = &rb.ring[slot(frame)];
-    if (*s == NULL) {
-        *s = host_state_new();
+    const int at = slot(frame);
+    if (rb.tracked) {
+        if (rb.ring[at] == NULL) {
+            rb.ring[at] = host_track_save_new();
+        }
+        host_track_save(rb.ring[at]);
+        rb.state_bytes = host_track_bytes(rb.ring[at]);
+    } else {
+        if (rb.copies[at] == NULL) {
+            rb.copies[at] = host_state_new();
+        }
+        host_state_save(rb.copies[at]);
+        rb.state_bytes = host_state_bytes(rb.copies[at]);
     }
-    host_state_save(*s);
-    rb.ring_frame[slot(frame)] = frame;
-    rb.ring_aram[slot(frame)] = host_aram_mark();
-    /* ARAM copies before the oldest state kept are never undone */
+    rb.ring_frame[at] = frame;
+    rb.ring_aram[at] = host_aram_mark();
+    /* What only saves older than the oldest kept would need is let go */
     const int oldest = frame - rb.window;
     if (oldest >= 0 && rb.ring_frame[slot(oldest)] == oldest) {
         host_aram_forget(rb.ring_aram[slot(oldest)]);
+        if (rb.tracked) {
+            host_track_forget(rb.ring[slot(oldest)]);
+        }
     }
-    rb.state_bytes = host_state_bytes(*s);
     rb.save_ns += now_ns() - t;
     rb.saves++;
 }
 
+static void restore_state(int frame)
+{
+    if (rb.tracked) {
+        host_track_restore(rb.ring[slot(frame)]);
+    } else {
+        host_state_restore(rb.copies[slot(frame)]);
+    }
+    host_aram_undo(rb.ring_aram[slot(frame)]);
+}
 
 static void keep_sum(Sum* sums, int frame)
 {
@@ -385,8 +410,7 @@ static int roll_back(int from, void (*frame_fn)(void), int (*leaving)(void))
     const uint64_t t0 = now_ns();
     static Live live;
     live_save(&live);
-    host_state_restore(rb.ring[slot(from)]);
-    host_aram_undo(rb.ring_aram[slot(from)]);
+    restore_state(from);
     live_load(&live);
     rb.restore_ns += now_ns() - t0;
     rb.rollbacks++;
@@ -459,6 +483,7 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
             host_archives_tick(0);
             host_audio_sim(false);
             host_aram_track(false);
+            host_track_end();
         }
         if (advance()) {
             HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
@@ -477,6 +502,14 @@ int host_logic_frame(void (*frame_fn)(void), int (*leaving)(void))
         rb.sim_seed = *HSD_RandSeedPtr;
         host_audio_sim(true);
         host_aram_track(true);
+        static int told;
+        const char* copy = getenv("TGG_ROLLBACK_COPY");
+        rb.tracked = !(copy != NULL && copy[0] == '1') && host_track_begin();
+        if (!told) {
+            told = 1;
+            fprintf(stderr, "rollback: saving %s\n",
+                    rb.tracked ? "the pages each frame writes" : "the whole state every frame");
+        }
         for (int i = 0; i <= TGG_ROLLBACK_MAX; i++) {
             rb.ring_frame[i] = -1;
         }
@@ -562,10 +595,18 @@ void host_rollback_report(void)
         return;
     }
     const double ms = 1e-6;
+    char kept[96];
+    if (rb.tracked) {
+        snprintf(kept, sizeof kept, "%.0f pages written per frame and %.0f KB copied",
+                 rb.saves != 0 ? (double) host_track_faults() / rb.saves : 0.0,
+                 (double) rb.state_bytes / 1024);
+    } else {
+        snprintf(kept, sizeof kept, "state %.1f MB", (double) rb.state_bytes / (1 << 20));
+    }
     fprintf(stderr,
-            "rollback: %u rollbacks, %u frames re-run, deepest %u; state %.1f MB, save %.2f ms, "
-            "restore %.2f ms on average; %u frames waited for the display\n",
-            rb.rollbacks, rb.reruns, rb.max_depth, (double) rb.state_bytes / (1 << 20),
+            "rollback: %u rollbacks, %u frames re-run, deepest %u; %s, save %.3f ms, "
+            "restore %.3f ms on average; %u frames waited for the display\n",
+            rb.rollbacks, rb.reruns, rb.max_depth, kept,
             rb.saves != 0 ? (double) rb.save_ns * ms / rb.saves : 0.0,
             rb.rollbacks != 0 ? (double) rb.restore_ns * ms / rb.rollbacks : 0.0,
             rb.display_waits);

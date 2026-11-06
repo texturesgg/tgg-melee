@@ -167,14 +167,19 @@ static struct {
 
 /* A copy the game has let go of is freed a while later, not at once: a
  * rollback may restore a state that still uses it (host_archives_tick). */
-#define RETIRED_MAX 256
-static struct {
+static struct Retired {
     uint8_t* copy;
     unsigned tick;
-} retired[RETIRED_MAX];
-static unsigned n_retired;
+} * retired;
+static unsigned n_retired, retired_cap;
 static unsigned ticks;
 static unsigned keep_ticks;
+
+static void free_copy(uint8_t* copy)
+{
+    host_track_copy_removed(copy);
+    host_aligned_free(copy);
+}
 
 static void retire(uint8_t* copy)
 {
@@ -182,7 +187,7 @@ static void retire(uint8_t* copy)
         return;
     }
     if (keep_ticks == 0) {
-        host_aligned_free(copy);
+        free_copy(copy);
         return;
     }
     for (unsigned i = 0; i < n_retired; i++) {
@@ -190,10 +195,12 @@ static void retire(uint8_t* copy)
             return;
         }
     }
-    if (n_retired == RETIRED_MAX) {
-        host_aligned_free(retired[0].copy);
-        memmove(&retired[0], &retired[1], (RETIRED_MAX - 1) * sizeof(retired[0]));
-        n_retired--;
+    if (n_retired == retired_cap) {
+        retired_cap = retired_cap != 0 ? retired_cap * 2 : 256;
+        retired = realloc(retired, retired_cap * sizeof(*retired));
+        if (retired == NULL) {
+            OSPanic(__FILE__, __LINE__, "out of memory");
+        }
     }
     retired[n_retired].copy = copy;
     retired[n_retired].tick = ticks;
@@ -207,7 +214,7 @@ void host_archives_tick(unsigned keep)
     unsigned kept = 0;
     for (unsigned i = 0; i < n_retired; i++) {
         if (ticks - retired[i].tick > keep) {
-            host_aligned_free(retired[i].copy);
+            free_copy(retired[i].copy);
         } else {
             retired[kept++] = retired[i];
         }
@@ -318,10 +325,13 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
     }
     /* A copy, since the game writes to its archives (relocation, externs) */
     size_t bytes = (size_t) entry->native_size;
-    uint8_t* copy = host_aligned_alloc(32, bytes);
+    /* Whole pages, so rollback can watch a copy's pages alone (track.c) */
+    const size_t pages = (bytes + 4095) & ~(size_t) 4095;
+    uint8_t* copy = host_aligned_alloc(4096, pages);
     if (copy == NULL) {
         return NULL;
     }
+    host_track_copy_added(copy, pages);
     memcpy(copy, pack->base + entry->offset, bytes);
     remember(src, copy, bytes);
     *native_size = bytes;

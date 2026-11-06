@@ -76,6 +76,21 @@ bool host_mkdir(const char* path)
     return CreateDirectoryA(path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+/* Write watching isn't done on Windows yet: rollback saves whole states */
+bool host_pages_protect(void* page, size_t len, bool writable)
+{
+    (void) page;
+    (void) len;
+    (void) writable;
+    return false;
+}
+
+bool host_write_faults_install(bool (*handler)(void* addr))
+{
+    (void) handler;
+    return false;
+}
+
 void* host_aligned_alloc(size_t alignment, size_t size)
 {
     return _aligned_malloc(size, alignment);

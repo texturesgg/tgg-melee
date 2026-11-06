@@ -53,6 +53,31 @@ unsigned host_resim_arq_delivered(void);
  * run when the hold ends. */
 bool host_interrupt_deferred(void (*callback)(void));
 
+/* track.c */
+/* The simulation's state saved by what changed: pages are read-only until
+ * written, and the first write after a save logs the page. A save is a mark
+ * in the log and a copy of the few bytes that share a page with other data. */
+typedef struct HostTrackSave HostTrackSave;
+/* Starts watching (at a match's start); false if the platform can't, and
+ * rollback saves whole states instead. */
+bool host_track_begin(void);
+void host_track_end(void);
+HostTrackSave* host_track_save_new(void);
+void host_track_save(HostTrackSave* save);
+/* Puts every page written since the save back; the saves after it are gone. */
+void host_track_restore(const HostTrackSave* save);
+/* Drops what only saves older than this one would need. */
+void host_track_forget(const HostTrackSave* save);
+/* The bytes a save copies whole. */
+size_t host_track_bytes(const HostTrackSave* save);
+/* Pages logged so far. */
+uint64_t host_track_faults(void);
+/* Logs a range and makes it writable now: for a system call about to write it. */
+void host_track_touch(void* ptr, size_t len);
+/* Archive copies come and go (archives.c); each is whole pages. */
+void host_track_copy_added(void* ptr, size_t len);
+void host_track_copy_removed(void* ptr);
+
 /* aram.c */
 /* Under rollback, each copy into ARAM keeps what it overwrites: a save marks
  * the log, a restore undoes the copies since the save's mark, and the copies
@@ -160,6 +185,8 @@ void host_state_restore(const HostState* state);
 size_t host_state_bytes(const HostState* state);
 /* A host variable saved and restored with the state. */
 void host_state_add_extra(void* ptr, size_t len);
+/* Calls fn for each region of the state but the archive copies. */
+void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), void* user);
 /* The checksum's parts, hashed apart so a mismatch can name one. */
 enum { HOST_SUM_FRAME, HOST_SUM_RNG, HOST_SUM_FIGHTERS, HOST_SUM_ITEMS, HOST_SUM_MODS,
        HOST_SUM_PARTS };

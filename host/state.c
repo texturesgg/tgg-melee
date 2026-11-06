@@ -113,6 +113,23 @@ static void add_region(uint8_t* ptr, size_t len, void* user)
     s->bytes += len;
 }
 
+void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), void* user)
+{
+    fn((uint8_t*) tgg_game_data_begin, (size_t) (tgg_game_data_end - tgg_game_data_begin), user);
+    fn((uint8_t*) tgg_game_bss_begin, (size_t) (tgg_game_bss_end - tgg_game_bss_begin), user);
+    fn((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, user);
+    host_audio_each_state(fn, user);
+    host_archives_each_state(fn, user);
+    const tgg_state_region* state;
+    const int n = tgg_mods_state(&state);
+    for (int i = 0; i < n; i++) {
+        fn(state[i].ptr, state[i].len, user);
+    }
+    for (int i = 0; i < n_extras; i++) {
+        fn(extras[i].ptr, extras[i].len, user);
+    }
+}
+
 void host_state_save(HostState* s)
 {
     s->count = 0;

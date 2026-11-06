@@ -75,6 +75,34 @@ void host_aligned_free(void* p)
     free(p);
 }
 
+bool host_pages_protect(void* page, size_t len, bool writable)
+{
+    return mprotect(page, len, writable ? PROT_READ | PROT_WRITE : PROT_READ) == 0;
+}
+
+static bool (*g_write_fault)(void* addr);
+
+static void on_segv(int sig, siginfo_t* info, void* context)
+{
+    (void) context;
+    if (g_write_fault != NULL && g_write_fault(info->si_addr)) {
+        return;
+    }
+    /* Not a watched page: the fault again, with the default action (a core) */
+    signal(sig, SIG_DFL);
+}
+
+bool host_write_faults_install(bool (*handler)(void* addr))
+{
+    g_write_fault = handler;
+    struct sigaction action;
+    memset(&action, 0, sizeof action);
+    sigemptyset(&action.sa_mask);
+    action.sa_sigaction = on_segv;
+    action.sa_flags = SA_SIGINFO | SA_NODEFER;
+    return sigaction(SIGSEGV, &action, NULL) == 0;
+}
+
 void host_install_crash_handler(void)
 {
     /* The system's core dump says more than a handler would */

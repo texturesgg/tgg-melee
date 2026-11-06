@@ -267,6 +267,7 @@ add_executable(tgg-melee
     host/sdk/vi.c
     host/sdk/vtxarray.c
     host/state.c
+    host/track.c
     host/synctest.c)
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 if(WIN32)
@@ -327,8 +328,10 @@ if(TGG_PORTABLE)
         -static-libstdc++)
 endif()
 
-# Rollback keeps what each copy into ARAM overwrites (host/aram.c)
-target_link_options(tgg-melee PRIVATE -Wl,--wrap=ARQPostRequest)
+# Rollback keeps what each copy into ARAM overwrites, and watches disc and
+# memory card reads into the game's memory (host/aram.c)
+target_link_options(tgg-melee PRIVATE -Wl,--wrap=ARQPostRequest -Wl,--wrap=DVDReadAsyncPrio
+    -Wl,--wrap=DVDReadPrio -Wl,--wrap=CARDRead -Wl,--wrap=CARDReadAsync)
 
 # Mods (mods/): the game is compiled so mods can hook it, the executable
 # loads them and exports what they link against, and the build writes the

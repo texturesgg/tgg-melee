@@ -1,5 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
+ * Copies the game starts into its memory that rollback has to know about
+ * before they happen, each wrapped at link time (-Wl,--wrap).
+ *
+ * Disc and memory card reads: under rollback the state's pages are
+ * read-only until written (track.c), and a read the disc thread does with a
+ * system call can't fault, so the destination is logged and made writable
+ * when the read is posted.
+ *
  * ARAM under rollback. The game streams files into ARAM (HSD_DevCom) and
  * copies them back as it needs them, so ARAM holds simulation state too, and
  * a frame run on a guessed input may load something else over what the real
@@ -10,6 +18,8 @@
  */
 #include <dolphin/ar.h>
 #include <dolphin/arq.h>
+#include <dolphin/card.h>
+#include <dolphin/dvd.h>
 
 #include <stdlib.h>
 #include <string.h>
@@ -97,4 +107,37 @@ void __wrap_ARQPostRequest(ARQRequest* task, u32 owner, u32 type, u32 priority, 
         memcpy(u->old, base + dest, length);
     }
     __real_ARQPostRequest(task, owner, type, priority, source, dest, length, callback);
+}
+
+BOOL __real_DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
+                             DVDCallback callback, s32 prio);
+s32 __real_DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32 prio);
+s32 __real_CARDReadAsync(const CARDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
+                         CARDCallback callback);
+s32 __real_CARDRead(const CARDFileInfo* fileInfo, void* addr, s32 length, s32 offset);
+
+BOOL __wrap_DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
+                             DVDCallback callback, s32 prio)
+{
+    host_track_touch(addr, length > 0 ? (size_t) length : 0);
+    return __real_DVDReadAsyncPrio(fileInfo, addr, length, offset, callback, prio);
+}
+
+s32 __wrap_DVDReadPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset, s32 prio)
+{
+    host_track_touch(addr, length > 0 ? (size_t) length : 0);
+    return __real_DVDReadPrio(fileInfo, addr, length, offset, prio);
+}
+
+s32 __wrap_CARDReadAsync(const CARDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
+                         CARDCallback callback)
+{
+    host_track_touch(addr, length > 0 ? (size_t) length : 0);
+    return __real_CARDReadAsync(fileInfo, addr, length, offset, callback);
+}
+
+s32 __wrap_CARDRead(const CARDFileInfo* fileInfo, void* addr, s32 length, s32 offset)
+{
+    host_track_touch(addr, length > 0 ? (size_t) length : 0);
+    return __real_CARDRead(fileInfo, addr, length, offset);
 }

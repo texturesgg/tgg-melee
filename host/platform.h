@@ -51,6 +51,13 @@ void host_install_crash_handler(void);
 void host_install_exit_handler(void);
 bool host_exit_requested(void);
 
+/* Write watching, for rollback (track.c): makes whole pages read-only or
+ * writable again, and routes a write to a read-only page to `handler`, which
+ * returns true when it made the page writable (the write then happens) and
+ * false for a fault that isn't its own. False where the platform can't. */
+bool host_pages_protect(void* page, size_t len, bool writable);
+bool host_write_faults_install(bool (*handler)(void* addr));
+
 /* Makes one directory. True if it exists afterwards. */
 bool host_mkdir(const char* path);
 
