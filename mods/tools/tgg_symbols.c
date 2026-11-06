@@ -881,10 +881,10 @@ static bool shared_global(size_t i)
 }
 
 /* Which of the data names the game's headers declare, and cleanly: every
- * occurrence of the name in a header is on a line after "extern". A data
- * name is a macro in mods (tgg/import.h), so a header that also uses it as a
- * field or a parameter would break; those, and names no header declares,
- * stay out. */
+ * occurrence of the name in a header, outside comments, is on a line after
+ * "extern". A data name is a macro in mods (tgg/import.h), so a header that
+ * also uses it as a field or a parameter would break; those, and names no
+ * header declares, stay out. */
 typedef struct {
     const char* name;
     int declared;
@@ -911,7 +911,18 @@ static void scan_header(const char* path)
     bool extern_seen = false;
     for (size_t i = 0; i < size;) {
         const unsigned char c = text[i];
-        if (c == '\n') {
+        if (c == '/' && i + 1 < size && text[i + 1] == '*') {
+            /* A comment naming a variable isn't a use of it */
+            i += 2;
+            while (i + 1 < size && !(text[i] == '*' && text[i + 1] == '/')) {
+                i++;
+            }
+            i += 2;
+        } else if (c == '/' && i + 1 < size && text[i + 1] == '/') {
+            while (i < size && text[i] != '\n') {
+                i++;
+            }
+        } else if (c == '\n') {
             extern_seen = false;
             i++;
         } else if (isalpha(c) || c == '_') {

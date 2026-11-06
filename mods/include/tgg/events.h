@@ -210,10 +210,10 @@ typedef void tgg_event_frame_fn(void);
 
 /** Event `match_setup` (SIM): a match's setup starts (the matches match_start
  * reports), before the stage and the players draw from the game's RNG. Set
- * the RNG's seed the match starts from here (sysdolphin/baselib/random.h),
- * as a replay or netplay must. `data` is the setup the match is made from,
- * to read: a mod
- * chooses a match with tgg_boot_match. tgg_in_match() is still 0.
+ * the seed the match starts from here (`*HSD_RandSeedPtr`, sysdolphin/
+ * baselib/random.h), as a replay or netplay must. `data` is the setup the match is made from,
+ * to read: a mod chooses a match with tgg_boot_match. tgg_in_match() is
+ * still 0.
  * See https://textures.gg/docs/mods/latest/events#match_setup */
 typedef void tgg_event_match_setup_fn(const StartMeleeData* data);
 
