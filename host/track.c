@@ -14,7 +14,7 @@
  * allocated a page at a time (archives.c) and are watched from the save after
  * they are made; a state saved before a copy existed never uses it.
  *
- * Every page is 4 KB. Writes from other threads (the disc thread, a GX
+ * Every page is HOST_PAGE_SIZE (platform.h). Writes from other threads (the disc thread, a GX
  * callback) fault and are logged the same way; a lock keeps the log whole. A
  * system call can't fault on a read-only page (it fails instead), so a disc
  * or memory card read has its destination logged and made writable when it
@@ -28,8 +28,8 @@
 #include "host.h"
 #include "platform.h"
 
-#define PAGE 4096u
-#define LOG_PAGES 32768u /* 128 MB of reserved log, used a page at a time */
+#define PAGE HOST_PAGE_SIZE
+#define LOG_PAGES (128u * 1024 * 1024 / PAGE) /* 128 MB of reserved log, used a page at a time */
 
 typedef struct Run {
     uintptr_t start, end; /* page-aligned */

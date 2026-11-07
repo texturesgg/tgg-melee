@@ -180,16 +180,3 @@ void GXSetTevClampMode(int stage, int mode)
     (void) stage;
     (void) mode;
 }
-
-/* Copy clamping and the FIFO tuning token have nothing to set in aurora */
-
-void GXSetCopyClamp(GXFBClamp clamp)
-{
-    (void) clamp;
-}
-
-void GXSetMisc(GXMiscToken token, u32 val)
-{
-    (void) token;
-    (void) val;
-}

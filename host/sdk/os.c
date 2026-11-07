@@ -30,8 +30,8 @@
 #include <dolphin/os/OSError.h>
 #include <dolphin/os/OSThread.h>
 
-#ifdef _WIN32
-/* winpthreads' spelling */
+#if defined(_WIN32) || defined(__APPLE__)
+/* winpthreads' and macOS's spelling */
 #define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_RECURSIVE_MUTEX_INITIALIZER
 #endif
 static pthread_mutex_t intr_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;

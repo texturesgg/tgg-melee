@@ -28,6 +28,11 @@
  * symbol and the function or object symbol around the site), the section when
  * there is none. The tool exits 0 whatever it finds; the text is for people.
  * ELF and COFF x86-64 relocatable objects are read, with no library.
+ *
+ * Mach-O arm64 objects (macOS) follow the same rule with their own relocations,
+ * against _tgg_fn_<name>: ARM64_RELOC_BRANCH26 is a call or jump (bl, b), and
+ * every other one takes the address (an adrp's PAGE21 or GOT_LOAD_PAGE21, whose
+ * PAGEOFF12 partner isn't counted again, or an UNSIGNED pointer in data).
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -339,6 +344,97 @@ static void coff_object(const File* f)
     }
 }
 
+/* Mach-O (macOS, arm64) */
+
+#define S_ATTR_DEBUG 0x02000000u
+
+static void macho_object(const File* f)
+{
+    if (f->size < 32 || rd32(f->data + 4) != 0x0100000c || rd32(f->data + 12) != 1) {
+        return; /* not an arm64 relocatable object */
+    }
+    const uint32_t ncmds = rd32(f->data + 16);
+    const uint32_t sizeofcmds = rd32(f->data + 20);
+    if (!in_range(f, 32, sizeofcmds)) {
+        return;
+    }
+    const unsigned char* seg = NULL;
+    uint32_t nsects = 0;
+    uint32_t symoff = 0, nsyms = 0, stroff = 0, strsize = 0;
+    for (size_t at = 32, i = 0; i < ncmds && at + 8 <= 32 + (size_t) sizeofcmds; i++) {
+        const uint32_t cmd = rd32(f->data + at), cmdsize = rd32(f->data + at + 4);
+        if (cmdsize < 8 || at + cmdsize > 32 + (size_t) sizeofcmds) {
+            return;
+        }
+        if (cmd == 0x19 && cmdsize >= 72 && (cmdsize - 72) / 80 >= rd32(f->data + at + 64)) {
+            seg = f->data + at;
+            nsects = rd32(f->data + at + 64);
+        } else if (cmd == 0x2 && cmdsize >= 24) {
+            symoff = rd32(f->data + at + 8);
+            nsyms = rd32(f->data + at + 12);
+            stroff = rd32(f->data + at + 16);
+            strsize = rd32(f->data + at + 20);
+        }
+        at += cmdsize;
+    }
+    if (seg == NULL || !in_range(f, symoff, (uint64_t) nsyms * 16) || !in_range(f, stroff, strsize)) {
+        return;
+    }
+    const unsigned char* syms = f->data + symoff;
+    const char* strs = (const char*) f->data + stroff;
+    for (uint32_t i = 0; i < nsects; i++) {
+        const unsigned char* sh = seg + 72 + (size_t) i * 80;
+        const uint64_t addr = rd64(sh + 32);
+        const uint32_t reloff = rd32(sh + 56), nreloc = rd32(sh + 60), flags = rd32(sh + 64);
+        if ((flags & S_ATTR_DEBUG) || nreloc == 0 || !in_range(f, reloff, (uint64_t) nreloc * 8)) {
+            continue;
+        }
+        char tname[40];
+        snprintf(tname, sizeof tname, "%.16s,%.16s", (const char*) sh + 16, (const char*) sh);
+        for (uint32_t r = 0; r < nreloc; r++) {
+            const unsigned char* rel = f->data + reloff + (size_t) r * 8;
+            const uint32_t offset = rd32(rel), info = rd32(rel + 4);
+            const uint32_t symi = info & 0xffffff;
+            const int is_extern = (info >> 27) & 1;
+            const unsigned type = info >> 28;
+            /* BRANCH26 2: a call or jump; PAGEOFF12 4 and GOT_LOAD_PAGEOFF12 6
+             * finish what a PAGE21 started; ADDEND 10 and SUBTRACTOR 1 qualify
+             * the next one. */
+            if (!is_extern || symi >= nsyms || type == 2 || type == 4 || type == 6 || type == 10 ||
+                type == 1) {
+                continue;
+            }
+            const uint32_t strx = rd32(syms + (size_t) symi * 16);
+            const char* name = strx < strsize ? strs + strx : "";
+            if (name[0] != '_' || strncmp(name + 1, PREFIX, sizeof PREFIX - 1) != 0) {
+                continue;
+            }
+            Site s = {tname, NULL, NULL, ""};
+            snprintf(s.name, sizeof s.name, "%s", name + 1 + sizeof PREFIX - 1);
+            /* The nearest symbol at or before the site in this section */
+            static char where[256];
+            uint64_t best = 0;
+            int found = 0;
+            for (uint32_t k = 0; k < nsyms; k++) {
+                const unsigned char* q = syms + (size_t) k * 16;
+                const uint32_t qx = rd32(q);
+                const uint64_t value = rd64(q + 8);
+                if ((q[4] & 0xe0) == 0 && (q[4] & 0x0e) == 0x0e && q[5] == i + 1 &&
+                    qx < strsize && strs[qx] == '_' && value <= addr + offset &&
+                    (!found || value >= best)) {
+                    best = value;
+                    found = 1;
+                    snprintf(where, sizeof where, "%s", strs + qx + 1);
+                }
+            }
+            if (found) {
+                s.where = where;
+            }
+            report(f, &s);
+        }
+    }
+}
+
 int main(int argc, char** argv)
 {
     for (int i = 1; i < argc; i++) {
@@ -360,6 +456,8 @@ int main(int argc, char** argv)
         File f = {data, (size_t) size, argv[i]};
         if (f.size >= 4 && memcmp(data, "\177ELF", 4) == 0) {
             elf_object(&f);
+        } else if (f.size >= 4 && rd32(data) == 0xfeedfacf) {
+            macho_object(&f);
         } else {
             coff_object(&f);
         }

@@ -13,6 +13,8 @@
 # - No glibc symbol version may be newer than the oldest glibc the game runs
 #   on, or the mod would load where it was built and be refused on older
 #   systems.
+# On macOS (-D macos=ON) every name left undefined must come from libSystem,
+# the C library; there are no symbol versions.
 #
 # A library that fails is deleted, so it can't be installed by mistake.
 foreach(var library nm symbols glibc)
@@ -21,8 +23,13 @@ foreach(var library nm symbols glibc)
     endif()
 endforeach()
 
-execute_process(COMMAND "${nm}" -D --undefined-only "${library}"
-    OUTPUT_VARIABLE undefined RESULT_VARIABLE failed ERROR_VARIABLE error)
+if(macos)
+    execute_process(COMMAND "${nm}" -m --undefined-only "${library}"
+        OUTPUT_VARIABLE undefined RESULT_VARIABLE failed ERROR_VARIABLE error)
+else()
+    execute_process(COMMAND "${nm}" -D --undefined-only "${library}"
+        OUTPUT_VARIABLE undefined RESULT_VARIABLE failed ERROR_VARIABLE error)
+endif()
 if(failed)
     message(FATAL_ERROR "TggCheck.cmake: ${nm} failed on ${library}: ${error}")
 endif()
@@ -30,6 +37,19 @@ file(READ "${symbols}" exported)
 
 set(problems)
 string(REPLACE "\n" ";" lines "${undefined}")
+# "(undefined) external _name (from libSystem)": the name, less its '_', and
+# where it comes from, written the way the ELF lines below are read.
+set(macos_lines)
+foreach(line IN LISTS lines)
+    if(macos AND line MATCHES "\\(undefined\\) (weak )?external _([^ ]+)( \\(from ([^)]+)\\))?")
+        if(NOT CMAKE_MATCH_4 STREQUAL "libSystem")
+            list(APPEND macos_lines " U ${CMAKE_MATCH_2}")
+        endif()
+    endif()
+endforeach()
+if(macos)
+    set(lines "${macos_lines}")
+endif()
 foreach(line IN LISTS lines)
     if(NOT line MATCHES "^ *[Uw] +([^@ ]+)(@+([^ ]+))?$")
         continue()

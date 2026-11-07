@@ -51,6 +51,18 @@
     {                                                                          \
         __asm__("jmp *tgg_gf_" #name "(%rip)");                                \
     }
+#elif defined(__aarch64__) && defined(__APPLE__)
+/* GCC has no naked functions on AArch64: the jump is assembly of its own. */
+#define TGG_IMPORT_FN(name)                                                    \
+    __attribute__((visibility("hidden"), used)) void* tgg_gf_##name;           \
+    TGG_RECORD_(TGG_KIND_SYMBOL, #name, &tgg_gf_##name);                       \
+    __asm__(".text\n"                                                          \
+            ".private_extern _tgg_fn_" #name "\n"                              \
+            ".p2align 2\n"                                                     \
+            "_tgg_fn_" #name ":\n"                                             \
+            "adrp x16, _tgg_gf_" #name "@PAGE\n"                               \
+            "ldr x16, [x16, _tgg_gf_" #name "@PAGEOFF]\n"                      \
+            "br x16\n");
 #else
 #error "tgg/import.h: no jump for this architecture"
 #endif

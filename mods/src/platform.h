@@ -4,7 +4,8 @@
  * processor. The core (loader.c, hooks.c, events.c, symtab.c) holds every rule:
  * records, checks, ordering, events, state, ids, logging. A backend answers
  * this interface for one platform, and there is one backend per directory
- * beside this file (linux/); arch/ holds what only the processor decides.
+ * beside this file (linux/, windows/, macos/); arch/ holds what only the
+ * processor decides.
  *
  *   file formats      read a library's records and the executable's static symbols
  *   loading           load a library, find where it loaded, find the module of an address
@@ -58,11 +59,15 @@ int tgg_plat_builtins(const struct tgg_builtin** first);
 
 typedef enum { TGG_PROT_RX, TGG_PROT_RWX } tgg_prot;
 size_t tgg_plat_page_size(void);
-/* Zeroed read-write memory entirely within a signed 32-bit offset of anchor, or
- * NULL. */
+/* Zeroed read-write memory entirely within TGG_NEAR bytes of anchor (the reach of
+ * the processor's jump from a pad), or NULL. */
 void* tgg_plat_alloc_near(const void* anchor, size_t size);
-/* Changes the protection of the pages from first for size bytes. */
+/* Changes the protection of the pages from first for size bytes. Making them
+ * executable also makes the processor see what was written to them. */
 bool tgg_plat_protect(void* first, size_t size, tgg_prot prot);
+/* Writes n bytes of code over the executable code at `at`, which other threads
+ * may be running beside it, and makes the processor see them. */
+bool tgg_plat_write_code(void* at, const void* bytes, size_t n);
 
 /* ---- Directories ------------------------------------------------------------ */
 
@@ -77,7 +82,8 @@ bool tgg_plat_is_dir(const char* path);
  * the backend's abi.h for its calling convention. */
 #include "abi.h"
 
-/* Entered from a hook stub with the hook in r11 (the backend's assembly). */
+/* Entered from a hook stub with the hook in a scratch register (r11 on x86-64,
+ * x17 on AArch64; the backend's assembly). */
 TGG_HIDDEN void tgg_dispatch(void);
 /* Calls fn with the argument registers and stack arguments in r, and stores
  * its return registers back into r. */
@@ -87,11 +93,20 @@ TGG_HIDDEN void tgg_dispatch_c(tgg_hook* hook, tgg_regs* r);
 
 /* ---- The processor ---------------------------------------------------------- */
 
-/* arch/x86_64.c: how a game function's entry becomes a jump to a stub. */
+/* arch/<processor>.c: how a game function's entry becomes a jump to a stub. */
+#if defined(__x86_64__)
 #define TGG_PAD_SIZE 5
 #define TGG_STUB_SIZE 32
+#define TGG_NEAR ((intptr_t) INT32_MAX)
+#elif defined(__aarch64__)
+#define TGG_PAD_SIZE 4
+#define TGG_STUB_SIZE 32
+#define TGG_NEAR ((intptr_t) 128 << 20)
+#else
+#error "The mod runtime has no dispatcher for this processor"
+#endif
 /* The first byte of the function's code that can be patched, after what a build
- * may put before the pad (endbr64). */
+ * may put before the pad (endbr64, bti). */
 uint8_t* tgg_arch_entry(uint8_t* fn);
 /* Whether the entry pad the game is compiled with is at p. */
 bool tgg_arch_has_pad(const uint8_t* p);

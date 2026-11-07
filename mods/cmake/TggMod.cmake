@@ -44,6 +44,10 @@ function(tgg_target_triple out)
     if(triple MATCHES "^([^-]+)-(w64|pc)-mingw32$")
         set(triple "${CMAKE_MATCH_1}-windows-gnu")
     endif()
+    # macOS: without the Darwin version GCC was built on (aarch64-apple-darwin24)
+    if(triple MATCHES "^(.*-apple-darwin)[0-9.]*$")
+        set(triple "${CMAKE_MATCH_1}")
+    endif()
     string(REPLACE "-" ";" parts "${triple}")
     list(LENGTH parts n)
     if(n GREATER_EQUAL 3)
@@ -56,10 +60,13 @@ function(tgg_target_triple out)
     set(${out} "${triple}" PARENT_SCOPE)
 endfunction()
 
-# The processor under the name every platform gives it: Windows says AMD64.
+# The processor under the name every platform gives it: Windows says AMD64,
+# macOS arm64.
 function(tgg_processor out)
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64)$")
         set(${out} x86_64 PARENT_SCOPE)
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|ARM64|aarch64)$")
+        set(${out} aarch64 PARENT_SCOPE)
     else()
         set(${out} "${CMAKE_SYSTEM_PROCESSOR}" PARENT_SCOPE)
     endif()
@@ -226,7 +233,15 @@ function(tgg_add_mod name)
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
     # A DLL links against nothing it can't find: a name the game doesn't
     # have fails the link, and there are no symbol versions to check.
-    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    if(APPLE)
+        # A bundle links against nothing it can't find either; what is left to
+        # check is that it takes nothing but the C library from outside.
+        add_custom_command(TARGET ${target} POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
+                -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=" -D macos=ON
+                -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggCheck.cmake"
+            VERBATIM)
+    elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
         add_custom_command(TARGET ${target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -D "library=$<TARGET_FILE:${target}>" -D "nm=${CMAKE_NM}"
                 -D "symbols=${TGG_SDK_SYMBOLS}" -D "glibc=${TGG_SDK_GLIBC}"

@@ -30,12 +30,13 @@ foreach(object IN LISTS objects)
     endif()
     string(REPLACE "\n" ";" lines "${undefined}")
     foreach(line IN LISTS lines)
-        # A Mach-O symbol carries a leading underscore.
+        # A Mach-O symbol carries a leading underscore, and Apple's nm lists
+        # undefined names alone, without the "U".
         # tgg_gf_<name> is the slot itself, which TGG_GAME_FN reads.
-        if(line MATCHES "^ *U _?tgg_(fn|gf)_([A-Za-z0-9_]+)$")
-            list(APPEND functions "${CMAKE_MATCH_2}")
-        elseif(line MATCHES "^ *U _?tgg_gd_([A-Za-z0-9_]+)$")
-            list(APPEND variables "${CMAKE_MATCH_1}")
+        if(line MATCHES "^( *U )?_?tgg_(fn|gf)_([A-Za-z0-9_]+)$")
+            list(APPEND functions "${CMAKE_MATCH_3}")
+        elseif(line MATCHES "^( *U )?_?tgg_gd_([A-Za-z0-9_]+)$")
+            list(APPEND variables "${CMAKE_MATCH_2}")
         endif()
     endforeach()
 endforeach()
