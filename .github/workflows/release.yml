@@ -58,8 +58,29 @@ jobs:
           path: build-release/types.bin
           if-no-files-found: error
 
+  # The Visual C++ runtime's DLLs, which the Windows release bundles beside the
+  # game (app-local deployment), from a Windows runner's installed runtime
+  vc-runtime:
+    if: github.event_name == 'push'
+    runs-on: windows-2025
+    steps:
+      - name: Copy the runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory vc | Out-Null
+          foreach ($dll in 'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','vcruntime140.dll','vcruntime140_1.dll','concrt140.dll') {
+            Copy-Item "$env:SystemRoot\System32\$dll" vc\
+          }
+          Get-ChildItem vc | ForEach-Object { "$($_.Name) $($_.VersionInfo.FileVersion)" }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vc-runtime
+          path: vc/
+          if-no-files-found: error
+
   windows-x86_64:
-    needs: linux-x86_64
+    needs: [linux-x86_64, vc-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -77,8 +98,15 @@ jobs:
           name: types
           path: types
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: vc-runtime
+          path: vc
+
       # Cross-built with MinGW-w64 GCC; ctest runs its tests under Wine
       - name: Build
+        env:
+          TGG_VC_RUNTIME: ${{ github.workspace }}/vc
         run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
 
       - uses: actions/upload-artifact@v4

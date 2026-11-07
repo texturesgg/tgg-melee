@@ -40,7 +40,7 @@
 # script fails if anything needs a newer glibc or names the Nix store.
 # Windows: the DLLs the game loads are beside it. Every DLL they import is a
 # system DLL, one of them, or the Visual C++ runtime (Dawn and dxcompiler are
-# built with MSVC), which the player installs (Microsoft.VCRedist.2015+.x64).
+# built with MSVC), which is bundled beside the game from $TGG_VC_RUNTIME.
 # macOS: the libraries are in lib/, named through @executable_path, and nothing
 # names the Nix store or Homebrew; everything is ad-hoc signed again after.
 #
@@ -251,7 +251,20 @@ package_windows() {
         done
     done
     vc=$(echo $vc | tr ' ' '\n' | sort | tr '\n' ' ')
-    echo "release.sh: the Windows game needs the Visual C++ runtime: ${vc:-nothing}"
+    # The Visual C++ runtime goes beside the game (app-local, as Microsoft's
+    # redistribution terms allow), from $TGG_VC_RUNTIME: a folder with the
+    # runtime's DLLs, which the release workflow takes from a Windows runner
+    if [ -z "${TGG_VC_RUNTIME:-}" ]; then
+        echo "release.sh: TGG_VC_RUNTIME unset: players need the Visual C++ runtime (${vc:-nothing})"
+        return
+    fi
+    local src
+    for dll in $vc; do
+        src=$(find "$TGG_VC_RUNTIME" -maxdepth 1 -iname "$dll" | head -n 1)
+        [ -n "$src" ] || die "TGG_VC_RUNTIME has no $dll"
+        cp "$src" "$game/$dll"
+    done
+    echo "release.sh: bundled the Visual C++ runtime: ${vc:-nothing}"
 }
 
 package_macos() {
