@@ -112,6 +112,12 @@ target_compile_options(melee PRIVATE
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     target_compile_options(melee PRIVATE -mfma)
 endif()
+# Bit-fields laid out as on Linux and macOS, not as MSVC does, which MinGW GCC
+# follows by default (cmake/toolchains/mingw-w64-x86_64.cmake); here so the
+# SDK's options carry it to mods
+if(WIN32)
+    target_compile_options(melee PRIVATE -mno-ms-bitfields)
+endif()
 
 # Port-only SDK entry points the game calls (host/sdk/*). host/dolphin/thp/
 # thp.h forwards to the decomp's own THP header, which differs from

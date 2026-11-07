@@ -40,6 +40,13 @@ if(DEFINED ENV{TGG_MINGW_PTHREADS})
     string(APPEND CMAKE_EXE_LINKER_FLAGS_INIT " -L${_tgg_pthreads}/lib")
     string(APPEND CMAKE_SHARED_LINKER_FLAGS_INIT " -L${_tgg_pthreads}/lib")
 endif()
+# Bit-fields are laid out as on Linux (GCC's, not MSVC's, which MinGW GCC
+# follows by default): the converter lays out archives with the types from the
+# Linux DWARF build, and the game's structs (the Fighter, the save data, the
+# match rules) have the same layout everywhere. The game target passes it too,
+# so mods built against the SDK get it.
+string(APPEND CMAKE_C_FLAGS_INIT " -mno-ms-bitfields")
+string(APPEND CMAKE_CXX_FLAGS_INIT " -mno-ms-bitfields")
 # MinGW's headers gate WinRT declarations on NTDDI_WIN10_NI, and a second
 # definition of IReference<boolean> breaks abseil's time zone code under GCC
 string(APPEND CMAKE_C_FLAGS_INIT " -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000006")
