@@ -20,8 +20,8 @@
  * on top.
  *
  * Also here: the start of every match's setup (host_match_setup, the
- * match_setup event), and tgg_match_from_console, which reads a match's
- * setup as the console holds it in memory.
+ * match_setup event), and tgg_match_from_console and tgg_match_to_console,
+ * which read and write a match's setup as the console holds it in memory.
  */
 #include <melee/ft/forward.h>
 #include <melee/gm/gm_1601.h>
@@ -158,6 +158,7 @@ void tgg_match_from_console(StartMeleeData* data, const void* console)
     r->time_limit = be32(b + 0x10);
     r->x14 = b[0x14];
     r->x18 = be32(b + 0x18);
+    r->x1C_pad[0] = be32(b + 0x1C);
     r->x20 = (u64) be32(b + 0x20) << 32 | be32(b + 0x24);
     r->x28 = (int) be32(b + 0x28);
     r->x2C = bef(b + 0x2C);
@@ -204,6 +205,96 @@ void tgg_match_from_console(StartMeleeData* data, const void* console)
         pl->attack_ratio = bef(p + 0x18);
         pl->defense_ratio = bef(p + 0x1C);
         pl->model_scale = bef(p + 0x20);
+    }
+}
+
+static void put16(u8* p, u16 v)
+{
+    p[0] = (u8) (v >> 8);
+    p[1] = (u8) v;
+}
+
+static void put32(u8* p, u32 v)
+{
+    p[0] = (u8) (v >> 24);
+    p[1] = (u8) (v >> 16);
+    p[2] = (u8) (v >> 8);
+    p[3] = (u8) v;
+}
+
+static void putf(u8* p, float f)
+{
+    u32 bits;
+    memcpy(&bits, &f, sizeof bits);
+    put32(p, bits);
+}
+
+/* Eight one-bit fields into a byte, the first the most significant */
+#define BITS8(a, b, c, d, e, f, g, h)                                          \
+    (u8) ((a) << 7 | (b) << 6 | (c) << 5 | (d) << 4 | (e) << 3 | (f) << 2 | (g) << 1 | (h))
+
+void tgg_match_to_console(const StartMeleeData* data, void* console)
+{
+    u8* b = console;
+    const StartMeleeRules* r = &data->rules;
+    memset(b, 0, TGG_CONSOLE_MATCH_SIZE);
+
+    b[0] = (u8) (r->match_kind << 5 | r->x0_3 << 2 | r->timer_enabled << 1 | r->timer_counts_up);
+    b[1] = BITS8(r->x1_0, r->x1_1, r->x1_2, r->x1_3, r->x1_4, r->x1_5, r->timer_shows_hours,
+                 r->friendly_fire);
+    b[2] = BITS8(r->is_stock, r->x2_1, r->x2_2, r->single_button, r->disable_pausing, r->x2_5,
+                 r->x2_6, r->x2_7);
+    b[3] = BITS8(r->x3_0, r->x3_1, r->x3_2, r->x3_3, r->x3_4, r->x3_5, r->x3_6, r->x3_7);
+    b[4] = BITS8(r->x4_0, r->is_vs, r->x4_2, r->x4_3, r->x4_4, r->x4_5, r->x4_6, r->x4_7);
+    b[5] = BITS8(r->x5_0, r->x5_1, r->x5_2, r->x5_3, r->x5_4, r->x5_5, r->x5_6, r->x5_7);
+    b[0x6] = r->x6;
+    b[0x7] = r->x7;
+    b[0x8] = r->is_teams;
+    b[0x9] = r->x9;
+    b[0xA] = r->xA;
+    b[0xB] = (u8) r->item_freq;
+    b[0xC] = (u8) r->sd_penalty;
+    b[0xD] = r->xD;
+    put16(b + 0xE, r->stkind);
+    put32(b + 0x10, r->time_limit);
+    b[0x14] = r->x14;
+    put32(b + 0x18, r->x18);
+    put32(b + 0x1C, r->x1C_pad[0]);
+    put32(b + 0x20, (u32) (r->x20 >> 32));
+    put32(b + 0x24, (u32) r->x20);
+    put32(b + 0x28, (u32) r->x28);
+    putf(b + 0x2C, r->x2C);
+    putf(b + 0x30, r->x30);
+    putf(b + 0x34, r->game_speed);
+    /* 0x38 to 0x5F, the callbacks and pointers, stay zero */
+
+    for (int i = 0; i < Gm_Player_NumMax; i++) {
+        u8* p = b + 0x60 + 0x24 * i;
+        const PlayerInitData* pl = &data->players[i];
+        p[0x0] = (u8) pl->ckind;
+        p[0x1] = pl->slot_type;
+        p[0x2] = (u8) pl->stocks;
+        p[0x3] = pl->color;
+        p[0x4] = pl->slot;
+        p[0x5] = (u8) pl->spawn_pos;
+        p[0x6] = (u8) pl->spawn_dir;
+        p[0x7] = pl->sub_color;
+        p[0x8] = (u8) pl->handicap;
+        p[0x9] = pl->team;
+        p[0xA] = pl->nametag;
+        p[0xB] = pl->xB;
+        p[0xC] = BITS8(pl->rumble_enabled, pl->xC_b1, pl->vs_metal, pl->xC_b3, pl->vs_invisible,
+                       pl->xC_b5, pl->xC_b6, pl->xC_b7);
+        p[0xD] = BITS8(pl->xD_b0, pl->xD_b1, pl->xD_b2, pl->xD_b3, pl->xD_b4, pl->xD_b5,
+                       pl->xD_b6, pl->xD_b7);
+        p[0xE] = pl->cpu_kind;
+        p[0xF] = pl->cpu_level;
+        put16(p + 0x10, pl->damage);
+        put16(p + 0x12, pl->damage1);
+        put16(p + 0x14, pl->hp);
+        putf(p + 0x18, pl->attack_ratio);
+        putf(p + 0x1C, pl->defense_ratio);
+        putf(p + 0x20, pl->model_scale);
     }
 }
 

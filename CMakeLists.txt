@@ -349,9 +349,9 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES}
-    EXPORTS tgg_boot_match tgg_match_from_console tgg_pause tgg_paused tgg_step
+    EXPORTS tgg_boot_match tgg_match_from_console tgg_match_to_console tgg_pause tgg_paused tgg_step
         tgg_set_speed tgg_speed tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
-        tgg_rollback_confirm tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names
+        tgg_rollback_confirm tgg_frame_final tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names
         tgg_game_build tgg_draw_bounds tgg_draw_rect tgg_draw_text tgg_text_width
         tgg_text_fit tgg_text_fit_end tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
         tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down

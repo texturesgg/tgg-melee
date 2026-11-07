@@ -196,4 +196,13 @@ are refused instead of calling it wrong.
 
 A mod that doesn't need another but does better with it (or tells the player to install it)
 asks `tgg_mod_loaded("me.combo-core")`, from `TGG_INIT` on: the mod's version when it's
-loaded, else `NULL`.
+loaded, else `NULL`. To call its API when it's there, without listing it in `depends`, ask for
+the function by its record's name, `"name@major"`, and cast it to the type the provider's header
+gives:
+
+```c
+int (*count)(int port) = (int (*)(int)) tgg_mod_export("me.combo-core", "combo_count@1");
+if (count != NULL) {
+    tgg_log("combo %d", count(0));
+}
+```

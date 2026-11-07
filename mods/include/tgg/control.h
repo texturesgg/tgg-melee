@@ -64,6 +64,16 @@ void tgg_boot_match(const StartMeleeData* data);
 void tgg_match_from_console(StartMeleeData* data, const void* console);
 
 /**
+ * The reverse of tgg_match_from_console: writes `data` as the console holds
+ * it in memory, TGG_CONSOLE_MATCH_SIZE bytes to `console`, such as the Game
+ * Info block a Slippi replay records. Every field tgg_match_from_console
+ * reads is written; the rules' callbacks and pointers (console offsets 0x38
+ * to 0x5F) and the padding between fields are written as zero.
+ * See https://textures.gg/docs/mods/latest/game-control#a-match-from-console-bytes
+ */
+void tgg_match_to_console(const StartMeleeData* data, void* console);
+
+/**
  * Pauses the simulation (nonzero) or lets it go on (0). While paused, no
  * logic frame runs, so nothing in the game moves, but the game keeps
  * drawing the scene and the frame event keeps running, once per displayed

@@ -111,6 +111,17 @@ int tgg_rollback(int frame);
 void tgg_rollback_confirm(int frame);
 
 /**
+ * The newest frame that is final: it and every frame before it will never
+ * run again, either confirmed (tgg_rollback_confirm) or older than the
+ * frames kept. INT_MAX when rollback isn't on in this match, or outside a
+ * match: then every frame is final once it has run. For presentation code
+ * that reports on frames for good, such as a mod that writes a replay: call
+ * it from the advance event, before the next frame runs.
+ * See https://textures.gg/docs/mods/latest/rollback#final-frames
+ */
+int tgg_frame_final(void);
+
+/**
  * The checksum of the simulation after `frame` ran, from its latest run, for
  * two machines to compare: the frame counter, the RNG seed, each fighter's and
  * each item's state, and every TGG_STATE variable (as synctest checks). Sets

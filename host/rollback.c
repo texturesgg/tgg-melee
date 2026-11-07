@@ -249,6 +249,11 @@ int host_rollback_final_frame(void)
     return rb.confirmed > kept ? rb.confirmed : kept;
 }
 
+int tgg_frame_final(void)
+{
+    return host_rollback_final_frame();
+}
+
 bool host_rollback_guessing(void)
 {
     return rb.guess && rb.active && !tgg_resim();
