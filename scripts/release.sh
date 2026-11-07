@@ -102,6 +102,8 @@ macos)
 esac
 if [ "$target" != linux ]; then
     [ -n "$types" ] || die "--target $target needs --types <types.bin> from a Linux build of this commit"
+fi
+if [ -n "$types" ]; then
     [ -f "$types" ] || die "no $types"
     types=$(cd "$(dirname "$types")" && pwd)/$(basename "$types")
 fi
@@ -125,9 +127,16 @@ unset NIX_CFLAGS_LINK
 
 case $target in
 linux)
-    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-        -DTGG_PORTABLE=ON -DTGG_VERSION="$version" -UMELEE_DWARF_ELF -UTGG_TYPES_FILE
-    ninja -C "$build" ${TGG_JOBS:+-j "$TGG_JOBS"} dwarf
+    # The types the other platforms use too, when given (--types); else this
+    # tree's own DWARF build
+    if [ -n "$types" ]; then
+        cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DTGG_PORTABLE=ON -DTGG_VERSION="$version" -UMELEE_DWARF_ELF -DTGG_TYPES_FILE="$types"
+    else
+        cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DTGG_PORTABLE=ON -DTGG_VERSION="$version" -UMELEE_DWARF_ELF -UTGG_TYPES_FILE
+        ninja -C "$build" ${TGG_JOBS:+-j "$TGG_JOBS"} dwarf
+    fi
     ;;
 windows)
     cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \

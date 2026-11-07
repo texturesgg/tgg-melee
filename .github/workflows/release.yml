@@ -20,8 +20,36 @@ permissions:
   contents: write
 
 jobs:
-  linux-x86_64:
+  # The converter's types, from the DWARF build of the game (Linux only), for
+  # every platform's build: one types.bin, so all three convert the same way
+  types:
     if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Export the types
+        run: |
+          nix develop --command bash -c '
+            cmake -S . -B build-types -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo &&
+            ninja -C build-types dwarf &&
+            ninja -C build-types types.bin'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: types
+          path: build-types/types.bin
+          if-no-files-found: error
+
+  linux-x86_64:
+    needs: types
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -35,8 +63,13 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: types
+
       - name: Build
-        run: nix develop --command scripts/release.sh
+        run: nix develop --command scripts/release.sh --types types/types.bin
 
       - name: Run the released executable on this runner's glibc
         run: |
@@ -49,13 +82,6 @@ jobs:
         with:
           name: release-x86_64-linux
           path: dist/
-          if-no-files-found: error
-
-      # The converter's types, for the Windows and macOS builds
-      - uses: actions/upload-artifact@v4
-        with:
-          name: types
-          path: build-release/types.bin
           if-no-files-found: error
 
   # The Visual C++ runtime's DLLs, which the Windows release bundles beside the
@@ -80,7 +106,7 @@ jobs:
           if-no-files-found: error
 
   windows-x86_64:
-    needs: [linux-x86_64, vc-runtime]
+    needs: [types, vc-runtime]
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -116,7 +142,7 @@ jobs:
           if-no-files-found: error
 
   macos-arm64:
-    needs: linux-x86_64
+    needs: types
     runs-on: macos-15
     timeout-minutes: 120
     steps:
