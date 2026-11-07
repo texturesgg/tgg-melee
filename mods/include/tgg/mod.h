@@ -473,6 +473,17 @@ const char* tgg_mod_set_id(void);
 const char* tgg_mod_set_names(void);
 
 /**
+ * The mod-set id without the libraries' own hashes: 16 hex digits over each
+ * counted mod's id, version and settings, and the counted files. A mod's
+ * library differs between platforms (a Linux build and a macOS build of the
+ * same source), so two players on different platforms compare this, and
+ * trust that one version of a mod plays the same everywhere. Players on the
+ * same platform compare tgg_mod_set_id. Valid when tgg_mod_set_id is.
+ * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
+ */
+const char* tgg_mod_set_versions(void);
+
+/**
  * The version of the mod `id` ("1.2.0") when it's loaded, else NULL: for a
  * mod that works better with another one installed, or that tells the
  * player which one to install. Valid from TGG_INIT on, the mods that load

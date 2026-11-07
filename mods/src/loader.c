@@ -1286,6 +1286,7 @@ static int by_path(const void* a, const void* b)
 }
 
 static char g_set_id[17];
+static char g_versions_id[17];
 static char g_set_names[1024];
 
 static void hash_settings(tgg_sha256* s, int mod);
@@ -1294,6 +1295,7 @@ static void hash_settings(tgg_sha256* s, int mod);
 static void compute_set_id(void)
 {
     g_set_id[0] = '\0';
+    g_versions_id[0] = '\0';
     g_set_names[0] = '\0';
     int counted = 0;
     for (int i = 0; i < g_n_order; i++) {
@@ -1302,8 +1304,9 @@ static void compute_set_id(void)
     if (counted == 0 && g_n_files == 0) {
         return;
     }
-    tgg_sha256 s;
+    tgg_sha256 s, v;
     tgg_sha256_init(&s);
+    tgg_sha256_init(&v);
     char names[400] = "";
     for (int i = 0; i < g_n_order; i++) {
         const mod* m = &g_mods[g_order[i]];
@@ -1319,16 +1322,25 @@ static void compute_set_id(void)
         tgg_sha256_update(&s, m->version, strlen(m->version) + 1);
         tgg_sha256_update(&s, m->lib_sha256, sizeof m->lib_sha256);
         hash_settings(&s, g_order[i]);
+        tgg_sha256_update(&v, m->id, strlen(m->id) + 1);
+        tgg_sha256_update(&v, m->version, strlen(m->version) + 1);
+        hash_settings(&v, g_order[i]);
     }
     qsort(g_files, (size_t) g_n_files, sizeof *g_files, by_path);
     for (int i = 0; i < g_n_files; i++) {
         tgg_sha256_update(&s, g_files[i].path, strlen(g_files[i].path) + 1);
         tgg_sha256_update(&s, g_files[i].sha256, 32);
+        tgg_sha256_update(&v, g_files[i].path, strlen(g_files[i].path) + 1);
+        tgg_sha256_update(&v, g_files[i].sha256, 32);
     }
     uint8_t digest[32];
     tgg_sha256_final(&s, digest);
     for (int i = 0; i < 8; i++) {
         snprintf(g_set_id + 2 * i, 3, "%02x", digest[i]);
+    }
+    tgg_sha256_final(&v, digest);
+    for (int i = 0; i < 8; i++) {
+        snprintf(g_versions_id + 2 * i, 3, "%02x", digest[i]);
     }
     tgg_mods_log("mod-set id %s, from %s%s%d counted files", g_set_id, names,
         names[0] != '\0' ? " and " : "", g_n_files);
@@ -1360,6 +1372,11 @@ const char* tgg_mod_set_id(void)
 const char* tgg_mod_set_names(void)
 {
     return g_set_names;
+}
+
+const char* tgg_mod_set_versions(void)
+{
+    return g_versions_id;
 }
 
 int tgg_mods_state(const tgg_state_region** regions)
