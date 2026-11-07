@@ -1461,6 +1461,14 @@ static void set_from_text(setting* s, const char* text)
     }
     int v;
     char* end;
+    /* A choice's own text comes first: choices such as "On" or "-1" also
+     * read as a bool or a number */
+    for (int c = 0; d->kind == TGG_SETTING_KIND_CHOICE && c < d->n_choices; c++) {
+        if (equal_nocase(d->choices[c], text)) {
+            *(int*) d->var = c;
+            return;
+        }
+    }
     if (equal_nocase(text, "true") || equal_nocase(text, "on") || equal_nocase(text, "yes")) {
         v = 1;
     } else if (equal_nocase(text, "false") || equal_nocase(text, "off") ||
@@ -1469,17 +1477,9 @@ static void set_from_text(setting* s, const char* text)
     } else {
         v = (int) strtol(text, &end, 10);
         if (*end != '\0' || end == text) {
-            v = -1;
-            for (int c = 0; d->kind == TGG_SETTING_KIND_CHOICE && c < d->n_choices; c++) {
-                if (equal_nocase(d->choices[c], text)) {
-                    v = c;
-                }
-            }
-            if (v < 0) {
-                tgg_mods_log("%s: setting %s can't be \"%s\"; it stays %d (see %s/%s)",
-                    g_mods[s->mod].id, s->key, text, *(int*) d->var, tgg_game_docs_url, DOC_SETTINGS);
-                return;
-            }
+            tgg_mods_log("%s: setting %s can't be \"%s\"; it stays %d (see %s/%s)",
+                g_mods[s->mod].id, s->key, text, *(int*) d->var, tgg_game_docs_url, DOC_SETTINGS);
+            return;
         }
     }
     const int c = clamp_setting(d, v);
