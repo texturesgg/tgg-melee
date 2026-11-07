@@ -271,6 +271,9 @@ void host_boot_match_set(const struct StartMeleeData* data, const char* by);
 /* The match to boot into, or NULL: the boot and memory card scenes and VS
  * mode ask. */
 const struct StartMeleeData* host_boot_match(void);
+/* The game mode tgg_boot_mode asked for (a GameModeKind), or -1: the boot
+ * and memory card scenes ask. */
+int host_boot_mode(void);
 /* As VS mode enters a match: the boot match in place of the menus' setup
  * and the saved rules, once. */
 void host_boot_rules(struct StartMeleeData* start);

@@ -350,9 +350,12 @@ void gm_Scene_MemCard_OnFrame(void)
         break;
     case 5:
 #ifdef TARGET_PC
-        // TGG_SKIP_INTRO and a boot match answer "create game data?" with
-        // yes (off-screen runs on a new home have no one to press a button).
-        if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL) {
+        // TGG_SKIP_INTRO, a boot match and a boot mode answer "create game
+        // data?" with yes (off-screen runs on a new home have no one to press
+        // a button, and a boot mode skips the screens before it).
+        if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL ||
+            host_boot_mode() >= 0)
+        {
             gm_801AEE6C(0, 0xB, get_lang_val(0xB));
             enter_data.decision = 6;
             break;
@@ -381,7 +384,9 @@ void gm_Scene_MemCard_OnFrame(void)
     case 7:
 #ifdef TARGET_PC
         // ... and goes on once it is created.
-        if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL) {
+        if (getenv("TGG_SKIP_INTRO") != NULL || host_boot_match() != NULL ||
+            host_boot_mode() >= 0)
+        {
             enter_data.unk8.unk0 = 1;
             enter_data.decision = 0x14;
             lbCardGame_SetCardStatus(0);

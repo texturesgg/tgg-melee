@@ -19,6 +19,11 @@
  * two-minute time match with items, with the TGG_VS_* rules (host_vs_rules)
  * on top.
  *
+ * tgg_boot_mode starts the game in a game mode instead (the main menu, a
+ * character select): host_boot_mode() makes the boot scene skip the opening
+ * and the title and go there as the title's Start would, and the memory
+ * card scene make a save without a button press. A boot match wins over it.
+ *
  * Also here: the start of every match's setup (host_match_setup, the
  * match_setup event), and tgg_match_from_console, which reads a match's
  * setup as the console holds it in memory.
@@ -72,6 +77,34 @@ void host_boot_match_set(const StartMeleeData* data, const char* by)
 void tgg_boot_match(const StartMeleeData* data)
 {
     host_boot_match_set(data, "a mod");
+}
+
+/* The game mode tgg_boot_mode asked for, or -1. It applies to every boot,
+ * a reset's too. */
+static int boot_mode = -1;
+
+void tgg_boot_mode(int mode)
+{
+    if (boot.started) {
+        fprintf(stderr, "boot mode: the game has started; tgg_boot_mode only works from "
+                        "a mod's init\n");
+        return;
+    }
+    if (mode < 0 || mode >= GM_COUNT || mode == GM_BOOT || mode == GM_MEMCARD) {
+        fprintf(stderr, "boot mode: %d isn't a game mode to start in\n", mode);
+        return;
+    }
+    if (boot_mode >= 0) {
+        fprintf(stderr, "boot mode: %d replaces %d\n", mode, boot_mode);
+    }
+    boot_mode = mode;
+    fprintf(stderr, "boot mode: %d\n", mode);
+}
+
+int host_boot_mode(void)
+{
+    boot.started = 1;
+    return boot_mode;
 }
 
 static u16 be16(const u8* p)

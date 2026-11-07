@@ -7,7 +7,9 @@
 #include <melee/lb/lblanguage.h>
 #include <melee/ty/toy.h>
 #ifdef TARGET_PC
+#include "gm_16F1.h"
 #include <host.h>
+#include <melee/lb/lbdvd.h>
 #include <stdlib.h>
 #endif
 
@@ -64,8 +66,13 @@ void bootOnLoad(GameModeState* scene)
     }
 #endif
 #ifdef TARGET_PC
+    // tgg_boot_mode goes to a game mode instead of the opening or title,
+    // without skip_intro: that one means a reset, which doesn't count as a
+    // power-on (gmMainLib_8015FA34).
     if (host_boot_match() != NULL) {
         scene_data->mode_id = GM_VS;
+    } else if (host_boot_mode() >= 0) {
+        scene_data->mode_id = host_boot_mode();
     } else
 #endif
     if (gmMainLib_8046B0F0.skip_intro == true) {
@@ -92,6 +99,24 @@ void bootOnLeave(GameModeState* data)
     }
 
     gm_SetGameModeOverride(lbCardGame_DecideGameMode);
+
+#ifdef TARGET_PC
+    // tgg_boot_mode: leave as the title does on Start (gmtitlemode.c), to the
+    // mode asked for in place of the main menu. A waiting challenger comes
+    // first and goes on to that mode after.
+    if (host_boot_match() == NULL && host_boot_mode() >= 0 &&
+        host_boot_mode() != GM_TITLE)
+    {
+        u8 mode = host_boot_mode();
+        lbDvd_SetupVsPreloadCache();
+        gm_80173EEC();
+        gm_80172898(0x100);
+        if (!gm_80173754(mode, 0)) {
+            gm_ChangeGameModeAfterCurrentScene(mode);
+        }
+        return;
+    }
+#endif
 
     // Enter mode
     // Gekko "boot to CSS" code changes scene_id to a hardcoded 2 (::GM_VS)

@@ -8,7 +8,7 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Writing mods](writing-mods.md): events, hooks and state, and when to use which
 - [Events](events.md): every event, when it runs, and what you can change
 - [Hooks](hooks.md): before, after and replace; statics; what can't be hooked
-- [Game control](game-control.md): starting straight into a match; pause, step and speed
+- [Game control](game-control.md): starting straight into a match or a game mode; pause, step and speed
 - [State and rollback](state-and-rollback.md): `TGG_STATE`, the rules for simulation code, synctest
 - [Rollback](rollback.md): rolling the game back and running frames again, for netplay
 - [Screens](screens.md): menus of a mod's own, the Mods page, starting a match from a menu

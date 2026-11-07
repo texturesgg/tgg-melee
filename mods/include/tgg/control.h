@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Driving the game from a mod: starting it straight into a match, and frame
+ * Driving the game from a mod: starting it straight into a match or a game
+ * mode, and frame
  * control (pause, single step, speed).
  *
  *     static void init(void)
@@ -46,6 +47,22 @@ typedef struct StartMeleeData StartMeleeData;
  * See https://textures.gg/docs/mods/latest/game-control#starting-a-match
  */
 void tgg_boot_match(const StartMeleeData* data);
+
+/**
+ * Starts the game in game mode `mode` (a GameModeKind, melee/gm/forward.h)
+ * instead of the opening and the title: GM_MENU is the main menu, GM_VS VS
+ * mode's character select, GM_TRAINING Training mode's. The game goes there
+ * as it would after Start on the title: the unlock checks run, and a
+ * waiting challenger comes first. GM_TITLE skips only the opening. A home
+ * with no save makes one without a button press; a save is loaded as usual.
+ * It applies to every boot, a reset's too.
+ *
+ * Call it from TGG_INIT; once the game has started it does nothing. If more
+ * than one mod calls it, the last call wins, and a boot match wins over it.
+ *
+ * See https://textures.gg/docs/mods/latest/game-control#starting-in-a-game-mode
+ */
+void tgg_boot_mode(int mode);
 
 /** The size of a StartMeleeData as the console holds it: the bytes
  * tgg_match_from_console reads. */

@@ -1,7 +1,7 @@
 # Game control
 
-A mod can drive the game as well as change it: start it straight into a match, and pause,
-step or speed up the simulation. The functions are in
+A mod can drive the game as well as change it: start it straight into a match or a game
+mode, and pause, step or speed up the simulation. The functions are in
 [`tgg/control.h`](../mods/include/tgg/control.h).
 
 ```c
@@ -88,6 +88,48 @@ bit (0x80).
   ```text
   boot match: stage 31, players P1 2 P2 9 (cpu) (a mod)
   ```
+
+## Starting in a game mode
+
+`tgg_boot_mode(mode)` starts the game in a game mode instead of the opening movie and the
+title screen. `mode` is a `GameModeKind` (`melee/gm/forward.h`):
+
+| Mode | Starts at |
+|---|---|
+| `GM_MENU` | the main menu |
+| `GM_VS` | VS mode's character select |
+| `GM_TRAINING` | Training mode's character select |
+| `GM_TITLE` | the title screen, skipping only the opening |
+
+```c
+#include "tgg/control.h"
+#include "tgg/mod.h"
+
+#include <melee/gm/forward.h>     /* GM_* */
+
+static void init(void)
+{
+    tgg_boot_mode(GM_VS);
+}
+TGG_INIT(init);
+```
+
+The game goes there the way it would after Start on the title: it runs the same unlock
+checks, and if a challenger is waiting, the challenger comes first and the game goes on to
+the mode after. From there everything is the game's own. B on the VS character select goes
+back to the main menu, as it always does.
+
+The memory card scene still runs. A save is loaded as usual, and a home with no save makes
+one without a button press, as if the player answered yes. The game doesn't count a start
+in a game mode as a reset: it counts the power-on as it does after the opening.
+
+- It works only from `TGG_INIT`. Once the game has started, the call does nothing and the log
+  says so.
+- It applies to every boot, so a reset goes back to the same mode.
+- If two mods call it, the one that loads last wins. A [boot match](#starting-a-match) wins
+  over it.
+- It's for modes the menus lead to. Modes the game reaches only from inside another, such as
+  a challenger or the results, aren't a place to start.
 
 ## Frame control
 
