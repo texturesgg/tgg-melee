@@ -135,6 +135,8 @@
             curl
             sdl3
             zstd
+            # scripts/release.sh (Xcode's git shim doesn't work in this shell)
+            git
             # The converter (host/convert) and the melee-dat tool
             darwinRust.cargo
             darwinRust.rustc
