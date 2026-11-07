@@ -69,4 +69,7 @@ bool host_write_faults_install(bool (*handler)(void* addr));
 /* Makes one directory. True if it exists afterwards. */
 bool host_mkdir(const char* path);
 
+/* Sets an environment variable for getenv, unless it is already set. */
+void host_setenv_default(const char* name, const char* value);
+
 #endif

@@ -50,12 +50,14 @@
 #include <sysdolphin/baselib/random.h>
 
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 #include "tgg_mods.h"
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
@@ -521,7 +523,7 @@ bool host_replay_open(void)
         replay_start(&start);
         host_boot_match_set(&start, "TGG_REPLAY");
     }
-    setenv("TGG_SYNC_DISC", "1", 0);
+    host_setenv_default("TGG_SYNC_DISC", "1");
     fprintf(stderr, "replay: %s: Slippi %u.%u.%u, %d players, stage %u, %d frames%s\n",
             rp.path, rp.version[0], rp.version[1], rp.version[2], players, be16(info + 0xE),
             rp.frame_count, rp.check_only ? " (checking only: a mod plays it)" : "");
@@ -716,7 +718,41 @@ static int same(float a, float b)
     return a == b || (isnan(a) && isnan(b));
 }
 
-static void report_fighter(FILE* out, int port, int follower, const Fighter* fp, const Post* p,
+/* A growing string the difference report is printed into */
+typedef struct Text {
+    char* s;
+    size_t len, cap;
+} Text;
+
+static void text_printf(Text* t, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
+static void text_printf(Text* t, const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(NULL, 0, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        return;
+    }
+    if (t->len + (size_t) n + 1 > t->cap) {
+        size_t cap = t->cap != 0 ? t->cap : 1024;
+        while (cap < t->len + (size_t) n + 1) {
+            cap *= 2;
+        }
+        char* s = realloc(t->s, cap);
+        if (s == NULL) {
+            return;
+        }
+        t->s = s;
+        t->cap = cap;
+    }
+    va_start(ap, fmt);
+    vsnprintf(t->s + t->len, t->cap - t->len, fmt, ap);
+    va_end(ap);
+    t->len += (size_t) n;
+}
+
+static void report_fighter(Text* out, int port, int follower, const Fighter* fp, const Post* p,
                            const int diff[F_COUNT])
 {
     const float got[F_COUNT] = {
@@ -741,47 +777,47 @@ static void report_fighter(FILE* out, int port, int follower, const Fighter* fp,
         p->stocks,   p->anim,   p->airborne, p->air_vx, p->vy, p->kb_vx,
         p->kb_vy,    p->ground_vx, p->hitlag,
     };
-    fprintf(out, "  port %d%s:\n", port + 1, follower ? " (Nana)" : "");
+    text_printf(out, "  port %d%s:\n", port + 1, follower ? " (Nana)" : "");
     for (int i = 0; i < F_COUNT; i++) {
-        fprintf(out, "    %-15s %14.6f  console %14.6f", field_names[i], got[i], want[i]);
+        text_printf(out, "    %-15s %14.6f  console %14.6f", field_names[i], got[i], want[i]);
         if (diff[i]) {
             /* The exact values, since a difference is often in the last bit */
-            fprintf(out, "  <-- %a, console %a", got[i], want[i]);
+            text_printf(out, "  <-- %a, console %a", got[i], want[i]);
         }
-        fprintf(out, "\n");
+        text_printf(out, "\n");
     }
 }
 
 /* Everything on stage at a difference: each fighter's action and each item */
-static void report_scene(FILE* out)
+static void report_scene(Text* out)
 {
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; g != NULL; g = g->next) {
         const Fighter* f = g->user_data;
         if (f != NULL) {
-            fprintf(out, "    fighter P%d%s kind %d action %d frame %.2f at %.4f,%.4f percent %.4f\n",
-                    f->player_idx + 1, f->is_sub_fighter ? " (Nana)" : "", f->kind,
-                    f->motion_id, f->cur_anim_frame, f->cur_pos.x, f->cur_pos.y,
-                    f->dmg.x1830_percent);
+            text_printf(out, "    fighter P%d%s kind %d action %d frame %.2f at %.4f,%.4f percent %.4f\n",
+                        f->player_idx + 1, f->is_sub_fighter ? " (Nana)" : "", f->kind,
+                        f->motion_id, f->cur_anim_frame, f->cur_pos.x, f->cur_pos.y,
+                        f->dmg.x1830_percent);
             const StaleMoveTable* st = Player_GetStaleMoveTableIndexPtr(f->player_idx);
-            fprintf(out, "      stale queue (next %d):", st->current_index);
+            text_printf(out, "      stale queue (next %d):", st->current_index);
             for (int i = 0; i < 10; i++) {
-                fprintf(out, " %u/%u", st->StaleMoves[i].move_id, st->StaleMoves[i].attack_instance);
+                text_printf(out, " %u/%u", st->StaleMoves[i].move_id, st->StaleMoves[i].attack_instance);
             }
-            fprintf(out, "\n");
+            text_printf(out, "\n");
         }
     }
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_ITEM]; g != NULL; g = g->next) {
         const Item* ip = g->user_data;
         if (ip != NULL) {
-            fprintf(out, "    item kind %d state %d at %.4f,%.4f attack %d instance %u damage %.4f\n",
-                    ip->kind, ip->msid, ip->pos.x, ip->pos.y, ip->xD88_attackID,
-                    ip->xD8C_attack_instance, ip->x5D4_hitboxes[0].hit.damage);
-            fprintf(out, "      xC3C %g xC40 %g xC6C %g vel %.4f,%.4f hit states %d %d %d %d dmg %g %g %g %g\n",
-                    ip->xC3C, ip->xC40, ip->xC6C, ip->x40_vel.x, ip->x40_vel.y,
-                    ip->x5D4_hitboxes[0].hit.state, ip->x5D4_hitboxes[1].hit.state,
-                    ip->x5D4_hitboxes[2].hit.state, ip->x5D4_hitboxes[3].hit.state,
-                    ip->x5D4_hitboxes[0].hit.damage, ip->x5D4_hitboxes[1].hit.damage,
-                    ip->x5D4_hitboxes[2].hit.damage, ip->x5D4_hitboxes[3].hit.damage);
+            text_printf(out, "    item kind %d state %d at %.4f,%.4f attack %d instance %u damage %.4f\n",
+                        ip->kind, ip->msid, ip->pos.x, ip->pos.y, ip->xD88_attackID,
+                        ip->xD8C_attack_instance, ip->x5D4_hitboxes[0].hit.damage);
+            text_printf(out, "      xC3C %g xC40 %g xC6C %g vel %.4f,%.4f hit states %d %d %d %d dmg %g %g %g %g\n",
+                        ip->xC3C, ip->xC40, ip->xC6C, ip->x40_vel.x, ip->x40_vel.y,
+                        ip->x5D4_hitboxes[0].hit.state, ip->x5D4_hitboxes[1].hit.state,
+                        ip->x5D4_hitboxes[2].hit.state, ip->x5D4_hitboxes[3].hit.state,
+                        ip->x5D4_hitboxes[0].hit.damage, ip->x5D4_hitboxes[1].hit.damage,
+                        ip->x5D4_hitboxes[2].hit.damage, ip->x5D4_hitboxes[3].hit.damage);
         }
     }
 }
@@ -999,7 +1035,7 @@ void host_replay_frame_end(void)
     check_stadium(f, r);
     int seen[4][2] = { { 0 } };
     /* The full report, for what may be the first difference */
-    FILE* out = NULL;
+    Text out = { 0 };
     for (HSD_GObj* g = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; g != NULL; g = g->next) {
         const Fighter* fp = g->user_data;
         if (fp == NULL || fp->player_idx > 3) {
@@ -1040,26 +1076,24 @@ void host_replay_frame_end(void)
             r->field[i] |= diff[i];
         }
         if (any && rp.first_diff == INT32_MIN) {
-            if (out == NULL) {
-                out = open_memstream(&r->text, &r->text_len);
-                fprintf(out, "replay: frame %d differs (game frame count %u):\n", rs.frame,
-                        gm_GetFrameCount());
+            if (out.len == 0) {
+                text_printf(&out, "replay: frame %d differs (game frame count %u):\n", rs.frame,
+                            gm_GetFrameCount());
             }
-            report_fighter(out, port, follower, fp, p, diff);
-            report_scene(out);
+            report_fighter(&out, port, follower, fp, p, diff);
+            report_scene(&out);
             const Pre* in = &f->pre[port][follower];
-            fprintf(out,
-                    "    inputs: buttons %08X stick %.4f,%.4f (raw %d,%d%s) cstick %.4f,%.4f "
-                    "L %.4f R %.4f\n",
-                    in->buttons, in->stick_x, in->stick_y, in->raw_x,
-                    in->has_raw_y ? in->raw_y : (int) lrintf(in->stick_y * 80),
-                    in->has_raw_y ? "" : ", y rebuilt", in->cstick_x, in->cstick_y, in->l, in->r);
+            text_printf(&out,
+                        "    inputs: buttons %08X stick %.4f,%.4f (raw %d,%d%s) cstick %.4f,%.4f "
+                        "L %.4f R %.4f\n",
+                        in->buttons, in->stick_x, in->stick_y, in->raw_x,
+                        in->has_raw_y ? in->raw_y : (int) lrintf(in->stick_y * 80),
+                        in->has_raw_y ? "" : ", y rebuilt", in->cstick_x, in->cstick_y, in->l, in->r);
         }
         r->differs |= any;
     }
-    if (out != NULL) {
-        fclose(out);
-    }
+    r->text = out.s;
+    r->text_len = out.len;
     for (int port = 0; port < 4; port++) {
         for (int follower = 0; follower < 2; follower++) {
             if (f->post[port][follower].have && !seen[port][follower]) {

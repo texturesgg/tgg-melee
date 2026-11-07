@@ -76,6 +76,11 @@ bool host_mkdir(const char* path)
     return mkdir(path, 0777) == 0 || errno == EEXIST;
 }
 
+void host_setenv_default(const char* name, const char* value)
+{
+    setenv(name, value, 0);
+}
+
 void* host_aligned_alloc(size_t alignment, size_t size)
 {
     return aligned_alloc(alignment, (size + alignment - 1) & ~(alignment - 1));

@@ -76,6 +76,13 @@ bool host_mkdir(const char* path)
     return CreateDirectoryA(path, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
 }
 
+void host_setenv_default(const char* name, const char* value)
+{
+    if (getenv(name) == NULL) {
+        _putenv_s(name, value);
+    }
+}
+
 /* Write watching isn't done on Windows yet: rollback saves whole states */
 bool host_pages_protect(void* page, size_t len, bool writable)
 {
