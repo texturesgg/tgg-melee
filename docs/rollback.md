@@ -141,6 +141,21 @@ rolled back. Confirm a frame once you have every player's input for it. The port
   waits, `advance` keeps coming for the frame after, so you can keep reading the network;
   leave the frame held while you wait.
 
+## Final frames
+
+```c
+int final = tgg_frame_final();
+```
+
+Any mod can ask which frames are final, not only the one that confirms them: a mod that
+reports on frames for good (writes a replay, keeps stats) waits for it. Every frame up to
+`final` will never run again, because it was confirmed or is older than the frames kept.
+Call it from `advance`, before the next frame runs. With rollback off, and outside a match,
+it's `INT_MAX`: every frame is final once it has run.
+
+Keep what a frame did by its `tgg_frame()` number while it runs, since a re-run writes it
+again, and act on it once it's final.
+
 ## Checksums
 
 ```c

@@ -71,6 +71,11 @@ It sets every field the bytes hold, the rules and all six players. The rules' ca
 pointers (console offsets 0x38 to 0x5F) are console addresses, so they're left as
 `gm_SetupRulesDefaults` sets them; set one yourself if the match needs it.
 
+`tgg_match_to_console(data, bytes)` goes the other way, for a mod that writes a replay: it
+writes `data` as the console would hold it, `TGG_CONSOLE_MATCH_SIZE` bytes, with the callbacks
+and pointers and the padding between fields as zero. Reading those bytes back with
+`tgg_match_from_console` gives the same match.
+
 For anyone reading the bytes by hand: they're big-endian, and the console packs bitfields
 from the most significant bit down. Byte 0 of `StartMeleeRules` holds `match_kind` in its top
 three bits, `x0_3` in the next three, then `timer_enabled` and `timer_counts_up`; in each of

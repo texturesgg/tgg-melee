@@ -1804,3 +1804,14 @@ const char* tgg_mod_loaded(const char* id)
     }
     return NULL;
 }
+
+const void* tgg_mod_export(const char* id, const char* name)
+{
+    for (int i = 0; id != NULL && name != NULL && i < g_n_order; i++) {
+        const mod* m = &g_mods[g_order[i]];
+        if (m->loaded && strcmp(m->id, id) == 0) {
+            return live_export(m, name);
+        }
+    }
+    return NULL;
+}

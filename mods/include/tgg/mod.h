@@ -476,6 +476,21 @@ const char* tgg_mod_set_names(void);
 const char* tgg_mod_loaded(const char* id);
 
 /**
+ * A function the loaded mod `id` exports, by its record's name,
+ * "name@major" as TGG_API writes it ("replay_playing@1"), else NULL: for a
+ * mod that uses another's API when it's there, without listing it in
+ * "depends". Cast it to the function's type, which the provider's header
+ * gives. Valid from TGG_INIT on.
+ *
+ *     int (*playing)(void) = (int (*)(void)) tgg_mod_export("tgg.replay-player",
+ *                                                            "replay_playing@1");
+ *     if (playing != NULL && playing()) { ... }
+ *
+ * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ */
+const void* tgg_mod_export(const char* id, const char* name);
+
+/**
  * This build of the game: "<name> <version> <layout id>". Peers compare it
  * with the mod-set id: the game's own code differs between builds.
  */
