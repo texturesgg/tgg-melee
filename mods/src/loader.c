@@ -1420,7 +1420,9 @@ const char* tgg_mods_name(int i)
 typedef struct setting {
     int mod;
     const char* key;
+    /* The mod's description with TGG_SETTING_LOCAL taken out of its kind */
     const tgg_setting* desc;
+    int local; /* the player's own: not part of the mod-set id */
     int saved_int;
     char* saved_text;
 } setting;
@@ -1518,7 +1520,11 @@ static void collect_setting(int mod, const char* symbol, const void* fn, void* u
     memset(s, 0, sizeof *s);
     s->mod = mod;
     s->key = symbol;
-    s->desc = fn;
+    tgg_setting* desc = xrealloc(NULL, sizeof *desc);
+    *desc = *(const tgg_setting*) fn;
+    s->local = (desc->kind & TGG_SETTING_LOCAL) != 0;
+    desc->kind &= ~TGG_SETTING_LOCAL;
+    s->desc = desc;
     if (s->desc->kind == TGG_SETTING_KIND_TEXT) {
         snprintf((char*) s->desc->var, s->desc->size, "%s",
             s->desc->def_text != NULL ? s->desc->def_text : "");
@@ -1725,7 +1731,7 @@ static void hash_settings(tgg_sha256* s, int mod)
 {
     for (int i = 0; i < g_n_settings; i++) {
         const setting* st = &g_settings[i];
-        if (st->mod != mod) {
+        if (st->mod != mod || st->local) {
             continue;
         }
         char value[1100];
@@ -1777,7 +1783,7 @@ int tgg_mods_setting_changed(int i)
     }
     remember_saved(s);
     const int rc = save_settings();
-    if (g_mods[s->mod].counted) {
+    if (g_mods[s->mod].counted && !s->local) {
         compute_set_id();
     }
     return rc;

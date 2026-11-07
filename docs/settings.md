@@ -80,3 +80,19 @@ refuses (-1) and puts the variable back to its saved value.
 A setting of a mod that counts toward the [mod-set id](manifest.md#what-counts-for-netplay)
 is part of the id: two players with the same mods and different settings have different ids,
 since their games could play differently. The id is worked out again when a setting changes.
+
+A setting that is the player's own, such as their input delay, which controller they play
+with, or the address they joined last, would keep two players apart for nothing. Declare it
+with the `_LOCAL` form of its macro and it stays out of the id:
+
+```c
+static int delay;
+TGG_SETTING_INT_LOCAL(delay, "delay", "Input delay", 2, 0, 15);
+
+static char last_peer[64];
+TGG_SETTING_TEXT_LOCAL(last_peer, "peer", "Last address joined", "");
+```
+
+`TGG_SETTING_BOOL_LOCAL`, `TGG_SETTING_INT_LOCAL`, `TGG_SETTING_CHOICE_LOCAL` and
+`TGG_SETTING_TEXT_LOCAL` take the same arguments as the others. Only use them for a setting
+that never changes how a match plays: the id is how players know their games agree.

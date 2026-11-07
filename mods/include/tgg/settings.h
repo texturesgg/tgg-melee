@@ -57,36 +57,62 @@ typedef struct tgg_setting {
 
 #define TGG_SETTING_DESC_ TGG_CAT_(tgg_setting_, __LINE__)
 
+/**
+ * Or'ed into a setting's kind by the _LOCAL macros: the setting is this
+ * player's own, such as their input delay or the address they last joined,
+ * and isn't part of the mod-set id, so two players can differ in it. Only
+ * for a setting that never changes how a match plays.
+ */
+#define TGG_SETTING_LOCAL 0x100
+
 /** A yes or no, in an int: 0 or 1. */
-#define TGG_SETTING_BOOL(var, key, label, def)                                 \
+#define TGG_SETTING_BOOL(var, key, label, def) TGG_SETTING_BOOL_(0, var, key, label, def)
+/** A yes or no that is the player's own (TGG_SETTING_LOCAL). */
+#define TGG_SETTING_BOOL_LOCAL(var, key, label, def)                           \
+    TGG_SETTING_BOOL_(TGG_SETTING_LOCAL, var, key, label, def)
+#define TGG_SETTING_BOOL_(flags, var, key, label, def)                         \
     _Static_assert(sizeof(var) == sizeof(int), "TGG_SETTING_BOOL: " #var " must be an int"); \
     static const tgg_setting TGG_SETTING_DESC_ = {                             \
-        TGG_SETTING_KIND_BOOL, (label), &(var), sizeof(var), (def), 0, 1, 0, 0, 0}; \
+        TGG_SETTING_KIND_BOOL | (flags), (label), &(var), sizeof(var), (def), 0, 1, 0, 0, 0}; \
     TGG_RECORD_(TGG_KIND_SETTING, key, &TGG_SETTING_DESC_)
 
 /** A number from min to max, in an int. */
 #define TGG_SETTING_INT(var, key, label, def, min, max)                        \
+    TGG_SETTING_INT_(0, var, key, label, def, min, max)
+/** A number that is the player's own (TGG_SETTING_LOCAL). */
+#define TGG_SETTING_INT_LOCAL(var, key, label, def, min, max)                  \
+    TGG_SETTING_INT_(TGG_SETTING_LOCAL, var, key, label, def, min, max)
+#define TGG_SETTING_INT_(flags, var, key, label, def, min, max)                \
     _Static_assert(sizeof(var) == sizeof(int), "TGG_SETTING_INT: " #var " must be an int"); \
     static const tgg_setting TGG_SETTING_DESC_ = {                             \
-        TGG_SETTING_KIND_INT, (label), &(var), sizeof(var), (def), (min), (max), 0, 0, 0}; \
+        TGG_SETTING_KIND_INT | (flags), (label), &(var), sizeof(var), (def), (min), (max), 0, 0, 0}; \
     TGG_RECORD_(TGG_KIND_SETTING, key, &TGG_SETTING_DESC_)
 
 /** One of a list of choices, in an int: the index of the choice, from 0.
  * The choices are strings; settings.json keeps the chosen one's text. */
 #define TGG_SETTING_CHOICE(var, key, label, def, ...)                          \
+    TGG_SETTING_CHOICE_(0, var, key, label, def, __VA_ARGS__)
+/** A choice that is the player's own (TGG_SETTING_LOCAL). */
+#define TGG_SETTING_CHOICE_LOCAL(var, key, label, def, ...)                    \
+    TGG_SETTING_CHOICE_(TGG_SETTING_LOCAL, var, key, label, def, __VA_ARGS__)
+#define TGG_SETTING_CHOICE_(flags, var, key, label, def, ...)                  \
     _Static_assert(sizeof(var) == sizeof(int), "TGG_SETTING_CHOICE: " #var " must be an int"); \
     static const char* const TGG_CAT_(TGG_SETTING_DESC_, _choices)[] = {__VA_ARGS__}; \
     static const tgg_setting TGG_SETTING_DESC_ = {                             \
-        TGG_SETTING_KIND_CHOICE, (label), &(var), sizeof(var), (def), 0, 0, 0, \
+        TGG_SETTING_KIND_CHOICE | (flags), (label), &(var), sizeof(var), (def), 0, 0, 0, \
         TGG_CAT_(TGG_SETTING_DESC_, _choices),                                 \
         (int) (sizeof(TGG_CAT_(TGG_SETTING_DESC_, _choices)) / sizeof(const char*))}; \
     TGG_RECORD_(TGG_KIND_SETTING, key, &TGG_SETTING_DESC_)
 
 /** A string, such as a folder, in a char array; a longer value is cut. */
-#define TGG_SETTING_TEXT(var, key, label, def)                                 \
+#define TGG_SETTING_TEXT(var, key, label, def) TGG_SETTING_TEXT_(0, var, key, label, def)
+/** A string that is the player's own (TGG_SETTING_LOCAL). */
+#define TGG_SETTING_TEXT_LOCAL(var, key, label, def)                           \
+    TGG_SETTING_TEXT_(TGG_SETTING_LOCAL, var, key, label, def)
+#define TGG_SETTING_TEXT_(flags, var, key, label, def)                         \
     _Static_assert(sizeof(var) > sizeof(char*), "TGG_SETTING_TEXT: " #var " must be a char array"); \
     static const tgg_setting TGG_SETTING_DESC_ = {                             \
-        TGG_SETTING_KIND_TEXT, (label), (var), sizeof(var), 0, 0, 0, (def), 0, 0}; \
+        TGG_SETTING_KIND_TEXT | (flags), (label), (var), sizeof(var), 0, 0, 0, (def), 0, 0}; \
     TGG_RECORD_(TGG_KIND_SETTING, key, &TGG_SETTING_DESC_)
 
 /**
