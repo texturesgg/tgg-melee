@@ -1,33 +1,57 @@
 #!/usr/bin/env bash
-# Builds a release of tgg-melee for Linux x86-64 into dist/:
+# Builds a release of tgg-melee for one platform into dist/:
 #
-#   nix develop --command scripts/release.sh [version]
+#   nix develop --command scripts/release.sh [version]                 Linux x86-64
+#   nix develop .#windows --command scripts/release.sh --target windows \
+#       --types build-release/types.bin [version]                      Windows x86-64
+#   nix develop --command scripts/release.sh --target macos \
+#       --types <types.bin> [version]                                  macOS arm64, on a Mac
 #
 # The version defaults to the tag on HEAD (v0.3.1 gives 0.3.1), else
-# 0.0.0-dev.<commit>. The build is a fresh tree in build-release/ with
-# TGG_PORTABLE on, from this checkout's own DWARF build. dist/ gets:
+# 0.0.0-dev.<commit>. Each build is a fresh tree (build-release/,
+# build-release-windows/, build-release-macos/). The converter's types come
+# from this checkout's own DWARF build on Linux; the other platforms take the
+# types.bin a Linux build of the same commit wrote (--types), since the DWARF
+# build only runs on Linux. For a platform <plat> (x86_64-linux, x86_64-windows,
+# aarch64-macos) with target triple <triple>, dist/ gets:
 #
-#   tgg-melee-<version>-x86_64-linux.tar.gz        the game: tgg-melee, types.bin,
-#                                                  dat_symbols.txt and lib/
-#   tgg-melee-sdk-<version>-x86_64-linux.tar.gz    the SDK mods build against
-#   tgg-melee-<version>-x86_64-linux-debug.tar.gz  tgg-melee.debug, to unpack over
-#                                                  the game for gdb
-#   release.json                                   the version, layout id and files
-#   SHA256SUMS
+#   tgg-melee-<version>-<plat>.tar.gz        the game: the executable, types.bin,
+#                                            dat_symbols.txt, its libraries and
+#                                            default-mods/
+#   tgg-melee-sdk-<version>-<plat>.tar.gz    the SDK mods build against
+#   tgg-melee-<version>-x86_64-linux-debug.tar.gz
+#                                            Linux only: tgg-melee.debug, to unpack
+#                                            over the game for gdb
+#   release-<triple>.json                    the version, layout id and files
+#   release.json                             Linux only: the same, for older tgg
+#   SHA256SUMS-<triple>                      this platform's files
 #
-# The executable runs on glibc 2.34 and later and needs nothing else of the
-# system but libgcc_s and what SDL and Dawn open at runtime (X11 or Wayland, a Vulkan
-# driver, PulseAudio or ALSA, udev); zlib and zstd are in lib/. The script
-# fails if the executable or the bundled libraries need a newer glibc or name
-# anything in the Nix store. It then unpacks both
-# archives, builds the SDK's examples and a mod with a static hook against the
-# unpacked SDK, and loads them in the unpacked game off-screen (needs a disc image,
-# TGG_MELEE_ISO; bwrap and Xvfb), failing if any is refused.
+# Files of the other platforms in dist/ are left alone, so dist/ can collect a
+# whole release.
+#
+# TGG_DEFAULT_MODS names mod source folders (manifest.json, src/, include/,
+# files/, assets/), separated by spaces. Each is built against the packaged SDK
+# into the game's default-mods/<id>/, as TggMod.cmake installs a mod; tgg
+# installs them with the game. Without it the release has no default mods.
+#
+# Linux: the executable runs on glibc 2.34 and later and needs nothing else of
+# the system but libgcc_s and what SDL and Dawn open at runtime (X11 or Wayland,
+# a Vulkan driver, PulseAudio or ALSA, udev); zlib and zstd are in lib/. The
+# script fails if anything needs a newer glibc or names the Nix store.
+# Windows: the DLLs the game loads are beside it. Every DLL they import is a
+# system DLL, one of them, or the Visual C++ runtime (Dawn and dxcompiler are
+# built with MSVC), which the player installs (Microsoft.VCRedist.2015+.x64).
+# macOS: the libraries are in lib/, named through @executable_path, and nothing
+# names the Nix store or Homebrew; everything is ad-hoc signed again after.
+#
+# Then it unpacks the archives, builds the SDK's examples and a mod with a static
+# hook against the unpacked SDK, and loads them in the unpacked game headless,
+# then the default mods, failing if any is refused (needs a disc image,
+# TGG_MELEE_ISO; on Linux bwrap, on Windows Wine and bwrap).
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-build=build-release
 dist=dist
 
 die() {
@@ -35,7 +59,53 @@ die() {
     exit 1
 }
 
-version=${1:-}
+target=linux
+types=
+version=
+while [ $# -gt 0 ]; do
+    case $1 in
+    --target)
+        target=${2:?--target needs linux, windows or macos}
+        shift 2
+        ;;
+    --types)
+        types=${2:?--types needs a types.bin}
+        shift 2
+        ;;
+    -*) die "unknown option $1" ;;
+    *)
+        version=$1
+        shift
+        ;;
+    esac
+done
+case $target in
+linux)
+    plat=x86_64-linux
+    triple=x86_64-linux-gnu
+    exe=tgg-melee
+    build=build-release
+    ;;
+windows)
+    plat=x86_64-windows
+    triple=x86_64-windows-gnu
+    exe=tgg-melee.exe
+    build=build-release-windows
+    ;;
+macos)
+    plat=aarch64-macos
+    triple=aarch64-apple-darwin
+    exe=tgg-melee
+    build=build-release-macos
+    ;;
+*) die "--target is linux, windows or macos, not $target" ;;
+esac
+if [ "$target" != linux ]; then
+    [ -n "$types" ] || die "--target $target needs --types <types.bin> from a Linux build of this commit"
+    [ -f "$types" ] || die "no $types"
+    types=$(cd "$(dirname "$types")" && pwd)/$(basename "$types")
+fi
+
 if [ -z "$version" ]; then
     if tag=$(git describe --tags --exact-match --match 'v[0-9]*' 2>/dev/null); then
         version=${tag#v}
@@ -47,112 +117,357 @@ fi
     die "'$version' isn't a version like 0.3.1"
 commit=$(git rev-parse HEAD)
 # Archive times and the commit's time, so the same commit packs the same way.
-export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH
 
 # A buildFHSEnv parent exports this, and it links the FHS glibc.
 unset NIX_CFLAGS_LINK
 
-cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-    -DTGG_PORTABLE=ON -DTGG_VERSION="$version" -UMELEE_DWARF_ELF -UTGG_TYPES_FILE
-ninja -C "$build" dwarf
-ninja -C "$build"
-ctest --test-dir "$build" --output-on-failure
+case $target in
+linux)
+    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DTGG_PORTABLE=ON -DTGG_VERSION="$version" -UMELEE_DWARF_ELF -UTGG_TYPES_FILE
+    ninja -C "$build" ${TGG_JOBS:+-j "$TGG_JOBS"} dwarf
+    ;;
+windows)
+    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_TOOLCHAIN_FILE="$root/cmake/toolchains/mingw-w64-x86_64.cmake" \
+        -DTGG_VERSION="$version" -DTGG_TYPES_FILE="$types"
+    ;;
+macos)
+    cmake -S . -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_TOOLCHAIN_FILE="$root/cmake/toolchains/macos.cmake" \
+        -DTGG_VERSION="$version" -DTGG_TYPES_FILE="$types"
+    ;;
+esac
+ninja -C "$build" ${TGG_JOBS:+-j "$TGG_JOBS"}
+ctest --test-dir "$build" --output-on-failure ${TGG_JOBS:+-j "$TGG_JOBS"}
 
 sdk_json="$build/tgg-melee-sdk/tgg-game-sdk.json"
 field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$sdk_json" "$1"; }
 abi=$(field game_abi)
 api=$(field api)
 api_version=$(field api_version)
-target=$(field target)
 glibc=$(field glibc)
+[ "$(field target)" = "$triple" ] || die "the SDK is for $(field target), not $triple"
 [ "$(field version)" = "$version" ] || die "the SDK says version $(field version), not $version"
+if [ "$target" = windows ]; then
+    # Bit-fields as on Linux, in mods too (cmake/toolchains/mingw-w64-x86_64.cmake)
+    grep -q -- '"-mno-ms-bitfields"' "$sdk_json" || die "the Windows SDK's options lack -mno-ms-bitfields"
+fi
 
-name="tgg-melee-$version-x86_64-linux"
-sdk_name="tgg-melee-sdk-$version-x86_64-linux"
-rm -rf "$dist"
-mkdir -p "$dist/$name/lib" "$dist/debug/$name"
-game="$dist/$name"
+name="tgg-melee-$version-$plat"
+sdk_name="tgg-melee-sdk-$version-$plat"
+stage="$dist/.stage-$plat"
+rm -rf "$stage" "$dist/$name"*.tar.gz "$dist/$sdk_name.tar.gz" "$dist/release-$triple.json" \
+    "$dist/SHA256SUMS-$triple"
+[ "$target" = linux ] && rm -f "$dist/release.json"
+game="$stage/$name"
+mkdir -p "$game"
+cp "$build/$exe" "$build/types.bin" "$build/dat_symbols.txt" "$game/"
 
-# The executable, its debug info split out. The mod loader finds statics in a
-# table the build links in, so stripping the debug info costs it nothing.
-cp "$build/tgg-melee" "$build/types.bin" "$build/dat_symbols.txt" "$game/"
-objcopy --only-keep-debug "$game/tgg-melee" "$dist/debug/$name/tgg-melee.debug"
-strip --strip-debug "$game/tgg-melee"
-objcopy --add-gnu-debuglink="$dist/debug/$name/tgg-melee.debug" "$game/tgg-melee"
+package_linux() {
+    mkdir -p "$game/lib" "$stage/debug/$name"
+    # The debug info split out. The mod loader finds statics in a table the
+    # build links in, so stripping the debug info costs it nothing.
+    objcopy --only-keep-debug "$game/tgg-melee" "$stage/debug/$name/tgg-melee.debug"
+    strip --strip-debug "$game/tgg-melee"
+    objcopy --add-gnu-debuglink="$stage/debug/$name/tgg-melee.debug" "$game/tgg-melee"
 
-# The libraries it links go in lib/, but for glibc's own (libc, libm, libdl,
-# libpthread, librt, ld-linux) and libgcc_s, which every distribution has
-# and which have to match the system's glibc.
-for lib in $(patchelf --print-needed "$game/tgg-melee"); do
-    case $lib in
-    libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1 | ld-linux-x86-64.so.2 | libgcc_s.so.1) ;;
-    *)
-        path=$(ldd "$build/tgg-melee" | awk -v lib="$lib" '$1 == lib { print $3 }')
-        [ -f "$path" ] || die "can't find $lib"
-        cp -L "$path" "$game/lib/$lib"
-        chmod 644 "$game/lib/$lib"
-        patchelf --remove-rpath "$game/lib/$lib"
-        ;;
-    esac
-done
-patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --set-rpath '$ORIGIN/lib' "$game/tgg-melee"
+    # The libraries it links go in lib/, but for glibc's own (libc, libm, libdl,
+    # libpthread, librt, ld-linux) and libgcc_s, which every distribution has
+    # and which have to match the system's glibc.
+    local lib path file newest
+    for lib in $(patchelf --print-needed "$game/tgg-melee"); do
+        case $lib in
+        libc.so.6 | libm.so.6 | libdl.so.2 | libpthread.so.0 | librt.so.1 | ld-linux-x86-64.so.2 | libgcc_s.so.1) ;;
+        *)
+            path=$(ldd "$build/tgg-melee" | awk -v lib="$lib" '$1 == lib { print $3 }')
+            [ -f "$path" ] || die "can't find $lib"
+            cp -L "$path" "$game/lib/$lib"
+            chmod 644 "$game/lib/$lib"
+            patchelf --remove-rpath "$game/lib/$lib"
+            ;;
+        esac
+    done
+    patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --set-rpath '$ORIGIN/lib' "$game/tgg-melee"
 
-# Nothing may name the Nix store, and nothing may need a newer glibc.
-for file in "$game/tgg-melee" "$game"/lib/*; do
-    if readelf -ld "$file" | grep -q /nix/store; then
-        die "$file still names the Nix store"
-    fi
-    # The versions the dynamic linker checks before anything runs, weak
-    # references' included.
-    newest=$(readelf -V "$file" | grep -o 'Name: GLIBC_[0-9.]*' | sed 's/.*GLIBC_//' |
-        sort -V | tail -1)
-    if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$glibc" | sort -V | tail -1)" != "$glibc" ]; then
-        objdump -T "$file" | awk '/\*UND\*/ && /GLIBC_/ { print "  " $(NF-1), $NF }' |
-            sort -V | tail -20 >&2
-        die "$file needs glibc $newest; releases run on $glibc (host/glibc_compat.c)"
-    fi
-done
-reported=$("$game/tgg-melee" --version)
-[[ $reported == "tgg-melee $version (game layout $abi,"* ]] || die "--version says: $reported"
+    # Nothing may name the Nix store, and nothing may need a newer glibc.
+    for file in "$game/tgg-melee" "$game"/lib/*; do
+        if readelf -ld "$file" | grep -q /nix/store; then
+            die "$file still names the Nix store"
+        fi
+        # The versions the dynamic linker checks before anything runs, weak
+        # references' included.
+        newest=$(readelf -V "$file" | grep -o 'Name: GLIBC_[0-9.]*' | sed 's/.*GLIBC_//' |
+            sort -V | tail -1)
+        if [ -n "$newest" ] && [ "$(printf '%s\n%s\n' "$newest" "$glibc" | sort -V | tail -1)" != "$glibc" ]; then
+            objdump -T "$file" | awk '/\*UND\*/ && /GLIBC_/ { print "  " $(NF-1), $NF }' |
+                sort -V | tail -20 >&2
+            die "$file needs glibc $newest; releases run on $glibc (host/glibc_compat.c)"
+        fi
+    done
+    local reported
+    reported=$("$game/tgg-melee" --version)
+    [[ $reported == "tgg-melee $version (game layout $abi,"* ]] || die "--version says: $reported"
+}
+
+# DLLs every Windows 10 and 11 has. api-ms-win-* and ext-ms-win-* are API sets
+# the system resolves.
+windows_system_dlls=" advapi32.dll bcrypt.dll cfgmgr32.dll comctl32.dll comdlg32.dll crypt32.dll
+ d3d11.dll d3d12.dll d3dcompiler_47.dll dbghelp.dll dcomp.dll dwmapi.dll dxgi.dll gdi32.dll hid.dll
+ imm32.dll kernel32.dll msvcrt.dll ntdll.dll ole32.dll oleaut32.dll opengl32.dll powrprof.dll
+ rpcrt4.dll secur32.dll setupapi.dll shell32.dll shlwapi.dll ucrtbase.dll user32.dll userenv.dll
+ uxtheme.dll version.dll winmm.dll ws2_32.dll xinput1_4.dll iphlpapi.dll winhttp.dll mf.dll
+ mfplat.dll mfreadwrite.dll propsys.dll dxcore.dll dinput8.dll "
+# The Visual C++ runtime, which Dawn and dxcompiler need
+windows_vc_dlls=" msvcp140.dll msvcp140_1.dll msvcp140_2.dll vcruntime140.dll vcruntime140_1.dll concrt140.dll "
+
+package_windows() {
+    # The DLLs the build put beside the game: Dawn, dxcompiler, SDL3, nod and
+    # the compiler's thread runtime
+    local dll file import vc=
+    for dll in "$build"/*.dll; do
+        cp "$dll" "$game/"
+    done
+    x86_64-w64-mingw32-strip --strip-debug "$game/tgg-melee.exe"
+    local bundled
+    bundled=" $(cd "$game" && ls *.dll | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
+    for file in "$game"/*.exe "$game"/*.dll; do
+        for import in $(x86_64-w64-mingw32-objdump -p "$file" | awk '/DLL Name:/ { print tolower($3) }'); do
+            case $import in
+            api-ms-win-* | ext-ms-win-*) continue ;;
+            esac
+            if [[ $bundled == *" $import "* || $windows_system_dlls == *" $import "* ]]; then
+                continue
+            fi
+            if [[ $windows_vc_dlls == *" $import "* ]]; then
+                [[ $vc == *" $import "* ]] || vc+=" $import "
+                continue
+            fi
+            die "$(basename "$file") imports $import, which isn't bundled or part of Windows"
+        done
+    done
+    vc=$(echo $vc | tr ' ' '\n' | sort | tr '\n' ' ')
+    echo "release.sh: the Windows game needs the Visual C++ runtime: ${vc:-nothing}"
+}
+
+package_macos() {
+    mkdir -p "$game/lib"
+    # Every library the executable loads but the system's goes in lib/, named
+    # through @executable_path, followed through the libraries' own
+    # dependencies. A library named through @rpath is looked up in the build
+    # folder (nod) and the executable's rpaths.
+    local rpaths queue file dep base path
+    rpaths=$(otool -l "$game/tgg-melee" | awk '/LC_RPATH/ { getline; getline; print $2 }')
+    queue=("$game/tgg-melee")
+    while [ ${#queue[@]} -gt 0 ]; do
+        file=${queue[0]}
+        queue=("${queue[@]:1}")
+        # A library's first line after the header is its own id
+        for dep in $(otool -L "$file" | tail -n +2 | awk '{ print $1 }'); do
+            case $dep in
+            /usr/lib/* | /System/*) continue ;;
+            @executable_path/lib/*) continue ;;
+            esac
+            base=$(basename "$dep")
+            [ "$base" = "$(basename "$file")" ] && continue
+            if [ ! -f "$game/lib/$base" ]; then
+                path=
+                case $dep in
+                @rpath/* | @executable_path/* | @loader_path/*)
+                    local dir
+                    for dir in "$root/$build" $rpaths; do
+                        [ -f "$dir/$base" ] && { path=$dir/$base; break; }
+                    done
+                    ;;
+                *) path=$dep ;;
+                esac
+                [ -f "$path" ] || die "can't find $dep, which $(basename "$file") loads"
+                cp -L "$path" "$game/lib/$base"
+                chmod 644 "$game/lib/$base"
+                install_name_tool -id "@executable_path/lib/$base" "$game/lib/$base" 2>/dev/null
+                queue+=("$game/lib/$base")
+            fi
+            install_name_tool -change "$dep" "@executable_path/lib/$base" "$file" 2>/dev/null
+        done
+    done
+    local rpath
+    for rpath in $rpaths; do
+        install_name_tool -delete_rpath "$rpath" "$game/tgg-melee" 2>/dev/null
+    done
+    rm -f "$game"/*.dylib
+    # install_name_tool breaks the signatures; arm64 runs only signed code
+    for file in "$game"/lib/*.dylib "$game/tgg-melee"; do
+        codesign --force --sign - "$file" 2>/dev/null
+    done
+    for file in "$game/tgg-melee" "$game"/lib/*.dylib; do
+        if otool -L "$file" | tail -n +2 | grep -Eq '/nix/store|/opt/homebrew|/usr/local|@rpath'; then
+            otool -L "$file" >&2
+            die "$file still loads a library from outside the release"
+        fi
+        if otool -l "$file" | grep -A2 LC_RPATH | grep -Eq '/nix/store|/opt/homebrew'; then
+            die "$file still has an rpath outside the release"
+        fi
+    done
+    local reported
+    reported=$("$game/tgg-melee" --version)
+    [[ $reported == "tgg-melee $version (game layout $abi,"* ]] || die "--version says: $reported"
+}
+
+"package_$target"
 
 # The SDK, as the build wrote it.
-cp -r "$build/tgg-melee-sdk" "$dist/$sdk_name"
+cp -r "$build/tgg-melee-sdk" "$stage/$sdk_name"
+sdk="$root/$stage/$sdk_name"
+
+# use_sdk <sdk folder>: the cmake arguments that build mods for this platform
+# against that SDK
+use_sdk() {
+    mod_cmake_args=(-G Ninja -DTGG_SDK="$1")
+    case $target in
+    windows) mod_cmake_args+=(-DCMAKE_TOOLCHAIN_FILE="$root/cmake/toolchains/mingw-w64-x86_64.cmake") ;;
+    macos)
+        [ -f "$1/toolchain.cmake" ] || die "the macOS SDK has no toolchain.cmake"
+        [ -f "$1/tools/macos-as.sh" ] || die "the macOS SDK has no tools/macos-as.sh"
+        mod_cmake_args+=(-DCMAKE_TOOLCHAIN_FILE="$1/toolchain.cmake")
+        ;;
+    esac
+}
+use_sdk "$sdk"
+
+# build_mod <source folder> <mods folder> <work folder>: builds the mod into
+# <mods folder>/<id>/ as tgg mod build does, through a CMake project of its
+# own naming the mod's manifest and src/**/*.c. A mod without sources is its
+# manifest and folders.
+build_mod() {
+    local src=$1 mods=$2 work=$3 id sources
+    src=$(cd "$src" && pwd)
+    [ -f "$src/manifest.json" ] || die "$src has no manifest.json"
+    id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$src/manifest.json")
+    sources=$(cd "$src" && find src -name '*.c' 2>/dev/null | LC_ALL=C sort | sed "s|^|        \"$src/|; s|\$|\"|")
+    if [ -z "$sources" ]; then
+        mkdir -p "$mods/$id"
+        cp "$src/manifest.json" "$mods/$id/"
+        local folder
+        for folder in files assets include; do
+            [ -d "$src/$folder" ] && cp -r "$src/$folder" "$mods/$id/"
+        done
+        return 0
+    fi
+    mkdir -p "$work/$id/project"
+    cat >"$work/$id/project/CMakeLists.txt" <<EOF
+cmake_minimum_required(VERSION 3.25)
+project(tgg-mod LANGUAGES C)
+include("\${TGG_SDK}/TggMod.cmake")
+tgg_use_sdk("\${TGG_SDK}")
+tgg_add_mod(mod
+    MANIFEST "$src/manifest.json"
+    SOURCES
+$sources)
+EOF
+    cmake -S "$work/$id/project" -B "$work/$id/build" "${mod_cmake_args[@]}" \
+        -DTGG_MODS_DIR="$mods" --log-level=WARNING >/dev/null ||
+        die "can't configure $id against the packaged SDK"
+    ninja -C "$work/$id/build" >/dev/null || die "can't build $id against the packaged SDK"
+}
+
+# The default mods, in the game's default-mods/
+if [ -n "${TGG_DEFAULT_MODS:-}" ]; then
+    mkdir -p "$game/default-mods"
+    for mod in $TGG_DEFAULT_MODS; do
+        build_mod "$mod" "$root/$game/default-mods" "$root/$build/default-mods"
+    done
+    echo "release.sh: default mods: $(ls "$game/default-mods" | tr '\n' ' ')"
+else
+    echo "release.sh: NO DEFAULT MODS: set TGG_DEFAULT_MODS to the mod folders the release ships" >&2
+fi
 
 pack() { # pack <archive> <dir> <name>
     tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
         --format=gnu -C "$2" -c "$3" | gzip -9n >"$1"
 }
-pack "$dist/$name.tar.gz" "$dist" "$name"
-pack "$dist/$sdk_name.tar.gz" "$dist" "$sdk_name"
-pack "$dist/$name-debug.tar.gz" "$dist/debug" "$name"
-rm -rf "${dist:?}/$name" "${dist:?}/$sdk_name" "$dist/debug"
+archives=("$name.tar.gz" "$sdk_name.tar.gz")
+pack "$dist/$name.tar.gz" "$stage" "$name"
+pack "$dist/$sdk_name.tar.gz" "$stage" "$sdk_name"
+if [ "$target" = linux ]; then
+    pack "$dist/$name-debug.tar.gz" "$stage/debug" "$name"
+    archives+=("$name-debug.tar.gz")
+fi
+rm -rf "$stage"
 
-# Loads the SDK's examples and a mod with a static hook against the packaged
-# executable, off-screen and for a few frames: the loader finds a static by its
-# file in the table the build links in, which nothing else of the build proves
-# once the executable is stripped. Needs a disc image, bwrap and Xvfb; the game
-# is never run without bwrap (no sound, no controllers). Without them the check
-# is skipped, loudly.
+# Runs the unpacked game headless for a few frames with the mods in <mods
+# folder>, and checks it loaded every one and refused none.
+run_check() { # run_check <check folder> <mods folder> <label>
+    local check=$1 mods=$2 label=$3 status=0 log="$1/log-$3"
+    local iso=$4
+    mkdir -p "$check/home-$label/data" "$check/home-$label/cache" "$check/home-$label/config"
+    local env=(HOME="$check/home-$label" XDG_CACHE_HOME="$check/home-$label/cache"
+        XDG_CONFIG_HOME="$check/home-$label/config" XDG_DATA_HOME="$check/home-$label/data"
+        TGG_NATIVE_PACK="$check/native.pack" SDL_AUDIODRIVER=dummy TGG_HEADLESS=1
+        TGG_SYNC_DISC=1 TGG_SKIP_INTRO=1 TGG_EXIT_FRAME=30 TGG_MODS_DIR="$mods")
+    case $target in
+    linux)
+        timeout -s ABRT -k 5 300 bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
+            --tmpfs /run/udev --tmpfs "/run/user/$(id -u)" \
+            env -u WAYLAND_DISPLAY -u DISPLAY "${env[@]}" \
+            "$check/$name/tgg-melee" "$iso" >"$log" 2>&1 || status=$?
+        ;;
+    windows)
+        mkdir -p "$check/run" && chmod 700 "$check/run"
+        timeout -s ABRT -k 5 600 bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
+            --tmpfs /run/udev --tmpfs "/run/user/$(id -u)" \
+            env -i PATH="$PATH" "${env[@]}" XDG_RUNTIME_DIR="$check/run" \
+            WINEPREFIX="$check/wine-prefix" WINEDEBUG=-all \
+            WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv,winealsa.drv,wineoss.drv=" \
+            wine "$check/$name/tgg-melee.exe" "$iso" >"$log" 2>&1 || status=$?
+        ;;
+    macos)
+        timeout -s ABRT -k 5 300 env -u DISPLAY "${env[@]}" \
+            "$check/$name/tgg-melee" "$iso" >"$log" 2>&1 || status=$?
+        ;;
+    esac
+    tr -d '\r' <"$log" >"$log.txt"
+    if ! grep -q '^exit at frame' "$log.txt"; then
+        tail -30 "$log.txt" >&2
+        die "the packaged game didn't run (exit $status); log: $log.txt"
+    fi
+    if grep -E 'refused|can.t hook' "$log.txt" >&2; then
+        die "the packaged game refused a mod; log: $log.txt"
+    fi
+    local mod
+    for mod in "$mods"/*/; do
+        grep -q "^mods: $(basename "$mod") " "$log.txt" ||
+            die "the packaged game didn't load $(basename "$mod"); log: $log.txt"
+    done
+}
+
+# Loads the SDK's examples and a mod with a static hook in the packaged game,
+# then the default mods: the loader finds a static by its file in the table the
+# build links in, which nothing else of the build proves once the executable is
+# stripped. Without a disc image (or bwrap, or Wine for Windows) the check is
+# skipped, loudly.
 release_check() {
     local iso=${TGG_MELEE_ISO:-"$HOME/Games/Slippi/Super Smash Bros. Melee (USA) (En,Ja) (Rev 2).iso"}
-    local xvfb
-    xvfb=$(command -v Xvfb || ls /nix/store/*-xvfb-*/bin/Xvfb 2>/dev/null | head -1 || true)
-    if [ ! -f "$iso" ] || ! command -v bwrap >/dev/null || [ -z "$xvfb" ]; then
-        echo "release.sh: SKIPPED the mod loading check: it needs a disc image (TGG_MELEE_ISO)," \
-            "bwrap and Xvfb" >&2
+    local missing=
+    [ -f "$iso" ] || missing="a disc image (TGG_MELEE_ISO)"
+    if [ "$target" != macos ] && ! command -v bwrap >/dev/null; then missing+=" bwrap"; fi
+    if [ "$target" = windows ] && ! command -v wine >/dev/null; then missing+=" Wine"; fi
+    if [ -n "$missing" ]; then
+        echo "release.sh: SKIPPED the mod loading check: it needs $missing" >&2
         return 0
     fi
     local check="$root/$build/release-check"
     rm -rf "$check"
-    mkdir -p "$check/home/data" "$check/mods"
+    mkdir -p "$check/mods"
     tar -xzf "$dist/$name.tar.gz" -C "$check"
     tar -xzf "$dist/$sdk_name.tar.gz" -C "$check"
     local sdk="$check/$sdk_name"
+    use_sdk "$sdk"
 
     # The examples as the SDK ships them, and a mod hooking a static function
     # (the one hooks.md uses) and naming a static variable.
     mkdir -p "$check/static-hook/src"
-    cp "$sdk/examples/template/CMakeLists.txt" "$check/static-hook/"
     cat >"$check/static-hook/manifest.json" <<'EOF'
 { "api": "tgg-melee/0", "id": "release-check", "name": "Release check", "version": "0.1.0" }
 EOF
@@ -172,53 +487,22 @@ TGG_INIT(init);
 EOF
     local mod
     for mod in "$sdk"/examples/*/ "$check/static-hook/"; do
-        [ -f "$mod/CMakeLists.txt" ] || continue
-        cmake -S "$mod" -B "$check/build/$(basename "$mod")" -G Ninja -DTGG_SDK="$sdk" \
-            -DTGG_MODS_DIR="$check/mods" >/dev/null ||
-            die "can't configure $(basename "$mod") against the packaged SDK"
-        ninja -C "$check/build/$(basename "$mod")" >/dev/null ||
-            die "can't build $(basename "$mod") against the packaged SDK"
+        [ -f "$mod/manifest.json" ] || continue
+        build_mod "$mod" "$check/mods" "$check/build"
     done
-
-    # Its own display, whichever number is free.
-    "$xvfb" -displayfd 9 -screen 0 640x480x24 9>"$check/display" >/dev/null 2>&1 &
-    local xvfb_pid=$!
-    local i
-    for i in $(seq 100); do
-        [ -s "$check/display" ] && break
-        sleep 0.1
-    done
-    [ -s "$check/display" ] || { kill "$xvfb_pid" 2>/dev/null; die "Xvfb didn't start"; }
-    local status=0
-    timeout -s ABRT -k 5 300 bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
-        --tmpfs /run/udev --tmpfs "/run/user/$(id -u)" \
-        env -u WAYLAND_DISPLAY DISPLAY=":$(cat "$check/display")" HOME="$check/home" \
-        XDG_CACHE_HOME="$check/home/cache" XDG_CONFIG_HOME="$check/home/config" \
-        XDG_DATA_HOME="$check/home/data" TGG_NATIVE_PACK="$check/native.pack" \
-        SDL_AUDIODRIVER=dummy TGG_BACKEND=null TGG_SYNC_DISC=1 TGG_SKIP_INTRO=1 \
-        TGG_EXIT_FRAME=30 TGG_MODS_DIR="$check/mods" \
-        "$check/$name/tgg-melee" "$iso" >"$check/log" 2>&1 || status=$?
-    kill "$xvfb_pid" 2>/dev/null || true
-    wait "$xvfb_pid" 2>/dev/null || true
-    if [ "$status" != 0 ] || ! grep -q '^exit at frame' "$check/log"; then
-        tail -30 "$check/log" >&2
-        die "the packaged game didn't run (exit $status); log: $check/log"
-    fi
-    if grep -E 'refused|can.t hook' "$check/log" >&2; then
-        die "the packaged game refused a mod; log: $check/log"
-    fi
-    for mod in "$check"/mods/*/; do
-        grep -q "^mods: $(basename "$mod") " "$check/log" ||
-            die "the packaged game didn't load $(basename "$mod"); log: $check/log"
-    done
-    grep -q '^mods: ftCo_Attack1.c:checkAttack11: 1 before' "$check/log" ||
-        die "the static hook wasn't installed; log: $check/log"
+    run_check "$check" "$check/mods" examples "$iso"
+    grep -q '^mods: ftCo_Attack1.c:checkAttack11: 1 before' "$check/log-examples.txt" ||
+        die "the static hook wasn't installed; log: $check/log-examples.txt"
     echo "release.sh: the packaged game loads $(ls "$check/mods" | wc -l) mods, a static hook among them"
+    if [ -d "$check/$name/default-mods" ]; then
+        run_check "$check" "$check/$name/default-mods" default "$iso"
+        echo "release.sh: the packaged game loads its $(ls "$check/$name/default-mods" | wc -l) default mods"
+    fi
 }
 release_check
 
-python3 - "$dist" "$sdk_json" "$version" "$commit" "$api" "$api_version" "$abi" "$target" "$glibc" \
-    "$name.tar.gz" "$sdk_name.tar.gz" "$name-debug.tar.gz" <<'EOF'
+python3 - "$dist" "$sdk_json" "$version" "$commit" "$api" "$api_version" "$abi" "$triple" "$glibc" \
+    "${archives[@]}" <<'EOF'
 import hashlib, json, os, sys
 dist, sdk_json, version, commit, api, api_version, abi, target, glibc, *archives = sys.argv[1:]
 def describe(name):
@@ -233,17 +517,23 @@ release = {
     "game_abi": abi,
     "target": target,
     "glibc": glibc,
-    # The compiler the game was built with: the nixpkgs revision flake.lock pins
+    # The compiler the game was built with, and the nixpkgs revision flake.lock pins
     "toolchain": {
         "gcc": json.load(open(sdk_json))["compiler_version"],
         "nixpkgs": json.load(open("flake.lock"))["nodes"]["nixpkgs"]["locked"]["rev"],
     },
     "files": dict(zip(["game", "sdk", "debug"], map(describe, archives))),
 }
-with open(os.path.join(dist, "release.json"), "w") as f:
+with open(os.path.join(dist, f"release-{target}.json"), "w") as f:
     json.dump(release, f, indent=2)
     f.write("\n")
 EOF
-(cd "$dist" && sha256sum -- *.tar.gz release.json >SHA256SUMS)
-echo "release.sh: tgg-melee $version, game layout $abi, in $dist/"
-ls -l "$dist"
+sums=("${archives[@]}" "release-$triple.json")
+if [ "$target" = linux ]; then
+    # What tgg before per-platform releases reads
+    cp "$dist/release-$triple.json" "$dist/release.json"
+    sums+=(release.json)
+fi
+(cd "$dist" && sha256sum -- "${sums[@]}" >"SHA256SUMS-$triple")
+echo "release.sh: tgg-melee $version for $triple, game layout $abi, in $dist/"
+(cd "$dist" && ls -l -- "${sums[@]}")

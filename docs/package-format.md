@@ -88,6 +88,8 @@ TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 TggCheck.cmake        the check tgg_add_mod runs on each library it builds
 TggImports.cmake      what tgg_add_mod runs between compiling a mod and linking it
 tools/tgg_fnaddr.c    the check for game function addresses, built for the host
+tools/macos-as.sh     macOS only: the assembler filter GCC builds mods through
+toolchain.cmake       macOS only: the CMake toolchain file mods are built with
 examples/             the example mods, the template among them
 docs/                 these docs
 builtin/              the sources of the game's built-in modules, as worked examples
@@ -153,7 +155,14 @@ On Windows the same fields describe the Windows SDK: the target is `x86_64-windo
 `force_includes` is `game_imports.h` alone, `libraries` is empty and `glibc` is empty. A mod is
 built with the MinGW-w64 GCC the game is built with, `-shared` and the same flags but without
 `-fPIC`, into a DLL with no exports, `mod.dll`, which links the C runtime the game links
-(msvcrt) and no other library.
+(msvcrt) and no other library. The flags include `-mno-ms-bitfields`, so bit-fields are laid
+out as on Linux.
+
+On macOS the target is `aarch64-apple-darwin` and `glibc` is empty. A mod is built with
+Homebrew's GCC (`gcc-15`, else 16 or 14) for C, through `tools/macos-as.sh`, into a bundle
+named `mod.so`. CMake projects pass the SDK's `toolchain.cmake` as `CMAKE_TOOLCHAIN_FILE`; it
+finds that GCC (or the one `TGG_MACOS_GCC` names) and the macOS SDK through `xcrun`, so it needs
+the Xcode command line tools.
 
 `tgg/glibc.h` binds calls to glibc functions that newer glibc releases gave
 new symbol versions (`acosf`, and `strtol` under `_GNU_SOURCE`) to their
@@ -218,6 +227,10 @@ way. That makes these parts of the SDK a contract with every released `tgg`:
   `${TGG_MODS_DIR}/<id>/<library>` (`mod.so`, or `mod.dll` on Windows).
 - `TGG_MOD_DEBUG=ON` for a debug build.
 - `compile_commands.json` written to the build directory.
+- On macOS, `toolchain.cmake` at the SDK's root, passed as `CMAKE_TOOLCHAIN_FILE`, and
+  `TGG_MACOS_GCC` naming the GCC when tgg knows it.
+- A provider's `include/` beside its manifest on its own include path, wherever the CMake
+  project is.
 
 Changing any of these needs a matching change to `tgg`.
 

@@ -9,8 +9,8 @@ To make mods, see [docs/](docs/README.md).
 
 ## What you need
 
-- Linux on x86-64, with a CPU from 2013 or later (one with FMA instructions: Intel Haswell,
-  AMD Piledriver or newer)
+- Linux or Windows on x86-64, with a CPU from 2013 or later (one with FMA instructions:
+  Intel Haswell, AMD Piledriver or newer), or macOS on Apple silicon
 - a Melee NTSC 1.02 disc image (`GALE01`, revision 2)
 
 ## Building
@@ -91,31 +91,68 @@ as they do on Linux. What's particular to it:
 
 ## Releases
 
-A release is a build for Linux x86-64 that runs without Nix. `scripts/release.sh` makes one
-in `dist/` (run it in `nix develop`), and CI makes one for every `v*` tag and attaches it to
-a draft GitHub release (`.github/workflows/release.yml`):
+A release is a build for Linux x86-64, Windows x86-64 and macOS arm64 that runs without Nix
+or any other tool. Players get it through `tgg port install`. `scripts/release.sh` makes one
+platform's files in `dist/`; CI makes all three for every `v*` tag and attaches them to a draft
+GitHub release (`.github/workflows/release.yml`):
 
-- `tgg-melee-<version>-x86_64-linux.tar.gz`: the game. Unpack it anywhere and run
-  `tgg-melee <disc image>`. It needs glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora
-  35 and newer) and what any desktop has: X11 or Wayland, a Vulkan driver, PulseAudio or
-  ALSA, and udev. zlib and zstd come with it, in `lib/`.
-- `tgg-melee-sdk-<version>-x86_64-linux.tar.gz`: the SDK for that build, with the game's
+```sh
+nix develop --command scripts/release.sh                                    # Linux
+nix develop .#windows --command scripts/release.sh --target windows \
+    --types build-release/types.bin                                         # Windows
+nix develop --command scripts/release.sh --target macos --types types.bin   # macOS, on a Mac
+```
+
+The converter's types come from the decomp's DWARF build, which only builds on Linux, so the
+Windows and macOS builds take the `types.bin` of a Linux build of the same commit.
+
+For each platform (`x86_64-linux`, `x86_64-windows`, `aarch64-macos`) a release has:
+
+- `tgg-melee-<version>-<platform>.tar.gz`: the game. Unpack it anywhere and run
+  `tgg-melee <disc image>`. It holds the executable, `types.bin`, `dat_symbols.txt`, its
+  libraries and `default-mods/`.
+- `tgg-melee-sdk-<version>-<platform>.tar.gz`: the SDK for that build, with the game's
   source in `game/` and the mod docs in `docs/`. Mods build against it with
-  `-DTGG_SDK=<the unpacked folder>`.
-- `tgg-melee-<version>-x86_64-linux-debug.tar.gz`: the debug info, `tgg-melee.debug`.
-  Unpack it over the game and gdb finds it.
-- `release.json` (the version, layout id, the GCC and nixpkgs revision it was built with,
-  and each archive's size and SHA-256) and `SHA256SUMS`.
+  `-DTGG_SDK=<the unpacked folder>` (on macOS also `-DCMAKE_TOOLCHAIN_FILE=<it>/toolchain.cmake`).
+- `release-<target>.json`: the version, layout id, the GCC and nixpkgs revision it was built
+  with, and each archive's size and SHA-256. `<target>` is `x86_64-linux-gnu`,
+  `x86_64-windows-gnu` or `aarch64-apple-darwin`.
+
+Linux also has `tgg-melee-<version>-x86_64-linux-debug.tar.gz`, the debug info
+(`tgg-melee.debug`; unpack it over the game and gdb finds it), and `release.json`, a copy of
+its `release-x86_64-linux-gnu.json` for older `tgg`. `SHA256SUMS` covers every file.
+
+What each platform needs:
+
+- Linux: glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35 and newer) and what any
+  desktop has: X11 or Wayland, a Vulkan driver, PulseAudio or ALSA, and udev. zlib and zstd
+  come with it, in `lib/`. The build is the Nix build with `-DTGG_PORTABLE=ON`: the C++
+  runtime is linked in, calls to glibc functions newer than 2.34 go to their older versions
+  (`host/glibc_compat.c`), and the script points the executable at the system's
+  `/lib64/ld-linux-x86-64.so.2` and its own `lib/`. It refuses a build that needs a newer
+  glibc or names the Nix store. Mods are held to the same glibc by the SDK.
+- Windows 10 or 11: the Microsoft Visual C++ runtime (`winget install
+  Microsoft.VCRedist.2015+.x64`), which Dawn and its shader compiler need. Every other DLL is
+  beside `tgg-melee.exe`, and the script refuses a DLL import that is neither bundled nor
+  part of Windows or that runtime.
+- macOS 13 or later on Apple silicon. The libraries are in `lib/`, named through
+  `@executable_path`, and everything is signed ad hoc. The script refuses a library loaded
+  from the Nix store or Homebrew.
+
+`default-mods/` holds the mods `tgg port install` installs with the game, each as
+`TggMod.cmake` installs a mod: `<id>/` with its manifest, library and folders.
+`TGG_DEFAULT_MODS` names their source folders, separated by spaces, and the script builds
+them against the packaged SDK; without it a release has none.
+
+Before it writes `release-<target>.json`, the script unpacks the archives, builds the SDK's
+examples and a mod with a static hook against the unpacked SDK, and runs the unpacked game
+headless with them, then with the default mods, failing if any isn't loaded. It needs a disc
+image (`TGG_MELEE_ISO`), and bwrap on Linux, Wine and bwrap for Windows; without them the
+check is skipped, loudly.
 
 Versions are the tags, `v0.x.y`. A release that changes the layout id is a new minor
 version, and a patch release keeps it, so mods built for 0.3.0 load on 0.3.2.
 `tgg-melee --version` prints the version and layout id.
-
-A release is the same Nix build with `-DTGG_PORTABLE=ON`: the C++ runtime is linked in,
-calls to glibc functions newer than 2.34 go to their older versions
-(`host/glibc_compat.c`), and the script points the executable at the system's
-`/lib64/ld-linux-x86-64.so.2` and its own `lib/`. It refuses a build that needs a newer
-glibc or names the Nix store. Mods are held to the same glibc by the SDK.
 
 ## Settings
 

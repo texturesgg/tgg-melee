@@ -1,9 +1,13 @@
-# Builds a release for each version tag (v0.3.1) and attaches it to a draft
-# GitHub release, which is published by hand. Publishing it mirrors the
-# files to dl.textures.gg (the R2 bucket tgg-melee-releases), where `tgg port
-# install` and `tgg sdk install` read them. scripts/release.sh does the
-# work; it needs no game files: the DWARF build of game/ and the converter's
-# types come from the source alone.
+# Builds a release for each version tag (v0.3.1) for Linux x86-64, Windows
+# x86-64 and macOS arm64, and attaches them to a draft GitHub release, which
+# is published by hand. Publishing it mirrors the files to dl.textures.gg (the
+# R2 bucket tgg-melee-releases), where `tgg port install` and `tgg sdk install`
+# read them. scripts/release.sh does the work; it needs no game files: the
+# DWARF build of game/ and the converter's types come from the source alone.
+# The DWARF build only runs on Linux, so the Windows and macOS builds take the
+# Linux job's types.bin. Without a disc image the release's mod loading check
+# is skipped, and without TGG_DEFAULT_MODS the release has no default mods.
+
 name: Release
 
 on:
@@ -41,16 +45,101 @@ jobs:
           tar -xzf dist/tgg-melee-[0-9]*-x86_64-linux.tar.gz -C /tmp/unpacked
           for exe in /tmp/unpacked/tgg-melee-*/tgg-melee; do "$exe" --version; done
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-x86_64-linux
+          path: dist/
+          if-no-files-found: error
+
+      # The converter's types, for the Windows and macOS builds
+      - uses: actions/upload-artifact@v4
+        with:
+          name: types
+          path: build-release/types.bin
+          if-no-files-found: error
+
+  windows-x86_64:
+    needs: linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: types
+
+      # Cross-built with MinGW-w64 GCC; ctest runs its tests under Wine
+      - name: Build
+        run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-x86_64-windows
+          path: dist/
+          if-no-files-found: error
+
+  macos-arm64:
+    needs: linux-x86_64
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: types
+
+      - name: Build
+        run: nix develop --command scripts/release.sh --target macos --types types/types.bin
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-aarch64-macos
+          path: dist/
+          if-no-files-found: error
+
+  draft:
+    needs: [linux-x86_64, windows-x86_64, macos-arm64]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
       - name: Attach to a draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          cd dist
+          cat SHA256SUMS-* >SHA256SUMS
+          rm SHA256SUMS-*
           # v0.2.0-rc.1 and the like are prereleases: the mirror skips latest.json
           pre=; case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; esac
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag $pre \
+            --repo "$GITHUB_REPOSITORY" \
             --title "tgg-melee ${GITHUB_REF_NAME#v}" \
-            --notes "Game layout $(python3 -c 'import json; print(json.load(open("dist/release.json"))["game_abi"])')" \
-            dist/*.tar.gz dist/release.json dist/SHA256SUMS
+            --notes "Game layouts: $(for f in release-*.json; do jq -r '"\(.target) \(.game_abi)"' "$f"; done | paste -sd, - | sed 's/,/, /g')" \
+            *.tar.gz release*.json SHA256SUMS
 
   # tgg-melee/<version>/<file> for each file, then tgg-melee/latest.json last
   # (latest-prerelease.json for a prerelease), so a client never sees a version
@@ -80,7 +169,9 @@ jobs:
           for f in dist/*.tar.gz; do
             put "$v/$(basename "$f")" "$f" application/gzip "public, max-age=31536000, immutable"
           done
-          put "$v/release.json" dist/release.json application/json "public, max-age=31536000, immutable"
+          for f in dist/release*.json; do
+            put "$v/$(basename "$f")" "$f" application/json "public, max-age=31536000, immutable"
+          done
           put "$v/SHA256SUMS" dist/SHA256SUMS text/plain "public, max-age=31536000, immutable"
           if [ "$PRERELEASE" = true ]; then pointer=latest-prerelease.json; else pointer=latest.json; fi
           printf '{"version": "%s"}\n' "$v" > "$pointer"
