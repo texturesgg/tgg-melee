@@ -148,6 +148,7 @@ typedef void (*lbl_803D9FD8_fn)(s32*, u32, u32);
 void fn_80190ABC(int mode)
 {
     struct Lbl804799B8_t* state = &lbl_804799B8;
+    /* The table's halfwords are the console's bytes (SCRIPT_U16) */
     u16* table = (u16*) &lbl_803D9F80;
     TmData* tm;
     s32 cur_opt;
@@ -165,13 +166,14 @@ void fn_80190ABC(int mode)
 
     switch (mode) {
     case 0: {
-        HSD_SisLib_803A6368(tm->x4E0,
-                            (table + opt * 2)[!!gm_804771C4.match_type]);
+        HSD_SisLib_803A6368(
+            tm->x4E0, SCRIPT_U16((table + opt * 2)[!!gm_804771C4.match_type]));
         break;
     }
     case 2: {
-        HSD_SisLib_803A6368(tm->x4E8[opt],
-                            (table + opt * 2 + !!gm_804771C4.match_type)[0xE]);
+        HSD_SisLib_803A6368(
+            tm->x4E8[opt],
+            SCRIPT_U16((table + opt * 2 + !!gm_804771C4.match_type)[0xE]));
         break;
     }
     case 3: {
@@ -192,11 +194,12 @@ void fn_80190ABC(int mode)
                 display_val = val + 0xD7;
                 break;
             default:
-                display_val = lbl_803D9D20.x0[val] + table[opt + 0x1A];
+                display_val =
+                    lbl_803D9D20.x0[val] + SCRIPT_U16(table[opt + 0x1A]);
                 break;
             }
         } else {
-            display_val = table[opt + 0x1A];
+            display_val = SCRIPT_U16(table[opt + 0x1A]);
             display_val += (&tm->match_type)[opt];
         }
         HSD_SisLib_803A6368(tm->x500[opt], display_val);
