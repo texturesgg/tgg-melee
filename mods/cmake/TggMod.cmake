@@ -213,9 +213,10 @@ function(tgg_add_mod name)
         # SYSTEM: GCC warns about the game's own headers (scalar storage
         # order), and a mod's build should show only the mod's warnings.
         target_include_directories(${compiled} SYSTEM PRIVATE ${TGG_SDK_INCLUDES})
-        # A provider's own include/ (the API header it ships), as its users see it
-        if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include")
-            target_include_directories(${compiled} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+        # A provider's own include/ (the API header it ships), as its users see it:
+        # the one beside its manifest, wherever the CMake project is
+        if(IS_DIRECTORY "${source}/include")
+            target_include_directories(${compiled} PRIVATE "${source}/include")
         endif()
         # A provider's own TGG_API declarations become exports (tgg/mod.h).
         target_compile_definitions(${compiled} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
