@@ -51,7 +51,7 @@ and unlocks, and mods built as `mod.dll` against the SDK in `build-win/tgg-melee
 (`TGG_BACKEND=null` draws nothing, `vulkan` goes through Wine's winevulkan). `ctest --test-dir
 build-win` runs the mod runtime's tests and builds the example mods under Wine
 (`scripts/wine-run.sh` is ctest's emulator). A scripted match needs a save card in Wine's
-`%APPDATA%` (the `drive_c/users/<you>/AppData/Roaming/tgg-melee/USA` folder of the prefix),
+`%LOCALAPPDATA%` (the `drive_c/users/<you>/AppData/Local/tgg-melee/USA` folder of the prefix),
 as the Linux harness's seed card has, or the new-save prompts shift the menu inputs.
 
 ## macOS (Apple silicon, experimental)
