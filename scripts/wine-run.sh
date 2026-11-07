@@ -12,11 +12,16 @@ set -euo pipefail
 
 prefix=${1:?usage: wine-run.sh <prefix dir> <program.exe> [arguments...]}
 shift
-# No sound and no controllers: Wine's audio drivers are off, and bwrap hides
-# input devices and the user's runtime dir (PipeWire, PulseAudio).
+# No sound and no controllers: Wine's audio drivers are off, and bwrap, where
+# it's installed, hides input devices and the user's runtime dir (PipeWire,
+# PulseAudio). A CI runner has neither, so it runs without it.
 mkdir -p "$prefix/home" "$prefix/run" && chmod 700 "$prefix/run"
-exec timeout -s KILL "${TGG_WINE_TIMEOUT:-120}" bwrap --dev-bind / / --tmpfs /dev/input \
-    --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs "/run/user/$(id -u)" \
+sandbox=()
+if command -v bwrap >/dev/null; then
+    sandbox=(bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb --tmpfs /run/udev
+        --tmpfs "/run/user/$(id -u)")
+fi
+exec timeout -s KILL "${TGG_WINE_TIMEOUT:-120}" "${sandbox[@]}" \
     env -i PATH="$PATH" HOME="$prefix/home" \
     WINEPREFIX="$prefix/wine" WINEDEBUG="${WINEDEBUG:--all}" \
     WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv,winealsa.drv,wineoss.drv=" \
