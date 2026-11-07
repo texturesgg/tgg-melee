@@ -67,10 +67,11 @@ The build derives the id: the first 16 hex digits of a SHA-256 over
   doesn't count);
 - the game's compile definitions and options, without the flags only the game
   gets (entry pads, `-fPIC` on Linux, the inlining flags);
-- the compiler family, target processor (`x86_64` whatever the platform calls it) and pointer size;
+- the compiler family, target processor (`x86_64` or `aarch64`, whatever the platform calls
+  it) and pointer size;
 - the target triple: the C compiler's `-dumpmachine`, without a vendor field
   of `unknown` or `pc`, e.g. `x86_64-linux-gnu`. MinGW's `x86_64-w64-mingw32` is
-  `x86_64-windows-gnu`.
+  `x86_64-windows-gnu`, and macOS's `aarch64-apple-darwin24` is `aarch64-apple-darwin`.
 
 Any change to a game header gives a new id, and mods must be rebuilt.
 

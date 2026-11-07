@@ -149,7 +149,8 @@ use, one per line.
   a hidden pointer as its first argument, so a before or after hook would see that pointer
   first and every real argument one place later. `symbols.txt` marks these `sret`, and a
   mod using `TGG_BEFORE` or `TGG_AFTER` on one is refused. Use `TGG_REPLACE`: it has the
-  real signature and isn't affected.
+  real signature and isn't affected. On Apple silicon the hidden pointer has a register of
+  its own, so nothing shifts there, nothing is marked `sret`, and these hooks load.
 
 ## Hooks and rollback
 

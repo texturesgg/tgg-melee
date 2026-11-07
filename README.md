@@ -54,6 +54,45 @@ build-win` runs the mod runtime's tests and builds the example mods under Wine
 `%APPDATA%` (the `drive_c/users/<you>/AppData/Roaming/tgg-melee/USA` folder of the prefix),
 as the Linux harness's seed card has, or the new-save prompts shift the menu inputs.
 
+## macOS (Apple silicon, experimental)
+
+There is no Nix shell for macOS yet; Homebrew and Xcode bring the tools:
+
+```sh
+brew install cmake ninja gcc@15 sdl3 rustup
+rustup-init -y   # cargo, for the converter
+```
+
+The game needs GCC, so C is Homebrew's GCC; C++ and Objective-C (aurora and its Metal
+binding) are Xcode's clang, and Dawn and nod come prebuilt (`cmake/toolchains/macos.cmake`).
+The converter's types come from the decomp's DWARF build, which needs Nix: copy
+`game/build/melee-dwarf/melee.elf` from a Linux build and point at it, or pass a `types.bin`
+with `-DTGG_TYPES_FILE`.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos.cmake \
+    -DMELEE_DWARF_ELF=<melee.elf from a Linux build>
+ninja -C build
+ctest --test-dir build
+build/tgg-melee ~/melee.iso
+```
+
+It draws with Metal and keeps its pack and saves in `~/Library/Application Support/tgg-melee`.
+The mod runtime works as on Linux (mods are `mod.so` bundles built against
+`build/tgg-melee-sdk`, with the same toolchain file), and Slippi replays play frame for frame
+as they do on Linux. What's particular to it:
+
+- The game is assembled through `mods/tools/macos-as.sh`, which drops the table of entry pads
+  GCC writes (Apple's assembler refuses its section name) and makes float-to-unsigned
+  conversions wrap as they do on x86-64 instead of stopping at 0. Mods built against the SDK
+  go through it too.
+- The executable links with `-no_deduplicate`, so the linker doesn't fold identical
+  functions into one body that a hook on any of them would take.
+- Its code pages can't be made writable, so hooking a function maps a changed copy of its
+  page over it. The hooks' stubs live in memory set aside above the executable as the
+  process starts.
+- Rollback watches 16 KB pages, and the write faults arrive as SIGBUS.
+
 ## Releases
 
 A release is a build for Linux x86-64 that runs without Nix. `scripts/release.sh` makes one
