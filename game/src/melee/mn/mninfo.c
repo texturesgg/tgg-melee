@@ -162,6 +162,26 @@ static AnimLoopSettings mnInfo_803EFC08[0x12] = {
     { 7.3738955e28f, 1.5307577e19f, 1.7539375e19f },
     { 2.8395941e29f, 1.7935375e25f, 7.2243537e28f },
 };
+#ifdef TARGET_PC
+/* The table above is this layout, its ids and strings stored as the
+ * console's bytes of floats */
+static MnInfoDataLayout mnInfo_Layout = {
+    { 0.0f, 199.0f, 0.0f },
+    { 0x505, 0x506, 0x507, 0x508 },
+    "%s.%s.%s",
+    "%s:%s:%s",
+    "Can't get user_data.\n",
+    "mninfo.c",
+    "user_data",
+    "MenMainConCo_Top_joint",
+    "MenMainConCo_Top_animjoint",
+    "MenMainConCo_Top_matanim_joint",
+    "MenMainConCo_Top_shapeanim_joint",
+};
+#define MNINFO_LAYOUT (&mnInfo_Layout)
+#else
+#define MNINFO_LAYOUT ((MnInfoDataLayout*) mnInfo_803EFC08)
+#endif
 #ifdef MUST_MATCH
 #pragma push
 #pragma force_active on
@@ -186,7 +206,7 @@ s32 mnInfo_80251D58(mnInfo_GObj* arg0, s32 arg1, u32 arg2, u32 arg3)
     MnInfoDataLayout* layout;
 
     data = arg0->user_data;
-    layout = (MnInfoDataLayout*) mnInfo_803EFC08;
+    layout = MNINFO_LAYOUT;
 #ifdef TARGET_PC
     slot = (HSD_Text**) ((u8*) data + (arg1 * sizeof(HSD_Text*)));
 #else
@@ -530,7 +550,7 @@ HSD_GObjProc* mnInfo_80252758(void)
     HSD_GObj* gobj;
     HSD_Archive* archive;
     StaticModelDesc* model = &mnInfo_804A0958;
-    MnInfoDataLayout* layout = (MnInfoDataLayout*) mnInfo_803EFC08;
+    MnInfoDataLayout* layout = MNINFO_LAYOUT;
     char* top_joint = layout->top_joint;
     HSD_AnimJoint** animjoint = &model->animjoint;
     PAD_STACK(8);
