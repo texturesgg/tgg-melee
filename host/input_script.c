@@ -11,8 +11,10 @@
  * are A B X Y Z L R START UP DOWN LEFT RIGHT, sticks
  * are SX=<n> SY=<n> CX=<n> CY=<n> (-128..127). A line with no buttons
  * releases everything. A line that is only MARK=<label> changes no input and
- * prints "[script] frame <n> mark <label>" to stderr, which a wrapper can
- * watch for to take a screenshot on a known frame. Lines starting with # are
+ * prints "[script] frame <n> mark <label> at <mode>.<scene>.<menu>" to stderr
+ * (the game mode, its scene index, and on the main menu the panel shown), which
+ * a wrapper can watch for to take a screenshot on a known frame or to check the
+ * script reached the screen it meant to. Lines starting with # are
  * comments.
  *
  * With TGG_SYNC_DISC=1, disc reads finish at the next frame boundary, so
@@ -21,6 +23,9 @@
  * runs the same ticks per retrace as on an idle one.
  */
 #include <dolphin/pad.h>
+#include <melee/gm/gm_1A3F.h>
+#include <melee/gm/types.h>
+#include <melee/mn/mnmain.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -140,8 +145,11 @@ void host_input_script_frame(unsigned frame)
                                 &steps[next_step].status);
         }
         if (steps[next_step].mark != NULL) {
-            fprintf(stderr, "[script] frame %u mark %s\n", frame,
-                    steps[next_step].mark);
+            /* where the game is: the scene, and on the main menu the panel */
+            const unsigned mode = gm_GetCurrentGameMode();
+            fprintf(stderr, "[script] frame %u mark %s at %u.%u.%u\n", frame,
+                    steps[next_step].mark, mode, gm_GetCurrentSceneIndex(),
+                    mode == GM_MENU ? (unsigned) mn_804A04F0.cur_menu : 0);
         }
         next_step++;
     }
