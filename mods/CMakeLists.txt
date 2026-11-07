@@ -13,8 +13,13 @@ elseif(APPLE)
 else()
     set(TGG_MODS_BACKEND linux)
 endif()
-if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
-    message(FATAL_ERROR "The mod runtime has no dispatcher for ${CMAKE_SYSTEM_PROCESSOR}")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+    set(TGG_MODS_ARCH x86_64)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$" AND TGG_MODS_BACKEND STREQUAL macos)
+    set(TGG_MODS_ARCH aarch64)
+else()
+    message(FATAL_ERROR "The mod runtime has no dispatcher for ${CMAKE_SYSTEM_PROCESSOR} "
+        "on ${CMAKE_SYSTEM_NAME}")
 endif()
 
 # OBJECT, so the runtime functions only mods call always reach the link.
@@ -24,7 +29,7 @@ add_library(tgg_mods OBJECT
     src/loader.c
     src/sha256.c
     src/symtab.c
-    src/arch/x86_64.c)
+    src/arch/${TGG_MODS_ARCH}.c)
 if(TGG_MODS_BACKEND STREQUAL linux)
     target_sources(tgg_mods PRIVATE
         src/linux/elf.c
@@ -35,6 +40,11 @@ elseif(TGG_MODS_BACKEND STREQUAL windows)
         src/windows/pe.c
         src/windows/os.c
         src/windows/win64_x86_64.S)
+elseif(TGG_MODS_BACKEND STREQUAL macos)
+    target_sources(tgg_mods PRIVATE
+        src/macos/macho.c
+        src/macos/os.c
+        src/macos/apple_arm64.S)
 endif()
 target_include_directories(tgg_mods PUBLIC include src)
 target_include_directories(tgg_mods PRIVATE src/${TGG_MODS_BACKEND})

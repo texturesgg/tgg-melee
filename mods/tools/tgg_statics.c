@@ -13,9 +13,16 @@
  *
  * Rows that name the same file and symbol (two source files called list.c) get the
  * matching symbols in address order; a row whose symbol the linker dropped keeps 0.
- * Handles x86-64 ELF position-independent executables and PE images.
+ * Handles x86-64 ELF position-independent executables, PE images and arm64 Mach-O
+ * executables (whose debug map, the stabs the linker leaves for dsymutil, says
+ * which source file each static came from; the executable is signed again
+ * after, since this changes it).
  */
+#if __has_include(<elf.h>)
 #include <elf.h>
+#define TGG_HAVE_ELF 1
+#endif
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -75,6 +82,7 @@ static uint32_t rd32(const uint8_t* p)
     return rd16(p) | rd16(p + 2) << 16;
 }
 
+#ifdef TGG_HAVE_ELF
 static void read_elf(const uint8_t* f, size_t size)
 {
     Elf64_Ehdr eh;
@@ -118,6 +126,111 @@ static void read_elf(const uint8_t* f, size_t size)
         return;
     }
     die("the executable has no symbol table");
+}
+#endif
+
+static uint64_t rd64(const uint8_t* p)
+{
+    return rd32(p) | (uint64_t) rd32(p + 4) << 32;
+}
+
+/* A Mach-O executable: the statics from its symbol table, each placed in its
+ * source file by the debug map. Each object file's stabs open with N_SO entries
+ * naming the source file, then hold an N_FUN for each function and an N_STSYM for
+ * each variable, by address. A static the compiler made an alias of another
+ * (identical code folded into one body) has no stab of its own, so a static is
+ * placed by its address, which the alias shares. Addresses are made relative to
+ * __TEXT, where the image starts. */
+typedef struct {
+    uint64_t addr;
+    const char* file;
+} placed;
+
+static int by_addr(const void* a, const void* b)
+{
+    const uint64_t x = ((const placed*) a)->addr;
+    const uint64_t y = ((const placed*) b)->addr;
+    return x < y ? -1 : x > y;
+}
+
+static void read_macho(const uint8_t* f, size_t size)
+{
+    enum { LC_SEGMENT_64 = 0x19, LC_SYMTAB = 0x2 };
+    enum { N_STAB = 0xe0, N_EXT = 0x01, N_TYPE = 0x0e, N_SECT = 0xe };
+    enum { N_SO = 0x64, N_FUN = 0x24, N_STSYM = 0x26 };
+    if (size < 32 || rd32(f + 4) != 0x0100000c) {
+        die("not an arm64 Mach-O file");
+    }
+    const uint32_t ncmds = rd32(f + 16);
+    const uint32_t sizeofcmds = rd32(f + 20);
+    if (sizeofcmds > size - 32) {
+        die("damaged load commands");
+    }
+    uint64_t text = 0;
+    size_t symoff = 0, nsyms = 0, stroff = 0, strsize = 0;
+    for (size_t at = 32, i = 0; i < ncmds; i++) {
+        if (at + 8 > 32 + (size_t) sizeofcmds) {
+            die("damaged load commands");
+        }
+        const uint32_t cmd = rd32(f + at);
+        const uint32_t cmdsize = rd32(f + at + 4);
+        if (cmdsize < 8 || at + cmdsize > 32 + (size_t) sizeofcmds) {
+            die("damaged load commands");
+        }
+        if (cmd == LC_SEGMENT_64 && cmdsize >= 72 &&
+            strncmp((const char*) f + at + 8, "__TEXT", 16) == 0) {
+            text = rd64(f + at + 24);
+        } else if (cmd == LC_SYMTAB && cmdsize >= 24) {
+            symoff = rd32(f + at + 8);
+            nsyms = rd32(f + at + 12);
+            stroff = rd32(f + at + 16);
+            strsize = rd32(f + at + 20);
+        }
+        at += cmdsize;
+    }
+    if (nsyms == 0 || symoff > size || nsyms > (size - symoff) / 16 || stroff > size ||
+        strsize > size - stroff) {
+        die("the executable has no symbol table");
+    }
+    const char* strs = (const char*) f + stroff;
+    /* Where each function and variable the debug map knows came from */
+    placed* where = malloc((nsyms + 1) * sizeof *where);
+    size_t n_where = 0;
+    if (where == NULL) {
+        die("out of memory");
+    }
+    const char* file = "";
+    for (size_t k = 0; k < nsyms; k++) {
+        const uint8_t* s = f + symoff + k * 16;
+        const uint32_t strx = rd32(s);
+        const char* name = strx < strsize ? strs + strx : "";
+        if (s[4] == N_SO) {
+            /* The directory, then the file; an empty one closes the object. */
+            if (name[0] != '\0' && name[strlen(name) - 1] != '/') {
+                file = name;
+            }
+        } else if ((s[4] == N_FUN && name[0] != '\0') || s[4] == N_STSYM) {
+            where[n_where++] = (placed) {rd64(s + 8), file};
+        }
+    }
+    if (n_where == 0) {
+        die("the executable has no debug map (it was linked without debug info, or stripped)");
+    }
+    qsort(where, n_where, sizeof *where, by_addr);
+    for (size_t k = 0; k < nsyms; k++) {
+        const uint8_t* s = f + symoff + k * 16;
+        const uint32_t strx = rd32(s);
+        if ((s[4] & N_STAB) != 0 || (s[4] & N_TYPE) != N_SECT || (s[4] & N_EXT) != 0 ||
+            strx >= strsize || strs[strx] != '_') {
+            continue;
+        }
+        const placed key = {rd64(s + 8), NULL};
+        const placed* p = bsearch(&key, where, n_where, sizeof *where, by_addr);
+        if (p != NULL) {
+            add(p->file, strs + strx + 1, key.addr - text);
+        }
+    }
+    free(where);
 }
 
 static void read_pe(const uint8_t* f, size_t size)
@@ -225,8 +338,14 @@ int main(int argc, char** argv)
     fclose(fp);
     const size_t size = (size_t) length;
 
-    if (size > sizeof(Elf64_Ehdr) && memcmp(f, ELFMAG, SELFMAG) == 0) {
+    if (size > 4 && memcmp(f, "\177ELF", 4) == 0) {
+#ifdef TGG_HAVE_ELF
         read_elf(f, size);
+#else
+        die("this build of tgg-statics doesn't read ELF files");
+#endif
+    } else if (size > 4 && rd32(f) == 0xfeedfacf) {
+        read_macho(f, size);
     } else {
         read_pe(f, size);
     }

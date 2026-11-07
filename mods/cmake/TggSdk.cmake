@@ -306,6 +306,11 @@ const char tgg_game_docs_url[] = \"${docs_url}\";
  * the game's name, the target and the game's version, each NUL-terminated.
  * Each NUL ends its own literal: \"\\0\" followed by a digit would read as an
  * octal escape. */
-__attribute__((used, retain, section(\"tgg_port\"))) static const char tgg_port_info[] =
+#ifdef __APPLE__
+#define TGG_PORT_SECTION_ used, section(\"__TEXT,tgg_port\")
+#else
+#define TGG_PORT_SECTION_ used, retain, section(\"tgg_port\")
+#endif
+__attribute__((TGG_PORT_SECTION_)) static const char tgg_port_info[] =
     \"tgg-melee/${api_major}\\0\" \"${abi}\\0\" \"${name}\\0\" \"${target}\\0\" \"${version}\";
 ")

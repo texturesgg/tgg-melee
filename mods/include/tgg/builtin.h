@@ -63,6 +63,18 @@ static const char tgg_self_ = 0;
         tgg_builtin TGG_CAT_(tgg_builtin_, TGG_BUILTIN_MODULE) = {             \
             (id), (version), (env), &TGG_BUILTIN_BEGIN_ + 1, &TGG_BUILTIN_END_, \
             &tgg_self_}
+#elif defined(__APPLE__)
+/* The linker defines the bounds of the module's section (tgg/mod.h) for these
+ * names. */
+#define TGG_BUILTIN(id, version, env)                                          \
+    extern const tgg_decl TGG_CAT_(tgg_records_begin_, TGG_BUILTIN_MODULE)[]   \
+        __asm__("section$start$__DATA$tggd_" TGG_STR_(TGG_BUILTIN_MODULE));    \
+    extern const tgg_decl TGG_CAT_(tgg_records_end_, TGG_BUILTIN_MODULE)[]     \
+        __asm__("section$end$__DATA$tggd_" TGG_STR_(TGG_BUILTIN_MODULE));      \
+    __attribute__((used, section("__DATA,tggbuiltins"), aligned(8))) static const \
+        tgg_builtin TGG_CAT_(tgg_builtin_, TGG_BUILTIN_MODULE) = {             \
+            (id), (version), (env), TGG_CAT_(tgg_records_begin_, TGG_BUILTIN_MODULE), \
+            TGG_CAT_(tgg_records_end_, TGG_BUILTIN_MODULE), &tgg_self_}
 #else
 #define TGG_BUILTIN_BEGIN_ TGG_CAT_(__start_tggdecls_, TGG_BUILTIN_MODULE)
 #define TGG_BUILTIN_END_ TGG_CAT_(__stop_tggdecls_, TGG_BUILTIN_MODULE)

@@ -24,14 +24,23 @@
  * ("inlined", with their count). symbols.txt carries both, and hookinfo.c is
  * the same facts as a C source linked into the executable, so the mod
  * runtime can check a hook against them.
+ *
+ * The archive's objects are ELF or COFF, read with elfutils, or Mach-O (macOS,
+ * which has no elfutils), read with tgg_dwarf.h.
  */
 #define _GNU_SOURCE
+#if __has_include(<elfutils/libdw.h>)
+#define TGG_HAVE_LIBDW 1
 #include <dwarf.h>
 #include <elf.h>
 #include <elfutils/libdw.h>
 #include <elfutils/libdwfl.h>
 #include <libelf.h>
+#else
+#include "tgg_dwarf.h"
+#endif
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -54,6 +63,12 @@ static sym* g_syms;
 
 /* The calling convention a function returns structs by: Microsoft x64 when set. */
 static bool g_win64;
+/* AArch64 (AAPCS64), when set: a struct returned in memory goes through x8,
+ * which no argument uses, so no function's arguments shift and none is "sret". */
+static bool g_aapcs64;
+/* What the target puts before a C name in the object file ("_" on Mach-O): GCC
+ * writes the new name of a #pragma redefine_extname as it is. */
+static const char* g_prefix = "";
 
 /* A function the compiler inlined at every call site: no body, so no symbol. */
 typedef struct {
@@ -288,6 +303,9 @@ static bool returns_in_memory(Dwarf_Die* fn)
 {
     Dwarf_Attribute a;
     Dwarf_Die type, t;
+    if (g_aapcs64) {
+        return false;
+    }
     if (dwarf_attr_integrate(fn, DW_AT_type, &a) == NULL) {
         return false; /* void */
     }
@@ -378,6 +396,9 @@ static void walk(Dwarf_Die* die, int depth)
 
 /* What one object's DWARF says about its functions, put on the symbols from
  * g_syms[first]. */
+static void walk_dwarf(Dwarf* dw, size_t first);
+
+#ifdef TGG_HAVE_LIBDW
 static void read_dwarf(const unsigned char* o, size_t size, size_t first)
 {
     /* libdwfl applies the relocations an object's DWARF needs; it reads a
@@ -410,6 +431,13 @@ static void read_dwarf(const unsigned char* o, size_t size, size_t first)
         dwfl_end(dwfl);
         return;
     }
+    walk_dwarf(dw, first);
+    dwfl_end(dwfl);
+}
+#endif
+
+static void walk_dwarf(Dwarf* dw, size_t first)
+{
     Dwarf_Off off = 0, next;
     size_t header;
     while (dwarf_nextcu(dw, off, &next, &header, NULL, NULL, NULL) == 0) {
@@ -447,10 +475,7 @@ static void read_dwarf(const unsigned char* o, size_t size, size_t first)
         }
         off = next;
     }
-    dwfl_end(dwfl);
 }
-
-/* ---- COFF objects (MinGW) --------------------------------------------------- */
 
 static uint16_t rd16(const unsigned char* p)
 {
@@ -461,6 +486,151 @@ static uint32_t rd32(const unsigned char* p)
 {
     return (uint32_t) p[0] | (uint32_t) p[1] << 8 | (uint32_t) p[2] << 16 | (uint32_t) p[3] << 24;
 }
+
+static uint64_t rd64(const unsigned char* p)
+{
+    return rd32(p) | (uint64_t) rd32(p + 4) << 32;
+}
+
+/* ---- Mach-O objects (macOS) -------------------------------------------------- */
+
+/* One Mach-O object of the archive: its symbols, as the ELF reader takes them (a C
+ * name starts with '_', which goes; one without it, or with a '.' in it, is a
+ * compiler's own), and its DWARF (__DWARF,__debug_*), read in place. */
+static void read_macho_object(const unsigned char* o, size_t size, const char* member)
+{
+    enum { LC_SEGMENT_64_ = 0x19, LC_SYMTAB_ = 0x2 };
+    enum { N_STAB_ = 0xe0, N_EXT_ = 0x01, N_PEXT_ = 0x10, N_TYPE_ = 0x0e, N_SECT_ = 0xe };
+    const uint32_t code_flags = 0x80000000u | 0x400u; /* pure or some instructions */
+    if (size < 32 || rd32(o + 12) != 1 /* MH_OBJECT */) {
+        return;
+    }
+    const uint32_t ncmds = rd32(o + 16);
+    const uint32_t sizeofcmds = rd32(o + 20);
+    if (sizeofcmds > size - 32) {
+        fprintf(stderr, "tgg-symbols: %s: damaged load commands\n", member);
+        exit(1);
+    }
+    /* Sections are numbered from 1 across the segments, in order. */
+    uint32_t* flags = NULL;
+    size_t n_sections = 0;
+    size_t symoff = 0, nsyms = 0, stroff = 0, strsize = 0;
+#ifndef TGG_HAVE_LIBDW
+    tgg_dw_section info = {0}, abbrev = {0}, str = {0}, line_str = {0}, str_offsets = {0};
+#endif
+    for (size_t at = 32, i = 0; i < ncmds; i++) {
+        if (at + 8 > 32 + (size_t) sizeofcmds) {
+            fprintf(stderr, "tgg-symbols: %s: damaged load commands\n", member);
+            exit(1);
+        }
+        const uint32_t cmd = rd32(o + at);
+        const uint32_t cmdsize = rd32(o + at + 4);
+        if (cmdsize < 8 || at + cmdsize > 32 + (size_t) sizeofcmds) {
+            fprintf(stderr, "tgg-symbols: %s: damaged load commands\n", member);
+            exit(1);
+        }
+        if (cmd == LC_SEGMENT_64_ && cmdsize >= 72) {
+            const uint32_t nsects = rd32(o + at + 64);
+            if (nsects > (cmdsize - 72) / 80) {
+                fprintf(stderr, "tgg-symbols: %s: damaged load commands\n", member);
+                exit(1);
+            }
+            for (uint32_t k = 0; k < nsects; k++) {
+                const unsigned char* h = o + at + 72 + (size_t) k * 80;
+                char sect[17], seg[17];
+                memcpy(sect, h, 16);
+                memcpy(seg, h + 16, 16);
+                sect[16] = seg[16] = '\0';
+                flags = xrealloc(flags, (n_sections + 1) * sizeof *flags);
+                flags[n_sections++] = rd32(h + 64);
+                const size_t off = rd32(h + 48);
+                const size_t len = (size_t) rd64(h + 40);
+                if (strcmp(seg, "__DWARF") != 0 || off > size || len > size - off) {
+                    continue;
+                }
+#ifndef TGG_HAVE_LIBDW
+                const tgg_dw_section sec = {o + off, len};
+                if (strcmp(sect, "__debug_info") == 0) {
+                    info = sec;
+                } else if (strcmp(sect, "__debug_abbrev") == 0) {
+                    abbrev = sec;
+                } else if (strcmp(sect, "__debug_str") == 0) {
+                    str = sec;
+                } else if (strcmp(sect, "__debug_line_str") == 0) {
+                    line_str = sec;
+                } else if (strcmp(sect, "__debug_str_offs") == 0) {
+                    str_offsets = sec;
+                }
+#endif
+            }
+        } else if (cmd == LC_SYMTAB_ && cmdsize >= 24) {
+            symoff = rd32(o + at + 8);
+            nsyms = rd32(o + at + 12);
+            stroff = rd32(o + at + 16);
+            strsize = rd32(o + at + 20);
+        }
+        at += cmdsize;
+    }
+    if (symoff > size || nsyms > (size - symoff) / 16 || stroff > size || strsize > size - stroff) {
+        fprintf(stderr, "tgg-symbols: %s: damaged symbol table\n", member);
+        exit(1);
+    }
+    const char* strs = (const char*) o + stroff;
+    const size_t first = g_n_syms;
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t k = 0; k < nsyms; k++) {
+            const unsigned char* s = o + symoff + k * 16;
+            const uint8_t type = s[4];
+            const uint8_t sect = s[5];
+            const uint32_t strx = rd32(s);
+            if ((type & N_STAB_) != 0 || (type & N_TYPE_) != N_SECT_ || sect == 0 ||
+                sect > n_sections || strx >= strsize || strs[strx] != '_') {
+                continue;
+            }
+            const char* name = strs + strx + 1;
+            const bool func = (flags[sect - 1] & code_flags) != 0;
+            const bool global = (type & (N_EXT_ | N_PEXT_)) != 0;
+            size_t base;
+            if (pass == 0) {
+                if (func && !global && is_copy(name, &base)) {
+                    add_clone(member, name);
+                }
+                if (name[0] != '\0' && strchr(name, '.') == NULL) {
+                    add(member, name, func, global);
+                }
+                continue;
+            }
+            /* Mark the statics the compiler copied. */
+            if (!func || global || !is_copy(name, &base)) {
+                continue;
+            }
+            for (size_t t = first; t < g_n_syms; t++) {
+                const char* colon = strchr(g_syms[t].name, ':');
+                if (!g_syms[t].global && colon != NULL && strlen(colon + 1) == base &&
+                    strncmp(colon + 1, name, base) == 0) {
+                    g_syms[t].copied = true;
+                }
+            }
+        }
+    }
+    free(flags);
+#ifndef TGG_HAVE_LIBDW
+    if (info.size > 0) {
+        Dwarf* dw = tgg_dwarf_open(info, abbrev, str, line_str, str_offsets);
+        if (dw == NULL) {
+            fprintf(stderr, "tgg-symbols: %s: damaged DWARF\n", member);
+            exit(1);
+        }
+        walk_dwarf(dw, first);
+        tgg_dwarf_close(dw);
+    }
+#else
+    (void) first;
+#endif
+}
+
+#ifdef TGG_HAVE_LIBDW
+/* ---- COFF objects (MinGW) --------------------------------------------------- */
 
 /* The DWARF libdw reads must be in an ELF file, so a COFF object's debug
  * sections go into one: a relocatable ELF with those sections and nothing
@@ -667,9 +837,16 @@ static void read_coff_object(const unsigned char* o, size_t size, const char* me
     free(flags);
 }
 
-/* One relocatable object of the archive, ELF or COFF. */
+#endif
+
+/* One relocatable object of the archive, ELF, COFF or Mach-O. */
 static void read_object(const unsigned char* o, size_t size, const char* member)
 {
+    if (size >= 8 && rd32(o) == 0xfeedfacf && rd32(o + 4) == 0x0100000c) {
+        read_macho_object(o, size, member);
+        return;
+    }
+#ifdef TGG_HAVE_LIBDW
     if (size >= 2 && o[0] == 0x64 && o[1] == 0x86) {
         read_coff_object(o, size, member);
         return;
@@ -733,6 +910,7 @@ static void read_object(const unsigned char* o, size_t size, const char* member)
         }
         read_dwarf(o, size, first);
     }
+#endif
 }
 
 static void read_archive(const char* path)
@@ -755,6 +933,25 @@ static void read_archive(const char* path)
         }
         memcpy(name, h, 16);
         name[16] = '\0';
+        if (strncmp(name, "#1/", 3) == 0) {
+            /* BSD (macOS): the name is the first n bytes of the member */
+            const size_t n = (size_t) strtoul(name + 3, NULL, 10);
+            if (n > len || n >= sizeof name) {
+                break;
+            }
+            memcpy(name, data, n);
+            name[n] = '\0';
+            data += n;
+            if (strncmp(name, "__.SYMDEF", 9) != 0) {
+                size_t k = strlen(name);
+                if (k > 2 && strcmp(name + k - 2, ".o") == 0) {
+                    name[k - 2] = '\0';
+                }
+                read_object(data, len - n, name);
+            }
+            at += 60 + len + (len & 1);
+            continue;
+        }
         if (strncmp(name, "// ", 3) == 0) {
             long_names = (const char*) data;
             long_size = len;
@@ -804,7 +1001,43 @@ static void read_excluded_archive(const unsigned char* a, size_t size)
     }
 }
 
-/* The global names a shared library or an archive defines. */
+/* The names a text stub (.tbd, macOS) says its library exports or re-exports:
+ * every symbol in its "exports" and "reexports" lists, less the leading '_'. */
+static void read_excluded_tbd(unsigned char* text, size_t size)
+{
+    text[size] = '\0';
+    bool exporting = false;
+    for (char* line = (char*) text; line != NULL && *line != '\0';) {
+        char* end = strchr(line, '\n');
+        if (end != NULL) {
+            *end = '\0';
+        }
+        if (line[0] != ' ' && line[0] != '-') {
+            exporting = strncmp(line, "exports:", 8) == 0 || strncmp(line, "reexports:", 10) == 0;
+        } else if (exporting) {
+            for (char* p = line; *p != '\0';) {
+                while (*p == ' ' || *p == ',' || *p == '[' || *p == ']' || *p == '\'') {
+                    p++;
+                }
+                char* q = p;
+                while (*q != '\0' && *q != ' ' && *q != ',' && *q != ']' && *q != '\'') {
+                    q++;
+                }
+                const char saved = *q;
+                *q = '\0';
+                if (p[0] == '_' && q[-1] != ':') {
+                    g_excluded = xrealloc(g_excluded, (g_n_excluded + 1) * sizeof *g_excluded);
+                    g_excluded[g_n_excluded++] = strdup(p + 1);
+                }
+                *q = saved;
+                p = q;
+            }
+        }
+        line = end != NULL ? end + 1 : NULL;
+    }
+}
+
+/* The global names a shared library, an archive or a text stub defines. */
 static void read_excluded(const char* path)
 {
     size_t size;
@@ -814,6 +1047,15 @@ static void read_excluded(const char* path)
         free(o);
         return;
     }
+    if (size >= 3 && memcmp(o, "---", 3) == 0) {
+        read_excluded_tbd(o, size);
+        free(o);
+        return;
+    }
+#ifndef TGG_HAVE_LIBDW
+    fprintf(stderr, "tgg-symbols: %s is not an archive or a text stub\n", path);
+    exit(1);
+#else
     const Elf64_Ehdr* eh = (const Elf64_Ehdr*) o;
     if (size < sizeof *eh || memcmp(o, ELFMAG, SELFMAG) != 0 || o[EI_CLASS] != ELFCLASS64) {
         fprintf(stderr, "tgg-symbols: %s is not a 64-bit ELF library\n", path);
@@ -835,6 +1077,7 @@ static void read_excluded(const char* path)
         }
     }
     free(o);
+#endif
 }
 
 static int by_string(const void* a, const void* b)
@@ -1026,11 +1269,12 @@ static void write_imports(const char* path, const char* dirs_file, char** extra,
                "#ifndef TGG_GAME_IMPORTS_H\n#define TGG_GAME_IMPORTS_H\n");
     for (size_t i = 0; i < g_n_syms; i++) {
         if (g_syms[i].func && shared_global(i)) {
-            fprintf(f, "#pragma redefine_extname %s tgg_fn_%s\n", g_syms[i].name, g_syms[i].name);
+            fprintf(f, "#pragma redefine_extname %s %stgg_fn_%s\n", g_syms[i].name, g_prefix,
+                g_syms[i].name);
         }
     }
     for (size_t i = 0; i < n_extra; i++) {
-        fprintf(f, "#pragma redefine_extname %s tgg_fn_%s\n", extra[i], extra[i]);
+        fprintf(f, "#pragma redefine_extname %s %stgg_fn_%s\n", extra[i], g_prefix, extra[i]);
     }
     for (size_t i = 0; i < g_n_data; i++) {
         if (g_data[i].declared > 0 && !g_data[i].clashes) {
@@ -1147,6 +1391,9 @@ int main(int argc, char** argv)
             headers = argv[++i];
         } else if (strcmp(argv[i], "--abi") == 0 && i + 1 < argc) {
             g_win64 = strcmp(argv[++i], "win64") == 0;
+            g_aapcs64 = strcmp(argv[i], "aapcs64") == 0;
+        } else if (strcmp(argv[i], "--prefix") == 0 && i + 1 < argc) {
+            g_prefix = argv[++i];
         } else if (strcmp(argv[i], "--hookinfo") == 0 && i + 1 < argc) {
             hookinfo = argv[++i];
         } else if (strcmp(argv[i], "--statics") == 0 && i + 1 < argc) {
@@ -1160,7 +1407,7 @@ int main(int argc, char** argv)
             archive = argv[i];
         } else {
             fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --imports <out> --headers <dirs.txt> "
-                            "--hookinfo <out> --statics <out> [--abi sysv|win64] [--exclude <lib>]... "
+                            "--hookinfo <out> --statics <out> [--abi sysv|win64|aapcs64] [--prefix _] [--exclude <lib>]... "
                             "[--export <name>]...\n");
             return 2;
         }

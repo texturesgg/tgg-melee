@@ -124,6 +124,23 @@ bool tgg_plat_protect(void* first, size_t size, tgg_prot prot)
                prot == TGG_PROT_RWX ? PAGE_EXECUTE_READWRITE : PAGE_EXECUTE_READ, &old) != 0;
 }
 
+bool tgg_plat_write_code(void* at, const void* bytes, size_t n)
+{
+    const size_t page = tgg_plat_page_size();
+    uint8_t* first = (uint8_t*) ((uintptr_t) at & ~(page - 1));
+    const size_t span = (size_t) ((uint8_t*) at + n - first);
+    /* RWX, not RW: the runtime's own code may share the page. */
+    if (!tgg_plat_protect(first, span, TGG_PROT_RWX)) {
+        return false;
+    }
+    memcpy(at, bytes, n);
+    __builtin___clear_cache((char*) at, (char*) at + n);
+    if (!tgg_plat_protect(first, span, TGG_PROT_RX)) {
+        tgg_mods_log("could not make %p read-only again", (void*) first);
+    }
+    return true;
+}
+
 int tgg_plat_list_dir(const char* dir, char*** names)
 {
     char pattern[MAX_PATH * 2];

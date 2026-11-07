@@ -22,23 +22,32 @@
 #   library) that mods may call, beside the runtime's: symbols.txt lists them as
 #   "runtime", and mods reach them through the same table as the game's globals.
 #
-# The flags: every game function gets a five-byte entry pad for the runtime
-# to patch. -fPIC keeps exported functions from being inlined into their
+# The flags: every game function gets an entry pad for the runtime to patch
+# (five bytes of NOPs on x86-64, one NOP on AArch64). -fPIC keeps exported functions from being inlined into their
 # callers, since GCC treats them as interposable, and the -fno-* flags keep
 # GCC from making private copies of statics or inlining small functions and
 # functions called once, so hooks see the calls. GCC's early inliner still
 # inlines trivial functions; symbols.txt marks the functions it did that to.
 # MinGW has no interposition (-fPIC does nothing there, every global binds to
 # its own definition), so the same effect takes the flags that turn off the
-# rest of what inlines a function that isn't declared inline.
+# rest of what inlines a function that isn't declared inline. GCC on macOS
+# names the table of pads it writes as it would on ELF, which Apple's
+# assembler refuses; the runtime only needs the pads, so the game is
+# assembled through a filter that drops the table (TGG_GCC_AS below).
 
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS"
         "BUILTIN;PRIVATE_INCLUDES;EXPORTS")
+    tgg_processor(processor)
+    if(processor STREQUAL "aarch64")
+        set(pad_flag -fpatchable-function-entry=1,0)
+    else()
+        set(pad_flag -fpatchable-function-entry=5,0)
+    endif()
     set(hook_flags
-        -fpatchable-function-entry=5,0
+        ${pad_flag}
         -fno-ipa-sra
         -fno-ipa-cp-clone
         -fno-partial-inlining
@@ -61,17 +70,36 @@ function(tgg_mod_game game exe)
     set(bin "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${arg_NAME}-mods")
 
     target_compile_options(${game} PRIVATE ${hook_flags})
+    if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        set(as_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/tgg-gcc-as")
+        file(WRITE "${as_dir}/as" [=[#!/bin/sh
+# The assembler GCC runs for the game (TggGame.cmake): drops the
+# __patchable_function_entries table, three lines per function, and runs
+# Apple's assembler.
+for last; do :; done
+case "$last" in
+*.s)
+    sed -e '/^[[:space:]]*\.section __patchable_function_entries/{N;N;d;}' "$last" >"$last.tgg" &&
+        mv "$last.tgg" "$last" || exit 1
+    ;;
+esac
+exec /usr/bin/as "$@"
+]=])
+        file(CHMOD "${as_dir}/as" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+            GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+        # Not part of the game's options: the SDK and the built-in modules leave it out
+        set_property(TARGET ${game} APPEND PROPERTY COMPILE_OPTIONS "-B${as_dir}/")
+    endif()
     # The game emits events (tgg/emit.h).
     target_include_directories(${game} PRIVATE "${mods_include}")
     set_target_properties(${game} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
     tgg_target_triple(target)
-    tgg_processor(processor)
     # The game's include path, definitions and options as the compiler sees
     # them, usage requirements included, without the hook flags.
     set(includes "$<TARGET_PROPERTY:${game},INCLUDE_DIRECTORIES>")
     set(defs "$<TARGET_PROPERTY:${game},COMPILE_DEFINITIONS>")
-    set(hook_regex "^(${hook_flags})$")
+    set(hook_regex "^((${hook_flags})|-B.*)$")
     string(REPLACE ";" "|" hook_regex "${hook_regex}")
     string(REPLACE "," "$<COMMA>" hook_regex "${hook_regex}")
     set(opts "-std=gnu17;$<FILTER:$<TARGET_PROPERTY:${game},COMPILE_OPTIONS>,EXCLUDE,${hook_regex}>")
@@ -82,6 +110,8 @@ function(tgg_mod_game game exe)
     if(WIN32)
         set(glibc "")
         set(TGG_SDK_LIBRARIES_VALUE "")
+    elseif(APPLE)
+        set(glibc "")
     endif()
     file(GENERATE OUTPUT "${bin}/sdk-inputs.cmake" CONTENT
 "set(sdk [==[${sdk}]==])
@@ -138,7 +168,10 @@ set(opts [==[${opts}]==])
             add_custom_target(tgg-symbols DEPENDS "${symbols_tool}")
         endif()
     else()
-        if(NOT TARGET tgg-symbols)
+        if(NOT TARGET tgg-symbols AND APPLE)
+            # Mach-O objects, read without elfutils (tools/tgg_dwarf.h)
+            add_executable(tgg-symbols "${here}/../tools/tgg_symbols.c")
+        elseif(NOT TARGET tgg-symbols)
             add_executable(tgg-symbols "${here}/../tools/tgg_symbols.c")
             # elfutils, for the game's DWARF
             find_library(TGG_DW_LIBRARY dw REQUIRED)
@@ -172,6 +205,13 @@ set(opts [==[${opts}]==])
     if(WIN32)
         set(abi win64)
         set(libraries libmsvcrt.a libmingwex.a libmingw32.a)
+    elseif(APPLE)
+        set(abi sysv)
+        if(processor STREQUAL "aarch64")
+            set(abi aapcs64)
+        endif()
+        # The C library's text stubs in the SDK
+        set(libraries)
     else()
         set(abi sysv)
         set(libraries libc.so.6 libm.so.6)
@@ -181,6 +221,13 @@ set(opts [==[${opts}]==])
         list(APPEND exports --export ${name})
     endforeach()
     set(exclude)
+    set(prefix)
+    if(APPLE)
+        set(prefix --prefix _)
+        foreach(lib libsystem_c libsystem_m)
+            list(APPEND exclude --exclude "${CMAKE_OSX_SYSROOT}/usr/lib/system/${lib}.tbd")
+        endforeach()
+    endif()
     foreach(lib ${libraries})
         execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-file-name=${lib}
             OUTPUT_VARIABLE path OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -194,7 +241,7 @@ set(opts [==[${opts}]==])
         COMMAND ${symbols_tool} "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --imports "${sdk}/include/tgg/game_imports.h"
             --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
-            --statics "${bin}/statics.c" --abi ${abi}
+            --statics "${bin}/statics.c" --abi ${abi} ${prefix}
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
             --export tgg_in_match --export tgg_mod_loaded ${exports}
         DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt"
@@ -223,12 +270,25 @@ set(opts [==[${opts}]==])
     target_sources(${exe} PRIVATE "${bin}/game_info.c" "${bin}/hookinfo.c"
         "${bin}/statics.c")
     target_link_libraries(${exe} PRIVATE tgg_mods)
+    if(APPLE)
+        # Apple's linker folds functions whose code is the same into one body
+        # (the constant-propagated copies of a hundred files' empty callbacks),
+        # which a hook on one would then take for all, and which leaves the
+        # folded names out of the debug map tgg-statics reads.
+        target_link_options(${exe} PRIVATE -Wl,-no_deduplicate)
+    endif()
     # The executable's table of statics (statics.c) gets its addresses after
     # each link, from the symbol table the link leaves in the file. The loader
     # reads the table, so a release can strip the symbol table.
     add_dependencies(${exe} ${arg_NAME}-sdk ${arg_NAME}-symbols tgg-statics)
+    set(resign)
+    if(APPLE)
+        # Filling the table changes the signed executable: sign it again (ad hoc)
+        set(resign COMMAND codesign -f -s - "$<TARGET_FILE:${exe}>")
+    endif()
     add_custom_command(TARGET ${exe} POST_BUILD
         COMMAND ${statics_tool} "$<TARGET_FILE:${exe}>"
+        ${resign}
         COMMENT "Filling the ${arg_NAME} table of statics"
         VERBATIM)
 
@@ -243,6 +303,8 @@ set(opts [==[${opts}]==])
     endif()
     if(WIN32)
         set(TGG_SDK_LIBRARIES "" PARENT_SCOPE)
+    elseif(APPLE)
+        set(TGG_SDK_LIBRARIES m PARENT_SCOPE)
     else()
         set(TGG_SDK_LIBRARIES m PARENT_SCOPE)
     endif()

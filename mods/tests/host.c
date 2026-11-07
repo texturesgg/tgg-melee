@@ -9,6 +9,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* AArch64 returns a struct in memory through x8, which no argument uses, so a
+ * before or after hook on make_big sees its arguments as they are: s-sret loads,
+ * and its after hook runs where make_big is called. On x86-64 the hidden pointer
+ * takes the first argument's place, and s-sret is refused. */
+#if defined(__aarch64__)
+#define SRET_HOOKED 1
+#define SRET_AFTER "s.after;"
+#else
+#define SRET_HOOKED 0
+#define SRET_AFTER ""
+#endif
+
 extern char g_trace[1024];
 
 static int failures;
@@ -73,7 +85,7 @@ int main(int argc, char** argv)
     tgg_mods_init();
 
     fprintf(stderr, "init trace: %s\n", g_trace);
-    expect(strcmp(g_trace, "core.init;e.init;aa.init:42;x:eq=0,game=1,cb=15,sf=6;") == 0,
+    expect(strcmp(g_trace, "core.init;e.init;aa.init:42;" SRET_AFTER "x:eq=0,game=1,cb=15,sf=6;") == 0,
         "a mod loads after the mod it depends on, its import set before its init; a refused "
         "mod's library never loads; a built-in module's init runs first, and a module that is "
         "off doesn't run at all");
@@ -113,12 +125,18 @@ int main(int argc, char** argv)
             sret_mod = i;
         }
     }
-    expect(sret_mod >= 0 && tgg_mods_refused(sret_mod) && loaded("test.s-sret") < 0 &&
-               strstr(tgg_mods_refusal(sret_mod), "make_big") != NULL &&
-               strstr(tgg_mods_refusal(sret_mod), "hidden pointer") != NULL &&
-               strstr(tgg_mods_refusal(sret_mod), "TGG_REPLACE") != NULL,
-        "an after hook on a function returning a struct through a hidden pointer is refused, "
-        "naming the function and TGG_REPLACE");
+    if (SRET_HOOKED) {
+        expect(sret_mod >= 0 && !tgg_mods_refused(sret_mod) && loaded("test.s-sret") >= 0,
+            "an after hook on a function returning a struct in memory loads where that "
+            "doesn't shift its arguments");
+    } else {
+        expect(sret_mod >= 0 && tgg_mods_refused(sret_mod) && loaded("test.s-sret") < 0 &&
+                   strstr(tgg_mods_refusal(sret_mod), "make_big") != NULL &&
+                   strstr(tgg_mods_refusal(sret_mod), "hidden pointer") != NULL &&
+                   strstr(tgg_mods_refusal(sret_mod), "TGG_REPLACE") != NULL,
+            "an after hook on a function returning a struct through a hidden pointer is "
+            "refused, naming the function and TGG_REPLACE");
+    }
     expect(loaded("test.t-sretrep") >= 0, "a replacement of such a function loads");
     const int inlined_mod = index_of("test.u-inlined");
     expect(inlined_mod >= 0 && tgg_mods_warning(inlined_mod) != NULL &&
@@ -170,7 +188,7 @@ int main(int argc, char** argv)
     g_trace[0] = '\0';
     expect(make_big(7).v[0] == 0 && make_big(7).v[4] == 0,
         "the replacement of a struct-returning function runs");
-    expect(call_bump(5) == 12 && strcmp(g_trace, "u.before:5;") == 0,
+    expect(call_bump(5) == 12 && strcmp(g_trace, SRET_AFTER SRET_AFTER "u.before:5;") == 0,
         "a hook on a partly inlined function sees the calls that reach it, not the inlined one");
 
     expect(strlen(tgg_mods_set_id()) == 16, "the counted mods give a mod-set id");
