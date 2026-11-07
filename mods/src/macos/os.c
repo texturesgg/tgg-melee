@@ -87,34 +87,64 @@ size_t tgg_plat_page_size(void)
     return (size_t) sysconf(_SC_PAGESIZE);
 }
 
-static bool in_reach(const uint8_t* from, const uint8_t* to)
+/* Memory in the first free gap above anchor, within TGG_NEAR / 2 of it
+ * (nothing can be mapped below the executable: the process's lowest address
+ * is where it starts). The process's regions are walked up from anchor, and
+ * the memory is taken at a fixed address in a gap, which fails rather than
+ * replacing anything should another thread take the gap first. Half the
+ * reach leaves the other half for the distance from anchor (the image's
+ * start) to the furthest pad. */
+static void* alloc_above(const void* anchor, size_t size)
 {
-    const intptr_t delta = (intptr_t) to - (intptr_t) from;
-    return delta > -TGG_NEAR && delta < TGG_NEAR;
-}
-
-/* Memory beside the executable: tried at steps out from anchor on both sides
- * until one is free and in reach. */
-void* tgg_plat_alloc_near(const void* anchor, size_t size)
-{
-    const uintptr_t step = (uintptr_t) 1 << 20;
-    const uintptr_t page = tgg_plat_page_size();
-    for (uintptr_t i = 1; i * step < (uintptr_t) TGG_NEAR; i++) {
-        for (int sign = -1; sign <= 1; sign += 2) {
-            uintptr_t hint = (uintptr_t) anchor + (uintptr_t) sign * i * step;
-            hint &= ~(page - 1);
-            void* p = mmap((void*) hint, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON,
-                -1, 0);
-            if (p == MAP_FAILED) {
-                continue;
-            }
-            if (in_reach(anchor, p) && in_reach(anchor, (uint8_t*) p + size)) {
-                return p;
-            }
-            munmap(p, size);
+    const mach_vm_address_t hi = (mach_vm_address_t) (uintptr_t) anchor + TGG_NEAR / 2;
+    mach_vm_address_t gap = (mach_vm_address_t) (uintptr_t) anchor;
+    while (gap + size <= hi) {
+        mach_vm_address_t start = gap;
+        mach_vm_size_t length = 0;
+        vm_region_basic_info_data_64_t info;
+        mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+        mach_port_t object = MACH_PORT_NULL;
+        if (mach_vm_region(mach_task_self(), &start, &length, VM_REGION_BASIC_INFO_64,
+                (vm_region_info_t) &info, &count, &object) != KERN_SUCCESS) {
+            start = hi; /* nothing mapped above */
         }
+        if (start >= gap + size) {
+            mach_vm_address_t at = gap;
+            if (mach_vm_allocate(mach_task_self(), &at, size, VM_FLAGS_FIXED) == KERN_SUCCESS) {
+                return (void*) (uintptr_t) at;
+            }
+        }
+        if (start >= hi) {
+            break;
+        }
+        gap = start + length;
     }
     return NULL;
+}
+
+/* By the time mods load, the graphics library and the game's heaps have
+ * filled what is free beside the executable, so the stubs' memory is set
+ * aside as the process starts: 1 MB, room for 32,768 hooks. Untouched, it
+ * costs nothing. */
+#define NEAR_RESERVE ((size_t) 1 << 20)
+static uint8_t* g_near;
+static size_t g_near_used;
+
+__attribute__((constructor)) static void reserve_near(void)
+{
+    g_near = alloc_above(tgg_plat_exe_base(), NEAR_RESERVE);
+}
+
+void* tgg_plat_alloc_near(const void* anchor, size_t size)
+{
+    const size_t page = tgg_plat_page_size();
+    size = (size + page - 1) & ~(page - 1);
+    if (g_near != NULL && anchor == tgg_plat_exe_base() && size <= NEAR_RESERVE - g_near_used) {
+        uint8_t* p = g_near + g_near_used;
+        g_near_used += size;
+        return p;
+    }
+    return alloc_above(anchor, size);
 }
 
 /* Memory is never writable and executable at once here: the stubs are written
