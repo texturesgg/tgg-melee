@@ -254,6 +254,10 @@ void host_state_restore(const HostState* state);
 size_t host_state_bytes(const HostState* state);
 /* A host variable saved and restored with the state. */
 void host_state_add_extra(void* ptr, size_t len);
+/* The game's .data and .bss, between game_begin.c's and game_end.c's
+ * markers: up to 3 ranges in `ptr` and `len`, the first the data. Returns
+ * how many. */
+int host_state_game_ranges(uint8_t* ptr[3], size_t len[3]);
 /* Calls fn for each region of the state but the archive copies. */
 void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), void* user);
 /* The checksum's parts, hashed apart so a mismatch can name one. */

@@ -45,10 +45,6 @@
 #include "tgg/emit.h"
 #include "tgg_mods.h"
 
-extern char tgg_game_data_begin[], tgg_game_data_end[];
-extern char tgg_game_bss_begin[], tgg_game_bss_end[];
-
-
 static struct {
     int enabled;
     HostState* saved;
@@ -113,12 +109,16 @@ void host_sim_step(void (*step)(void))
             st.enabled = 0;
         }
         if (st.enabled) {
+            uint8_t* game[3];
+            size_t len[3], bss = 0;
+            const int n = host_state_game_ranges(game, len);
+            for (int i = 1; i < n; i++) {
+                bss += len[i];
+            }
             fprintf(stderr,
                     "synctest: on; game data %zu bytes, bss %zu bytes, MEM1 "
                     "%u bytes\n",
-                    (size_t) (tgg_game_data_end - tgg_game_data_begin),
-                    (size_t) (tgg_game_bss_end - tgg_game_bss_begin),
-                    MEM1_DEFAULT_SIZE);
+                    len[0], bss, MEM1_DEFAULT_SIZE);
         }
     }
     if (st.enabled && tgg_in_match() && host_rollback_enabled()) {

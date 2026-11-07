@@ -39,6 +39,25 @@
 
 extern char tgg_game_data_begin[], tgg_game_data_end[];
 extern char tgg_game_bss_begin[], tgg_game_bss_end[];
+#ifdef __APPLE__
+char* tgg_game_static_bss_begin(void);
+char* tgg_game_static_bss_end(void);
+#endif
+
+int host_state_game_ranges(uint8_t* ptr[3], size_t len[3])
+{
+    int n = 0;
+    ptr[n] = (uint8_t*) tgg_game_data_begin;
+    len[n++] = (size_t) (tgg_game_data_end - tgg_game_data_begin);
+    ptr[n] = (uint8_t*) tgg_game_bss_begin;
+    len[n++] = (size_t) (tgg_game_bss_end - tgg_game_bss_begin);
+#ifdef __APPLE__
+    /* The statics, in __bss apart from the globals in __common (game_begin.c) */
+    ptr[n] = (uint8_t*) tgg_game_static_bss_begin();
+    len[n++] = (size_t) (tgg_game_static_bss_end() - tgg_game_static_bss_begin());
+#endif
+    return n;
+}
 
 /* An archive copy is checked before it's restored: one the game has let go
  * of since (it parsed something else into the same buffer) may be gone */
@@ -115,8 +134,12 @@ static void add_region(uint8_t* ptr, size_t len, void* user)
 
 void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), void* user)
 {
-    fn((uint8_t*) tgg_game_data_begin, (size_t) (tgg_game_data_end - tgg_game_data_begin), user);
-    fn((uint8_t*) tgg_game_bss_begin, (size_t) (tgg_game_bss_end - tgg_game_bss_begin), user);
+    uint8_t* game[3];
+    size_t game_len[3];
+    const int n_game = host_state_game_ranges(game, game_len);
+    for (int i = 0; i < n_game; i++) {
+        fn(game[i], game_len[i], user);
+    }
     fn((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, user);
     host_audio_each_state(fn, user);
     host_archives_each_state(fn, user);
@@ -137,10 +160,12 @@ void host_state_save(HostState* s)
     void* fixed[2] = { s, NULL };
     static int archive;
     void* archives[2] = { s, &archive };
-    add_region((uint8_t*) tgg_game_data_begin,
-               (size_t) (tgg_game_data_end - tgg_game_data_begin), fixed);
-    add_region((uint8_t*) tgg_game_bss_begin,
-               (size_t) (tgg_game_bss_end - tgg_game_bss_begin), fixed);
+    uint8_t* game[3];
+    size_t game_len[3];
+    const int n_game = host_state_game_ranges(game, game_len);
+    for (int i = 0; i < n_game; i++) {
+        add_region(game[i], game_len[i], fixed);
+    }
     add_region((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, fixed);
     host_audio_each_state(add_region, fixed);
     host_archives_each_state(add_region, fixed);
