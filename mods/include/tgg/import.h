@@ -37,24 +37,32 @@
 
 #include "tgg/mod.h"
 
+/* The slots and jumps stay inside the library. A DLL exports nothing it
+ * doesn't mark, and GCC has no visibility for PE. */
+#ifdef _WIN32
+#define TGG_IMPORT_HIDDEN_
+#else
+#define TGG_IMPORT_HIDDEN_ visibility("hidden"),
+#endif
+
 /* The names are pasted and stringified in these bodies, never passed on to
  * another macro, so a variable's name isn't expanded into its own macro. */
 #define TGG_IMPORT_DATA(name)                                                  \
-    __attribute__((visibility("hidden"), used)) void* tgg_gd_##name;           \
+    __attribute__((TGG_IMPORT_HIDDEN_ used)) void* tgg_gd_##name;              \
     TGG_RECORD_(TGG_KIND_SYMBOL, #name, &tgg_gd_##name);
 
 #if defined(__x86_64__)
 #define TGG_IMPORT_FN(name)                                                    \
-    __attribute__((visibility("hidden"), used)) void* tgg_gf_##name;           \
+    __attribute__((TGG_IMPORT_HIDDEN_ used)) void* tgg_gf_##name;              \
     TGG_RECORD_(TGG_KIND_SYMBOL, #name, &tgg_gf_##name);                       \
-    __attribute__((naked, visibility("hidden"))) void tgg_fn_##name(void)      \
+    __attribute__((TGG_IMPORT_HIDDEN_ naked)) void tgg_fn_##name(void)         \
     {                                                                          \
         __asm__("jmp *tgg_gf_" #name "(%rip)");                                \
     }
 #elif defined(__aarch64__) && defined(__APPLE__)
 /* GCC has no naked functions on AArch64: the jump is assembly of its own. */
 #define TGG_IMPORT_FN(name)                                                    \
-    __attribute__((visibility("hidden"), used)) void* tgg_gf_##name;           \
+    __attribute__((TGG_IMPORT_HIDDEN_ used)) void* tgg_gf_##name;              \
     TGG_RECORD_(TGG_KIND_SYMBOL, #name, &tgg_gf_##name);                       \
     __asm__(".text\n"                                                          \
             ".private_extern _tgg_fn_" #name "\n"                              \
