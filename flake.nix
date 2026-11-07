@@ -114,5 +114,34 @@
         '';
       };
       };
+
+      # macOS on Apple silicon (README.md, macOS): the game's C with GCC, the
+      # rest with the shell's clang, which knows the SDK
+      #   nix develop
+      devShells.aarch64-darwin.default =
+        let
+          darwinPkgs = import nixpkgs { system = "aarch64-darwin"; };
+          darwinRust = import nixpkgs-rust { system = "aarch64-darwin"; };
+        in
+        darwinPkgs.mkShell {
+          # The prebuilt Dawn uses Metal from the macOS 15 SDK
+          buildInputs = [ darwinPkgs.apple-sdk_15 ];
+          packages = with darwinPkgs; [
+            gcc15
+            cmake
+            ninja
+            python3
+            pkg-config
+            curl
+            sdl3
+            zstd
+            # The converter (host/convert) and the melee-dat tool
+            darwinRust.cargo
+            darwinRust.rustc
+          ];
+          # cmake/toolchains/macos.cmake picks these up
+          TGG_MACOS_GCC = "${darwinPkgs.gcc15}/bin/gcc";
+          TGG_MACOS_CLANG_DIR = "${darwinPkgs.stdenv.cc}/bin";
+        };
     };
 }

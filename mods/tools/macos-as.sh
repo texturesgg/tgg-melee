@@ -1,7 +1,7 @@
 #!/bin/sh
 # The assembler GCC runs on macOS (Apple silicon) for the game and its
-# built-in modules (TggGame.cmake): it changes GCC's assembly and runs Apple's
-# assembler on it.
+# built-in modules (TggGame.cmake) and for mods (TggMod.cmake): it changes
+# GCC's assembly and runs the assembler on it.
 #
 # - GCC names the table of entry pads it writes for -fpatchable-function-entry
 #   as it would on ELF, which Apple's assembler refuses. The runtime needs
@@ -23,4 +23,12 @@ case "$last" in
         print' "$last" || exit 1
     ;;
 esac
+# The assembler GCC would have run: the next "as" on PATH, else Apple's
+here=$(cd "$(dirname "$0")" && pwd)
+IFS=:
+for dir in $PATH; do
+    if [ -x "$dir/as" ] && [ "$(cd "$dir" 2>/dev/null && pwd)" != "$here" ]; then
+        exec "$dir/as" "$@"
+    fi
+done
 exec /usr/bin/as "$@"

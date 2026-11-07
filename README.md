@@ -56,26 +56,22 @@ as the Linux harness's seed card has, or the new-save prompts shift the menu inp
 
 ## macOS (Apple silicon, experimental)
 
-There is no Nix shell for macOS yet; Homebrew and Xcode bring the tools:
+`nix develop` on an Apple silicon Mac has the tools: GCC for the game (it needs GCC), the
+shell's clang for C++ and Objective-C (aurora and its Metal binding), the macOS 15 SDK, SDL3
+and Rust. Dawn and nod come prebuilt. The converter's types come from the decomp's DWARF
+build, which only builds on Linux: copy `game/build/melee-dwarf/melee.elf` from a Linux build
+and point at it, or pass a `types.bin` with `-DTGG_TYPES_FILE`.
 
 ```sh
-brew install cmake ninja gcc@15 sdl3 rustup
-rustup-init -y   # cargo, for the converter
-```
-
-The game needs GCC, so C is Homebrew's GCC; C++ and Objective-C (aurora and its Metal
-binding) are Xcode's clang, and Dawn and nod come prebuilt (`cmake/toolchains/macos.cmake`).
-The converter's types come from the decomp's DWARF build, which needs Nix: copy
-`game/build/melee-dwarf/melee.elf` from a Linux build and point at it, or pass a `types.bin`
-with `-DTGG_TYPES_FILE`.
-
-```sh
-cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos.cmake \
-    -DMELEE_DWARF_ELF=<melee.elf from a Linux build>
-ninja -C build
-ctest --test-dir build
+nix develop --command bash -c '
+  cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PWD/cmake/toolchains/macos.cmake \
+      -DMELEE_DWARF_ELF=<melee.elf from a Linux build> &&
+  ninja -C build && ctest --test-dir build'
 build/tgg-melee ~/melee.iso
 ```
+
+Without Nix, Homebrew and Xcode do the same (`brew install cmake ninja gcc@15 sdl3 rustup`,
+then `rustup-init`); the toolchain file finds Homebrew's GCC and Xcode's clang.
 
 It draws with Metal and keeps its pack and saves in `~/Library/Application Support/tgg-melee`.
 The mod runtime works as on Linux (mods are `mod.so` bundles built against
