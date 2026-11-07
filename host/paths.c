@@ -29,7 +29,9 @@ static const char* home(void)
     return home != NULL ? home : ".";
 }
 
-/* $XDG_DATA_HOME/tgg-melee/<name>, else ~/.local/share/tgg-melee/<name> */
+/* $XDG_DATA_HOME/tgg-melee/<name>, else ~/.local/share/tgg-melee/<name>
+ * (%LOCALAPPDATA%\tgg-melee on Windows, ~/Library/Application Support/tgg-melee
+ * on macOS) */
 static char* data_path(const char* name)
 {
     const char* xdg = getenv("XDG_DATA_HOME");
@@ -42,7 +44,11 @@ static char* data_path(const char* name)
         return format("%s/tgg-melee/%s", local, name);
     }
 #endif
+#ifdef __APPLE__
+    char* base = format("%s/Library/Application Support/tgg-melee/", home(), NULL);
+#else
     char* base = format("%s/.local/share/tgg-melee/", home(), NULL);
+#endif
     char* path = format("%s%s", base, name);
     free(base);
     return path;
@@ -116,6 +122,10 @@ static char* make_cache(void)
         } else if (getenv("LOCALAPPDATA") != NULL) {
             path = format("%s/tgg-melee/cache", getenv("LOCALAPPDATA"), NULL);
 #endif
+#ifdef __APPLE__
+        } else if (getenv("HOME") != NULL) {
+            path = format("%s/Library/Caches/tgg-melee", home(), NULL);
+#endif
         } else {
             path = format("%s/.cache/tgg-melee", home(), NULL);
         }
@@ -146,6 +156,15 @@ const char* host_mods_dir(void)
 const char* host_cache_dir(void)
 {
     return from_env("TGG_CACHE_DIR", make_cache);
+}
+
+const char* host_data_dir(void)
+{
+    static char* path;
+    if (path == NULL) {
+        path = data_path("");
+    }
+    return path;
 }
 
 bool host_mkdirs_for(const char* file)

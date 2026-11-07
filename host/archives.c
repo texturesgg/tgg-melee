@@ -333,8 +333,8 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
     /* A copy, since the game writes to its archives (relocation, externs) */
     size_t bytes = (size_t) entry->native_size;
     /* Whole pages, so rollback can watch a copy's pages alone (track.c) */
-    const size_t pages = (bytes + 4095) & ~(size_t) 4095;
-    uint8_t* copy = host_aligned_alloc(4096, pages);
+    const size_t pages = (bytes + HOST_PAGE_SIZE - 1) & ~(size_t) (HOST_PAGE_SIZE - 1);
+    uint8_t* copy = host_aligned_alloc(HOST_PAGE_SIZE, pages);
     if (copy == NULL) {
         return NULL;
     }

@@ -128,6 +128,9 @@ const char* host_pack_path(void);
 const char* host_mods_dir(void);
 /* $TGG_CACHE_DIR, else tgg-melee in $XDG_CACHE_HOME or ~/.cache */
 const char* host_cache_dir(void);
+/* The data directory, with a trailing slash: where the pack, mods and saves
+ * go unless the environment says otherwise */
+const char* host_data_dir(void);
 /* settings.json in the data directory (mods' settings, tgg/settings.h) */
 const char* host_settings_path(void);
 /* mkdir -p */

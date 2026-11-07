@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The operating system calls the host makes that differ between Linux and
- * Windows: platform_posix.c and platform_win32.c each implement this, and the
+ * The operating system calls the host makes that differ between Linux, macOS
+ * and Windows: platform_posix.c and platform_win32.c each implement this, and the
  * build picks one. Everything else in the host is portable C over aurora, SDL
  * and the C standard library (pthreads on Windows come from winpthreads).
  */
@@ -50,6 +50,14 @@ void host_install_crash_handler(void);
  * starts, which sets handlers of its own. */
 void host_install_exit_handler(void);
 bool host_exit_requested(void);
+
+/* The size of the pages host_pages_protect works on: 16 KB on Apple
+ * silicon, 4 KB everywhere else the port runs. */
+#if defined(__APPLE__) && defined(__aarch64__)
+#define HOST_PAGE_SIZE 16384u
+#else
+#define HOST_PAGE_SIZE 4096u
+#endif
 
 /* Write watching, for rollback (track.c): makes whole pages read-only or
  * writable again, and routes a write to a read-only page to `handler`, which

@@ -26,6 +26,16 @@
 
 #include "host.h"
 
+#ifdef TGG_NO_LINK_WRAP
+/* A linker without --wrap (macOS): the definitions are named __real_<name>
+ * instead (CMakeLists.txt), and the wrappers take the functions' own names */
+#define __wrap_ARQPostRequest ARQPostRequest
+#define __wrap_DVDReadAsyncPrio DVDReadAsyncPrio
+#define __wrap_DVDReadPrio DVDReadPrio
+#define __wrap_CARDReadAsync CARDReadAsync
+#define __wrap_CARDRead CARDRead
+#endif
+
 void __real_ARQPostRequest(ARQRequest* task, u32 owner, u32 type, u32 priority, uintptr_t source,
                            uintptr_t dest, u32 length, ARQCallback callback);
 

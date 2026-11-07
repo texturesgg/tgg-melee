@@ -154,8 +154,18 @@ int main(int argc, char* argv[])
         .desiredBackend = backend_from_env(),
         .mem1Size = MEM1_DEFAULT_SIZE,
         .mem2Size = ARAM_DEFAULT_SIZE,
+#ifdef __APPLE__
+        /* SDL asks macOS for the user's Application Support folder, which
+         * ignores $HOME and $XDG_DATA_HOME; the saves and the GPU cache go in
+         * the port's own data directory, as they do elsewhere */
+        .userPath = host_data_dir(),
+        .cachePath = host_data_dir(),
+#endif
     };
     if (!build_only) {
+#ifdef __APPLE__
+        host_mkdirs(host_data_dir());
+#endif
         aurora_initialize(argc, argv, &config);
     }
     host_install_exit_handler();

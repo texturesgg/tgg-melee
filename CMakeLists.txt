@@ -49,10 +49,31 @@ if(WIN32)
     set(nod_FOUND TRUE)
 endif()
 
+if(APPLE)
+    # nod is a Rust staticlib, and so is the converter: two copies of Rust's std
+    # would meet in the link, which Apple's linker refuses. The shared nod
+    # keeps its own.
+    set(AURORA_NOD_LINKAGE shared CACHE STRING "" FORCE)
+endif()
 set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
 add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
+if(APPLE AND AURORA_NOD_PROVIDER STREQUAL "package")
+    # The prebuilt nod names itself by the path it was built at. It loads from
+    # beside the executable instead (@rpath, below); renaming it drops its
+    # signature, so it is signed again (ad hoc).
+    include(FetchContent)
+    FetchContent_GetProperties(nod_prebuilt)
+    set(TGG_NOD_DYLIB "${nod_prebuilt_SOURCE_DIR}/lib/libnod.dylib")
+    execute_process(COMMAND otool -D "${TGG_NOD_DYLIB}" OUTPUT_VARIABLE _tgg_nod_id)
+    if(NOT _tgg_nod_id MATCHES "@rpath/libnod.dylib")
+        execute_process(COMMAND install_name_tool -id @rpath/libnod.dylib "${TGG_NOD_DYLIB}"
+            ERROR_QUIET COMMAND_ERROR_IS_FATAL ANY)
+        execute_process(COMMAND codesign -f -s - "${TGG_NOD_DYLIB}"
+            ERROR_QUIET COMMAND_ERROR_IS_FATAL ANY)
+    endif()
+endif()
 # The SDK's matrix and vector routines fuse as the console does, with fmaf;
 # FMA instructions make each one a single instruction (see -mfma below)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
@@ -279,8 +300,20 @@ if(WIN32)
 else()
     target_sources(tgg-melee PRIVATE host/platform_posix.c)
 endif()
+if(APPLE)
+    # Apple's linker loads a whole archive with -force_load, one at a time,
+    # keeping the order
+    set(TGG_GAME_ARCHIVES
+        -Wl,-force_load,$<TARGET_FILE:tgg_game_begin>
+        -Wl,-force_load,$<TARGET_FILE:melee>
+        -Wl,-force_load,$<TARGET_FILE:tgg_game_end>)
+    add_dependencies(tgg-melee tgg_game_begin melee tgg_game_end)
+else()
+    set(TGG_GAME_ARCHIVES
+        -Wl,--whole-archive tgg_game_begin melee tgg_game_end -Wl,--no-whole-archive)
+endif()
 target_link_libraries(tgg-melee PRIVATE
-    -Wl,--whole-archive tgg_game_begin melee tgg_game_end -Wl,--no-whole-archive
+    ${TGG_GAME_ARCHIVES}
     melee_game_headers
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
@@ -306,8 +339,15 @@ if(WIN32)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "$ENV{TGG_MINGW_MCFGTHREAD}/bin/libmcfgthread-2.dll" $<TARGET_FILE_DIR:tgg-melee>)
     endif()
-else()
+elseif(NOT APPLE)
     target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
+endif()
+if(APPLE AND TGG_NOD_DYLIB)
+    set_target_properties(tgg-melee PROPERTIES
+        BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
+    add_custom_command(TARGET tgg-melee POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TGG_NOD_DYLIB}" $<TARGET_FILE_DIR:tgg-melee>)
+    install(FILES "${TGG_NOD_DYLIB}" DESTINATION bin)
 endif()
 add_dependencies(tgg-melee tgg_data)
 
@@ -334,8 +374,26 @@ endif()
 
 # Rollback keeps what each copy into ARAM overwrites, and watches disc and
 # memory card reads into the game's memory (host/aram.c)
-target_link_options(tgg-melee PRIVATE -Wl,--wrap=ARQPostRequest -Wl,--wrap=DVDReadAsyncPrio
-    -Wl,--wrap=DVDReadPrio -Wl,--wrap=CARDRead -Wl,--wrap=CARDReadAsync)
+set(TGG_WRAPPED ARQPostRequest DVDReadAsyncPrio DVDReadPrio CARDRead CARDReadAsync)
+if(APPLE)
+    # Apple's linker has no --wrap. The files that define these name their
+    # definitions __real_<name> instead, so every other file's call reaches the
+    # host's own <name> (host/aram.c), as --wrap does.
+    set(TGG_REAL_NAMES)
+    foreach(name ${TGG_WRAPPED})
+        list(APPEND TGG_REAL_NAMES "${name}=__real_${name}")
+    endforeach()
+    set_source_files_properties(
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/AR.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/card.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/dvd/dvd.cpp
+        DIRECTORY extern/aurora
+        PROPERTIES COMPILE_DEFINITIONS "${TGG_REAL_NAMES}")
+    target_compile_definitions(tgg-melee PRIVATE TGG_NO_LINK_WRAP)
+else()
+    list(TRANSFORM TGG_WRAPPED PREPEND "-Wl,--wrap=")
+    target_link_options(tgg-melee PRIVATE ${TGG_WRAPPED})
+endif()
 
 # Mods (mods/): the game is compiled so mods can hook it, the executable
 # loads them and exports what they link against, and the build writes the

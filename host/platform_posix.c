@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* host/platform.h on Linux and other POSIX systems. */
+/* host/platform.h on Linux, macOS and other POSIX systems. */
 #include "platform.h"
 
 #include <errno.h>
@@ -11,6 +11,9 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 HostMapStatus host_map_file(const char* path, const uint8_t** base, size_t* size)
 {
@@ -47,11 +50,19 @@ size_t host_cpu_count(void)
 char* host_exe_dir(void)
 {
     char exe[PATH_MAX];
+#ifdef __APPLE__
+    char link[PATH_MAX];
+    uint32_t link_size = sizeof link;
+    if (_NSGetExecutablePath(link, &link_size) != 0 || realpath(link, exe) == NULL) {
+        return NULL;
+    }
+#else
     ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     if (n <= 0) {
         return NULL;
     }
     exe[n] = '\0';
+#endif
     char* slash = strrchr(exe, '/');
     if (slash == NULL) {
         return NULL;
@@ -100,6 +111,12 @@ bool host_write_faults_install(bool (*handler)(void* addr))
     sigemptyset(&action.sa_mask);
     action.sa_sigaction = on_segv;
     action.sa_flags = SA_SIGINFO | SA_NODEFER;
+#ifdef __APPLE__
+    /* macOS reports a write to a read-only page as SIGBUS */
+    if (sigaction(SIGBUS, &action, NULL) != 0) {
+        return false;
+    }
+#endif
     return sigaction(SIGSEGV, &action, NULL) == 0;
 }
 
