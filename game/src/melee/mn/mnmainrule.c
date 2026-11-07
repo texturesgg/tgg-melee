@@ -1271,7 +1271,12 @@ HSD_JObj* mn_80231634(struct mn_80231634_t* arg0)
     if (arg0 == NULL) {
         return NULL;
     }
+#ifdef TARGET_PC
+    /* arg0 is a joint, and the console's +0x10 is its child */
+    return ((HSD_JObj*) arg0)->child;
+#else
     return arg0->x10;
+#endif
 }
 
 void mn_8023164C(void)
