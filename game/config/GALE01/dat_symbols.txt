@@ -9,9 +9,11 @@
 *_camanim = *; // type:HSD_CameraAnim
 *_tlut_desc = *; // type:HSD_TlutDesc
 
-// Texels and palettes, up to the next public
+// Texels and palettes, up to the next public. Palettes are HSD_TlutData, the
+// DAT_BLOB type HSD_TlutDesc::lut gives them, so they stay big-endian whichever
+// of the two the walk reaches first
 *_image = *; // type:u8[]
-*_tlut = *; // type:u16[]
+*_tlut = *; // type:HSD_TlutData[]
 
 // SISLib font tables: glyph images, widths and encoded strings
 SIS_*Data* = Sd*.*; // type:SisTable
