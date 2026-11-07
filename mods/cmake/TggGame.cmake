@@ -30,10 +30,10 @@
 # inlines trivial functions; symbols.txt marks the functions it did that to.
 # MinGW has no interposition (-fPIC does nothing there, every global binds to
 # its own definition), so the same effect takes the flags that turn off the
-# rest of what inlines a function that isn't declared inline. GCC on macOS
-# names the table of pads it writes as it would on ELF, which Apple's
-# assembler refuses; the runtime only needs the pads, so the game is
-# assembled through a filter that drops the table (TGG_GCC_AS below).
+# rest of what inlines a function that isn't declared inline. On macOS the
+# game and its built-in modules are assembled through tools/macos-as.sh,
+# which drops the table of pads GCC writes there and keeps float-to-unsigned
+# conversions as they are on x86-64.
 
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
@@ -70,25 +70,17 @@ function(tgg_mod_game game exe)
     set(bin "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/${arg_NAME}-mods")
 
     target_compile_options(${game} PRIVATE ${hook_flags})
+    set(as_flag)
     if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        # GCC assembles the game through tools/macos-as.sh, which it runs as
+        # "as" from this folder
         set(as_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/tgg-gcc-as")
-        file(WRITE "${as_dir}/as" [=[#!/bin/sh
-# The assembler GCC runs for the game (TggGame.cmake): drops the
-# __patchable_function_entries table, three lines per function, and runs
-# Apple's assembler.
-for last; do :; done
-case "$last" in
-*.s)
-    sed -e '/^[[:space:]]*\.section __patchable_function_entries/{N;N;d;}' "$last" >"$last.tgg" &&
-        mv "$last.tgg" "$last" || exit 1
-    ;;
-esac
-exec /usr/bin/as "$@"
-]=])
-        file(CHMOD "${as_dir}/as" PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+        configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/macos-as.sh" "${as_dir}/as"
+            COPYONLY FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
             GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-        # Not part of the game's options: the SDK and the built-in modules leave it out
-        set_property(TARGET ${game} APPEND PROPERTY COMPILE_OPTIONS "-B${as_dir}/")
+        set(as_flag "-B${as_dir}/")
+        # Not part of the game's options, which the SDK carries
+        set_property(TARGET ${game} APPEND PROPERTY COMPILE_OPTIONS "${as_flag}")
     endif()
     # The game emits events (tgg/emit.h).
     target_include_directories(${game} PRIVATE "${mods_include}")
@@ -260,7 +252,7 @@ set(opts [==[${opts}]==])
         add_library(${builtin} OBJECT ${arg_BUILTIN})
         target_include_directories(${builtin} PRIVATE ${includes})
         target_compile_definitions(${builtin} PRIVATE ${defs})
-        target_compile_options(${builtin} PRIVATE -fPIC
+        target_compile_options(${builtin} PRIVATE -fPIC ${as_flag}
             $<FILTER:$<TARGET_PROPERTY:${game},COMPILE_OPTIONS>,EXCLUDE,${hook_regex}>)
         set_target_properties(${builtin} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
         target_sources(${exe} PRIVATE $<TARGET_OBJECTS:${builtin}>)
