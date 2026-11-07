@@ -398,6 +398,9 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         if (pad_queue_count < 0)
 #endif
         while ((pad_queue_count = lb_80019894()) == 0) {
+#ifdef TARGET_PC
+            host_alarm_wait();
+#endif
             lb_800195D0();
         }
         lb_800195D0();

@@ -27,8 +27,12 @@
 
 extern "C" {
 #include <dolphin/types.h>
+#include <dolphin/os/OSTime.h>
 u32 VIGetRetraceCount(void);
 void host_clock_init(void);
+bool host_clock_virtual(void);
+void host_clock_advance_to(OSTime target);
+OSTime OSGetTime(void);
 }
 
 namespace aurora::time::internal {
@@ -44,6 +48,7 @@ constexpr int64_t kReadNs = 100000;
 std::atomic<uint32_t> s_retrace{~0u};
 std::atomic<int64_t> s_reads{0};
 std::atomic<int64_t> s_last{0};
+bool s_virtual;
 
 aurora::time::native_clock::time_point virtual_now() noexcept
 {
@@ -66,6 +71,70 @@ void host_clock_init(void)
 {
     const char* env = getenv("TGG_SYNC_DISC");
     if (env != nullptr && env[0] == '1') {
+        s_virtual = true;
         aurora::time::internal::set_now_function(virtual_now);
     }
+}
+
+bool host_clock_virtual(void)
+{
+    return s_virtual;
+}
+
+/* The time read number `reads` of this retrace returns, leaving the
+ * reads made so far as they were */
+static OSTime time_at_read(int64_t reads)
+{
+    const int64_t made = s_reads;
+    const int64_t last = s_last;
+    s_reads = reads - 1;
+    s_last = 0;
+    const OSTime time = OSGetTime();
+    s_reads = made;
+    s_last = last;
+    return time;
+}
+
+/* Moves the clock on as reads would, until the next read is the first that
+ * reaches target. A loop that waits for an alarm reads the clock over and
+ * over until one of its reads gets there; this reaches the same read (so
+ * the alarm fires at the same time, and every read after it has the same
+ * value) without the work each pass of the loop does. */
+void host_clock_advance_to(OSTime target)
+{
+    if (!s_virtual) {
+        return;
+    }
+    const uint32_t retrace = s_retrace;
+    const int64_t reads = s_reads;
+    const int64_t last = s_last;
+    if (OSGetTime() >= target) {
+        /* The next read reaches it already: take this one back */
+        s_retrace = retrace;
+        s_reads = reads;
+        s_last = last;
+        return;
+    }
+    /* That read (number s_reads of this retrace) is short of target, and a
+     * later one reaches it: find the first that does */
+    int64_t below = s_reads;
+    int64_t step = 1;
+    while (time_at_read(below + step) < target) {
+        below += step;
+        if (step < (int64_t{1} << 40)) {
+            step *= 2;
+        }
+    }
+    int64_t reaches = below + step;
+    while (reaches - below > 1) {
+        const int64_t mid = below + (reaches - below) / 2;
+        if (time_at_read(mid) < target) {
+            below = mid;
+        } else {
+            reaches = mid;
+        }
+    }
+    /* The reads before it are made; their times are all below target, as
+     * is s_last, so the next read returns the time of read `reaches` */
+    s_reads = reaches - 1;
 }

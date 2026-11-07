@@ -332,6 +332,27 @@ void host_io_wait(void)
     }
 }
 
+void host_alarm_wait(void)
+{
+    if (!is_game_thread || alarms_held || !host_clock_virtual()) {
+        return;
+    }
+    /* The lock without OSDisableInterrupts, whose restore would run alarms */
+    pthread_mutex_lock(&intr_mutex);
+    bool any = false;
+    OSTime first = 0;
+    for (const OSAlarm* a = alarms; a != NULL; a = a->next) {
+        if (!any || a->fire < first) {
+            first = a->fire;
+            any = true;
+        }
+    }
+    pthread_mutex_unlock(&intr_mutex);
+    if (any) {
+        host_clock_advance_to(first);
+    }
+}
+
 /* Reset and mode flags */
 
 static u32 progressive;

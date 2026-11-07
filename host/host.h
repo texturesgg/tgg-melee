@@ -11,6 +11,11 @@
 void host_os_init(void);
 /* sdk/clock.cpp: with TGG_SYNC_DISC=1 the OS clock follows the retrace count. */
 void host_clock_init(void);
+/* Whether it does (TGG_SYNC_DISC=1). */
+bool host_clock_virtual(void);
+/* Under that clock, moves it on to the read that first reaches target (an
+ * OSTime), as a loop reading it would. */
+void host_clock_advance_to(int64_t target);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);
@@ -33,6 +38,11 @@ void host_io_drain(void);
  * alarms are held, finishes and delivers what's posted, in the same place on
  * every run. */
 void host_io_wait(void);
+/* Where the game waits for its controller poll alarm (gmscene.c): under
+ * TGG_SYNC_DISC's clock, moves the clock to the next alarm's time, which the
+ * loop would otherwise reach one read at a time (thousands of reads a frame
+ * once the reads made while loading have put the clock ahead). */
+void host_alarm_wait(void);
 /* The alarms, which a rollback leaves as they are. */
 #define HOST_ALARMS_MAX 64
 typedef struct HostAlarms {
