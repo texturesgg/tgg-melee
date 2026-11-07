@@ -133,6 +133,10 @@ static void output_open(void)
         }
         fprintf(stderr, "tgg-melee: can't write %s\n", dump);
     }
+    if (host_headless()) {
+        /* Headless makes no sound unless SDL_AUDIODRIVER asks for a device */
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+    }
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         fprintf(stderr, "tgg-melee: no audio: %s\n", SDL_GetError());
         return;

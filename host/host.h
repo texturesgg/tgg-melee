@@ -365,6 +365,10 @@ void host_input_script_open(void);
 void host_input_script_frame(unsigned frame);
 void host_run_controls_frame(unsigned frame);
 
+/* main.c */
+/* Whether TGG_HEADLESS=1: no window and no GPU device. */
+bool host_headless(void);
+
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */

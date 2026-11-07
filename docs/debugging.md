@@ -174,7 +174,9 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file ([rollback](rollback.md#testing)) |
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
-| `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: runs the game and draws nothing) |
+| `TGG_HEADLESS=1` | no window, no display server and no GPU (below) |
+| `TGG_UNPACED=1` | runs frames as fast as they go instead of at 60 a second |
+| `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: opens a window and draws nothing in it) |
 | `SDL_AUDIODRIVER=dummy` | no sound |
 
 An input script is one line per change:
@@ -207,6 +209,19 @@ A few things to know:
 The game reads these variables from the environment, so `tgg mod dev` and `tgg port run`
 pass them on: `TGG_SKIP_INTRO=1 tgg mod dev`. `SDL_AUDIODRIVER=dummy` mutes
 the game.
+
+### Running headless
+
+`TGG_HEADLESS=1` runs the game with no window: it needs no display server (no `DISPLAY` or
+`WAYLAND_DISPLAY`, no Xvfb) and no GPU or graphics driver. The game
+runs exactly as it does on screen, drawing included, since its drawing writes state the next
+frame reads (the camera, whether a fighter is on screen); the drawing goes to Dawn's null
+backend, which throws it away. It makes no sound unless `SDL_AUDIODRIVER` names a device. With
+`TGG_UNPACED=1` it is the fastest way to run scripted input, synctest and replay checks:
+
+```sh
+TGG_HEADLESS=1 TGG_UNPACED=1 TGG_REPLAY=game.slp "$(tgg port path)/tgg-melee" ~/melee.iso
+```
 
 ### Starting a match without the menus
 

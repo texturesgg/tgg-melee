@@ -197,7 +197,7 @@ on the same input, and compares each re-run's checksum with the frame's first ru
 replay check, the match must still end as the console's did:
 
 ```sh
-TGG_REPLAY=game.slp TGG_ROLLBACK_TEST=7 TGG_UNPACED=1 TGG_BACKEND=null "$(tgg port path)/tgg-melee" ~/melee.iso
+TGG_REPLAY=game.slp TGG_ROLLBACK_TEST=7 TGG_UNPACED=1 TGG_HEADLESS=1 "$(tgg port path)/tgg-melee" ~/melee.iso
 ```
 
 ```text

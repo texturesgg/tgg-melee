@@ -52,6 +52,19 @@ static AuroraBackend backend_from_env(void)
     return BACKEND_AUTO;
 }
 
+/* $TGG_HEADLESS=1: no window, no display server and no GPU. The game still
+ * draws every frame (its drawing writes state the simulation reads); Dawn's
+ * null backend takes the draws and does nothing with them. */
+bool host_headless(void)
+{
+    static int headless = -1;
+    if (headless < 0) {
+        const char* env = getenv("TGG_HEADLESS");
+        headless = env != NULL && env[0] == '1';
+    }
+    return headless;
+}
+
 static void log_message(AuroraLogLevel level, const char* module,
                         const char* message, unsigned int len)
 {
@@ -151,7 +164,9 @@ int main(int argc, char* argv[])
         .appName = "tgg-melee",
         .logCallback = log_message,
         .allowCpuAdapter = getenv("TGG_CPU_GPU") != NULL,
-        .desiredBackend = backend_from_env(),
+        .desiredBackend = host_headless() ? BACKEND_NULL : backend_from_env(),
+        .surface = { .type = host_headless() ? AURORA_SURFACE_HEADLESS
+                                             : AURORA_SURFACE_SDL_MANAGED },
         .mem1Size = MEM1_DEFAULT_SIZE,
         .mem2Size = ARAM_DEFAULT_SIZE,
 #ifdef __APPLE__
