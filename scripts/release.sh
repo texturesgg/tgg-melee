@@ -216,12 +216,12 @@ package_linux() {
 # the system resolves.
 windows_system_dlls=" advapi32.dll bcrypt.dll cfgmgr32.dll comctl32.dll comdlg32.dll crypt32.dll
  d3d11.dll d3d12.dll d3dcompiler_47.dll dbghelp.dll dcomp.dll dwmapi.dll dxgi.dll gdi32.dll hid.dll
- imm32.dll kernel32.dll msvcrt.dll ntdll.dll ole32.dll oleaut32.dll opengl32.dll powrprof.dll
+ bcryptprimitives.dll imm32.dll kernel32.dll msvcrt.dll ntdll.dll ole32.dll oleaut32.dll opengl32.dll powrprof.dll
  rpcrt4.dll secur32.dll setupapi.dll shell32.dll shlwapi.dll ucrtbase.dll user32.dll userenv.dll
  uxtheme.dll version.dll winmm.dll ws2_32.dll xinput1_4.dll iphlpapi.dll winhttp.dll mf.dll
  mfplat.dll mfreadwrite.dll propsys.dll dxcore.dll dinput8.dll "
 # The Visual C++ runtime, which Dawn and dxcompiler need
-windows_vc_dlls=" msvcp140.dll msvcp140_1.dll msvcp140_2.dll vcruntime140.dll vcruntime140_1.dll concrt140.dll "
+windows_vc_dlls=" msvcp140.dll msvcp140_1.dll msvcp140_2.dll msvcp140_atomic_wait.dll vcruntime140.dll vcruntime140_1.dll concrt140.dll "
 
 package_windows() {
     # The DLLs the build put beside the game: Dawn, dxcompiler, SDL3, nod and
@@ -232,6 +232,8 @@ package_windows() {
     done
     x86_64-w64-mingw32-strip --strip-debug "$game/tgg-melee.exe"
     local bundled
+    windows_system_dlls=$(echo $windows_system_dlls)
+    windows_system_dlls=" $windows_system_dlls "
     bundled=" $(cd "$game" && ls *.dll | tr '[:upper:]' '[:lower:]' | tr '\n' ' ') "
     for file in "$game"/*.exe "$game"/*.dll; do
         for import in $(x86_64-w64-mingw32-objdump -p "$file" | awk '/DLL Name:/ { print tolower($3) }'); do

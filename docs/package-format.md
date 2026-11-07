@@ -33,7 +33,8 @@ found after. The library is a shared object on Linux and a DLL on Windows.
 | 8 | target | the target triple, as in the SDK | none |
 | 9 | state | the variable's name, at most 111 bytes; see below | the variable |
 | 10 | event subscription | the event's name, from `tgg/events.h` | the subscriber |
-| 11, 12 | content, setting | not used by this build | |
+| 11 | content | `<kind>:<id>`, such as `screen:browser` (`TGG_SCREEN`, `tgg/screen.h`) | its description |
+| 12 | setting | the setting's key (`tgg/settings.h`) | its `tgg_setting` |
 | 13 | init function | empty | the function |
 | 14 | API version | `major.minor` | none |
 
