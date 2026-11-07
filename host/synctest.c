@@ -121,6 +121,17 @@ void host_sim_step(void (*step)(void))
                     MEM1_DEFAULT_SIZE);
         }
     }
+    if (st.enabled && tgg_in_match() && host_rollback_enabled()) {
+        /* A mod turned rollback on for this match (netplay): its re-runs are
+         * rollback's, and synctest leaves the match alone */
+        static int told;
+        if (!told) {
+            told = 1;
+            fprintf(stderr, "synctest: a match with rollback on isn't checked\n");
+        }
+        step();
+        return;
+    }
     if (!st.enabled || !tgg_in_match()) {
         if (st.enabled) {
             host_archives_tick(0);

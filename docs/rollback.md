@@ -22,8 +22,13 @@ TGG_INIT(init);
 ```
 
 From the next match on, the port saves the simulation's state before every logic frame of a
-match and keeps the last 8, so a rollback can go back 8 frames. If several mods ask, the most
-frames asked for wins. Outside a match nothing is saved.
+match and keeps the last 8, so a rollback can go back 8 frames. Outside a match nothing is
+saved.
+
+It can also be called any time outside a match, and `tgg_rollback_init(0)` turns it off from
+the next match on. A netplay mod turns it on when a session starts and off when it ends, so
+the matches played offline run as they always do (and synctest, which skips a match with
+rollback on, checks them). The last call wins.
 
 What it costs, measured on a Ryzen 7 9800X3D over whole matches:
 

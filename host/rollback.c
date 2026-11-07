@@ -93,6 +93,7 @@ typedef struct Sum {
 
 static struct {
     int window;  /* states kept; 0 is off */
+    int env_window; /* the least TGG_ROLLBACK_KEEP or TGG_ROLLBACK_TEST keeps */
     int test;    /* TGG_ROLLBACK_TEST */
     int guess;   /* and its first runs guess the input */
     int hold_test; /* and it holds a frame now and then */
@@ -136,6 +137,8 @@ static struct {
 
 /* TGG_ROLLBACK_SUMS */
 static FILE* sums_file;
+/* init ran: the environment is read */
+static int initialized;
 
 static uint64_t now_ns(void)
 {
@@ -149,10 +152,21 @@ static int slot(int frame)
     return frame % (rb.window + 1);
 }
 
+/* The seed the last frame left is saved with the state from the first time
+ * rollback is on */
+static void keep_seed(void)
+{
+    static int kept;
+    if (!kept && rb.window != 0) {
+        kept = 1;
+        host_state_add_extra(&rb.sim_seed, sizeof rb.sim_seed);
+    }
+}
+
 int tgg_rollback_init(int frames)
 {
-    if (frames < 1) {
-        frames = 1;
+    if (frames < 0) {
+        frames = 0;
     } else if (frames > TGG_ROLLBACK_MAX) {
         frames = TGG_ROLLBACK_MAX;
     }
@@ -160,8 +174,16 @@ int tgg_rollback_init(int frames)
         fprintf(stderr, "rollback: tgg_rollback_init does nothing during a match\n");
         return rb.window;
     }
-    if (frames > rb.window) {
-        rb.window = frames;
+    /* TGG_ROLLBACK_KEEP and TGG_ROLLBACK_TEST keep it on */
+    const int before = rb.window;
+    rb.window = frames > rb.env_window ? frames : rb.env_window;
+    keep_seed();
+    if (initialized && rb.window != before) {
+        if (rb.window != 0) {
+            fprintf(stderr, "rollback: on from the next match, %d frames kept\n", rb.window);
+        } else {
+            fprintf(stderr, "rollback: off from the next match\n");
+        }
     }
     return rb.window;
 }
@@ -280,14 +302,13 @@ void host_rollback_record_report(const PADStatus* report)
 
 static void init(void)
 {
-    static int done;
-    if (done) {
+    if (initialized) {
         return;
     }
-    done = 1;
+    initialized = 1;
     const char* keep = getenv("TGG_ROLLBACK_KEEP");
     if (keep != NULL && atoi(keep) > 0) {
-        tgg_rollback_init(atoi(keep));
+        rb.env_window = atoi(keep) < TGG_ROLLBACK_MAX ? atoi(keep) : TGG_ROLLBACK_MAX;
     }
     const char* test = getenv("TGG_ROLLBACK_TEST");
     if (test != NULL && atoi(test) > 0) {
@@ -298,7 +319,12 @@ static void init(void)
         if (rb.test > TGG_ROLLBACK_MAX - 1) {
             rb.test = TGG_ROLLBACK_MAX - 1;
         }
-        tgg_rollback_init(rb.test + 1);
+        if (rb.test + 1 > rb.env_window) {
+            rb.env_window = rb.test + 1;
+        }
+    }
+    if (rb.env_window > rb.window) {
+        rb.window = rb.env_window;
     }
     const char* sums = getenv("TGG_ROLLBACK_SUMS");
     if (sums != NULL && sums[0] != '\0') {
@@ -307,8 +333,8 @@ static void init(void)
             setvbuf(sums_file, NULL, _IOLBF, 0);
         }
     }
+    keep_seed();
     if (rb.window != 0) {
-        host_state_add_extra(&rb.sim_seed, sizeof rb.sim_seed);
         fprintf(stderr, "rollback: on, %d frames kept%s\n", rb.window,
                 rb.test != 0 ? " (rollback test)" : "");
     }

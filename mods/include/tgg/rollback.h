@@ -68,10 +68,12 @@ enum {
 /**
  * Turns rollback on: from the next match on, the port saves the simulation's
  * state before every logic frame of a match and keeps the last `frames` (1 to
- * TGG_ROLLBACK_MAX), so a rollback can go back that far. A frame is saved
- * by the pages of the game's memory it writes, about 200 (800 KB), in about
- * 0.15 ms. Call it from TGG_INIT; if several mods call it, the most frames
- * asked for wins. Returns the frames kept.
+ * TGG_ROLLBACK_MAX), so a rollback can go back that far. 0 turns it off from
+ * the next match on. A frame is saved by the pages of the game's memory it
+ * writes, about 200 (800 KB), in about 0.15 ms. Call it from TGG_INIT, or
+ * any time outside a match, such as when a netplay session starts, so
+ * matches without it run as they always do. The last call wins. Returns the
+ * frames kept.
  * See https://textures.gg/docs/mods/latest/rollback#turning-it-on
  */
 int tgg_rollback_init(int frames);
