@@ -101,7 +101,15 @@ static inline void mnVibration_JObjSetTranslateZ(HSD_JObj* jobj, f32 z)
 
 // --- Static data ---
 static u16 mnVibration_PortPanelJointIds[4] = { 0x16, 0x15, 0x14, 0x13 };
+#ifdef TARGET_PC
+/* The rumble script the console stores as the word 0x20010000: rumble for a
+ * frame, then end. Its commands are bitfields, laid out here as the PC's
+ * archives lay them out (HSD_PadRumbleInterpret1). */
+HSD_Rumble mnVibration_804D4FF0[2] = { { .command = { 1, 1 } },
+                                       { .command = { 0, 0 } } };
+#else
 s32 mnVibration_804D4FF0 = 0x20010000;
+#endif
 SDATA char mnVibration_804D4FF4[] = "jobj.h";
 SDATA char mnVibration_804D4FFC[] = "jobj";
 AnimLoopSettings mnVibration_803EECE0 = { 0.0f, 20.0f, -0.1f };
