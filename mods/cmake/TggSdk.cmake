@@ -8,6 +8,7 @@
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
 #   tools/tgg_fnaddr.c    the check for game function addresses, built for the host
+#   tools/macos-as.sh     on macOS, the assembler filter mods are built through
 #   examples/             the example mods, the template among them
 #   docs/                 the mod-maker docs, when the game has them
 #   builtin/              the sources of the game's built-in modules
@@ -179,6 +180,9 @@ copy_with_docs("${check_cmake}" "${sdk}/TggCheck.cmake")
 file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
 file(MAKE_DIRECTORY "${sdk}/tools")
 copy_with_docs("${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c")
+if(macos_as)
+    file(COPY_FILE "${macos_as}" "${sdk}/tools/macos-as.sh" ONLY_IF_DIFFERENT)
+endif()
 
 # The example mods, the template among them, to start from without the
 # repository. Only what the examples have: copies of removed files go.

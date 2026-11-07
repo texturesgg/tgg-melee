@@ -71,7 +71,9 @@ function(tgg_mod_game game exe)
 
     target_compile_options(${game} PRIVATE ${hook_flags})
     set(as_flag)
+    set(macos_as)
     if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        set(macos_as "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/macos-as.sh")
         # GCC assembles the game through tools/macos-as.sh, which it runs as
         # "as" from this folder
         set(as_dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/tgg-gcc-as")
@@ -121,6 +123,7 @@ set(mod_cmake [==[${here}/TggMod.cmake]==])
 set(check_cmake [==[${here}/TggCheck.cmake]==])
 set(imports_cmake [==[${here}/TggImports.cmake]==])
 set(fnaddr_source [==[${here}/../tools/tgg_fnaddr.c]==])
+set(macos_as [==[${macos_as}]==])
 set(compiler [==[${CMAKE_C_COMPILER_ID}]==])
 set(compiler_version [==[${CMAKE_C_COMPILER_VERSION}]==])
 set(examples [==[${here}/../examples]==])

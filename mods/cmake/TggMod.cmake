@@ -228,6 +228,20 @@ function(tgg_add_mod name)
         endif()
     endforeach()
     target_link_libraries(${target} PRIVATE ${TGG_SDK_LIBRARIES})
+    # On macOS, GCC assembles mods through the filter the game is assembled
+    # through (tools/macos-as.sh), so a float converted to an unsigned type
+    # wraps as it does in the game and on x86-64.
+    if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        set(as_source "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tools/macos-as.sh")
+        if(NOT EXISTS "${as_source}")
+            set(as_source "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/macos-as.sh")
+        endif()
+        set(as_dir "${CMAKE_BINARY_DIR}/CMakeFiles/tgg-gcc-as")
+        configure_file("${as_source}" "${as_dir}/as" COPYONLY
+            FILE_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE
+            GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+        target_compile_options(${objects} PRIVATE "-B${as_dir}/")
+    endif()
 
     # The copy runs after a link, so a manifest edit has to relink the mod.
     set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${manifest}")
