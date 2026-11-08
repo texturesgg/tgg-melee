@@ -23,6 +23,7 @@ Every mod has a `manifest.json` in its folder:
 | `depends` | the mods this one needs, each with a version range |
 | `entry` | the library's file name, when it isn't `mod.so` (`mod.dll` on Windows). Leave it out |
 | `description`, `license` | optional |
+| `icon`, `screenshots`, `tags`, `homepage` | optional: what a mod store shows. See [store listing](#store-listing) |
 
 The game reads `api`, `id`, `version`, `entry` and `depends`, and ignores any other
 field, except `netplay`: that field is gone, and a manifest that still has it is refused
@@ -37,6 +38,36 @@ else will, like your name or handle and the mod's (`me.combo-counter`).
 Mods load in the order of their ids, compared byte by byte, except that a mod always loads
 after the mods it depends on. Load order decides the order hooks and event subscribers run
 in, which mod's `TGG_INIT` runs first, and which mod wins a file two of them replace.
+
+## Store listing
+
+The textures.gg registry, the app's Mods place and the in-game mod browser show a mod with
+these fields. The game doesn't read them.
+
+```json
+{
+  "icon": "icon.png",
+  "screenshots": ["screenshots/menu.png", "screenshots/match.png"],
+  "tags": ["competitive", "quality-of-life"],
+  "homepage": "https://example.com/combo-counter"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `icon` | a square PNG under `assets/`, by its path there; up to 512 KiB |
+| `screenshots` | up to 8 PNGs under `assets/`, in the order shown; up to 4 MiB each |
+| `tags` | up to 5 of `competitive`, `netplay`, `replays`, `training`, `visual`, `audio`, `quality-of-life`, `stage`, `fighter` |
+| `homepage` | an `http` or `https` URL |
+
+Images are at most 4096 pixels a side. Since they're in `assets/`, they ship in the package,
+and the game serves them at `/mods/<id>/<path>` like any asset.
+
+The page itself comes from the mod's source: `README.md` at its root is the description, and
+the section of `CHANGELOG.md` whose heading names a version (`## 1.2.0` or
+`## [1.2.0] - 2026-11-07`) is that release's changelog. Neither ships in the package.
+`tgg mod build` refuses a manifest whose images aren't PNGs in `assets/`, or whose tags
+aren't on the list, and the registry fails the release the same way.
 
 ## What counts for netplay
 
