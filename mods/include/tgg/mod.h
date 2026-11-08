@@ -219,8 +219,8 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * Callers get `fn`'s return value. To keep the game's behavior and change
  * only part of it, call the original with TGG_ORIGINAL(sym). Only one mod can
  * replace a function: a second one is refused, and so is one replacing what a
- * built-in module replaces (UCF replaces `ftCo_80099794`). Before and after
- * hooks still run around the replacement.
+ * built-in module replaces. Before and after hooks still run around the
+ * replacement.
  *
  * @code
  * static void landing(Fighter_GObj* gobj)

@@ -10,7 +10,7 @@ include/tgg/control.h   what mods call to drive the game: boot match, frame cont
 include/tgg/emit.h      how the port's own code emits events (not in the SDK)
 include/tgg/check.h     TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
 include/tgg/builtin.h   how a module is built into the executable (not in the SDK)
-builtin/                the modules built into the executable (UCF, unlocks)
+builtin/                the modules built into the executable (unlocks)
 src/                    the core: loader, hook table, events and symbols, the same on every platform
 src/platform.h          what the core needs from a platform
 src/linux/              the Linux backend: ELF files, dlopen, mprotect, the System V dispatcher
@@ -102,7 +102,6 @@ off isn't loaded at all.
 
 | Module | Turn it off | What it does |
 |---|---|---|
-| `tgg.ucf` 0.84.0 | `TGG_UCF=0` | UCF as Slippi's build of 0.84 has it: the eight codes (UCF Dashback, DBOOC SquatRv Fix, Pad Buffer + 1.0 Cardinals, SDI, Shield Drop, Shield Drop Extended, Shield SDI, Tumble) with their thresholds, frame windows and order against the game's own code. Not the CSS indicator text |
 | `tgg.unlocks` 1.0.0 | `TGG_UNLOCK_ALL=0` | a new save starts with every character, stage, unlockable and trophy unlocked |
 
 A module is one source file that defines `TGG_BUILTIN_MODULE` (a C identifier naming its

@@ -78,8 +78,8 @@ remove it.
 
 **Every mod with code counts.** Native code can do anything, and even a mod that only
 displays things can give one player an edge, like showing an opponent's missed L-cancels.
-So players have to run the same code mods, at the same versions and builds. The modules
-built into the port count the same way, `tgg.unlocks` too: it only writes save data, but
+So players have to run the same code mods, at the same versions and builds. The unlocks
+module built into the port counts the same way: it only writes save data, but
 nothing proves a save can't reach a match.
 
 **A mod of files alone doesn't count, unless one of its files can affect play.** The files
@@ -102,7 +102,6 @@ provides.
 The log says which each mod is and why:
 
 ```text
-mods: tgg.ucf 0.84.0 (built in, counted: code)
 mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.damage-log 0.2.0 (counted: code)
 mods: me.menu-art 1.0.0 (free: data only)
@@ -120,10 +119,10 @@ It's what two players compare to know they're running the same game. Free mods a
 it. The log prints it after loading:
 
 ```text
-mods: mod-set id f4e09d0aaee168b4, from tgg.ucf, tgg.unlocks, tgg.damage-log, tgg.landing-lag-x2, tgg.lcancel-trainer and 0 counted files
+mods: mod-set id f4e09d0aaee168b4, from tgg.unlocks, tgg.damage-log, tgg.landing-lag-x2, tgg.lcancel-trainer and 0 counted files
 ```
 
-UCF and unlocks are in it, so players with either on and off don't match. Rebuilding a
+The built-in unlocks are in it, so players with it on and off don't match. Rebuilding a
 counted mod changes its library, and so the id, even if the code is the same.
 
 To see which of your mods changes the game while it runs, use the per-mod check in

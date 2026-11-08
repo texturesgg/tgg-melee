@@ -48,7 +48,7 @@ the fighter). To change what a function does, replace it.
 
 Any number of mods can add before and after hooks to the same function. Only one can
 replace it: a second mod replacing the same function is refused, and so is a mod replacing
-a function a built-in module replaces (UCF replaces `ftCo_80099794` and `ftCo_8009980C`).
+a function a built-in module replaces.
 
 The hooked function has to be declared by a header you include, and the compiler checks a
 replacement's type against it. A typo in a name fails to compile.

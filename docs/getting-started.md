@@ -82,19 +82,16 @@ lines show up. At startup it lists every mod it loaded, and the template says he
 
 ```text
 mods: loading from /home/you/.local/share/tgg-melee/mods
-mods: tgg.ucf 0.84.0 (built in, counted: code)
 mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: me.my-mod 0.1.0 (counted: code)
-mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
-mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
 mods: gmMainLib_8015FA34: 0 before, 1 after
 mods: gmMainLib_8015F600: 0 before, 1 after
-mods: 3 of 3 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
+mods: 2 of 2 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 me.my-mod: hello
-mods: mod-set id 2aef62ae7e99828a, from tgg.ucf, tgg.unlocks, me.my-mod and 0 counted files
+mods: mod-set id 2aef62ae7e99828a, from tgg.unlocks, me.my-mod and 0 counted files
 ```
 
-`tgg.ucf` and `tgg.unlocks` are built into the port and load the same way your mod does.
+`tgg.unlocks` is built into the port and loads the same way your mod does.
 Start a VS match and you get a line per fighter:
 
 ```text

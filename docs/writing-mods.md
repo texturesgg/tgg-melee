@@ -153,18 +153,17 @@ Two things about the language:
 
 ## Built-in modules use the same API
 
-UCF and the unlock-everything save are modules built into the port
+The unlock-everything save is a module built into the port
 ([`mods/builtin/`](../mods/builtin)), written with the same headers and records as any mod.
-They load first, show up in the log as `built in`, and conflict with mods the same way mods
-conflict with each other. They're worth reading:
+It loads first, shows up in the log as `built in`, and conflicts with mods the same way mods
+conflict with each other. [`unlocks.c`](../mods/builtin/unlocks.c) is a single after hook.
 
-- [`unlocks.c`](../mods/builtin/unlocks.c) is a single after hook.
-- [`ucf.c`](../mods/builtin/ucf.c) is a full-size mod: three events (`fighter_input`,
-  `fighter_turn`, `fighter_check`), two replacements, and per-controller state in
-  `TGG_STATE`.
+The only difference is how it's switched off: `TGG_UNLOCK_ALL=0`. A module that's off isn't
+loaded at all, so a mod can then replace what it replaces.
 
-The only difference is how they're switched off: `TGG_UCF=0` and `TGG_UNLOCK_ALL=0`. A
-module that's off isn't loaded at all, so a mod can then replace what it replaces.
+For a full-size mod, read the `tgg.ucf` mod (UCF, in its own repository): three events
+(`fighter_input`, `fighter_turn`, `fighter_check`), two replacements, and per-controller
+state in `TGG_STATE`.
 
 ## Mods that build on each other
 

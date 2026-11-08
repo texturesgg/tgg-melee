@@ -225,7 +225,7 @@ typedef struct tgg_input {
 } tgg_input;
 ```
 
-UCF's 1.0 cardinals snap the sticks here ([`ucf.c`](../mods/builtin/ucf.c)).
+The `tgg.ucf` mod snaps the sticks to UCF's 1.0 cardinals here.
 
 ### fighter_update
 

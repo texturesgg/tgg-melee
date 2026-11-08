@@ -31,7 +31,7 @@ The log lists the mod as counted, shows the replacement, and gives a mod-set id:
 ```text
 mods: tgg.landing-lag-x2 0.1.0 (counted: code)
 mods: ftCo_Landing_IASA: 0 before, 0 after, replaced by tgg.landing-lag-x2
-mods: mod-set id 735545810c553b64, from tgg.ucf, tgg.unlocks, tgg.landing-lag-x2 and 0 counted files
+mods: mod-set id 735545810c553b64, from tgg.unlocks, tgg.landing-lag-x2 and 0 counted files
 ```
 
 In game, jump straight up and land without attacking. You can't jump or move again for a

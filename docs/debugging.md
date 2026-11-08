@@ -14,9 +14,9 @@ At startup the loader says what it did:
 ```text
 mods: loading from /home/you/.local/share/tgg-melee/mods
 mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794 (see https://textures.gg/docs/mods/0.1/hooks#before-after-replace)
-mods: tgg.ucf 0.84.0 (built in, counted: code)
 mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.lcancel-trainer 0.2.0 (counted: code)
+mods: tgg.ucf 0.84.0 (counted: code)
 mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
 mods: ftCo_80099794: 0 before, 0 after, replaced by tgg.ucf
 mods: gmMainLib_8015FA34: 0 before, 1 after
@@ -24,7 +24,7 @@ mods: gmMainLib_8015F600: 0 before, 1 after
 mods: ftCo_LandingAir_IASA: 0 before, 1 after
 mods: 3 of 4 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 tgg.lcancel-trainer: online
-mods: mod-set id cf45eac75ea15782, from tgg.ucf, tgg.unlocks, tgg.lcancel-trainer and 0 counted files
+mods: mod-set id cf45eac75ea15782, from tgg.unlocks, tgg.lcancel-trainer, tgg.ucf and 0 counted files
 ```
 
 - One line per refused mod, saying why.
@@ -57,7 +57,7 @@ that explains it (this one, or the page for what went wrong). What the messages 
 | `can't hook X: it has a copy the compiler made (...) that some callers use instead` | Hook its callers instead. |
 | `can't hook X with TGG_BEFORE: it returns a struct through a hidden pointer, ...` | The same for `TGG_AFTER`. Use `TGG_REPLACE` for this function ([hooks](hooks.md#what-cant-be-hooked)). |
 | `can't hook X: it has no out-of-line body: the compiler inlined all N of its call sites` | Nothing is left to hook. Hook its callers. |
-| `conflicts with X: both replace F` | Only one mod can replace a function. Turn one off, or turn the built-in module off (`TGG_UCF=0`). |
+| `conflicts with X: both replace F` | Only one mod can replace a function. Turn one off. |
 | `depends on X, which isn't installed` | Install X, or fix the id in `depends`. |
 | `depends on X ^1.0, and 2.1.0 is installed` | Install a version in range, or change the range. |
 | `depends on X, which was refused` | Fix X first. |

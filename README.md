@@ -45,8 +45,8 @@ nix develop .#windows --command bash -c '
   ninja -C build-win'
 ```
 
-`build-win/tgg-melee.exe` runs with the DLLs beside it, with the mod runtime: the built-in UCF
-and unlocks, and mods built as `mod.dll` against the SDK in `build-win/tgg-melee-sdk`.
+`build-win/tgg-melee.exe` runs with the DLLs beside it, with the mod runtime: the built-in unlocks
+and mods built as `mod.dll` against the SDK in `build-win/tgg-melee-sdk`.
 `scripts/windows-smoke.sh <build dir> <disc image>` runs it under Wine on an X display
 (`TGG_BACKEND=null` draws nothing, `vulkan` goes through Wine's winevulkan). `ctest --test-dir
 build-win` runs the mod runtime's tests and builds the example mods under Wine
@@ -160,7 +160,6 @@ Until there's a settings screen, these are environment variables:
 
 | Variable | Meaning |
 | --- | --- |
-| `TGG_UCF` | `0` turns off the built-in UCF (Slippi's UCF 0.84: dashback, shield drop, the 1.0 cardinals, SDI, tumble and the crouch release fix). On by default |
 | `TGG_UNLOCK_ALL` | `0` turns off the built-in unlocks: every character, stage and trophy is unlocked, in a new save and in one that is loaded (the log says when a loaded save gained something). On by default |
 | `TGG_MELEE_ISO` | the disc image, if not given as an argument |
 | `TGG_MODS_DIR` | the mods folder, default `~/.local/share/tgg-melee/mods` |
@@ -170,15 +169,16 @@ Until there's a settings screen, these are environment variables:
 | `TGG_THREADS` | threads for conversion, default one per CPU |
 | `TGG_AUDIO_DUMP` | a `.wav` path: writes the game's audio there instead of playing it |
 
-`0`, `off`, `no` and `false` all turn UCF and unlocks off. The data and cache folders
+`0`, `off`, `no` and `false` all turn unlocks off. The data and cache folders
 follow `XDG_DATA_HOME` and `XDG_CACHE_HOME`. Variables for scripted and off-screen runs are
 in [docs/debugging.md](docs/debugging.md#running-without-a-controller).
 
 ## Mods
 
-Each folder in the mods folder with a `manifest.json` is a mod. UCF and unlocks are
-modules built into the port that load the same way. [docs/](docs/README.md) covers
-writing, building and installing mods, and [mods/](mods/README.md) is the runtime itself.
+Each folder in the mods folder with a `manifest.json` is a mod. UCF is one, `tgg.ucf`.
+`tgg.unlocks`, which unlocks everything, is built into the port and loads the same way.
+[docs/](docs/README.md) covers writing, building and installing mods, and [mods/](mods/README.md)
+is the runtime itself.
 
 ## How it works
 

@@ -10,10 +10,10 @@
  * A module is one source file. It names the module before including the
  * headers:
  *
- *     #define TGG_BUILTIN_MODULE ucf
+ *     #define TGG_BUILTIN_MODULE unlocks
  *     #include "tgg/builtin.h"
  *     ...
- *     TGG_BUILTIN("tgg.ucf", "0.84.0", "TGG_UCF");
+ *     TGG_BUILTIN("tgg.unlocks", "1.0.0", "TGG_UNLOCK_ALL");
  *
  * TGG_BUILTIN_MODULE is a C identifier and names the section the module's
  * records go in. A module is on unless its
@@ -35,8 +35,8 @@ extern "C" {
 
 /* One TGG_BUILTIN record: where a module's records are and what to call it. */
 typedef struct tgg_builtin {
-    const char* id;      /* "tgg.ucf": the id a manifest would have */
-    const char* version; /* "0.84.0": semantic version, part of the mod-set id */
+    const char* id;      /* "tgg.unlocks": the id a manifest would have */
+    const char* version; /* "1.0.0": semantic version, part of the mod-set id */
     const char* env;     /* the variable that turns it off, or NULL */
     const tgg_decl* first;
     const tgg_decl* end;

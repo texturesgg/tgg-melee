@@ -21,7 +21,7 @@ enable_testing()
 
 # The mod runtime (mods/): a core and one backend per platform (Linux and
 # Windows, x86-64 so far)
-option(TGG_MODS "Build the mod runtime and the built-in modules (UCF, unlocks)" ON)
+option(TGG_MODS "Build the mod runtime and the built-in modules (unlocks)" ON)
 
 if(WIN32)
     # Dawn, nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them
