@@ -24,7 +24,7 @@ jobs:
   # every platform's build: one types.bin, so all three convert the same way
   types:
     if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v6
@@ -50,7 +50,7 @@ jobs:
 
   linux-x86_64:
     needs: types
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
@@ -88,7 +88,7 @@ jobs:
   # game (app-local deployment), from a Windows runner's installed runtime
   vc-runtime:
     if: github.event_name == 'push'
-    runs-on: windows-2025
+    runs-on: blacksmith-2vcpu-windows-2025
     steps:
       - name: Copy the runtime
         shell: pwsh
@@ -107,7 +107,7 @@ jobs:
 
   windows-x86_64:
     needs: [types, vc-runtime]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-16vcpu-ubuntu-2404
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
@@ -143,7 +143,7 @@ jobs:
 
   macos-arm64:
     needs: types
-    runs-on: macos-15
+    runs-on: blacksmith-6vcpu-macos-15
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v6
@@ -171,7 +171,7 @@ jobs:
 
   draft:
     needs: [linux-x86_64, windows-x86_64, macos-arm64]
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
       - uses: actions/download-artifact@v4
@@ -200,7 +200,7 @@ jobs:
   # whose files aren't there yet. A version's files never change.
   mirror:
     if: github.event_name == 'release'
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 30
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
