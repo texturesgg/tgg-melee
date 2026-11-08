@@ -1,8 +1,10 @@
 # Builds a release for each version tag (v0.3.1) for Linux x86-64, Windows
-# x86-64 and macOS arm64, and attaches them to a draft GitHub release, which
-# is published by hand. Publishing it mirrors the files to dl.textures.gg (the
-# R2 bucket tgg-melee-releases), where `tgg port install` and `tgg sdk install`
-# read them. scripts/release.sh does the work; it needs no game files: the
+# x86-64 and macOS arm64, attaches them to a draft GitHub release and copies
+# them to dl.textures.gg (the R2 bucket tgg-melee-releases), where `tgg port
+# install` and `tgg sdk install` read them and the registry builds mods against
+# the new SDKs. The draft is published by hand once the registry has; that
+# points the mirror's latest.json at it. Running the workflow by hand with a
+# tag copies that release's files again. scripts/release.sh does the work; it needs no game files: the
 # DWARF build of game/ and the converter's types come from the source alone.
 # The DWARF build only runs on Linux, so the Windows and macOS builds take the
 # Linux job's types.bin. Without a disc image the release's mod loading check
@@ -15,6 +17,11 @@ on:
     tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release (v0.1.0) whose files to copy to the mirror
+        required: true
 
 permissions:
   contents: write
@@ -195,19 +202,25 @@ jobs:
             --notes "Game layouts: $(for f in release-*.json; do jq -r '"\(.target) \(.game_abi)"' "$f"; done | paste -sd, - | sed 's/,/, /g')" \
             *.tar.gz release*.json SHA256SUMS
 
-  # tgg-melee/<version>/<file> for each file, then tgg-melee/latest.json last
-  # (latest-prerelease.json for a prerelease), so a client never sees a version
-  # whose files aren't there yet. A version's files never change.
+  # tgg-melee/<version>/<file> for each file; when the release is published,
+  # then tgg-melee/latest.json (latest-prerelease.json for a prerelease), so a
+  # client never sees a version whose files aren't there yet. A version's files
+  # never change once mirrored (they're cached as immutable): a rebuilt version
+  # needs a new tag.
   mirror:
-    if: github.event_name == 'release'
+    needs: draft
+    if: >-
+      always() && (needs.draft.result == 'success' || github.event_name == 'release' ||
+      github.event_name == 'workflow_dispatch')
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 30
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ github.event.release.tag_name }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
       PRERELEASE: ${{ github.event.release.prerelease }}
+      LATEST: ${{ github.event_name == 'release' }}
     steps:
       - name: Download the release's files
         run: gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -D dist
@@ -227,6 +240,7 @@ jobs:
             put "$v/$(basename "$f")" "$f" application/json "public, max-age=31536000, immutable"
           done
           put "$v/SHA256SUMS" dist/SHA256SUMS text/plain "public, max-age=31536000, immutable"
+          [ "$LATEST" = true ] || exit 0
           if [ "$PRERELEASE" = true ]; then pointer=latest-prerelease.json; else pointer=latest.json; fi
           printf '{"version": "%s"}\n' "$v" > "$pointer"
           put "$pointer" "$pointer" application/json "public, max-age=300"
