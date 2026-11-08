@@ -72,4 +72,23 @@ bool host_mkdir(const char* path);
 /* Sets an environment variable for getenv, unless it is already set. */
 void host_setenv_default(const char* name, const char* value);
 
+/* Sets an environment variable, or removes it when `value` is NULL. */
+void host_setenv(const char* name, const char* value);
+
+/* A helper program the game runs (restart.c): its stdout is a pipe the game
+ * reads without waiting, its stdin is empty and its stderr is the game's. */
+typedef struct HostProc HostProc;
+/* Starts `argv[0]` (a path, or a name looked up on PATH) with `argv`, NULL
+ * terminated. NULL if it can't start. */
+HostProc* host_proc_start(const char* const* argv);
+/* Reads what the program has written so far, up to `cap` bytes: the count, 0
+ * when nothing is waiting, -1 once it has closed its stdout. */
+int host_proc_read(HostProc* proc, char* buf, size_t cap);
+/* Stops the program if it is still running, and frees `proc`. */
+void host_proc_close(HostProc* proc);
+
+/* Replaces the running game with `exe` started with `argv` (NULL terminated)
+ * and the current environment. Returns only if that failed. */
+void host_reexec(const char* exe, char* const* argv);
+
 #endif

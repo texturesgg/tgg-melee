@@ -144,6 +144,9 @@ const char* host_data_dir(void);
 /* Mods' settings (tgg/settings.h): TGG_SETTINGS, else settings.json in the data
  * directory */
 const char* host_settings_path(void);
+/* The game's arguments, which a restart (restart.c, tgg/restart.h) starts the
+ * next game with */
+void host_restart_args(int argc, char** argv);
 /* mkdir -p */
 bool host_mkdirs(const char* path);
 /* mkdir -p of the directory a file goes in */

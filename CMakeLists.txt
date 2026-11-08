@@ -287,6 +287,7 @@ add_executable(tgg-melee
     host/pads.c
     host/paths.c
     host/replay.c
+    host/restart.c
     host/rollback.c
     host/screen.c
     host/sdk/audio.c
@@ -419,6 +420,8 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     EXPORTS tgg_boot_match tgg_boot_mode tgg_match_from_console tgg_match_to_console tgg_pause tgg_paused tgg_step
         tgg_set_speed tgg_speed tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
         tgg_rollback_confirm tgg_frame_final tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions tgg_mod_set_profile
+        tgg_restart_with tgg_restart_poll tgg_restart_trust tgg_restart_cancel tgg_restarted
+        tgg_restart_back
         tgg_game_build tgg_draw_bounds tgg_draw_rect tgg_draw_text tgg_text_width
         tgg_text_fit tgg_text_fit_end tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
         tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down

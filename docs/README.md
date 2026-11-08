@@ -16,6 +16,7 @@ source, plus game files if they need them, and they load when the game starts. S
 - [The viewer's input](input.md): the controllers and keyboard of the person playing, for menus and controls
 - [Settings](settings.md): values the player picks, saved and shown on the Mods page
 - [The player's files](files.md): listing folders, where Slippi keeps replays
+- [Restarting into a replay's mods](restart.md): play a replay with the exact mods it was played with
 - [Networking](networking.md): UDP sockets, looking up addresses, this machine's addresses
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
@@ -32,4 +33,4 @@ headers (`tgg/docs.h` has `TGG_DOCS_URL`) carry the version of the release they 
 The [examples](../mods/examples) are small mods to read and copy, and `template` is the
 one to start from. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
 `mod.h`, `events.h`, `control.h`, `rollback.h`, `screen.h`, `draw.h`, `input.h`,
-`settings.h`, `files.h` and `net.h`.
+`settings.h`, `files.h`, `net.h` and `restart.h`.

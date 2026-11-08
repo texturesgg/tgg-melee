@@ -6,10 +6,12 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -164,4 +166,84 @@ void host_install_exit_handler(void)
 bool host_exit_requested(void)
 {
     return g_exit_signal != 0;
+}
+
+void host_setenv(const char* name, const char* value)
+{
+    if (value != NULL) {
+        setenv(name, value, 1);
+    } else {
+        unsetenv(name);
+    }
+}
+
+extern char** environ;
+
+struct HostProc {
+    pid_t pid;
+    int out;
+};
+
+HostProc* host_proc_start(const char* const* argv)
+{
+    int pipes[2];
+    if (pipe(pipes) != 0) {
+        return NULL;
+    }
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_adddup2(&actions, pipes[1], STDOUT_FILENO);
+    posix_spawn_file_actions_addclose(&actions, pipes[0]);
+    posix_spawn_file_actions_addclose(&actions, pipes[1]);
+    pid_t pid;
+    const int failed = posix_spawnp(&pid, argv[0], &actions, NULL, (char* const*) argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(pipes[1]);
+    if (failed != 0) {
+        close(pipes[0]);
+        return NULL;
+    }
+    fcntl(pipes[0], F_SETFL, fcntl(pipes[0], F_GETFL) | O_NONBLOCK);
+    fcntl(pipes[0], F_SETFD, FD_CLOEXEC);
+    HostProc* proc = malloc(sizeof *proc);
+    if (proc == NULL) {
+        kill(pid, SIGTERM);
+        waitpid(pid, NULL, 0);
+        close(pipes[0]);
+        return NULL;
+    }
+    proc->pid = pid;
+    proc->out = pipes[0];
+    return proc;
+}
+
+int host_proc_read(HostProc* proc, char* buf, size_t cap)
+{
+    const ssize_t n = read(proc->out, buf, cap);
+    if (n > 0) {
+        return (int) n;
+    }
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) {
+        return 0;
+    }
+    return -1;
+}
+
+void host_proc_close(HostProc* proc)
+{
+    if (proc == NULL) {
+        return;
+    }
+    close(proc->out);
+    if (waitpid(proc->pid, NULL, WNOHANG) == 0) {
+        kill(proc->pid, SIGTERM);
+        waitpid(proc->pid, NULL, 0);
+    }
+    free(proc);
+}
+
+void host_reexec(const char* exe, char* const* argv)
+{
+    execv(exe, argv);
 }

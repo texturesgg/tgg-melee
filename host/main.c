@@ -131,6 +131,7 @@ int main(int argc, char* argv[])
     }
 #endif
     host_install_crash_handler();
+    host_restart_args(argc, argv);
 
     /* --build-pack: make the pack of converted archives and exit. A pack
      * that is current is made again. --version: say which build this is. */

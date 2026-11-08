@@ -161,7 +161,7 @@ set(api_version "${api_major}.${CMAKE_MATCH_1}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
 set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h settings.h
-    files.h net.h)
+    files.h net.h restart.h)
 if(glibc)
     list(APPEND headers glibc.h)
 endif()

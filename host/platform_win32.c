@@ -206,3 +206,151 @@ bool host_exit_requested(void)
 {
     return g_exit_requested != 0;
 }
+
+void host_setenv(const char* name, const char* value)
+{
+    _putenv_s(name, value != NULL ? value : "");
+}
+
+/* `args` as one command line, each quoted the way the C runtime splits them */
+static char* command_line(const char* const* args)
+{
+    size_t cap = 1;
+    for (int i = 0; args[i] != NULL; i++) {
+        cap += 2 * strlen(args[i]) + 3;
+    }
+    char* line = malloc(cap);
+    if (line == NULL) {
+        return NULL;
+    }
+    char* out = line;
+    for (int i = 0; args[i] != NULL; i++) {
+        if (i > 0) {
+            *out++ = ' ';
+        }
+        *out++ = '"';
+        size_t slashes = 0;
+        for (const char* p = args[i]; *p != '\0'; p++) {
+            if (*p == '\\') {
+                slashes++;
+            } else if (*p == '"') {
+                for (size_t s = 0; s < slashes + 1; s++) {
+                    *out++ = '\\';
+                }
+                slashes = 0;
+            } else {
+                slashes = 0;
+            }
+            *out++ = *p;
+        }
+        for (size_t s = 0; s < slashes; s++) {
+            *out++ = '\\'; /* backslashes before the closing quote */
+        }
+        *out++ = '"';
+    }
+    *out = '\0';
+    return line;
+}
+
+struct HostProc {
+    HANDLE process;
+    HANDLE out;
+};
+
+HostProc* host_proc_start(const char* const* argv)
+{
+    SECURITY_ATTRIBUTES inherit = {sizeof inherit, NULL, TRUE};
+    HANDLE read_end, write_end;
+    if (!CreatePipe(&read_end, &write_end, &inherit, 0)) {
+        return NULL;
+    }
+    SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
+    HANDLE nul = CreateFileA("NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit,
+                             OPEN_EXISTING, 0, NULL);
+    STARTUPINFOA start = {0};
+    start.cb = sizeof start;
+    start.dwFlags = STARTF_USESTDHANDLES;
+    start.hStdInput = nul;
+    start.hStdOutput = write_end;
+    start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION info;
+    char* line = command_line(argv);
+    const BOOL ok = line != NULL && CreateProcessA(NULL, line, NULL, NULL, TRUE,
+                                                   CREATE_NO_WINDOW, NULL, NULL, &start, &info);
+    free(line);
+    CloseHandle(write_end);
+    if (nul != INVALID_HANDLE_VALUE) {
+        CloseHandle(nul);
+    }
+    if (!ok) {
+        CloseHandle(read_end);
+        return NULL;
+    }
+    CloseHandle(info.hThread);
+    HostProc* proc = malloc(sizeof *proc);
+    if (proc == NULL) {
+        TerminateProcess(info.hProcess, 1);
+        CloseHandle(info.hProcess);
+        CloseHandle(read_end);
+        return NULL;
+    }
+    proc->process = info.hProcess;
+    proc->out = read_end;
+    return proc;
+}
+
+int host_proc_read(HostProc* proc, char* buf, size_t cap)
+{
+    DWORD waiting = 0;
+    if (!PeekNamedPipe(proc->out, NULL, 0, NULL, &waiting, NULL)) {
+        return -1; /* broken pipe: the program closed its stdout */
+    }
+    if (waiting == 0) {
+        return 0;
+    }
+    DWORD n = 0;
+    if (!ReadFile(proc->out, buf, waiting < cap ? waiting : (DWORD) cap, &n, NULL)) {
+        return -1;
+    }
+    return (int) n;
+}
+
+void host_proc_close(HostProc* proc)
+{
+    if (proc == NULL) {
+        return;
+    }
+    CloseHandle(proc->out);
+    if (WaitForSingleObject(proc->process, 0) == WAIT_TIMEOUT) {
+        TerminateProcess(proc->process, 1);
+    }
+    CloseHandle(proc->process);
+    free(proc);
+}
+
+/* Windows can't replace a running process: start the new one, then end this */
+void host_reexec(const char* exe, char* const* argv)
+{
+    const char** args = malloc(sizeof *args * 64);
+    if (args == NULL) {
+        return;
+    }
+    int n = 0;
+    args[n++] = exe;
+    for (int i = 1; argv[i] != NULL && n < 63; i++) {
+        args[n++] = argv[i];
+    }
+    args[n] = NULL;
+    char* line = command_line(args);
+    free(args);
+    STARTUPINFOA start = {0};
+    start.cb = sizeof start;
+    PROCESS_INFORMATION info;
+    if (line != NULL && CreateProcessA(exe, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &info)) {
+        CloseHandle(info.hThread);
+        CloseHandle(info.hProcess);
+        free(line);
+        ExitProcess(0);
+    }
+    free(line);
+}
