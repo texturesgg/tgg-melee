@@ -192,6 +192,14 @@ int main(int argc, char** argv)
         "a hook on a partly inlined function sees the calls that reach it, not the inlined one");
 
     expect(strlen(tgg_mods_set_id()) == 16, "the counted mods give a mod-set id");
+    const char* profile = tgg_mod_set_profile();
+    expect(strstr(profile, "\"game\": {\"name\": \"test-game\", \"version\": \"1.0.0\"") != NULL &&
+               strstr(profile, "\"test.builtin\": true") != NULL &&
+               strstr(profile, "\"test.off\": false") != NULL &&
+               strstr(profile, "{\"id\": \"test.a-stack\"") != NULL &&
+               strstr(profile, "\"id\": \"test.builtin\"") == NULL &&
+               strstr(profile, "\"id\": \"test.j-skin\"") == NULL,
+        "the profile names the game, every built-in module on or off, and the counted mods");
 
     g_trace[0] = '\0';
     tgg_damage dmg = {5.0f, NULL};
@@ -242,4 +250,10 @@ int main(int argc, char** argv)
         fprintf(stderr, "PASS\n");
     }
     return failures == 0 ? 0 : 1;
+}
+
+/* tgg/mod.h: the build the game reports; the game's host gives the real one */
+const char* tgg_game_build(void)
+{
+    return "test-game 1.0.0 0123456789abcdef";
 }

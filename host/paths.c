@@ -218,11 +218,16 @@ const char* tgg_data_dir(void)
     return path;
 }
 
-const char* host_settings_path(void)
+static char* make_settings(void)
 {
     static char* path;
     if (path == NULL) {
         path = data_path("settings.json");
     }
     return path;
+}
+
+const char* host_settings_path(void)
+{
+    return from_env("TGG_SETTINGS", make_settings);
 }

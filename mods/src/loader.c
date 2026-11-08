@@ -1750,6 +1750,138 @@ static int save_settings(void)
     return 0;
 }
 
+/* ---- The running game's profile ----------------------------------------------
+ * tgg_mod_set_profile: core's docs/mod-profiles.md, the form a replay's
+ * metadata.tgg.profile holds. */
+
+typedef struct text_buf {
+    char* s;
+    size_t len, cap;
+} text_buf;
+
+static void put(text_buf* b, const char* s, size_t n)
+{
+    if (b->len + n + 1 > b->cap) {
+        b->cap = (b->len + n + 1) * 2;
+        b->s = xrealloc(b->s, b->cap);
+    }
+    memcpy(b->s + b->len, s, n);
+    b->len += n;
+    b->s[b->len] = '\0';
+}
+
+static void put_str(text_buf* b, const char* s)
+{
+    put(b, s, strlen(s));
+}
+
+static void put_json_string(text_buf* b, const char* s)
+{
+    put(b, "\"", 1);
+    for (; *s != '\0'; s++) {
+        char esc[8];
+        if (*s == '"' || *s == '\\') {
+            snprintf(esc, sizeof esc, "\\%c", *s);
+            put_str(b, esc);
+        } else if ((unsigned char) *s < 0x20) {
+            snprintf(esc, sizeof esc, "\\u%04x", (unsigned char) *s);
+            put_str(b, esc);
+        } else {
+            put(b, s, 1);
+        }
+    }
+    put(b, "\"", 1);
+}
+
+/* The counted settings of `mod` as a JSON object's members, with their values
+ * now (not as saved) */
+static void put_settings(text_buf* b, int mod)
+{
+    int first = 1;
+    for (int i = 0; i < g_n_settings; i++) {
+        const setting* st = &g_settings[i];
+        if (st->mod != mod || st->local) {
+            continue;
+        }
+        put_str(b, first ? "" : ", ");
+        first = 0;
+        put_json_string(b, st->key);
+        put_str(b, ": ");
+        const tgg_setting* d = st->desc;
+        const int v = d->kind == TGG_SETTING_KIND_TEXT ? 0 : *(const int*) d->var;
+        char num[16];
+        switch (d->kind) {
+        case TGG_SETTING_KIND_TEXT:
+            put_json_string(b, (const char*) d->var);
+            break;
+        case TGG_SETTING_KIND_CHOICE:
+            put_json_string(b, d->choices[clamp_setting(d, v)]);
+            break;
+        case TGG_SETTING_KIND_BOOL:
+            put_str(b, v ? "true" : "false");
+            break;
+        default:
+            snprintf(num, sizeof num, "%d", v);
+            put_str(b, num);
+            break;
+        }
+    }
+}
+
+const char* tgg_mod_set_profile(void)
+{
+    static text_buf b;
+    b.len = 0;
+    put_str(&b, "");
+    /* tgg_game_build: "<name> <version> <layout id>" */
+    char name[64] = "", version[64] = "", layout[64] = "";
+    sscanf(tgg_game_build(), "%63s %63s %63s", name, version, layout);
+    put_str(&b, "{\"format\": 1, \"game\": {\"name\": ");
+    put_json_string(&b, name);
+    put_str(&b, ", \"version\": ");
+    put_json_string(&b, version);
+    if (layout[0] != '\0') {
+        put_str(&b, ", \"layout\": ");
+        put_json_string(&b, layout);
+    }
+    /* Every built-in module, on or off */
+    put_str(&b, ", \"settings\": {");
+    const tgg_builtin* builtins;
+    const int n_builtins = tgg_plat_builtins(&builtins);
+    for (int i = 0; i < n_builtins; i++) {
+        put_str(&b, i > 0 ? ", " : "");
+        put_json_string(&b, builtins[i].id);
+        put_str(&b, env_off(builtins[i].env) ? ": false" : ": true");
+    }
+    put_str(&b, "}}, \"mods\": [");
+    int first = 1;
+    for (int i = 0; i < g_n_order; i++) {
+        const int index = g_order[i];
+        const mod* m = &g_mods[index];
+        if (!m->counted || m->builtin) {
+            continue;
+        }
+        put_str(&b, first ? "{\"id\": " : ", {\"id\": ");
+        first = 0;
+        put_json_string(&b, m->id);
+        put_str(&b, ", \"version\": ");
+        put_json_string(&b, m->version);
+        const size_t before = b.len;
+        put_str(&b, ", \"settings\": {");
+        const size_t open = b.len;
+        put_settings(&b, index);
+        if (b.len == open) {
+            b.len = before; /* no counted settings: leave the field out */
+            b.s[b.len] = '\0';
+        } else {
+            put_str(&b, "}");
+        }
+        put_str(&b, "}");
+    }
+    put_str(&b, "]}");
+    return b.s;
+}
+
 static void hash_settings(tgg_sha256* s, int mod)
 {
     for (int i = 0; i < g_n_settings; i++) {
