@@ -16,8 +16,8 @@
 # aarch64-macos) with target triple <triple>, dist/ gets:
 #
 #   tgg-melee-<version>-<plat>.tar.gz        the game: the executable, types.bin,
-#                                            dat_symbols.txt, its libraries and
-#                                            default-mods/
+#                                            dat_symbols.txt, its libraries, tgg
+#                                            and default-mods/
 #   tgg-melee-sdk-<version>-<plat>.tar.gz    the SDK mods build against
 #   tgg-melee-<version>-x86_64-linux-debug.tar.gz
 #                                            Linux only: tgg-melee.debug, to unpack
@@ -340,6 +340,44 @@ package_macos() {
 }
 
 "package_$target"
+
+# tgg goes beside the game: the game runs it to restart into a replay's mods
+# (tgg/restart.h). The release of scripts/tgg-cli.version (TGG_CLI_VERSION
+# overrides it), downloaded and checked against that release's SHA256SUMS.
+# TGG_CLI_VERSION=none leaves it out, for a build that won't be published.
+bundle_tgg() {
+    local version=${TGG_CLI_VERSION:-$(cat scripts/tgg-cli.version)}
+    if [ "$version" = none ]; then
+        echo "release.sh: NO tgg: the game can't restart into a replay's mods" >&2
+        return
+    fi
+    local triple archive exe
+    case $target in
+    linux) triple=x86_64-unknown-linux-musl archive=tar.gz exe=tgg ;;
+    windows) triple=x86_64-pc-windows-msvc archive=zip exe=tgg.exe ;;
+    macos) triple=universal-apple-darwin archive=tar.gz exe=tgg ;;
+    esac
+    local name="tgg-$version-$triple"
+    local url="https://github.com/texturesgg/texturesgg/releases/download/cli-v$version"
+    local tmp="$stage/tgg"
+    mkdir -p "$tmp"
+    curl -fsSL --retry 5 --retry-all-errors -o "$tmp/$name.$archive" "$url/$name.$archive" ||
+        die "can't download $name.$archive"
+    curl -fsSL --retry 5 --retry-all-errors -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" ||
+        die "can't download tgg $version's SHA256SUMS"
+    (cd "$tmp" && grep " $name.$archive\$" SHA256SUMS | sha256sum -c --quiet -) ||
+        die "$name.$archive doesn't match its SHA256SUMS"
+    if [ "$archive" = zip ]; then
+        python3 -m zipfile -e "$tmp/$name.$archive" "$tmp"
+    else
+        tar -xzf "$tmp/$name.$archive" -C "$tmp"
+    fi
+    cp "$tmp/$name/$exe" "$game/$exe"
+    chmod 755 "$game/$exe"
+    rm -rf "$tmp"
+    echo "release.sh: bundled tgg $version"
+}
+bundle_tgg
 
 # The SDK, as the build wrote it.
 cp -r "$build/tgg-melee-sdk" "$stage/$sdk_name"
