@@ -123,6 +123,8 @@ What to read, in order of preference:
   back into simulation code.
 - The viewer's own controllers and keyboard, for a menu or a replay's controls, are
   [`tgg/input.h`](input.md): presentation code only, for the same reason.
+- The network, with [`tgg/net.h`](networking.md): presentation code only. A netplay mod
+  reads it in `advance` and hands the simulation what arrived in `pad_read`.
 
 To replace input rather than read it (a recording, a script), use the
 [`pad_read`](events.md#pad_read) event: it's where the game reads its controllers, and what

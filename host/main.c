@@ -11,6 +11,7 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
+#include "tgg/emit.h"
 
 /* gmmain.c: the game's main(), renamed on the PC */
 int melee_main(void);
@@ -29,6 +30,13 @@ const char* tgg_game_build(void)
         snprintf(build, sizeof build, "tgg-melee %s %s", tgg_game_version, tgg_game_abi);
     }
     return build;
+}
+
+void host_quit(void)
+{
+    host_in_logic_frame = 0;
+    tgg_emit_quit();
+    host_net_close_all();
 }
 
 /* $TGG_BACKEND: vulkan, d3d12, d3d11, metal, opengles or null picks the graphics

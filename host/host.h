@@ -382,6 +382,14 @@ void host_run_controls_frame(unsigned frame);
 /* main.c */
 /* Whether TGG_HEADLESS=1: no window and no GPU device. */
 bool host_headless(void);
+/* The game is exiting: the quit event, as presentation even when the game
+ * leaves from inside a logic frame (a replay's end, TGG_EXIT_FRAME), then the
+ * sockets mods left open are closed. */
+void host_quit(void);
+
+/* net.c */
+/* Closes every socket mods opened (tgg/net.h). */
+void host_net_close_all(void);
 
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the

@@ -195,7 +195,7 @@ void host_vi_begin(void)
 static void handle_events(void)
 {
     if (host_exit_requested()) {
-        tgg_emit_quit();
+        host_quit();
         aurora_shutdown();
         exit(0);
     }
@@ -203,7 +203,7 @@ static void handle_events(void)
          event != NULL && event->type != AURORA_NONE; event++)
     {
         if (event->type == AURORA_EXIT) {
-            tgg_emit_quit();
+            host_quit();
             aurora_shutdown();
             exit(0);
         }

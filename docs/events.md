@@ -112,7 +112,8 @@ frames run in one displayed frame, each with its own `advance`. The details are 
 
 The game is about to exit: the window closed, or the replay check or `TGG_EXIT_FRAME` ended the
 run. The last chance to save something or say goodbye to a peer; keep it short. It doesn't
-come after a crash.
+come after a crash. Sockets a mod opened ([networking](networking.md)) are still open here, and
+the port closes them after.
 
 ### hud_draw
 

@@ -1413,6 +1413,12 @@ void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user)
     }
 }
 
+int tgg_mods_of(const void* addr)
+{
+    const mod* m = mod_at(addr);
+    return m != NULL ? (int) (m - g_mods) : -1;
+}
+
 int tgg_mods_index(const char* id)
 {
     for (int i = 0; i < g_n_mods; i++) {

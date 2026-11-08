@@ -99,3 +99,9 @@ int tgg_mods_setting_changed(int i)
     (void) i;
     return -1;
 }
+
+int tgg_mods_of(const void* addr)
+{
+    (void) addr;
+    return -1;
+}

@@ -33,7 +33,6 @@
 #include <unistd.h>
 
 #include "host.h"
-#include "tgg/emit.h"
 
 #define MAX_STEPS 4096
 
@@ -209,7 +208,7 @@ void host_run_controls_frame(unsigned frame)
         host_rollback_report();
         fprintf(stderr, "exit at frame %u\n", frame);
         fflush(stderr);
-        tgg_emit_quit();
+        host_quit();
         fflush(stderr);
         _exit(0);
     }

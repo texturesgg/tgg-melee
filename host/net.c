@@ -1,0 +1,876 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Networking for mods (tgg/net.h): UDP sockets, name lookup and this
+ * machine's addresses, over BSD sockets on Linux and macOS and Winsock on
+ * Windows (started once, at the first call). The port keeps every socket a
+ * mod opens, counts them per mod, and closes them all when the game exits
+ * (host_net_close_all).
+ *
+ * A socket is IPv6 with IPv4 mapped in (one socket for both families) where
+ * the system has IPv6, else IPv4. Mods see IPv4 senders as IPv4 addresses
+ * either way.
+ */
+#ifdef _WIN32
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0601
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <iphlpapi.h>
+#include <windows.h>
+#include <mstcpip.h>
+#ifndef SIO_UDP_CONNRESET
+#define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
+#endif
+#else
+#define _GNU_SOURCE
+#include <arpa/inet.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <time.h>
+#include <unistd.h>
+#endif
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "host.h"
+#include "tgg_mods.h"
+/* The port's own code: the API's declarations, without a mod's records */
+#define TGG_RUNTIME 1
+#include "tgg/net.h"
+
+#ifdef _WIN32
+typedef SOCKET sock_t;
+#define BAD_SOCK INVALID_SOCKET
+#define close_sock closesocket
+#define last_error() WSAGetLastError()
+#define E_AGAIN WSAEWOULDBLOCK
+#define E_MSGSIZE WSAEMSGSIZE
+#define E_NOBUFS WSAENOBUFS
+#define E_ADDRINUSE WSAEADDRINUSE
+#define E_ACCES WSAEACCES
+#define E_NETUNREACH WSAENETUNREACH
+#define E_HOSTUNREACH WSAEHOSTUNREACH
+#define E_ADDRNOTAVAIL WSAEADDRNOTAVAIL
+#define E_AFNOSUPPORT WSAEAFNOSUPPORT
+#define E_CONNRESET WSAECONNRESET
+#define E_INTR WSAEINTR
+#else
+typedef int sock_t;
+#define BAD_SOCK (-1)
+#define close_sock close
+#define last_error() errno
+#define E_AGAIN EAGAIN
+#define E_MSGSIZE EMSGSIZE
+#define E_NOBUFS ENOBUFS
+#define E_ADDRINUSE EADDRINUSE
+#define E_ACCES EACCES
+#define E_NETUNREACH ENETUNREACH
+#define E_HOSTUNREACH EHOSTUNREACH
+#define E_ADDRNOTAVAIL EADDRNOTAVAIL
+#define E_AFNOSUPPORT EAFNOSUPPORT
+#define E_CONNRESET ECONNRESET
+#define E_INTR EINTR
+#endif
+
+struct tgg_socket {
+    struct tgg_socket* next;
+    sock_t fd;
+    int mod;    /* the mod that opened it (tgg_mods_of), -1 if unknown */
+    int family; /* AF_INET6 (IPv4 mapped in) or AF_INET */
+};
+
+static tgg_socket* g_sockets;
+/* Every datagram arrives here first, so one too long for the mod's buffer
+ * is dropped the same way on every system */
+static unsigned char g_rx[65536];
+
+/* ---- Startup, the simulation guard, and the log ---------------------------- */
+
+static int started(void)
+{
+#ifdef _WIN32
+    static int state; /* 0 not yet, 1 started, -1 failed */
+    if (state == 0) {
+        WSADATA wsa;
+        const int err = WSAStartup(MAKEWORD(2, 2), &wsa);
+        state = err == 0 ? 1 : -1;
+        if (err != 0) {
+            fprintf(stderr, "net: Winsock didn't start (error %d)\n", err);
+        }
+    }
+    return state > 0;
+#else
+    return 1;
+#endif
+}
+
+static const char* mod_name(int mod)
+{
+    const char* id = mod >= 0 ? tgg_mods_id(mod) : NULL;
+    return id != NULL ? id : "a mod";
+}
+
+/* Simulation code is refused, and the log says why once */
+static int in_simulation(int mod)
+{
+    static int warned;
+    if (!host_in_logic_frame) {
+        return 0;
+    }
+    if (!warned) {
+        warned = 1;
+        fprintf(stderr,
+                "net: %s used tgg/net.h in simulation code, where it is refused "
+                "(see https://textures.gg/docs/mods/latest/networking)\n",
+                mod_name(mod));
+    }
+    return 1;
+}
+
+static const char* system_words(int err, char* buf, size_t size)
+{
+#ifdef _WIN32
+    const DWORD n = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                                   NULL, (DWORD) err, 0, buf, (DWORD) size, NULL);
+    while (n > 0 && strlen(buf) > 0 &&
+           (buf[strlen(buf) - 1] == '\n' || buf[strlen(buf) - 1] == '\r' ||
+            buf[strlen(buf) - 1] == '.'))
+    {
+        buf[strlen(buf) - 1] = '\0';
+    }
+    if (n == 0) {
+        snprintf(buf, size, "error %d", err);
+    }
+#else
+    snprintf(buf, size, "%s", strerror(err));
+#endif
+    return buf;
+}
+
+/* A system error no code names: logged the first time each one comes, by
+ * what was being done */
+static int system_error(int mod, const char* doing, int err)
+{
+    static int seen[16];
+    static int n_seen;
+    for (int i = 0; i < n_seen; i++) {
+        if (seen[i] == err) {
+            return TGG_NET_ERR_SYSTEM;
+        }
+    }
+    if (n_seen < (int) (sizeof seen / sizeof *seen)) {
+        seen[n_seen++] = err;
+    }
+    char words[256];
+    fprintf(stderr, "net: %s: %s: %s\n", mod_name(mod), doing, system_words(err, words, sizeof words));
+    return TGG_NET_ERR_SYSTEM;
+}
+
+static int valid(const tgg_socket* sock)
+{
+    for (const tgg_socket* s = g_sockets; s != NULL && sock != NULL; s = s->next) {
+        if (s == sock) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* ---- Addresses --------------------------------------------------------------- */
+
+static const unsigned char v4_mapped[12] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF };
+
+/* A system address as the API has it; 0 for a family it doesn't know */
+static int from_sockaddr(const struct sockaddr* sa, tgg_net_addr* out)
+{
+    memset(out, 0, sizeof *out);
+    if (sa->sa_family == AF_INET) {
+        const struct sockaddr_in* in = (const struct sockaddr_in*) sa;
+        out->family = TGG_NET_IPV4;
+        out->port = ntohs(in->sin_port);
+        memcpy(out->ip, &in->sin_addr, 4);
+        return 1;
+    }
+    if (sa->sa_family == AF_INET6) {
+        const struct sockaddr_in6* in6 = (const struct sockaddr_in6*) sa;
+        out->port = ntohs(in6->sin6_port);
+        if (memcmp(&in6->sin6_addr, v4_mapped, sizeof v4_mapped) == 0) {
+            out->family = TGG_NET_IPV4;
+            memcpy(out->ip, (const unsigned char*) &in6->sin6_addr + 12, 4);
+        } else {
+            out->family = TGG_NET_IPV6;
+            memcpy(out->ip, &in6->sin6_addr, 16);
+            out->scope = in6->sin6_scope_id;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+/* An API address for a socket of `family`; its length, or 0 when the socket
+ * can't reach that family */
+static socklen_t to_sockaddr(const tgg_net_addr* a, int family, struct sockaddr_storage* out)
+{
+    memset(out, 0, sizeof *out);
+    if (family == AF_INET6) {
+        struct sockaddr_in6* in6 = (struct sockaddr_in6*) out;
+        in6->sin6_family = AF_INET6;
+        in6->sin6_port = htons(a->port);
+        if (a->family == TGG_NET_IPV4) {
+            memcpy(&in6->sin6_addr, v4_mapped, sizeof v4_mapped);
+            memcpy((unsigned char*) &in6->sin6_addr + 12, a->ip, 4);
+        } else if (a->family == TGG_NET_IPV6) {
+            memcpy(&in6->sin6_addr, a->ip, 16);
+            in6->sin6_scope_id = a->scope;
+        } else {
+            return 0;
+        }
+        return sizeof *in6;
+    }
+    if (a->family != TGG_NET_IPV4) {
+        return 0;
+    }
+    struct sockaddr_in* in = (struct sockaddr_in*) out;
+    in->sin_family = AF_INET;
+    in->sin_port = htons(a->port);
+    memcpy(&in->sin_addr, a->ip, 4);
+    return sizeof *in;
+}
+
+int tgg_net_addr_equal(const tgg_net_addr* a, const tgg_net_addr* b)
+{
+    if (a == NULL || b == NULL || a->family != b->family || a->port != b->port) {
+        return 0;
+    }
+    if (a->family == TGG_NET_IPV4) {
+        return memcmp(a->ip, b->ip, 4) == 0;
+    }
+    return memcmp(a->ip, b->ip, 16) == 0 && a->scope == b->scope;
+}
+
+int tgg_net_addr_format(const tgg_net_addr* addr, char* buf, size_t size)
+{
+    char ip[INET6_ADDRSTRLEN + 16] = "";
+    if (addr != NULL && addr->family == TGG_NET_IPV4) {
+        snprintf(ip, sizeof ip, "%u.%u.%u.%u", addr->ip[0], addr->ip[1], addr->ip[2],
+                 addr->ip[3]);
+    } else if (addr != NULL && addr->family == TGG_NET_IPV6) {
+        /* inet_ntop is the system's: Winsock has it from Vista on */
+        if (inet_ntop(AF_INET6, (void*) addr->ip, ip, INET6_ADDRSTRLEN) == NULL) {
+            ip[0] = '\0';
+        } else if (addr->scope != 0) {
+            const size_t used = strlen(ip);
+            snprintf(ip + used, sizeof ip - used, "%%%u", (unsigned) addr->scope);
+        }
+    }
+    int n;
+    if (addr == NULL || addr->family == 0 || ip[0] == '\0') {
+        n = snprintf(buf, size, "%s", "");
+    } else if (addr->port == 0) {
+        n = snprintf(buf, size, "%s", ip);
+    } else if (addr->family == TGG_NET_IPV6) {
+        n = snprintf(buf, size, "[%s]:%u", ip, (unsigned) addr->port);
+    } else {
+        n = snprintf(buf, size, "%s:%u", ip, (unsigned) addr->port);
+    }
+    return n;
+}
+
+/* Splits "host", "host:port", "[v6]:port" or a bare IPv6 address; the port
+ * is -1 when there's none */
+static int split_host(const char* text, char* host, size_t size, long* port)
+{
+    const char* end;
+    const char* port_text = NULL;
+    *port = -1;
+    if (text[0] == '[') {
+        const char* close = strchr(text, ']');
+        if (close == NULL || (close[1] != '\0' && close[1] != ':')) {
+            return 0;
+        }
+        text++;
+        end = close;
+        port_text = close[1] == ':' ? close + 2 : NULL;
+    } else {
+        const char* colon = strchr(text, ':');
+        if (colon != NULL && strchr(colon + 1, ':') == NULL) {
+            end = colon;
+            port_text = colon + 1;
+        } else {
+            end = text + strlen(text); /* no port, or an IPv6 address */
+        }
+    }
+    const size_t len = (size_t) (end - text);
+    if (len == 0 || len >= size) {
+        return 0;
+    }
+    memcpy(host, text, len);
+    host[len] = '\0';
+    if (port_text != NULL) {
+        char* stop = NULL;
+        if (port_text[0] < '0' || port_text[0] > '9') {
+            return 0;
+        }
+        *port = strtol(port_text, &stop, 10);
+        if (*stop != '\0' || *port > 65535) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int resolve(const char* text, int default_port, tgg_net_addr* out)
+{
+    char host[256];
+    long port;
+    if (text == NULL || out == NULL || default_port < 0 || default_port > 65535 ||
+        !split_host(text, host, sizeof host, &port))
+    {
+        return TGG_NET_ERR_ARG;
+    }
+    if (!started()) {
+        return TGG_NET_ERR_SYSTEM;
+    }
+    struct addrinfo hints;
+    memset(&hints, 0, sizeof hints);
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_DGRAM;
+    hints.ai_flags = AI_NUMERICHOST;
+    struct addrinfo* found = NULL;
+    if (getaddrinfo(host, NULL, &hints, &found) != 0) {
+        hints.ai_flags = 0;
+        found = NULL;
+        if (getaddrinfo(host, NULL, &hints, &found) != 0) {
+            return TGG_NET_ERR_NOT_FOUND;
+        }
+    }
+    const struct addrinfo* pick = NULL;
+    for (const struct addrinfo* a = found; a != NULL; a = a->ai_next) {
+        if (a->ai_family == AF_INET) {
+            pick = a;
+            break;
+        }
+        if (pick == NULL && a->ai_family == AF_INET6) {
+            pick = a;
+        }
+    }
+    const int ok = pick != NULL && from_sockaddr(pick->ai_addr, out);
+    freeaddrinfo(found);
+    if (!ok) {
+        return TGG_NET_ERR_NOT_FOUND;
+    }
+    out->port = (uint16_t) (port >= 0 ? port : default_port);
+    return TGG_NET_OK;
+}
+
+int tgg_net_resolve(const char* host, int default_port, tgg_net_addr* out)
+{
+    if (out != NULL) {
+        memset(out, 0, sizeof *out);
+    }
+    if (in_simulation(-1)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    return resolve(host, default_port, out);
+}
+
+/* ---- Sockets ------------------------------------------------------------------ */
+
+static int set_nonblocking(sock_t fd)
+{
+#ifdef _WIN32
+    u_long on = 1;
+    if (ioctlsocket(fd, FIONBIO, &on) != 0) {
+        return 0;
+    }
+    /* A datagram to a port nobody listens on brings back an ICMP message,
+     * which Winsock otherwise reports on the next receive as a reset, as if
+     * it were the connection a UDP socket doesn't have */
+    BOOL off = FALSE;
+    DWORD unused = 0;
+    WSAIoctl(fd, SIO_UDP_CONNRESET, &off, sizeof off, NULL, 0, &unused, NULL, NULL);
+    return 1;
+#else
+    const int flags = fcntl(fd, F_GETFL);
+    return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+#endif
+}
+
+/* A socket bound to `port` on every address: IPv6 with IPv4 mapped in, or
+ * IPv4 alone where the system has no IPv6 */
+static int open_bound(int port, sock_t* fd_out, int* family_out, int* err_out)
+{
+    sock_t fd = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    if (fd != BAD_SOCK) {
+        int off = 0;
+        if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char*) &off, sizeof off) != 0) {
+            close_sock(fd);
+            fd = BAD_SOCK;
+        }
+    }
+    if (fd != BAD_SOCK) {
+        struct sockaddr_in6 any;
+        memset(&any, 0, sizeof any);
+        any.sin6_family = AF_INET6;
+        any.sin6_port = htons((uint16_t) port); /* the address all zeros: any */
+        if (bind(fd, (const struct sockaddr*) &any, sizeof any) == 0) {
+            *fd_out = fd;
+            *family_out = AF_INET6;
+            return 1;
+        }
+        *err_out = last_error();
+        close_sock(fd);
+        if (*err_out != E_AFNOSUPPORT && *err_out != E_ADDRNOTAVAIL) {
+            return 0;
+        }
+    }
+    fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (fd == BAD_SOCK) {
+        *err_out = last_error();
+        return 0;
+    }
+    struct sockaddr_in any;
+    memset(&any, 0, sizeof any);
+    any.sin_family = AF_INET;
+    any.sin_port = htons((uint16_t) port);
+    any.sin_addr.s_addr = htonl(INADDR_ANY);
+    if (bind(fd, (const struct sockaddr*) &any, sizeof any) != 0) {
+        *err_out = last_error();
+        close_sock(fd);
+        return 0;
+    }
+    *fd_out = fd;
+    *family_out = AF_INET;
+    return 1;
+}
+
+int tgg_net_open_(const void* self, int port, tgg_socket** out)
+{
+    const int mod = tgg_mods_of(self);
+    if (out != NULL) {
+        *out = NULL;
+    }
+    if (in_simulation(mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (out == NULL || port < 0 || port > 65535) {
+        return TGG_NET_ERR_ARG;
+    }
+    int open = 0;
+    for (const tgg_socket* s = g_sockets; s != NULL; s = s->next) {
+        open += s->mod == mod;
+    }
+    if (open >= TGG_NET_MAX_SOCKETS) {
+        fprintf(stderr, "net: %s already has %d sockets open, the most a mod can have\n",
+                mod_name(mod), TGG_NET_MAX_SOCKETS);
+        return TGG_NET_ERR_TOO_MANY;
+    }
+    if (!started()) {
+        return TGG_NET_ERR_SYSTEM;
+    }
+    sock_t fd = BAD_SOCK;
+    int family = 0, err = 0;
+    if (!open_bound(port, &fd, &family, &err)) {
+        if (err == E_ADDRINUSE || err == E_ACCES) {
+            return TGG_NET_ERR_PORT;
+        }
+        return system_error(mod, "opening a socket", err);
+    }
+    if (!set_nonblocking(fd)) {
+        err = last_error();
+        close_sock(fd);
+        return system_error(mod, "making a socket non-blocking", err);
+    }
+    tgg_socket* s = calloc(1, sizeof *s);
+    if (s == NULL) {
+        close_sock(fd);
+        return TGG_NET_ERR_SYSTEM;
+    }
+    s->fd = fd;
+    s->mod = mod;
+    s->family = family;
+    s->next = g_sockets;
+    g_sockets = s;
+    *out = s;
+    return TGG_NET_OK;
+}
+
+static void unlink_socket(tgg_socket* sock)
+{
+    for (tgg_socket** p = &g_sockets; *p != NULL; p = &(*p)->next) {
+        if (*p == sock) {
+            *p = sock->next;
+            close_sock(sock->fd);
+            free(sock);
+            return;
+        }
+    }
+}
+
+void tgg_net_close(tgg_socket* sock)
+{
+    if (sock == NULL || !valid(sock)) {
+        return;
+    }
+    /* Closing takes nothing from the network, so simulation code may too */
+    unlink_socket(sock);
+}
+
+void host_net_close_all(void)
+{
+    while (g_sockets != NULL) {
+        unlink_socket(g_sockets);
+    }
+}
+
+int tgg_net_local_port(const tgg_socket* sock)
+{
+    if (!valid(sock)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    struct sockaddr_storage local;
+    socklen_t len = sizeof local;
+    tgg_net_addr a;
+    if (getsockname(sock->fd, (struct sockaddr*) &local, &len) != 0 ||
+        !from_sockaddr((const struct sockaddr*) &local, &a))
+    {
+        return system_error(sock->mod, "reading a socket's port", last_error());
+    }
+    return a.port;
+}
+
+int tgg_net_send(tgg_socket* sock, const tgg_net_addr* to, const void* data, size_t len)
+{
+    if (!valid(sock)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (to == NULL || (data == NULL && len != 0)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (len > TGG_NET_MAX_DATAGRAM) {
+        return TGG_NET_ERR_TOO_BIG;
+    }
+    if (to->family != TGG_NET_IPV4 && to->family != TGG_NET_IPV6) {
+        return TGG_NET_ERR_ARG;
+    }
+    struct sockaddr_storage sa;
+    const socklen_t sa_len = to_sockaddr(to, sock->family, &sa);
+    if (sa_len == 0) {
+        return TGG_NET_ERR_UNREACHABLE;
+    }
+#ifdef _WIN32
+    const int sent = sendto(sock->fd, (const char*) data, (int) len, 0,
+                            (const struct sockaddr*) &sa, sa_len);
+#else
+    const ssize_t sent = sendto(sock->fd, data, len, 0, (const struct sockaddr*) &sa, sa_len);
+#endif
+    if (sent >= 0) {
+        return TGG_NET_OK;
+    }
+    const int err = last_error();
+    if (err == E_AGAIN || err == E_NOBUFS) {
+        return TGG_NET_ERR_FULL;
+    }
+    if (err == E_MSGSIZE) {
+        return TGG_NET_ERR_TOO_BIG;
+    }
+    if (err == E_NETUNREACH || err == E_HOSTUNREACH || err == E_ADDRNOTAVAIL ||
+        err == E_AFNOSUPPORT)
+    {
+        return TGG_NET_ERR_UNREACHABLE;
+    }
+    return system_error(sock->mod, "sending", err);
+}
+
+int tgg_net_send_to(tgg_socket* sock, const char* host_port, const void* data, size_t len)
+{
+    if (!valid(sock)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    tgg_net_addr to;
+    const int err = resolve(host_port, 0, &to);
+    if (err != TGG_NET_OK) {
+        return err;
+    }
+    if (to.port == 0) {
+        return TGG_NET_ERR_ARG;
+    }
+    return tgg_net_send(sock, &to, data, len);
+}
+
+int tgg_net_recv(tgg_socket* sock, void* buf, size_t cap, tgg_net_addr* from)
+{
+    if (!valid(sock)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (buf == NULL && cap != 0) {
+        return TGG_NET_ERR_ARG;
+    }
+    for (;;) {
+        struct sockaddr_storage sa;
+        socklen_t sa_len = sizeof sa;
+#ifdef _WIN32
+        const int n = recvfrom(sock->fd, (char*) g_rx, (int) sizeof g_rx, 0,
+                               (struct sockaddr*) &sa, &sa_len);
+#else
+        const ssize_t n =
+            recvfrom(sock->fd, g_rx, sizeof g_rx, 0, (struct sockaddr*) &sa, &sa_len);
+#endif
+        if (n < 0) {
+            const int err = last_error();
+            if (err == E_AGAIN) {
+                return TGG_NET_EMPTY;
+            }
+            if (err == E_CONNRESET || err == E_INTR) {
+                continue; /* what an earlier send's ICMP message left, not a datagram */
+            }
+            return system_error(sock->mod, "receiving", err);
+        }
+        tgg_net_addr sender;
+        if (!from_sockaddr((const struct sockaddr*) &sa, &sender)) {
+            continue;
+        }
+        if (from != NULL) {
+            *from = sender;
+        }
+        if ((size_t) n > cap) {
+            return TGG_NET_ERR_TOO_BIG;
+        }
+        if (n > 0) {
+            memcpy(buf, g_rx, (size_t) n);
+        }
+        return (int) n;
+    }
+}
+
+int tgg_net_wait(tgg_socket* sock, int timeout_ms)
+{
+    if (!valid(sock)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (timeout_ms < 0) {
+        timeout_ms = 0;
+    }
+#ifdef _WIN32
+    fd_set readable;
+    FD_ZERO(&readable);
+    FD_SET(sock->fd, &readable);
+    struct timeval tv = { timeout_ms / 1000, (timeout_ms % 1000) * 1000 };
+    const int n = select(0, &readable, NULL, NULL, &tv);
+#else
+    struct pollfd p = { .fd = sock->fd, .events = POLLIN };
+    int n;
+    do {
+        n = poll(&p, 1, timeout_ms);
+    } while (n < 0 && errno == EINTR);
+#endif
+    if (n < 0) {
+        return system_error(sock->mod, "waiting for a datagram", last_error());
+    }
+    return n > 0;
+}
+
+/* ---- This machine ------------------------------------------------------------- */
+
+#ifndef _WIN32
+static int prefix_of(const struct sockaddr* mask)
+{
+    const unsigned char* bytes;
+    size_t n;
+    if (mask == NULL) {
+        return 0;
+    }
+    if (mask->sa_family == AF_INET6) {
+        bytes = (const unsigned char*) &((const struct sockaddr_in6*) mask)->sin6_addr;
+        n = 16;
+    } else {
+        /* An IPv4 netmask, whatever family the system left in it */
+        bytes = (const unsigned char*) &((const struct sockaddr_in*) mask)->sin_addr;
+        n = 4;
+    }
+    int bits = 0;
+    for (size_t i = 0; i < n; i++) {
+        for (int b = 7; b >= 0 && (bytes[i] >> b & 1); b--) {
+            bits++;
+        }
+    }
+    return bits;
+}
+#endif
+
+int tgg_net_interfaces(tgg_net_interface* out, int max)
+{
+    if (in_simulation(-1)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (max < 0 || (out == NULL && max != 0)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (!started()) {
+        return TGG_NET_ERR_SYSTEM;
+    }
+    int count = 0;
+#ifdef _WIN32
+    ULONG size = 16384;
+    IP_ADAPTER_ADDRESSES* list = NULL;
+    ULONG rc = ERROR_BUFFER_OVERFLOW;
+    for (int tries = 0; tries < 3 && rc == ERROR_BUFFER_OVERFLOW; tries++) {
+        free(list);
+        list = malloc(size);
+        if (list == NULL) {
+            return TGG_NET_ERR_SYSTEM;
+        }
+        rc = GetAdaptersAddresses(AF_UNSPEC,
+                                  GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST |
+                                      GAA_FLAG_SKIP_DNS_SERVER,
+                                  NULL, list, &size);
+    }
+    if (rc != NO_ERROR) {
+        free(list);
+        return system_error(-1, "listing this machine's addresses", (int) rc);
+    }
+    for (const IP_ADAPTER_ADDRESSES* a = list; a != NULL; a = a->Next) {
+        if (a->OperStatus != IfOperStatusUp) {
+            continue;
+        }
+        for (const IP_ADAPTER_UNICAST_ADDRESS* u = a->FirstUnicastAddress; u != NULL;
+             u = u->Next)
+        {
+            tgg_net_interface e;
+            memset(&e, 0, sizeof e);
+            if (!from_sockaddr(u->Address.lpSockaddr, &e.addr)) {
+                continue;
+            }
+            e.addr.port = 0;
+            if (WideCharToMultiByte(CP_UTF8, 0, a->FriendlyName, -1, e.name, sizeof e.name,
+                                    NULL, NULL) <= 0)
+            {
+                snprintf(e.name, sizeof e.name, "%s", a->AdapterName);
+            }
+            e.prefix = u->OnLinkPrefixLength;
+            e.flags = a->IfType == IF_TYPE_SOFTWARE_LOOPBACK ? TGG_NET_IF_LOOPBACK : 0;
+            if (count < max) {
+                out[count] = e;
+            }
+            count++;
+        }
+    }
+    free(list);
+#else
+    struct ifaddrs* list = NULL;
+    if (getifaddrs(&list) != 0) {
+        return system_error(-1, "listing this machine's addresses", errno);
+    }
+    for (const struct ifaddrs* i = list; i != NULL; i = i->ifa_next) {
+        if (i->ifa_addr == NULL || !(i->ifa_flags & IFF_UP)) {
+            continue;
+        }
+        tgg_net_interface e;
+        memset(&e, 0, sizeof e);
+        if (!from_sockaddr(i->ifa_addr, &e.addr)) {
+            continue;
+        }
+        e.addr.port = 0;
+        snprintf(e.name, sizeof e.name, "%s", i->ifa_name != NULL ? i->ifa_name : "");
+        e.prefix = prefix_of(i->ifa_netmask);
+        e.flags = (i->ifa_flags & IFF_LOOPBACK) ? TGG_NET_IF_LOOPBACK : 0;
+        if (count < max) {
+            out[count] = e;
+        }
+        count++;
+    }
+    freeifaddrs(list);
+#endif
+    return count;
+}
+
+const char* tgg_net_host_name(void)
+{
+    static char name[256];
+    if (in_simulation(-1) || !started()) {
+        return "";
+    }
+    if (gethostname(name, sizeof name) != 0) {
+        name[0] = '\0';
+    }
+    name[sizeof name - 1] = '\0';
+    char* dot = strchr(name, '.');
+    if (dot != NULL) {
+        *dot = '\0';
+    }
+    return name;
+}
+
+double tgg_net_time_ms(void)
+{
+    if (in_simulation(-1)) {
+        return 0;
+    }
+#ifdef _WIN32
+    static LARGE_INTEGER freq;
+    if (freq.QuadPart == 0) {
+        QueryPerformanceFrequency(&freq);
+    }
+    LARGE_INTEGER now;
+    QueryPerformanceCounter(&now);
+    return (double) now.QuadPart * 1000.0 / (double) freq.QuadPart;
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double) ts.tv_sec * 1000.0 + (double) ts.tv_nsec / 1e6;
+#endif
+}
+
+const char* tgg_net_error(int code)
+{
+    switch (code) {
+    case TGG_NET_OK:
+        return "no error";
+    case TGG_NET_EMPTY:
+        return "nothing waiting";
+    case TGG_NET_ERR_ARG:
+        return "not a usable socket, port or address";
+    case TGG_NET_ERR_NOT_FOUND:
+        return "no such host";
+    case TGG_NET_ERR_PORT:
+        return "the port is in use or not allowed";
+    case TGG_NET_ERR_TOO_MANY:
+        return "too many sockets open";
+    case TGG_NET_ERR_SIMULATION:
+        return "not allowed in simulation code";
+    case TGG_NET_ERR_UNREACHABLE:
+        return "no way to that address from this machine";
+    case TGG_NET_ERR_TOO_BIG:
+        return "the datagram is too big";
+    case TGG_NET_ERR_FULL:
+        return "the send queue is full";
+    case TGG_NET_ERR_SYSTEM:
+        return "the system refused (see the log)";
+    default:
+        return "unknown error";
+    }
+}

@@ -858,7 +858,7 @@ static void finish(void)
     fprintf(stderr, "replay: %s\n", rp.frames_differing == 0 ? "MATCH" : "DIFFERS");
     host_rollback_report();
     fflush(stderr);
-    tgg_emit_quit();
+    host_quit();
     fflush(stderr);
     _exit(rp.frames_differing == 0 ? 0 : 1);
 }

@@ -282,6 +282,7 @@ add_executable(tgg-melee
     host/dol.c
     host/input_script.c
     host/main.c
+    host/net.c
     host/parallel.c
     host/pads.c
     host/paths.c
@@ -303,6 +304,8 @@ add_executable(tgg-melee
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 if(WIN32)
     target_sources(tgg-melee PRIVATE host/platform_win32.c)
+    # Winsock and the adapter list, for tgg/net.h (host/net.c)
+    target_link_libraries(tgg-melee PRIVATE ws2_32 iphlpapi)
 else()
     target_sources(tgg-melee PRIVATE host/platform_posix.c)
 endif()
@@ -421,7 +424,10 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down
         tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown
         tgg_screen_play_match tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix
-        tgg_slippi_folders tgg_data_dir tgg_setting_store_)
+        tgg_slippi_folders tgg_data_dir tgg_setting_store_ tgg_net_open_ tgg_net_close
+        tgg_net_local_port tgg_net_send tgg_net_send_to tgg_net_recv tgg_net_wait tgg_net_resolve
+        tgg_net_addr_format tgg_net_addr_equal tgg_net_interfaces tgg_net_host_name
+        tgg_net_time_ms tgg_net_error)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)
@@ -457,3 +463,11 @@ install(FILES ${TGG_DATA_FILES} DESTINATION bin)
 add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
 target_link_libraries(sdk-mtx-test PRIVATE aurora::mtx)
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
+
+# tgg/net.h on this system's sockets
+add_executable(net-test host/tests/net.c host/net.c)
+target_include_directories(net-test PRIVATE host mods/include mods/src)
+if(WIN32)
+    target_link_libraries(net-test PRIVATE ws2_32 iphlpapi)
+endif()
+add_test(NAME net COMMAND net-test)

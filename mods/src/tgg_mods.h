@@ -100,6 +100,8 @@ typedef void tgg_mods_record_fn(int mod, const char* symbol, const void* fn, voi
 void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user);
 /* The index of the mod with this id, or -1 */
 int tgg_mods_index(const char* id);
+/* The loaded mod whose library holds `addr` (a mod's tgg_self_), or -1 */
+int tgg_mods_of(const void* addr);
 /* The mod's name from its manifest, or its id */
 const char* tgg_mods_name(int mod);
 
