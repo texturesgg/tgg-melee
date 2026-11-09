@@ -62,6 +62,39 @@ int tgg_slippi_folders(const char** out, int max);
  * '/'. */
 const char* tgg_data_dir(void);
 
+/**
+ * Add the file at `host_path`, anywhere on this machine, to the game's disc
+ * as a new file, and write its disc path to `out` (`cap` bytes; 64 is
+ * enough): "/added/<16 hex digits>.dat", named by its contents, so
+ * adding a file twice gives the same path. Archives convert as a mod's own
+ * files do, with the same cache. `like` is the disc file it stands in for
+ * ("PlFxOr.dat"), or NULL: a costume is compared with that one to find out
+ * whether it only changes looks (tgg_file_looks_only). Only from TGG_INIT.
+ * Returns 0, or -1 when the file can't be read or doesn't convert (the log
+ * says why). Files added this way aren't part of the mod-set id: what they
+ * change is decided where the game loads them (the costume_file event).
+ * See https://textures.gg/docs/mods/latest/files#adding-files
+ */
+int tgg_files_add(const char* host_path, const char* like, char* out, int cap);
+
+/**
+ * Serve the file at `host_path` in place of the disc's `disc_path`, for the
+ * files that never affect a match: the menus and the trophy gallery
+ * (`MnSlChr.usd`, `TyMario.dat`). A later call or mod wins, as with
+ * `files/`. Only from TGG_INIT. Returns 0, or -1 for another path or a file
+ * that can't be read or doesn't convert.
+ * See https://textures.gg/docs/mods/latest/files#adding-files
+ */
+int tgg_files_replace(const char* disc_path, const char* host_path);
+
+/**
+ * Whether the disc file `disc_path` changes nothing but looks: 1 for the
+ * disc's own files, menu and trophy files, and costumes whose joint tree
+ * matches the disc's (see files-and-assets#files-and-netplay in the docs);
+ * 0 for anything else the game knows; -1 for a path it doesn't.
+ */
+int tgg_file_looks_only(const char* disc_path);
+
 #ifdef __cplusplus
 }
 #endif

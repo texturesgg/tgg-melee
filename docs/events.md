@@ -52,6 +52,7 @@ parameters, and the `tgg_*` structs.
 | [`fighter_check`](#fighter_check) | sim | `Fighter_GObj* gobj, tgg_check* check` | pass or fail |
 | [`fighter_damage`](#fighter_damage) | sim | `Fighter_GObj* gobj, tgg_damage* dmg` | damage |
 | [`fighter_damaged`](#fighter_damaged) | sim | `Fighter_GObj* gobj, const tgg_damage* dmg` | |
+| [`costume_file`](#costume_file) | present | `tgg_costume_file* costume` | the file a costume loads from |
 
 The `Fighter_GObj*` is the fighter's game object. `GET_FIGHTER(gobj)` (from
 `melee/ft/inlines.h`) gets its `Fighter` struct (`melee/ft/types.h`).
@@ -272,6 +273,21 @@ isn't from a hit.
 
 After the damage was added, with what was added. The fighter's percent already includes
 it.
+
+### costume_file
+
+A fighter costume is about to load from the disc: before a match, or when a fighter is
+picked. `costume->kind` and `costume->costume` say which (`FighterKind`, and 0 for the
+default color), `costume->disc_file` is the disc's file (`"PlFxOr.dat"`), and
+`costume->file` is what loads. Set it to another disc path, usually one
+[`tgg_files_add`](files.md#adding-files) gave you, and that file loads instead. It has to
+hold the same roots as the disc's file, which a skin for that costume does. The string has
+to outlive the event.
+
+While rollback is on (netplay), the game only takes a file that changes nothing but looks
+(`tgg_file_looks_only`). For any other it loads the disc's and logs why, so a skin never
+changes who someone can play. The game keeps a loaded costume until the scene changes, so a
+choice made for one match holds for that match.
 
 ## Missing an event?
 

@@ -34,3 +34,43 @@ Paths are UTF-8 on every system. On Windows, `/` and `\` both work between folde
 
 What's in a folder differs from one machine to the next, so use these from presentation code
 (a [screen](screens.md), the `frame` event) and keep what they find out of the simulation.
+
+## Adding files
+
+A mod's own game files go in its `files/` and `assets/` folders. A mod that loads files the
+player keeps somewhere else, like a skin loader reading the player's skin library, adds them
+while it starts, in `TGG_INIT`:
+
+```c
+#include "tgg/files.h"
+
+static char red[64];
+
+static void start(void)
+{
+    if (tgg_files_add("/home/me/skins/PlFxOr-red.dat", "PlFxOr.dat", red, sizeof red) == 0) {
+        /* red is "/added/<16 hex digits>.dat" */
+    }
+}
+TGG_INIT(start);
+```
+
+- `tgg_files_add(host_path, like, out, cap)` puts the file on the game's disc at
+  `/added/<16 hex digits><extension>`, named by its contents. Archives convert as a
+  mod's own files do, with the same cache. `like` is the disc file it stands in for, or
+  `NULL`: a costume is compared with that one, as a costume in `files/` is. Load it in its
+  place with the [`costume_file`](events.md#costume_file) event.
+- `tgg_files_replace(disc_path, host_path)` serves a file in place of a menu or trophy file
+  (`MnSlChr.usd`, `TyMario.dat`), the files that never reach a match. A later call or mod
+  wins. Other paths are refused.
+- `tgg_file_looks_only(disc_path)` says whether a file changes nothing but looks: 1 for the
+  disc's own files, menu and trophy files, and costumes that only change looks; 0 for any
+  other; -1 for a path the game doesn't know.
+
+Files added this way aren't part of the mod-set id. What they change is decided where the
+game loads them: in a netplay game, the costume_file event only takes a costume that changes
+nothing but looks.
+
+To find out from outside the game whether a costume only changes looks, run
+`tgg-melee --check-costume PlFxOr.dat skin.dat <disc image>`. It prints `looks only`,
+`counts: <what differs>` or `not a costume`.

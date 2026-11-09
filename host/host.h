@@ -247,6 +247,10 @@ void host_main_menu_top(void);
  * libraries and patches their hooks, registers their files with the disc
  * and runs their init functions. Must run before the game reads the disc. */
 void host_mods_load(const TggConvert* ctx);
+/* The file the game loads for fighter `kind`'s costume `costume`, whose
+ * disc file is `disc_file`: the costume_file event's answer, or the disc's
+ * while rollback is on and the answer changes more than looks. */
+const char* host_costume_file(int kind, int costume, const char* disc_file);
 
 /* state.c */
 /* A saved copy of the simulation's state (state.c lists what it holds). */
