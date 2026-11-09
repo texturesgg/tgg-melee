@@ -34,6 +34,9 @@
 #include "host.h"
 #include "convert/tgg_convert.h"
 #include "tgg_mods.h"
+#include "tgg/emit.h"
+#include "tgg/files.h"
+#include <dolphin/dvd.h>
 
 typedef struct Entry {
     char* disc_path;    /* where the game sees it */
@@ -57,6 +60,9 @@ typedef struct Entry {
      * disc's file */
     bool costume_free;
     char costume_why[160];
+    /* For a file added with tgg_files_add: the disc file its costume check
+     * compares with, or NULL */
+    char* like_path;
 } Entry;
 
 typedef struct Scan {
@@ -380,7 +386,7 @@ static void check_costume(size_t k, void* user)
     Job* job = user;
     Entry* e = &job->entries[job->index[k]];
     size_t vanilla_size;
-    uint8_t* vanilla = host_disc_read(e->disc_path, &vanilla_size);
+    uint8_t* vanilla = host_disc_read(e->like_path != NULL ? e->like_path : e->disc_path, &vanilla_size);
     uint8_t* modded = read_host_file(e->host_path, e->size);
     if (vanilla != NULL && modded != NULL) {
         char why[sizeof(e->costume_why)] = "layout";
@@ -456,6 +462,237 @@ static void prune_cache(const char* dir, const char* suffix)
         }
     }
     closedir(d);
+}
+
+/* ---- Files mods add while they start (tgg/files.h) ---------------------------
+ * tgg_files_add puts a file from anywhere on this machine on the disc, named by
+ * its contents; tgg_files_replace serves one in place of a menu or trophy file.
+ * Both convert and check the file as a mod's own, and the whole overlay is
+ * registered again with it. Neither enters the mod-set id: an added costume
+ * only reaches a match through the costume_file event, which keeps it out of
+ * netplay unless it changes nothing but looks. */
+
+typedef struct Added {
+    const TggConvert* ctx;
+    char* cache_dir;
+    char suffix[64];
+    AuroraOverlayFile* files; /* the whole overlay */
+    size_t count;
+    size_t cap;
+    Entry** entries; /* each file added, for tgg_file_looks_only */
+    size_t n_entries;
+    size_t cap_entries;
+    bool open; /* while the mods' TGG_INIT runs */
+} Added;
+
+static Added added;
+
+static Entry* added_entry(const char* disc_path)
+{
+    for (size_t i = added.n_entries; i > 0; i--) {
+        if (strcasecmp(added.entries[i - 1]->disc_path, disc_path) == 0) {
+            return added.entries[i - 1];
+        }
+    }
+    return NULL;
+}
+
+/* Convert, and for a costume check, the file at host_path as disc_path;
+ * NULL with the log saying why */
+static Entry* add_file(const char* host_path, const char* disc_path,
+                       const char* convert_name, const char* like_path,
+                       bool asset)
+{
+    struct stat st;
+    if (stat(host_path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        printf("mods: %s: can't read the file\n", host_path);
+        return NULL;
+    }
+    Entry* e = calloc(1, sizeof *e);
+    e->disc_path = strdup(disc_path);
+    e->host_path = strdup(host_path);
+    e->convert_name = strdup(convert_name);
+    e->label = strdup(host_path);
+    e->like_path = like_path != NULL ? strdup(like_path) : NULL;
+    e->size = (size_t) st.st_size;
+    e->asset = asset;
+    e->convertible = tgg_convert_is_archive_name(e->convert_name);
+    size_t zero = 0;
+    Job job = { added.ctx, e, &zero, added.cache_dir, added.suffix };
+    if (e->convertible) {
+        convert_entry(0, &job);
+        if (e->ok && host_archives_map(added.ctx, e->cache_path) != HOST_PACK_OK) {
+            snprintf(e->error, sizeof(e->error), "can't read the converted archives");
+            e->ok = false;
+        }
+    } else {
+        e->ok = true;
+    }
+    if (!e->ok) {
+        printf("mods: %s: didn't convert: %s\n", host_path, e->error);
+        return NULL; /* kept: it's small, and this is rare */
+    }
+    if (e->warning[0] != '\0') {
+        printf("mods: %s: %s (see %s/files-and-assets#dat-files)\n", e->label, e->warning,
+               tgg_game_docs_url);
+    }
+    if (like_path != NULL && is_costume_candidate(like_path)) {
+        check_costume(0, &job);
+    }
+    if (added.n_entries == added.cap_entries) {
+        added.cap_entries = added.cap_entries != 0 ? added.cap_entries * 2 : 16;
+        added.entries = realloc(added.entries, added.cap_entries * sizeof(*added.entries));
+    }
+    added.entries[added.n_entries++] = e;
+    return e;
+}
+
+/* Serve e at its disc path, in place of whatever had it, and register the
+ * overlay again */
+static void overlay_put(const Entry* e)
+{
+    size_t at = added.count;
+    for (size_t i = 0; i < added.count; i++) {
+        if (strcasecmp(added.files[i].fileName, e->disc_path) == 0) {
+            at = i;
+            break;
+        }
+    }
+    if (at == added.count) {
+        if (added.count == added.cap) {
+            added.cap = added.cap != 0 ? added.cap * 2 : 16;
+            added.files = realloc(added.files, added.cap * sizeof(*added.files));
+        }
+        added.count++;
+    }
+    added.files[at] = (AuroraOverlayFile) {
+        .fileName = e->disc_path,
+        .userData = e->host_path,
+        .size = e->size,
+    };
+    aurora_dvd_overlay_files(added.files, added.count, NULL);
+}
+
+static bool adding(const char* what)
+{
+    if (!added.open) {
+        printf("mods: %s only works in TGG_INIT\n", what);
+    }
+    return added.open;
+}
+
+int tgg_files_add(const char* host_path, const char* like, char* out, int cap)
+{
+    if (!adding("tgg_files_add") || host_path == NULL || out == NULL || cap <= 0) {
+        return -1;
+    }
+    struct stat st;
+    uint8_t* bytes = NULL;
+    if (stat(host_path, &st) == 0 && S_ISREG(st.st_mode)) {
+        bytes = read_host_file(host_path, (size_t) st.st_size);
+    }
+    if (bytes == NULL) {
+        printf("mods: %s: can't read the file\n", host_path);
+        return -1;
+    }
+    char sha[65];
+    tgg_sha256_hex(bytes, (size_t) st.st_size, sha);
+    free(bytes);
+    /* The extension is the file's own, lowercase, which is how the port knows
+     * an archive */
+    const char* base = strrchr(host_path, '/');
+    base = base != NULL ? base + 1 : host_path;
+    const char* dot = strrchr(base, '.');
+    char ext[16] = "";
+    for (size_t i = 0; dot != NULL && dot[i] != '\0' && i + 1 < sizeof ext; i++) {
+        ext[i] = (char) tolower((unsigned char) dot[i]);
+    }
+    /* The game keeps file names in 32 bytes (lbFileGetFullName) */
+    char disc_path[32];
+    if (snprintf(disc_path, sizeof disc_path, "/added/%.16s%s", sha, ext) >= (int) sizeof disc_path) {
+        printf("mods: %s: an extension that long doesn't fit the game's file names\n", host_path);
+        return -1;
+    }
+    if (snprintf(out, (size_t) cap, "%s", disc_path) >= cap) {
+        return -1;
+    }
+    if (added_entry(disc_path) != NULL) {
+        return 0;
+    }
+    char like_path[128] = "";
+    if (like != NULL) {
+        snprintf(like_path, sizeof like_path, "%s%s", like[0] == '/' ? "" : "/", like);
+    }
+    /* A costume converts under the name of the one it stands in for, whose
+     * roots it holds */
+    Entry* e = add_file(host_path, disc_path, like != NULL ? like_path + 1 : base,
+                        like != NULL ? like_path : NULL, true);
+    if (e == NULL) {
+        return -1;
+    }
+    overlay_put(e);
+    if (e->like_path != NULL && is_costume_candidate(e->like_path)) {
+        printf("mods: added %s as %s, for %s (%s)\n", host_path, disc_path, like_path + 1,
+               e->costume_free ? "looks only" : e->costume_why[0] != '\0' ? e->costume_why
+                                                                         : "not checked");
+    } else {
+        printf("mods: added %s as %s\n", host_path, disc_path);
+    }
+    return 0;
+}
+
+int tgg_files_replace(const char* disc_path, const char* host_path)
+{
+    if (!adding("tgg_files_replace") || disc_path == NULL || host_path == NULL) {
+        return -1;
+    }
+    char path[128];
+    snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
+    if (!is_free_path(path) || DVDConvertPathToEntrynum(path) < 0) {
+        printf("mods: tgg_files_replace: %s isn't a menu or trophy file on the disc\n", path);
+        return -1;
+    }
+    Entry* e = add_file(host_path, path, path + 1, NULL, false);
+    if (e == NULL) {
+        return -1;
+    }
+    overlay_put(e);
+    printf("mods: %s now comes from %s\n", path, host_path);
+    return 0;
+}
+
+int tgg_file_looks_only(const char* disc_path)
+{
+    if (disc_path == NULL) {
+        return -1;
+    }
+    char path[128];
+    snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
+    const Entry* e = added_entry(path);
+    if (e != NULL) {
+        return is_free_path(e->disc_path) || e->costume_free ? 1 : 0;
+    }
+    for (size_t i = 0; i < added.count; i++) {
+        if (strcasecmp(added.files[i].fileName, path) == 0) {
+            return is_free_path(path) ? 1 : 0; /* a mod's files/ */
+        }
+    }
+    return DVDConvertPathToEntrynum(path) >= 0 ? 1 : -1;
+}
+
+const char* host_costume_file(int kind, int costume, const char* disc_file)
+{
+    tgg_costume_file c = { kind, costume, disc_file, disc_file };
+    tgg_emit_costume_file(&c);
+    if (c.file == NULL || strcmp(c.file, disc_file) == 0) {
+        return disc_file;
+    }
+    if (host_rollback_enabled() && tgg_file_looks_only(c.file) != 1) {
+        printf("mods: %s stays the disc's while rollback is on: %s changes more than "
+               "looks\n", disc_file, c.file);
+        return disc_file;
+    }
+    return c.file;
 }
 
 void host_mods_load(const TggConvert* ctx)
@@ -672,14 +909,14 @@ void host_mods_load(const TggConvert* ctx)
             tgg_mods_add_counted_file(e->disc_path, e->sha256);
         }
     }
+    const AuroraOverlayCallbacks callbacks = {
+        .open = overlay_open,
+        .close = overlay_close,
+        .read = overlay_read,
+        .seek = overlay_seek,
+    };
+    aurora_dvd_overlay_callbacks(&callbacks);
     if (registered != 0) {
-        const AuroraOverlayCallbacks callbacks = {
-            .open = overlay_open,
-            .close = overlay_close,
-            .read = overlay_read,
-            .seek = overlay_seek,
-        };
-        aurora_dvd_overlay_callbacks(&callbacks);
         aurora_dvd_overlay_files(files, registered, NULL);
     }
     prune_cache(cache_dir, suffix);
@@ -687,9 +924,7 @@ void host_mods_load(const TggConvert* ctx)
            "%zu left out, %.2f s\n",
            accepted, mod_count, registered, converted, failed,
            elapsed(&start));
-    free(files);
     free(index);
-    free(cache_dir);
     for (size_t i = 0; i < disc_count; i++) {
         free(disc[i].path);
     }
@@ -697,6 +932,16 @@ void host_mods_load(const TggConvert* ctx)
     /* The entries stay allocated: the overlay's open callback reads
      * their host paths for as long as the game runs */
 
+    /* What tgg_files_add and tgg_files_replace add to while mods start */
+    added.ctx = ctx;
+    added.cache_dir = cache_dir;
+    snprintf(added.suffix, sizeof added.suffix, "%s", suffix);
+    added.files = files;
+    added.count = registered;
+    added.cap = scan.count + 1;
+
     tgg_mods_settings_load(host_settings_path());
+    added.open = true;
     tgg_mods_init();
+    added.open = false;
 }

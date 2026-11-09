@@ -427,7 +427,8 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down
         tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown
         tgg_screen_play_match tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix
-        tgg_slippi_folders tgg_data_dir tgg_setting_store_ tgg_net_open_ tgg_net_close
+        tgg_slippi_folders tgg_data_dir tgg_files_add tgg_files_replace tgg_file_looks_only
+        tgg_setting_store_ tgg_net_open_ tgg_net_close
         tgg_net_local_port tgg_net_send tgg_net_send_to tgg_net_recv tgg_net_wait tgg_net_resolve
         tgg_net_addr_format tgg_net_addr_equal tgg_net_interfaces tgg_net_host_name
         tgg_net_time_ms tgg_net_error)

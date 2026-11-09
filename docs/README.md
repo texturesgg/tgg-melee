@@ -15,7 +15,7 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Drawing](drawing.md): rectangles, text in the game's font and its pictures, over any scene
 - [The viewer's input](input.md): the controllers and keyboard of the person playing, for menus and controls
 - [Settings](settings.md): values the player picks, saved and shown on the Mods page
-- [The player's files](files.md): listing folders, where Slippi keeps replays
+- [The player's files](files.md): listing folders, where Slippi keeps replays, adding files from outside the mod
 - [Restarting into a replay's mods](restart.md): play a replay with the exact mods it was played with
 - [Networking](networking.md): UDP sockets, looking up addresses, this machine's addresses
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion

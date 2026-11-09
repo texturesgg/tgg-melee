@@ -86,6 +86,57 @@ static void log_message(AuroraLogLevel level, const char* module,
     }
 }
 
+/* --check-costume: whether `file` in place of the disc's costume `name`
+ * changes only looks, as the game decides when it loads one. Prints one line:
+ * "looks only", "counts: <what differs>" or "not a costume"; exits 0, 2 and
+ * 3 for them, and 1 when a file can't be read. */
+static int check_costume(const char* name, const char* file)
+{
+    char disc_path[256];
+    snprintf(disc_path, sizeof disc_path, "%s%s", name[0] == '/' ? "" : "/", name);
+    size_t vanilla_size = 0;
+    uint8_t* vanilla = host_disc_read(disc_path, &vanilla_size);
+    if (vanilla == NULL) {
+        fprintf(stderr, "tgg-melee: the disc has no %s\n", disc_path);
+        return 1;
+    }
+    FILE* f = fopen(file, "rb");
+    uint8_t* modded = NULL;
+    long size = -1;
+    if (f != NULL && fseek(f, 0, SEEK_END) == 0 && (size = ftell(f)) >= 0 &&
+        fseek(f, 0, SEEK_SET) == 0)
+    {
+        modded = malloc(size != 0 ? (size_t) size : 1);
+        if (modded != NULL && fread(modded, 1, (size_t) size, f) != (size_t) size) {
+            free(modded);
+            modded = NULL;
+        }
+    }
+    if (f != NULL) {
+        fclose(f);
+    }
+    if (modded == NULL) {
+        fprintf(stderr, "tgg-melee: can't read %s\n", file);
+        free(vanilla);
+        return 1;
+    }
+    char why[160] = "layout";
+    const int verdict =
+        tgg_costume_check(vanilla, vanilla_size, modded, (size_t) size, why, sizeof why);
+    free(vanilla);
+    free(modded);
+    if (verdict > 0) {
+        printf("looks only\n");
+        return 0;
+    }
+    if (verdict == 0) {
+        printf("counts: costume changes %s's %s\n", disc_path + 1, why);
+        return 2;
+    }
+    printf("not a costume\n");
+    return 3;
+}
+
 /* Makes sure the pack of the disc's converted archives is there and made by
  * this converter, building it from the disc if not */
 static bool vanilla_pack(const TggConvert* ctx, bool rebuild)
@@ -134,8 +185,12 @@ int main(int argc, char* argv[])
     host_restart_args(argc, argv);
 
     /* --build-pack: make the pack of converted archives and exit. A pack
-     * that is current is made again. --version: say which build this is. */
+     * that is current is made again. --version: say which build this is.
+     * --check-costume <disc file> <file>: say whether <file>, in place of the
+     * disc's costume, changes only looks, and exit. */
     bool build_only = false;
+    const char* check_name = NULL;
+    const char* check_file = NULL;
     const char* iso = getenv("TGG_MELEE_ISO");
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--version") == 0) {
@@ -145,6 +200,10 @@ int main(int argc, char* argv[])
         }
         if (strcmp(argv[i], "--build-pack") == 0) {
             build_only = true;
+        } else if (strcmp(argv[i], "--check-costume") == 0 && i + 2 < argc) {
+            check_name = argv[++i];
+            check_file = argv[++i];
+            build_only = true;
         } else if (argv[i][0] != '-') {
             iso = argv[i];
         }
@@ -152,6 +211,7 @@ int main(int argc, char* argv[])
     if (iso == NULL) {
         fprintf(stderr,
                 "usage: tgg-melee [--build-pack] <Melee NTSC 1.02 disc image>\n"
+                "       tgg-melee --check-costume <disc file> <file> <disc image>\n"
                 "       tgg-melee --version\n");
         return 1;
     }
@@ -198,6 +258,9 @@ int main(int argc, char* argv[])
     if (!aurora_dvd_open(iso)) {
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);
         return 1;
+    }
+    if (check_name != NULL) {
+        return check_costume(check_name, check_file);
     }
     if (!vanilla_pack(convert, build_only)) {
         return 1;

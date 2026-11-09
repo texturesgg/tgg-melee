@@ -152,6 +152,23 @@ typedef struct tgg_advance {
     int hold;
 } tgg_advance;
 
+/**
+ * A fighter costume the game is about to load, as the costume_file event
+ * passes it. See https://textures.gg/docs/mods/latest/events#costume_file
+ */
+typedef struct tgg_costume_file {
+    /** The fighter (FighterKind) and its costume index (0 is the default). */
+    int kind;
+    int costume;
+    /** The disc's file for it: "PlFxOr.dat". */
+    const char* disc_file;
+    /** The file the game loads: disc_file, or another disc path a subscriber
+     * names (one tgg_files_add gave), which has to hold the same roots. Each
+     * subscriber sees the previous one's choice. The string must outlive the
+     * load. */
+    const char* file;
+} tgg_costume_file;
+
 /** Every event: its phase, name, parameters and arguments, for the port's
  * emitters and checks. The events are documented on their tgg_event_<name>_fn
  * types and in the docs.
@@ -202,7 +219,10 @@ typedef struct tgg_advance {
      * the game ignores (while the fighter can't take it) isn't reported. */  \
     X(SIM, fighter_damage, (Fighter_GObj* gobj, tgg_damage* dmg), (gobj, dmg))  \
     /* After that damage was added, with what was added. */                    \
-    X(SIM, fighter_damaged, (Fighter_GObj* gobj, const tgg_damage* dmg), (gobj, dmg))
+    X(SIM, fighter_damaged, (Fighter_GObj* gobj, const tgg_damage* dmg), (gobj, dmg)) \
+    /* A fighter costume is about to load from the disc: another file may be \
+     * named in its place. */                                                 \
+    X(PRESENT, costume_file, (tgg_costume_file* costume), (costume))
 
 /*
  * One documented type per event: what TGG_ON checks a subscriber against, in
@@ -314,6 +334,16 @@ typedef void tgg_event_fighter_damage_fn(Fighter_GObj* gobj, tgg_damage* dmg);
 /** Event `fighter_damaged` (SIM): after that damage was added, with what was
  * added (read only). See https://textures.gg/docs/mods/latest/events#fighter_damaged */
 typedef void tgg_event_fighter_damaged_fn(Fighter_GObj* gobj, const tgg_damage* dmg);
+
+/** Event `costume_file` (PRESENT): a fighter costume is about to load, before
+ * a match or when a fighter is picked. Name another file in `costume->file`
+ * to load it instead, such as a skin added with tgg_files_add. While
+ * rollback is on (netplay) the game only takes a file that changes nothing
+ * but looks (tgg_file_looks_only); for any other it loads the disc's and
+ * logs why, so a skin never changes who a player can play. The game keeps a
+ * loaded costume until the scene changes.
+ * See https://textures.gg/docs/mods/latest/events#costume_file */
+typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
 
 #define TGG_EVENT_TYPE_(phase, name, params, args)                              \
     _Static_assert(__builtin_types_compatible_p(tgg_event_##name##_fn, void params), \

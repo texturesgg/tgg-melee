@@ -1,5 +1,13 @@
 #include "ftdata.h"
 
+#ifdef TARGET_PC
+#include <host.h>
+// The costume file a mod names in its place (the costume_file event)
+#define FT_COSTUME_FILE(kind, costume, name) host_costume_file(kind, costume, name)
+#else
+#define FT_COSTUME_FILE(kind, costume, name) name
+#endif
+
 #include <Runtime/platform.h>
 
 #include <sysdolphin/baselib/forward.h>
@@ -1613,14 +1621,14 @@ void ftData_80085820(FighterKind kind, int costume_id)
         if (ftData_803C2360[kind][costume_id].matanim_joint_name != NULL) {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                ftData_803C2360[kind][costume_id].dat_filename,
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
                 &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
                 &temp_r5->x4,
                 ftData_803C2360[kind][costume_id].matanim_joint_name, 0);
         } else {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                ftData_803C2360[kind][costume_id].dat_filename,
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
                 &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
                 0, ftData_803C2360[kind][costume_id].matanim_joint_name);
             CostumeListsForeachCharacter[kind].costume_list[costume_id].x4 =
@@ -1637,14 +1645,14 @@ void ftData_800858E4(FighterKind kind, int costume_id)
         if (ftData_803C2360[kind][costume_id].matanim_joint_name != NULL) {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                ftData_803C2360[kind][costume_id].dat_filename,
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
                 &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
                 &temp_r5->x4,
                 ftData_803C2360[kind][costume_id].matanim_joint_name, 0);
         } else {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                ftData_803C2360[kind][costume_id].dat_filename,
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
                 &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
                 0, ftData_803C2360[kind][costume_id].matanim_joint_name);
             CostumeListsForeachCharacter[kind].costume_list[costume_id].x4 =
