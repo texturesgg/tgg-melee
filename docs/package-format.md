@@ -269,6 +269,7 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `exports`, `imports` | packer | read from the library |
 | `state` | packer | total bytes of the library's kind 9 records; absent when 0 |
 | `files` | packer | the mod's files, sorted by path: `{"path": "PlMrNr.dat", "size": 473526, "sha256": "<hex>"}` |
+| `source` | registry builder | the commit of the reviewed source textures.gg built the package from (40 hex digits); enters the cross-platform id (`tgg_mod_set_versions`). Absent elsewhere |
 
 A range is a version (`1.2.3`, exactly; `1.2`, any 1.2.x), `^1.2` (the same
 leftmost non-zero part, at least 1.2), `~1.2` (the same minor, at least 1.2),

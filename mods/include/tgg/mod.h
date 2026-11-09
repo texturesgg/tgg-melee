@@ -474,10 +474,11 @@ const char* tgg_mod_set_names(void);
 
 /**
  * The mod-set id without the libraries' own hashes: 16 hex digits over each
- * counted mod's id, version and settings, and the counted files. A mod's
- * library differs between platforms (a Linux build and a macOS build of the
- * same source), so two players on different platforms compare this, and
- * trust that one version of a mod plays the same everywhere. Players on the
+ * counted mod's id, version, source (the commit of the reviewed source
+ * textures.gg built it from, the manifest's "source") and settings, and the
+ * counted files. A mod's library differs between platforms (a Linux build and
+ * a macOS build of the same source), so two players on different platforms
+ * compare this. Players on the
  * same platform compare tgg_mod_set_id. Valid when tgg_mod_set_id is.
  * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
  */
