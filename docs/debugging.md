@@ -31,7 +31,7 @@ mods: mod-set id cf45eac75ea15782, from tgg.unlocks, tgg.lcancel-trainer, tgg.uc
 - One line per loaded mod, in load order, with its version and its class: whether it counts
   toward the mod-set id, and why (`counted: code`, `counted: files that can affect play`,
   `counted: costume changes <file>'s <what>`, `counted: a dependency of <id>`,
-  `free: costume textures only`, or `free: data only`).
+  `free: costume looks only`, or `free: data only`).
 - One line per hooked function: how many before and after hooks, and who replaces it.
 - A count of mods and files, then each mod's `TGG_INIT` output, then the mod-set id.
 

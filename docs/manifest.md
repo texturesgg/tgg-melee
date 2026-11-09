@@ -105,7 +105,7 @@ The log says which each mod is and why:
 mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.damage-log 0.2.0 (counted: code)
 mods: me.menu-art 1.0.0 (free: data only)
-mods: me.mario-recolor 1.0.0 (free: costume textures only)
+mods: me.mario-recolor 1.0.0 (free: costume looks only)
 mods: me.stage-skin 1.0.0 (counted: files that can affect play)
 mods: me.big-mario 1.0.0 (counted: costume changes PlMrNr.dat's joint transforms (joint 1))
 mods: me.combo-art 1.0.0 (counted: a dependency of me.combo-counter)

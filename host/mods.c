@@ -589,7 +589,7 @@ void host_mods_load(const TggConvert* ctx)
                                               ? e->costume_why
                                               : "files that can affect play");
         } else if (e->costume_free) {
-            tgg_mods_note_free(e->mod, "costume textures only");
+            tgg_mods_note_free(e->mod, "costume looks only");
         }
     }
 

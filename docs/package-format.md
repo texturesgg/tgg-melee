@@ -286,7 +286,7 @@ like: the host compares the two joint trees (the converter library's
 counts. A mod a counted mod depends on is counted too. The log gives each mod's
 class and why, as `counted: code`, `counted: files that can affect play`,
 `counted: costume changes <file>'s <what>`, `counted: a dependency of <id>`,
-`free: costume textures only` or `free: data only`.
+`free: costume looks only` or `free: data only`.
 
 ## Installed layout
 

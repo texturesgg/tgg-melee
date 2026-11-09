@@ -5,12 +5,14 @@
 //! tree (`Ply..._Share_joint`) and its material animation
 //! (`Ply..._Share_matanim_joint`). The game builds the fighter's skeleton from
 //! the joint tree, so what the simulation can read from it is the tree's shape
-//! and each joint's flags, rest transform, matrix, class and reference objects
+//! and each joint's flags, rest transform, class and reference objects
 //! (constraints and IK): hit and hurt capsules, item and effect attachments
 //! and the parts tables all go through bones placed by them. The meshes
 //! (display objects, with their materials, textures, vertices, display lists
-//! and envelope weights) and the material animation only draw, and the
-//! simulation never reads them. A costume is free when its joint tree matches
+//! and envelope weights), each joint's inverse bind matrix (which skins the
+//! meshes) and the material animation only draw, and the simulation never
+//! reads them. Model imports change the meshes, the skinning flags and the
+//! inverse bind matrices, and keep the skeleton. A costume is free when its joint tree matches
 //! the disc's in everything the simulation can read and its roots are the
 //! disc's. Anything the check cannot read, or does not know how to compare,
 //! counts.
@@ -18,9 +20,20 @@
 use crate::hsd::Archive;
 use std::collections::{HashMap, HashSet};
 
-/// The joint flags that only change how the joint draws: lighting, texture
-/// generation, specular, and which render passes it roots.
-const RENDER_FLAGS: u32 = (1 << 7) | (1 << 8) | (1 << 16) | (7 << 28);
+/// The joint flags that only change how the joint draws: how its meshes are
+/// skinned (skeleton, skeleton root, envelope model), lighting, texture
+/// generation, specular, and which render passes it and its tree belong to.
+/// Only the display code reads them.
+const RENDER_FLAGS: u32 = 0b111 | (1 << 7) | (1 << 8) | (1 << 16) | (7 << 18) | (7 << 28);
+/// How a joint hands its scale down: its children are placed with its
+/// parent's scale (set) or with its own times its parent's (clear). Every
+/// animation the game attaches to a joint sets or clears it, and with a scale
+/// of exactly 1 both give the children the same bits. So it may differ on a
+/// joint whose rest scale is 1, except a root joint, which the game scales
+/// (the fighter's size). Tools that import models clear it on every joint.
+const JOBJ_CLASSICAL_SCALE: u32 = 1 << 3;
+/// (1.0, 1.0, 1.0), big-endian
+const ONE: [u8; 12] = [0x3F, 0x80, 0, 0, 0x3F, 0x80, 0, 0, 0x3F, 0x80, 0, 0];
 const JOBJ_PTCL: u32 = 1 << 5;
 const JOBJ_SPLINE: u32 = 1 << 14;
 
@@ -71,6 +84,7 @@ pub fn check(vanilla: &[u8], modded: &[u8]) -> Verdict {
         b: Side::new(&modded),
         pairs: HashMap::new(),
         reverse: HashMap::new(),
+        roots: v_joints.iter().copied().collect(),
         stack: v_joints.into_iter().zip(m_joints).collect(),
         seen: 0,
     };
@@ -167,6 +181,8 @@ struct Compare<'a> {
     pairs: HashMap<u32, u32>,
     reverse: HashMap<u32, u32>,
     stack: Vec<(u32, u32)>,
+    /// The vanilla side's root joints
+    roots: HashSet<u32>,
     seen: u32,
 }
 
@@ -202,7 +218,11 @@ impl Compare<'_> {
         self.a.bytes(a, JOINT_SIZE)?;
         self.b.bytes(b, JOINT_SIZE)?;
         let (fa, fb) = (self.a.word(a + 4)?, self.b.word(b + 4)?);
-        if fa & !RENDER_FLAGS != fb & !RENDER_FLAGS {
+        let mut ignore = RENDER_FLAGS;
+        if !self.roots.contains(&a) && self.a.bytes(a + 0x20, 12)? == ONE {
+            ignore |= JOBJ_CLASSICAL_SCALE;
+        }
+        if fa & !ignore != fb & !ignore {
             return Err("joint flags".into());
         }
         if fa & (JOBJ_PTCL | JOBJ_SPLINE) != 0 {
@@ -212,12 +232,9 @@ impl Compare<'_> {
         if self.a.bytes(a + 0x14, 0x24)? != self.b.bytes(b + 0x14, 0x24)? {
             return Err("joint transforms".into());
         }
-        let (ma, mb) = (self.a.ptr(a + 0x38)?, self.b.ptr(b + 0x38)?);
-        if !same_pointer(ma, mb)
-            || (ma != 0 && self.a.bytes(ma, 0x30)? != self.b.bytes(mb, 0x30)?)
-        {
-            return Err("joint transforms".into());
-        }
+        // The inverse bind matrix (0x38) only skins meshes: nothing to compare
+        self.a.ptr(a + 0x38)?;
+        self.b.ptr(b + 0x38)?;
         let (ca, cb) = (self.a.ptr(a)?, self.b.ptr(b)?);
         if !same_pointer(ca, cb)
             || (ca != 0 && self.a.string(ca)? != self.b.string(cb)?)
@@ -349,6 +366,17 @@ mod tests {
         // Texture bytes, and flags that only change how a joint draws
         assert_eq!(check(&vanilla, &costume(9, 2.0, 0x10)), Verdict::Free);
         assert_eq!(check(&vanilla, &costume(1, 2.0, 0x10 | 0x80)), Verdict::Free);
+        // How meshes are skinned, as model imports change it
+        assert_eq!(check(&vanilla, &costume(1, 2.0, 0x10 | 0b111)), Verdict::Free);
+        // How a joint hands down a scale of 1
+        let one = |flags| {
+            let mut c = costume(1, 2.0, flags);
+            for at in [0x20, 0x24, 0x28] {
+                put(&mut c, 0x20 + 0x40 + at, 1.0f32.to_bits());
+            }
+            c
+        };
+        assert_eq!(check(&one(0x10), &one(0x18)), Verdict::Free);
     }
 
     #[test]
@@ -359,7 +387,12 @@ mod tests {
             Verdict::Counted(why) if why.starts_with("joint transforms")
         ));
         assert!(matches!(
-            check(&vanilla, &costume(1, 2.0, 0x11)),
+            check(&vanilla, &costume(1, 2.0, 0x10 | 0x8000)),
+            Verdict::Counted(why) if why.starts_with("joint flags")
+        ));
+        // How a joint hands down a scale other than 1
+        assert!(matches!(
+            check(&vanilla, &costume(1, 2.0, 0x18)),
             Verdict::Counted(why) if why.starts_with("joint flags")
         ));
         // A joint tree with the child cut off

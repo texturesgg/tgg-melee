@@ -122,10 +122,12 @@ compares each costume you replace with the disc's file:
 
 - **Free:** the joint tree is the same, and only meshes (display lists, vertices, envelope
   weights), materials, textures, palettes, colors and material animation differ, along with
-  the flags that only change how a joint draws (lighting, texture generation, specular, which
-  render passes it belongs to). Nothing in a match reads those.
-- **Counted:** anything else. A different tree shape, a joint's flags, rest translation,
-  rotation or scale, its matrix, its class, a constraint or IK reference, or a different set
+  how the meshes are skinned (the joints' skinning flags and inverse bind matrices) and the
+  flags that only change how a joint draws (lighting, texture generation, specular, which
+  render passes it belongs to). Nothing in a match reads those. That covers recolors and
+  most model imports, which keep the skeleton.
+- **Counted:** anything else. A different tree shape, a joint's other flags, rest
+  translation, rotation or scale, its class, a constraint or IK reference, or a different set
   of roots in the archive. The game also counts a costume it can't read all the way through,
   such as one with a pointer that doesn't point anywhere or a spline or particle joint,
   because it can't tell what that does.
@@ -133,7 +135,7 @@ compares each costume you replace with the disc's file:
 The log says which one it was, and for a counted costume what differs:
 
 ```text
-mods: me.mario-recolor 1.0.0 (free: costume textures only)
+mods: me.mario-recolor 1.0.0 (free: costume looks only)
 mods: me.big-mario 1.0.0 (counted: costume changes PlMrNr.dat's joint transforms (joint 1))
 ```
 
