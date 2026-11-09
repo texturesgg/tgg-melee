@@ -190,10 +190,13 @@ Two games only play the same match if they run the same code and the same mods. 
   that can affect play. `tgg_mod_set_names()` lists those mods, for telling a player what's
   different.
 - `tgg_mod_set_versions()` is the same id without the libraries' own hashes: each counted mod's
-  id, version and settings, and the counted files. A mod built for Linux and the same mod built
-  for macOS are different libraries, so players on different platforms (`TGG_GAME_TARGET`)
-  compare this one, and the game's version, instead of the build and the mod-set id: they trust
-  that one version plays the same everywhere, and the checksums show it if it doesn't.
+  id, version, source and settings, and the counted files. A mod built for Linux and the same mod
+  built for macOS are different libraries, so players on different platforms (`TGG_GAME_TARGET`)
+  compare this one, and the game's version, instead of the build and the mod-set id. A mod's
+  source is the commit of the reviewed source textures.gg built it from (the manifest's
+  `source`), so every system's build of one release matches and anything else doesn't; a mod
+  built anywhere else has none, and then only its version vouches for it. The checksums show it
+  if two builds still play differently.
 - The match's setup (`StartMeleeData`, from [`match_setup`](events.md#match_setup)) and the
   seed it starts from, which one side picks and the other takes.
 

@@ -36,6 +36,7 @@ typedef struct mod {
     char id[TGG_ID_MAX + 1];
     char version[64];
     char name[64]; /* the manifest's name, or "" */
+    char source[48]; /* the commit of the reviewed source the registry built it from, or "" */
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
@@ -290,6 +291,7 @@ typedef struct {
     char version[64];
     char name[64];
     char entry[128];
+    char source[48]; /* the registry's reviewed commit, or "" */
     bool has_netplay; /* the removed field: refused */
     dep* deps;
     int n_deps;
@@ -365,6 +367,8 @@ static int manifest_field(json* j, const char* key, void* user)
         field = m->name, cap = sizeof m->name;
     } else if (strcmp(key, "entry") == 0) {
         field = m->entry, cap = sizeof m->entry;
+    } else if (strcmp(key, "source") == 0) {
+        field = m->source, cap = sizeof m->source;
     } else if (strcmp(key, "netplay") == 0) {
         m->has_netplay = true;
     }
@@ -771,6 +775,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     snprintf(m->version, sizeof m->version, "%s", mf.version);
+    snprintf(m->source, sizeof m->source, "%s", mf.source);
     snprintf(m->name, sizeof m->name, "%s", mf.name);
     for (int i = 0; i < m->n_deps; i++) {
         if (!valid_id(m->deps[i].id) || in_range(m->deps[i].range, "0.0.0") < 0) {
@@ -1324,6 +1329,7 @@ static void compute_set_id(void)
         hash_settings(&s, g_order[i]);
         tgg_sha256_update(&v, m->id, strlen(m->id) + 1);
         tgg_sha256_update(&v, m->version, strlen(m->version) + 1);
+        tgg_sha256_update(&v, m->source, strlen(m->source) + 1);
         hash_settings(&v, g_order[i]);
     }
     qsort(g_files, (size_t) g_n_files, sizeof *g_files, by_path);
