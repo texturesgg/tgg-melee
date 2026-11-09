@@ -63,4 +63,4 @@ TGG_ON(frame, on_frame);
 `tgg`). The relaunched game gets `TGG_MODS_DIR` and `TGG_SETTINGS` for the profile's folder,
 `TGG_REPLAY_PLAYER_FILE` for a replay, and `TGG_RETURN_*`, which `tgg_restart_back` reads to
 start the player's own game again with what it had. The JSON lines `tgg` prints are in
-core's [mod profiles](https://github.com/texturesgg/texturesgg/blob/main/docs/mod-profiles.md).
+the textures.gg repository's `docs/mod-profiles.md`.

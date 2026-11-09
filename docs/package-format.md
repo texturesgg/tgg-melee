@@ -64,17 +64,23 @@ doesn't know.
 The build derives the id: the first 16 hex digits of a SHA-256 over
 
 - every header on the game's include path, by the place of its directory
-  on the path, its path within it and its contents (the code in `game/`
-  doesn't count);
+  on the path, its path within it and its code: comments and whitespace don't
+  count, every token does (the `.c` files in `game/` don't count);
 - the game's compile definitions and options, without the flags only the game
   gets (entry pads, `-fPIC` on Linux, the inlining flags);
 - the compiler family, target processor (`x86_64` or `aarch64`, whatever the platform calls
   it) and pointer size;
 - the target triple: the C compiler's `-dumpmachine`, without a vendor field
   of `unknown` or `pc`, e.g. `x86_64-linux-gnu`. MinGW's `x86_64-w64-mingw32` is
-  `x86_64-windows-gnu`, and macOS's `aarch64-apple-darwin24` is `aarch64-apple-darwin`.
+  `x86_64-windows-gnu`, and macOS's `aarch64-apple-darwin24` is `aarch64-apple-darwin`;
+- the mod API version (`TGG_API_MAJOR.TGG_API_MINOR`).
 
-Any change to a game header gives a new id, and mods must be rebuilt.
+A change to a game header's code gives a new id, and mods must be rebuilt; a comment
+doesn't. The API's own headers and the mod build scripts count through the API version:
+`mods/api.lock` pins a hash of each for that version, and a build whose API differs
+stops until the change is a new minor (an addition), a new major (anything a built mod
+would trip on), or relocked as one built mods still fit (`TGG_API_RELOCK=1` for one
+build).
 
 ## SDK
 
@@ -111,7 +117,7 @@ A build tool reads `tgg-game-sdk.json`:
 ```json
 {
   "api": "tgg-melee/0",
-  "api_version": "0.1",
+  "api_version": "0.2",
   "name": "tgg-melee",
   "version": "0.1.0",
   "game_abi": "9a90bcd78a9a2256",

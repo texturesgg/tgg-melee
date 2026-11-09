@@ -147,9 +147,10 @@ Two things about the language:
 - C is `gnu17`, and `bool` is a 4-byte `int`, as it is in the game. Game structs have
   `bool` fields, and a 1-byte `bool` would shift everything after them. `tgg/mod.h` stops
   the build if `bool` isn't 4 bytes, so C23 (where `bool` is a keyword) can't be used.
-- A mod fits only the build of the port it was built against. Any change to a game header
-  changes the game's layout id, and mods have to be rebuilt. The game refuses a mod built
-  for another layout and says so in the log.
+- A mod fits only the builds of the port with the layout it was built against. A change to
+  a game header's code (not its comments) or a new mod API version changes the game's
+  layout id, and mods have to be rebuilt. The game refuses a mod built for another layout
+  and says so in the log.
 
 ## Built-in modules use the same API
 

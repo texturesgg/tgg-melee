@@ -23,11 +23,13 @@
 # The layout id is the first 16 hex digits of a SHA-256 over every header the
 # SDK ships, which is every header on the game's include path but the port's
 # own private directories (by its directory's place on the include path, its
-# path within it and its contents), the game's definitions and options, the
-# compiler family, the target processor, the pointer size and the target
-# triple, and the mod API headers and mod build scripts. Any change to a
-# game header or to how mods are built gives a new id, and mods are rebuilt
-# for it.
+# path within it and its code: tgg-layout leaves comments and whitespace out),
+# the game's definitions and options, the compiler family, the target
+# processor, the pointer size and the target triple, and the mod API version.
+# A change to a game header's code or to how the game is compiled gives a new
+# id, and mods are rebuilt for it; a comment doesn't. The API's own headers and
+# the mod build scripts count by the API version, which mods/api.lock keeps
+# honest (below).
 include("${inputs}")
 
 function(write_if_changed path content)
@@ -111,8 +113,8 @@ foreach(dir IN LISTS includes)
         file(COPY_FILE "${dir}/${file}" "${copy}" ONLY_IF_DIFFERENT)
         list(APPEND kept "${copy}")
         if(file MATCHES "\\.h$")
-            file(SHA256 "${copy}" digest)
-            string(APPEND layout "${n}/${file} ${digest}\n")
+            list(APPEND layout_labels "${n}/${file}")
+            list(APPEND layout_files "${copy}")
         endif()
     endforeach()
     list(APPEND include_dirs "${place}")
@@ -125,20 +127,99 @@ if(present)
 endif()
 list(APPEND include_dirs include)
 
+# hash_files(<out> <files...>): each file's hash from tgg-layout, as code for a
+# .h or .c (comments and whitespace don't count) and byte for byte otherwise,
+# in the files' order.
+function(hash_files out)
+    string(JOIN "\n" list ${ARGN})
+    file(WRITE "${bin}/layout-files.txt" "${list}\n")
+    execute_process(COMMAND "${layout_tool}" "${bin}/layout-files.txt"
+        OUTPUT_VARIABLE lines RESULT_VARIABLE failed)
+    if(failed)
+        message(FATAL_ERROR "SDK: tgg-layout failed")
+    endif()
+    string(REGEX REPLACE " [^\n]*" "" lines "${lines}")
+    string(STRIP "${lines}" lines)
+    string(REPLACE "\n" ";" lines "${lines}")
+    set(${out} "${lines}" PARENT_SCOPE)
+endfunction()
+
+hash_files(digests ${layout_files})
+foreach(label digest IN ZIP_LISTS layout_labels digests)
+    string(APPEND layout "${label} ${digest}\n")
+endforeach()
+
+file(READ "${mods_include}/tgg/mod.h" mod_h)
+string(REGEX MATCH "#define TGG_API_MAJOR ([0-9]+)" _ "${mod_h}")
+set(api_major "${CMAKE_MATCH_1}")
+string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
+set(api_version "${api_major}.${CMAKE_MATCH_1}")
+
 string(APPEND layout "defs ${defs}\nopts ${options}\n"
     "${compiler} ${processor} ${pointer}\ntarget ${target}\n")
-# The mod API and how mods are built and linked against the game: a mod built
-# with another version of these doesn't fit this game, even when the game's
-# own headers are the same. Hashed as written, before the docs links get their
-# version.
+# The mod API counts by its version: a mod declares the API version it was
+# built with, and the loader takes it while the major is the game's and the
+# minor isn't newer. What the API is (its headers, and how mods are built and
+# linked against the game) is pinned in mods/api.lock for that version, so a
+# change to it can't go by unnoticed: the build stops until the change is
+# either a new API version (TGG_API_MINOR for additions, TGG_API_MAJOR for
+# anything a built mod would trip on) or written into the lock as one built
+# mods still fit (TGG_API_RELOCK=1 for one build).
+string(APPEND layout "api ${api_version}\n")
 file(GLOB api_headers "${mods_include}/tgg/*.h")
 list(SORT api_headers)
-foreach(file IN LISTS api_headers ITEMS "${mod_cmake}" "${check_cmake}" "${imports_cmake}"
-        "${fnaddr_source}")
-    file(SHA256 "${file}" digest)
-    get_filename_component(api_file "${file}" NAME)
-    string(APPEND layout "api/${api_file} ${digest}\n")
+set(api_files ${api_headers} "${mod_cmake}" "${check_cmake}" "${imports_cmake}" "${fnaddr_source}")
+set(api_labels)
+foreach(file IN LISTS api_files)
+    get_filename_component(api_name "${file}" NAME)
+    if(file IN_LIST api_headers)
+        set(api_name "tgg/${api_name}")
+    endif()
+    list(APPEND api_labels "${api_name}")
 endforeach()
+hash_files(api_digests ${api_files})
+set(lock "version ${api_version}\n")
+foreach(label digest IN ZIP_LISTS api_labels api_digests)
+    string(APPEND lock "${digest} ${label}\n")
+endforeach()
+set(locked "")
+if(EXISTS "${api_lock}")
+    file(STRINGS "${api_lock}" lock_lines REGEX "^[^#]")
+    foreach(line IN LISTS lock_lines)
+        string(APPEND locked "${line}\n")
+    endforeach()
+endif()
+if(NOT locked STREQUAL lock)
+    if("$ENV{TGG_API_RELOCK}" STREQUAL "1")
+        file(WRITE "${api_lock}"
+            "# The mod API as tgg-melee's mods are built against it: its version, and a hash\n"
+            "# of each header and mod build script (comments and whitespace in C don't count).\n"
+            "# Written by a build with TGG_API_RELOCK=1; see mods/cmake/TggSdk.cmake.\n"
+            "${lock}")
+        message(STATUS "SDK: wrote ${api_lock} for API ${api_version}")
+    else()
+        set(changed)
+        foreach(label digest IN ZIP_LISTS api_labels api_digests)
+            if(NOT locked MATCHES "(^|\n)${digest} ")
+                list(APPEND changed "${label}")
+            endif()
+        endforeach()
+        if(NOT locked MATCHES "(^|\n)version ${api_version}\n")
+            list(PREPEND changed "the version (${api_version})")
+        endif()
+        list(JOIN changed ", " changed)
+        message(FATAL_ERROR
+            "The mod API changed since mods/api.lock: ${changed}.\n"
+            "Mods built before this change load into this game while the API version stays "
+            "the same, so decide:\n"
+            "- An addition (a new function, event or header): raise TGG_API_MINOR in "
+            "mods/include/tgg/mod.h.\n"
+            "- A change a built mod would trip on (a type, a record, a signature, how mods "
+            "link): raise TGG_API_MAJOR.\n"
+            "- Neither (docs, a check, a message): the version stays.\n"
+            "Then build once with TGG_API_RELOCK=1 to write the lock, and commit it.")
+    endif()
+endif()
 string(SHA256 abi "${layout}")
 string(SUBSTRING "${abi}" 0 16 abi)
 
@@ -152,12 +233,6 @@ else()
     set(docs_version "latest")
 endif()
 set(docs_url "https://textures.gg/docs/mods/${docs_version}")
-
-file(READ "${mods_include}/tgg/mod.h" mod_h)
-string(REGEX MATCH "#define TGG_API_MAJOR ([0-9]+)" _ "${mod_h}")
-set(api_major "${CMAKE_MATCH_1}")
-string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
-set(api_version "${api_major}.${CMAKE_MATCH_1}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
 set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h settings.h

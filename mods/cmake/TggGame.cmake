@@ -110,8 +110,33 @@ function(tgg_mod_game game exe)
     elseif(APPLE)
         set(glibc "")
     endif()
+    # tgg-layout hashes the headers the layout id and the API lock are made
+    # of (tools/tgg_layout.c); like tgg-symbols it runs on the machine that
+    # builds.
+    set(layout_sources "${here}/../tools/tgg_layout.c" "${here}/../src/sha256.c")
+    if(CMAKE_CROSSCOMPILING)
+        set(layout_tool "${CMAKE_BINARY_DIR}/tgg-layout-host")
+        if(NOT TARGET tgg-layout)
+            find_program(TGG_HOST_CC NAMES gcc cc REQUIRED)
+            add_custom_command(OUTPUT "${layout_tool}"
+                COMMAND "${TGG_HOST_CC}" -O1 -I "${here}/../src" -I "${mods_include}"
+                    -o "${layout_tool}" ${layout_sources}
+                DEPENDS ${layout_sources}
+                COMMENT "Building tgg-layout for this machine"
+                VERBATIM)
+            add_custom_target(tgg-layout DEPENDS "${layout_tool}")
+        endif()
+    else()
+        if(NOT TARGET tgg-layout)
+            add_executable(tgg-layout ${layout_sources})
+            target_include_directories(tgg-layout PRIVATE "${here}/../src" "${mods_include}")
+        endif()
+        set(layout_tool "$<TARGET_FILE:tgg-layout>")
+    endif()
     file(GENERATE OUTPUT "${bin}/sdk-inputs.cmake" CONTENT
 "set(sdk [==[${sdk}]==])
+set(layout_tool [==[${layout_tool}]==])
+set(api_lock [==[${here}/../api.lock]==])
 set(bin [==[${bin}]==])
 set(name [==[${arg_NAME}]==])
 set(version [==[${arg_VERSION}]==])
@@ -251,7 +276,7 @@ set(opts [==[${opts}]==])
                 "${bin}/statics.c")
     # The SDK is whole once its symbols are written: mods built here check
     # their libraries against them.
-    add_dependencies(${arg_NAME}-sdk ${arg_NAME}-symbols)
+    add_dependencies(${arg_NAME}-sdk ${arg_NAME}-symbols tgg-layout)
 
     # Built-in modules: compiled as the game is, linked into the executable.
     if(arg_BUILTIN)

@@ -73,6 +73,21 @@ To debug the game itself, the port builds with debug info, so
 `gdb --args ~/tgg-melee/build/tgg-melee ~/melee.iso` has source lines for the game and any
 mod built with `--debug`.
 
+## Changing the mod API
+
+`mods/api.lock` pins the mod API: its version and a hash of each header in `mods/include/tgg`
+and of the mod build scripts. When they change, the build stops and names what changed, since
+mods built before would still load into the game. Decide what the change is:
+
+- An addition (a function, an event, a header): raise `TGG_API_MINOR` in `tgg/mod.h`. Mods
+  built before keep loading; mods built after need this game or newer.
+- Anything a built mod would trip on (a type, a record, a signature, how mods link): raise
+  `TGG_API_MAJOR`. Every mod has to be rebuilt.
+- Neither (a doc comment's wording is already ignored; a check or a message in the build
+  scripts): the version stays.
+
+Then build once with `TGG_API_RELOCK=1` to write the lock, and commit it with the change.
+
 ## Releases
 
 How a release is made, and what's in it, is in the [README](../README.md#releases).
