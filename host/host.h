@@ -269,6 +269,9 @@ int host_online_offered(void);
 int host_online_take_offer(struct StartMeleeData* out);
 /* tgg_choose_match online: the host posts its choice (a stage kind, -1 for
  * backing out); the other games' selects leave when it comes */
+/* The host backs out of the character select, and every game's select with it */
+void host_online_post_back(void);
+int host_online_backed(void);
 void host_online_post_choice(int stage);
 int host_online_chosen(void);
 int host_online_choice(void);

@@ -2257,6 +2257,12 @@ static inline void updateBackHold(struct CSSCursorData* cursor, u32 buttons)
             u16 new_timer = cursor->xA + 1;
             cursor->xA = new_timer;
             if (new_timer > 0x1E) {
+#ifdef TARGET_PC
+                /* Online, only the host backs out: everyone goes with it */
+                if (host_online_css() && host_online_me() != 0) {
+                    return;
+                }
+#endif
                 mnCharSel_804D6CF6 = 2;
             }
         } else {
@@ -2737,6 +2743,9 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                     if (cursor->xC > 17.3f && cursor->x10 > 22.0f &&
                         isButtonPressed(cursor, trigger))
                     {
+#ifdef TARGET_PC
+                        if (!host_online_css() || host_online_me() == 0)
+#endif
                         mnCharSel_804D6CF6 = 2;
                     } else {
                         if (mnCharSel_804D6CF5 == 1) {
@@ -5434,6 +5443,10 @@ static void online_css_frame(void)
     if (me != 0 && (host_online_offered() || host_online_chosen()) && mnCharSel_804D6CF6 == 0) {
         mnCharSel_804D6CF6 = 1;
     }
+    /* ... and backs out when the host's does */
+    if (me != 0 && host_online_backed() && mnCharSel_804D6CF6 == 0) {
+        mnCharSel_804D6CF6 = 2;
+    }
 }
 #endif
 
@@ -5587,6 +5600,9 @@ void mnCharSel_Scene_OnExit(void* unused)
     u8 type;
 
 #ifdef TARGET_PC
+    if (host_online_css() && host_online_me() == 0 && mnCharSel_804D6CF6 == 2) {
+        host_online_post_back(); /* the other games' selects back out too */
+    }
     host_online_css_exit();
     tgg_css_open = 0;
 #endif
