@@ -29,8 +29,8 @@
 #                addresses a game variable, through its import object
 #   x-identity:  compares a game function with a pointer the game stored: == is false,
 #                TGG_GAME_FN is true; passes a callback to the game
-# and two built-in modules: test.builtin (builtin_core.c) loads before them, and
-# test.off (builtin_off.c) is turned off by its environment variable.
+#   0-core:      replaces answer, keeps state, has an init, loads first (its id
+#                sorts first)
 add_library(test-game STATIC game.c game2.c)
 # The DWARF says which functions return structs in memory or have inlined calls.
 target_compile_options(test-game PRIVATE -g)
@@ -40,15 +40,14 @@ target_include_directories(test-game BEFORE PUBLIC ${PROJECT_SOURCE_DIR}/host/co
 
 add_executable(tgg-mods-test host.c)
 target_link_libraries(tgg-mods-test PRIVATE test-game)
-tgg_mod_game(test-game tgg-mods-test NAME test
-    BUILTIN ${CMAKE_CURRENT_SOURCE_DIR}/builtin_core.c ${CMAKE_CURRENT_SOURCE_DIR}/builtin_off.c)
+tgg_mod_game(test-game tgg-mods-test NAME test)
 
 set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/mods")
 set(depends_aa-user "\"test.e-core\": \"^1.0\"")
 set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 set(depends_k-events "\"test.p-art\": \"*\"")
-foreach(name a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
+foreach(name 0-core a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
         i-dependent k-events l-noevent m-answer s-sret t-sretrep u-inlined v-gone w-imports
         x-identity)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")

@@ -20,7 +20,7 @@ parameters, and the `tgg_*` structs.
 
 - **Notify or adjust.** A `const` pointer is for reading. A pointer to a `tgg_*` struct is
   yours to change, and the game uses what's in it after every subscriber has run.
-- **Load order.** Subscribers run in mod load order: built-in modules first, then mods by
+- **Load order.** Subscribers run in mod load order: mods by
   id, with every mod after the mods it depends on. Each subscriber sees the previous one's
   changes.
 - **Fixed at load.** Subscriptions come from records, so they can't be added or removed

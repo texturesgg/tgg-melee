@@ -47,8 +47,7 @@ is called with or what it returns (they can change what a pointer argument point
 the fighter). To change what a function does, replace it.
 
 Any number of mods can add before and after hooks to the same function. Only one can
-replace it: a second mod replacing the same function is refused, and so is a mod replacing
-a function a built-in module replaces.
+replace it: a second mod replacing the same function is refused.
 
 The hooked function has to be declared by a header you include, and the compiler checks a
 replacement's type against it. A typo in a name fails to compile.

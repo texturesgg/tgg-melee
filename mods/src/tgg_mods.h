@@ -1,11 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * The mod loader, as the port's host drives it from main before the game
- * starts. Each folder of the mods directory is a mod named by its id, and the
- * modules built into the executable (tgg/builtin.h) are mods that come
- * first. The steps run in this order:
+ * starts. Each folder of the mods directory is a mod named by its id. The steps
+ * run in this order:
  *
- *   tgg_mods_scan      registers the built-in modules, then reads each
+ *   tgg_mods_scan      reads each
  *                      manifest and its library's records from the file,
  *                      without loading it, and refuses what can't load in
  *                      this build;
@@ -35,11 +34,10 @@ int tgg_mods_scan(const char* dir);
 int tgg_mods_count(void);
 const char* tgg_mods_id(int mod);
 /* The mod's folder. */
-/* The mod's folder; NULL for a built-in module. */
+/* The mod's folder. */
 const char* tgg_mods_path(int mod);
 /* The queries below return int: the host's bool is the game's int, and the runtime's is
  * a one-byte _Bool, so a bool result would leave garbage in the upper bits. */
-int tgg_mods_builtin(int mod);
 int tgg_mods_refused(int mod);
 /* Why a mod was refused, or NULL. */
 const char* tgg_mods_refusal(int mod);

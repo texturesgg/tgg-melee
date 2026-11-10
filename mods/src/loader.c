@@ -4,15 +4,12 @@
  *
  * Each folder of the mods directory holding a manifest.json is a mod, named
  * by its id. Folders starting with a dot are skipped, which is how a mod is
- * turned off. Modules built into the executable (tgg/builtin.h) are mods
- * too: they register first, then go through every step below like any
- * other. A mod's library is read twice: once from the file, before
+ * turned off. A mod's library is read twice: once from the file, before
  * anything of it runs, to check its records (the "tggdecls" section) against
  * this build, and once loaded, to call into it. Mods load in id order,
  * bytewise, except that a mod loads after every mod it depends on.
  */
 #include "platform.h"
-#include "tgg/builtin.h"
 #include "tgg/events.h"
 #include "tgg/settings.h"
 #include "tgg_mods.h"
@@ -46,8 +43,6 @@ typedef struct mod {
     char why_buf[200];       /* the host's reason for a counted file */
     char free_note[64];      /* what the host found that kept a mod free, or "" */
     char needed_by[TGG_ID_MAX + 1]; /* for a counted dependency */
-    bool builtin;      /* compiled into the executable: no library, no folder */
-    const char* self;  /* a built-in module's address for tgg_log */
     char* refused; /* why, or NULL */
     char* warning; /* the last thing the mod's records got a warning for, or NULL */
     dep* deps;
@@ -156,11 +151,6 @@ void tgg_mods_set_resim(bool resim)
 /* The loaded mod whose library holds addr, or NULL. */
 static const mod* mod_at(const void* addr)
 {
-    for (int i = 0; i < g_n_mods; i++) {
-        if (g_mods[i].builtin && g_mods[i].self == addr) {
-            return &g_mods[i];
-        }
-    }
     const uintptr_t base = tgg_plat_module_of(addr);
     for (int i = 0; base != 0 && i < g_n_mods; i++) {
         if (g_mods[i].loaded && g_mods[i].base == base) {
@@ -734,7 +724,7 @@ static void check_records(mod* m)
             break;
         }
     }
-    if (m->refused == NULL && !m->builtin && (!abi || !target || !api_version)) {
+    if (m->refused == NULL && (!abi || !target || !api_version)) {
         refuse(m, "its library wasn't built against this game's SDK");
     }
 }
@@ -854,74 +844,8 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     return true;
 }
 
-/* ---- Built-in modules ----------------------------------------------------
- * Compiled into the executable, each with its records in a section of its
- * own and one record in "tggbuiltins" saying where (tgg/builtin.h). They are
- * read, checked and loaded as any mod is, and come first. */
-
-static mod* find_mod(const char* id, size_t len);
-
-static bool env_off(const char* name)
-{
-    const char* v = name != NULL ? getenv(name) : NULL;
-    return v != NULL && (strcmp(v, "0") == 0 || equal_nocase(v, "off") ||
-                         equal_nocase(v, "no") || equal_nocase(v, "false"));
-}
-
-static int by_builtin_id(const void* a, const void* b)
-{
-    return strcmp((*(const tgg_builtin* const*) a)->id, (*(const tgg_builtin* const*) b)->id);
-}
-
-static void add_builtin(const tgg_builtin* b)
-{
-    g_mods = xrealloc(g_mods, (size_t) (g_n_mods + 1) * sizeof *g_mods);
-    mod* m = &g_mods[g_n_mods++];
-    memset(m, 0, sizeof *m);
-    snprintf(m->id, sizeof m->id, "%.64s", b->id);
-    snprintf(m->version, sizeof m->version, "%s", b->version);
-    m->builtin = true;
-    m->self = b->self;
-    count(m, "code");
-    m->n_records = (int) (b->end - b->first);
-    m->live = b->first;
-    m->records = xrealloc(NULL, (size_t) m->n_records * sizeof *m->records);
-    memcpy(m->records, b->first, (size_t) m->n_records * sizeof *m->records);
-    /* What stands in for the library in the mod-set id. */
-    char identity[TGG_ID_MAX + 66];
-    const int n = snprintf(identity, sizeof identity, "%s %s", m->id, m->version);
-    tgg_sha256 s;
-    tgg_sha256_init(&s);
-    tgg_sha256_update(&s, identity, (size_t) n);
-    tgg_sha256_final(&s, m->lib_sha256);
-    check_records(m);
-}
-
-static void add_builtins(void)
-{
-    const tgg_builtin* first;
-    const int n = tgg_plat_builtins(&first);
-    if (n <= 0) {
-        return;
-    }
-    const tgg_builtin** sorted = xrealloc(NULL, (size_t) n * sizeof *sorted);
-    for (int i = 0; i < n; i++) {
-        sorted[i] = &first[i];
-    }
-    qsort(sorted, (size_t) n, sizeof *sorted, by_builtin_id);
-    for (int i = 0; i < n; i++) {
-        if (env_off(sorted[i]->env)) {
-            tgg_mods_log("%s: off (%s=%s)", sorted[i]->id, sorted[i]->env, getenv(sorted[i]->env));
-        } else {
-            add_builtin(sorted[i]);
-        }
-    }
-    free(sorted);
-}
-
 int tgg_mods_scan(const char* dir)
 {
-    add_builtins();
     char** names;
     const int n = dir != NULL ? tgg_plat_list_dir(dir, &names) : -1;
     if (n < 0) {
@@ -935,11 +859,7 @@ int tgg_mods_scan(const char* dir)
             g_mods = xrealloc(g_mods, (size_t) (g_n_mods + 1) * sizeof *g_mods);
             mod* m = &g_mods[g_n_mods];
             if (open_mod(dir, names[i], m)) {
-                const mod* taken = find_mod(m->id, strlen(m->id));
                 g_n_mods++;
-                if (taken != NULL && taken->builtin) {
-                    refuse_at(m, DOC_ID, "its id is the built-in module %s", taken->id);
-                }
             }
         }
         free(path);
@@ -962,11 +882,6 @@ const char* tgg_mods_id(int i)
 const char* tgg_mods_path(int i)
 {
     return g_mods[i].path;
-}
-
-int tgg_mods_builtin(int i)
-{
-    return g_mods[i].builtin;
 }
 
 int tgg_mods_refused(int i)
@@ -1013,7 +928,7 @@ int tgg_mods_counted(int i)
 
 int tgg_mods_has_code(int i)
 {
-    return g_mods[i].builtin || g_mods[i].lib != NULL;
+    return g_mods[i].lib != NULL;
 }
 
 /* ---- Load order ------------------------------------------------------------ */
@@ -1195,29 +1110,27 @@ static bool load_one(mod* m)
             return false;
         }
     }
-    if (m->lib == NULL && !m->builtin) {
+    if (m->lib == NULL) {
         m->loaded = true;
         return true;
     }
-    if (!m->builtin) {
-        const char* error = NULL;
-        m->handle = tgg_plat_load(m->lib, &error);
-        if (m->handle == NULL) {
-            refuse(m, "%s", error);
+    const char* error = NULL;
+    m->handle = tgg_plat_load(m->lib, &error);
+    if (m->handle == NULL) {
+        refuse(m, "%s", error);
+        return false;
+    }
+    if (!tgg_plat_image_base(m->handle, &m->base)) {
+        refuse(m, "can't find where its library loaded");
+        return false;
+    }
+    m->live = (const tgg_decl*) (m->base + m->records_addr);
+    for (int i = 0; i < m->n_records; i++) {
+        if (m->live[i].magic != m->records[i].magic ||
+            m->live[i].kind != m->records[i].kind ||
+            strcmp(m->live[i].symbol, m->records[i].symbol) != 0) {
+            refuse(m, "its loaded records differ from its file's");
             return false;
-        }
-        if (!tgg_plat_image_base(m->handle, &m->base)) {
-            refuse(m, "can't find where its library loaded");
-            return false;
-        }
-        m->live = (const tgg_decl*) (m->base + m->records_addr);
-        for (int i = 0; i < m->n_records; i++) {
-            if (m->live[i].magic != m->records[i].magic ||
-                m->live[i].kind != m->records[i].kind ||
-                strcmp(m->live[i].symbol, m->records[i].symbol) != 0) {
-                refuse(m, "its loaded records differ from its file's");
-                return false;
-            }
         }
     }
     for (int i = 0; i < m->n_records; i++) {
@@ -1298,7 +1211,7 @@ void tgg_mods_load(void)
         }
         if (m->counted) {
             tgg_mods_log("%s %s (%scounted: %s%s)", m->id, m->version,
-                m->builtin ? "built in, " : "", m->why_counted, m->needed_by);
+                "", m->why_counted, m->needed_by);
         } else {
             tgg_mods_log("%s %s (free: %s)", m->id, m->version,
                 m->free_note[0] != '\0' ? m->free_note : "data only");
@@ -1915,21 +1828,12 @@ const char* tgg_mod_set_profile(void)
         put_str(&b, ", \"layout\": ");
         put_json_string(&b, layout);
     }
-    /* Every built-in module, on or off */
-    put_str(&b, ", \"settings\": {");
-    const tgg_builtin* builtins;
-    const int n_builtins = tgg_plat_builtins(&builtins);
-    for (int i = 0; i < n_builtins; i++) {
-        put_str(&b, i > 0 ? ", " : "");
-        put_json_string(&b, builtins[i].id);
-        put_str(&b, env_off(builtins[i].env) ? ": false" : ": true");
-    }
-    put_str(&b, "}}, \"mods\": [");
+    put_str(&b, "}, \"mods\": [");
     int first = 1;
     for (int i = 0; i < g_n_order; i++) {
         const int index = g_order[i];
         const mod* m = &g_mods[index];
-        if (!m->counted || m->builtin) {
+        if (!m->counted) {
             continue;
         }
         put_str(&b, first ? "{\"id\": " : ", {\"id\": ");

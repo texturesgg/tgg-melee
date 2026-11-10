@@ -503,14 +503,13 @@ const char* tgg_mod_set_display(void);
 
 /**
  * The running game as a mod profile, the JSON a replay's metadata.tgg.profile
- * holds: the game's name, version and layout, each built-in module on or off,
- * and every other mod that counts toward the mod-set id with its version and
- * its counted settings as they are now. A replay player resolves it to the
+ * holds: the game's name, version and layout, and every mod that counts toward
+ * the mod-set id with its version and its counted settings as they are now. A replay player resolves it to the
  * exact mods the replay needs. Valid when tgg_mod_set_id is, until the next
  * call.
  *
  *     {"format": 1, "game": {"name": "tgg-melee", "version": "0.1.0",
- *      "layout": "8b4abb940a5ef012", "settings": {"tgg.unlocks": true}},
+ *      "layout": "8b4abb940a5ef012"},
  *      "mods": [{"id": "tgg.competitive-rules", "version": "0.1.2",
  *                "settings": {"stocks": 4}}]}
  */

@@ -99,7 +99,6 @@ tools/macos-as.sh     macOS only: the assembler filter GCC builds mods through
 toolchain.cmake       macOS only: the CMake toolchain file mods are built with
 examples/             the example mods, the template among them
 docs/                 these docs
-builtin/              the sources of the game's built-in modules, as worked examples
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
@@ -109,8 +108,7 @@ include/tgg/          the mod API (mod.h, events.h, control.h), import.h, game_i
 The docs in `docs/` are the repository's `docs/`, copied on every build, so the SDK archive
 carries them. A link that leaves the docs folder goes to the SDK's own copy of the same
 thing, one folder up from `docs/` as in the repository: the repository's `mods/examples`,
-`mods/include/tgg`, `game/src` and `mods/builtin` are `examples/`, `include/tgg/`, `game/`
-and `builtin/` in the SDK, and the build rewrites those links when it copies the pages.
+`mods/include/tgg` and `game/src` are `examples/`, `include/tgg/` and `game/` in the SDK, and the build rewrites those links when it copies the pages.
 
 A build tool reads `tgg-game-sdk.json`:
 
@@ -277,8 +275,7 @@ leftmost non-zero part, at least 1.2), `~1.2` (the same minor, at least 1.2),
 `>=1.2`, or `*`. Versions compare by major, minor and patch; a pre-release or
 build suffix is ignored.
 
-A mod is counted, which puts it in the mod-set id, when it has code (a library; a
-built-in module always does), or when one of its files can affect play. Every
+A mod is counted, which puts it in the mod-set id, when it has code (a library), or when one of its files can affect play. Every
 file does except the menu and trophy archives in the disc's root (`Mn*.dat`,
 `Mn*.usd`, `Ty*.dat`, `Ty*.usd`), so a costume (`PlMrNr.dat`) counts: its
 skeleton places the bones that hit and hurt boxes are measured from, unless the

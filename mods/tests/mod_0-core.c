@@ -1,8 +1,7 @@
-/* A built-in module of the test game (tgg/builtin.h): it replaces answer(),
- * keeps state and has an init, like a mod, and loads before any mod. */
-#define TGG_BUILTIN_MODULE core
+/* A mod whose id sorts first: it replaces answer(), keeps state and has an
+ * init, and loads before every other mod. */
 #include "host.h"
-#include "tgg/builtin.h"
+#include "tgg/mod.h"
 
 static long calls;
 TGG_STATE(calls);
@@ -21,4 +20,3 @@ static void init(void)
 }
 TGG_INIT(init);
 
-TGG_BUILTIN("test.builtin", "2.0.0", NULL);

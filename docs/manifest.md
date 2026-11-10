@@ -102,7 +102,6 @@ provides.
 The log says which each mod is and why:
 
 ```text
-mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.damage-log 0.2.0 (counted: code)
 mods: me.menu-art 1.0.0 (free: data only)
 mods: me.mario-recolor 1.0.0 (free: costume looks only)
@@ -119,7 +118,7 @@ It's what two players compare to know they're running the same game. Free mods a
 it. The log prints it after loading:
 
 ```text
-mods: mod-set id f4e09d0aaee168b4, from tgg.unlocks, tgg.damage-log, tgg.landing-lag-x2, tgg.lcancel-trainer and 0 counted files
+mods: mod-set id f4e09d0aaee168b4, from tgg.damage-log, tgg.landing-lag-x2, tgg.lcancel-trainer and 0 counted files
 ```
 
 The built-in unlocks are in it, so players with it on and off don't match. Rebuilding a

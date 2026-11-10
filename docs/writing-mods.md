@@ -152,15 +152,7 @@ Two things about the language:
   layout id, and mods have to be rebuilt. The game refuses a mod built for another layout
   and says so in the log.
 
-## Built-in modules use the same API
-
-The unlock-everything save is a module built into the port
-([`mods/builtin/`](../mods/builtin)), written with the same headers and records as any mod.
-It loads first, shows up in the log as `built in`, and conflicts with mods the same way mods
-conflict with each other. [`unlocks.c`](../mods/builtin/unlocks.c) is a single after hook.
-
-The only difference is how it's switched off: `TGG_UNLOCK_ALL=0`. A module that's off isn't
-loaded at all, so a mod can then replace what it replaces.
+## A full-size example
 
 For a full-size mod, read the `tgg.ucf` mod (UCF, in its own repository): three events
 (`fighter_input`, `fighter_turn`, `fighter_check`), two replacements, and per-controller

@@ -12,7 +12,6 @@
 #   toolchain.cmake       on macOS, the CMake toolchain file mods are built with
 #   examples/             the example mods, the template among them
 #   docs/                 the mod-maker docs, when the game has them
-#   builtin/              the sources of the game's built-in modules
 #   symbols.txt           the game's symbols (written by tgg-symbols)
 #   include/tgg/          the mod API, layout.h with the layout id, docs.h with the
 #                         docs URL, and glibc.h, which every mod source is compiled with
@@ -280,8 +279,7 @@ if(present)
 endif()
 # The docs, to read without the repository. Links that leave the docs folder
 # go to where the SDK keeps the same thing: the repository's mods/examples,
-# mods/include/tgg, game/src and mods/builtin are examples/, include/tgg,
-# game/ and builtin/ here, one folder up from docs/ as in the repository.
+# mods/include/tgg and game/src are examples/, include/tgg and game/ here, one folder up from docs/ as in the repository.
 # Only what there is: copies of removed pages go.
 set(kept_docs)
 if(docs)
@@ -291,11 +289,9 @@ if(docs)
         # The words that name those places in the repository
         string(REPLACE "its `game/` folder (in this repository it's [`game/src`](../game/src))"
             "its [`game/`](../game/src) folder" text "${text}")
-        string(REPLACE "[`mods/builtin/`]" "[`builtin/`]" text "${text}")
         string(REPLACE "[`mods/include/tgg`]" "[`include/tgg`]" text "${text}")
         string(REPLACE "](../mods/examples" "](../examples" text "${text}")
         string(REPLACE "](../mods/include/tgg" "](../include/tgg" text "${text}")
-        string(REPLACE "](../mods/builtin" "](../builtin" text "${text}")
         string(REPLACE "](../game/src" "](../game" text "${text}")
         file(MAKE_DIRECTORY "${sdk}/docs")
         write_if_changed("${sdk}/docs/${file}" "${text}")
@@ -304,20 +300,6 @@ if(docs)
 endif()
 file(GLOB present "${sdk}/docs/*")
 list(REMOVE_ITEM present ${kept_docs})
-if(present)
-    file(REMOVE ${present})
-endif()
-
-# The built-in modules' sources: worked examples of the API.
-set(kept_builtin)
-foreach(file IN LISTS builtin)
-    get_filename_component(leaf "${file}" NAME)
-    file(MAKE_DIRECTORY "${sdk}/builtin")
-    file(COPY_FILE "${file}" "${sdk}/builtin/${leaf}" ONLY_IF_DIFFERENT)
-    list(APPEND kept_builtin "${sdk}/builtin/${leaf}")
-endforeach()
-file(GLOB present "${sdk}/builtin/*")
-list(REMOVE_ITEM present ${kept_builtin})
 if(present)
     file(REMOVE ${present})
 endif()

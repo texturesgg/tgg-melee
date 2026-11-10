@@ -87,20 +87,11 @@ int main(int argc, char** argv)
     fprintf(stderr, "init trace: %s\n", g_trace);
     expect(strcmp(g_trace, "core.init;e.init;aa.init:42;" SRET_AFTER "x:eq=0,game=1,cb=15,sf=6;") == 0,
         "a mod loads after the mod it depends on, its import set before its init; a refused "
-        "mod's library never loads; a built-in module's init runs first, and a module that is "
-        "off doesn't run at all");
+        "mod's library never loads; the mod first by id inits first");
     expect(loaded("test.e-core") >= 0 && loaded("test.e-core") < loaded("test.aa-user"),
         "a dependency loads first");
-    expect(loaded("test.builtin") == 0 && tgg_mods_builtin(0) && loaded("test.off") < 0,
-        "a built-in module loads before every mod, and one that is off isn't loaded");
     expect(loaded("test.a-stack") == 1 && loaded("test.d-stack") > loaded("test.a-stack"),
         "mods load in id order");
-    int refused_twin = 0;
-    for (int i = 0; i < tgg_mods_count(); i++) {
-        refused_twin += strcmp(tgg_mods_id(i), "test.builtin") == 0 && tgg_mods_refused(i) &&
-                        !tgg_mods_builtin(i);
-    }
-    expect(refused_twin == 1, "a folder named by a built-in module's id is refused");
     expect(loaded("test.b-conflict") < 0 && loaded("test.c-layout") < 0 &&
                loaded("test.f-orphan") < 0 && loaded("test.h-ambiguous") < 0 &&
                loaded("test.i-dependent") < 0 && loaded("test.l-noevent") < 0 &&
@@ -108,9 +99,9 @@ int main(int argc, char** argv)
         "conflicting mods, mods built for another layout, mods with a missing import or an "
         "unknown event, and mods depending on a refused mod are refused");
     expect(loaded("test.j-skin") >= 0, "a mod of files alone loads, with no library");
-    expect(counted("test.builtin") && counted("test.a-stack") && counted("test.k-events") &&
+    expect(counted("test.0-core") && counted("test.a-stack") && counted("test.k-events") &&
                counted("test.e-core"),
-        "every mod with code is counted, a built-in module included, whatever it does");
+        "every mod with code is counted, whatever it does");
     expect(!counted("test.j-skin"), "a mod of files alone that can't affect play is free");
     expect(counted("test.n-stage"), "a mod of files alone with a file that affects play is counted");
     expect(counted("test.p-art"), "a mod a counted mod depends on is counted");
@@ -177,7 +168,7 @@ int main(int argc, char** argv)
         "a call through a function pointer is hooked too");
 
     const double m = mix(1.5f, 2.25, 3, 4.5f);
-    expect(answer(5) == 16, "a built-in module's replacement runs and calls the original");
+    expect(answer(5) == 16, "a replacement runs and calls the original");
     expect(m == 1759.75, "the replacement runs, calls the original, and its result returns");
 
     g_trace[0] = '\0';
@@ -194,12 +185,10 @@ int main(int argc, char** argv)
     expect(strlen(tgg_mods_set_id()) == 16, "the counted mods give a mod-set id");
     const char* profile = tgg_mod_set_profile();
     expect(strstr(profile, "\"game\": {\"name\": \"test-game\", \"version\": \"1.0.0\"") != NULL &&
-               strstr(profile, "\"test.builtin\": true") != NULL &&
-               strstr(profile, "\"test.off\": false") != NULL &&
                strstr(profile, "{\"id\": \"test.a-stack\"") != NULL &&
-               strstr(profile, "\"id\": \"test.builtin\"") == NULL &&
+               strstr(profile, "\"id\": \"test.0-core\"") != NULL &&
                strstr(profile, "\"id\": \"test.j-skin\"") == NULL,
-        "the profile names the game, every built-in module on or off, and the counted mods");
+        "the profile names the game and the counted mods");
 
     g_trace[0] = '\0';
     tgg_damage dmg = {5.0f, NULL};
@@ -220,12 +209,11 @@ int main(int argc, char** argv)
     const tgg_state_region* state;
     const int n_state = tgg_mods_state(&state);
     expect(n_state == 3 && strcmp(state[0].name, "tgg:in_match") == 0 &&
-               strcmp(state[1].name, "test.builtin:calls") == 0 &&
+               strcmp(state[1].name, "test.0-core:calls") == 0 &&
                *(const long*) state[1].ptr == 2 &&
                strcmp(state[2].name, "test.a-stack:calls") == 0 &&
                state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2,
-        "an accepted mod's or built-in module's declared state is listed, a refused mod's is "
-        "not");
+        "an accepted mod's declared state is listed, a refused mod's is not");
 
     /* The synctest's per-mod check: one mod's hooks and handlers are skipped */
     g_trace[0] = '\0';
@@ -236,8 +224,8 @@ int main(int argc, char** argv)
     expect(mix(1.5f, 2.25, 3, 4.5f) == 1759.5,
         "a skipped mod's replacement is not called: the original runs");
     expect(*(const long*) state[2].ptr == 2, "a skipped mod's state is left alone");
-    tgg_mods_set_skip(index_of("test.builtin"));
-    expect(answer(5) == 6, "a skipped built-in module's replacement is not called either");
+    tgg_mods_set_skip(index_of("test.0-core"));
+    expect(answer(5) == 6, "a skipped mod's replacement of another function is not called either");
     tgg_mods_set_skip(index_of("test.k-events"));
     tgg_damage skipped = {5.0f, NULL};
     tgg_emit_fighter_damage(NULL, &skipped);

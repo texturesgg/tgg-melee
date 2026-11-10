@@ -186,7 +186,7 @@ Two games only play the same match if they run the same code and the same mods. 
 
 - `tgg_game_build()` is the game's build: its version and layout id.
 - `tgg_mod_set_id()` is the mod-set id, 16 hex digits over every mod that counts for netplay
-  (each one's id, version and library hash, the built-in modules included) and every file
+  (each one's id, version and library hash) and every file
   that can affect play. `tgg_mod_set_names()` lists those mods, for telling a player what's
   different.
 - `tgg_mod_set_versions()` is the same id without the libraries' own hashes: each counted mod's

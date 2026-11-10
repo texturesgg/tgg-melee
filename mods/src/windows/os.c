@@ -3,7 +3,6 @@
  * Windows backend: loading libraries, memory and directories.
  */
 #include "platform.h"
-#include "tgg/builtin.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,17 +66,6 @@ uintptr_t tgg_plat_module_of(const void* addr)
 const void* tgg_plat_exe_base(void)
 {
     return (const void*) GetModuleHandleA(NULL);
-}
-
-/* The linker sorts input sections named .tggb$<key> into one section, by key:
- * the markers bracket the descriptors, which go in .tggb$m (tgg/builtin.h). */
-__attribute__((section(".tggb$a"), used, aligned(8))) static const tgg_builtin builtins_begin;
-__attribute__((section(".tggb$z"), used, aligned(8))) static const tgg_builtin builtins_end;
-
-int tgg_plat_builtins(const tgg_builtin** first)
-{
-    *first = &builtins_begin + 1;
-    return (int) (&builtins_end - (&builtins_begin + 1));
 }
 
 size_t tgg_plat_page_size(void)

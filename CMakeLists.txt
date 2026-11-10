@@ -412,11 +412,9 @@ endif()
 if(TGG_MODS)
     target_sources(tgg-melee PRIVATE host/mods.c)
     add_subdirectory(mods)
-    file(GLOB TGG_BUILTIN_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/mods/builtin/*.c")
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
-    BUILTIN ${TGG_BUILTIN_SOURCES}
     PRIVATE_INCLUDES ${PORT_INCLUDES}
     EXPORTS tgg_boot_match tgg_boot_mode tgg_match_from_console tgg_match_to_console tgg_pause tgg_paused tgg_step
         tgg_set_speed tgg_speed tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback

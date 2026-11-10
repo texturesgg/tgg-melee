@@ -1,7 +1,7 @@
 # Making a game hookable and writing its SDK.
 #
 # tgg_mod_game(<game library> <executable> NAME <name> [VERSION <version>]
-#              [SOURCE <dir>] [DOCS <dir>] [BUILTIN <sources>...]
+#              [SOURCE <dir>] [DOCS <dir>]
 #              [PRIVATE_INCLUDES <dirs>...] [EXPORTS <functions>...])
 #   Compiles the game library so mods can hook it, links the mod runtime
 #   into the executable with a table of the game's globals for mods, and writes the SDK
@@ -13,9 +13,7 @@
 #   the SDK carries it whole, code included, for mod makers to read.
 #   DOCS is a folder of Markdown pages for mod makers: the SDK carries it as
 #   docs/, with the links that leave it pointed at the SDK's own folders.
-#   BUILTIN sources are modules built into the executable (tgg/builtin.h),
-#   compiled as the game is and loaded as mods are; the SDK carries their
-#   sources in builtin/ to read. PRIVATE_INCLUDES are
+#   PRIVATE_INCLUDES are
 #   include directories only the port's own code uses: the SDK doesn't ship
 #   their headers and the layout id doesn't cover them.
 #   EXPORTS are functions of the executable's own code (outside the game
@@ -39,7 +37,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
     cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS"
-        "BUILTIN;PRIVATE_INCLUDES;EXPORTS")
+        "PRIVATE_INCLUDES;EXPORTS")
     tgg_processor(processor)
     if(processor STREQUAL "aarch64")
         set(pad_flag -fpatchable-function-entry=1,0)
@@ -142,7 +140,6 @@ set(name [==[${arg_NAME}]==])
 set(version [==[${arg_VERSION}]==])
 set(source [==[${arg_SOURCE}]==])
 set(docs [==[${arg_DOCS}]==])
-set(builtin [==[${arg_BUILTIN}]==])
 set(glibc [==[${glibc}]==])
 set(libraries [==[${TGG_SDK_LIBRARIES_VALUE}]==])
 set(mods_include [==[${mods_include}]==])
@@ -277,19 +274,6 @@ set(opts [==[${opts}]==])
     # The SDK is whole once its symbols are written: mods built here check
     # their libraries against them.
     add_dependencies(${arg_NAME}-sdk ${arg_NAME}-symbols tgg-layout)
-
-    # Built-in modules: compiled as the game is, linked into the executable.
-    if(arg_BUILTIN)
-        set(builtin ${arg_NAME}-builtin)
-        add_library(${builtin} OBJECT ${arg_BUILTIN})
-        target_include_directories(${builtin} PRIVATE ${includes})
-        target_compile_definitions(${builtin} PRIVATE ${defs})
-        target_compile_options(${builtin} PRIVATE -fPIC ${as_flag}
-            $<FILTER:$<TARGET_PROPERTY:${game},COMPILE_OPTIONS>,EXCLUDE,${hook_regex}>)
-        set_target_properties(${builtin} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
-        target_sources(${exe} PRIVATE $<TARGET_OBJECTS:${builtin}>)
-        add_dependencies(${exe} ${builtin})
-    endif()
 
     target_sources(${exe} PRIVATE "${bin}/game_info.c" "${bin}/hookinfo.c"
         "${bin}/statics.c")

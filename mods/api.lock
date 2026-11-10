@@ -2,7 +2,6 @@
 # of each header and mod build script (comments and whitespace in C don't count).
 # Written by a build with TGG_API_RELOCK=1; see mods/cmake/TggSdk.cmake.
 version 0.3
-26cafb23f1e5e81febaf6cd93e921a5ca2544b8b742becad1ab3c839330868b9 tgg/builtin.h
 07c58779fd9b46b061470a809309462fc6a5a1429cbfa404ab01cd1c470b1b79 tgg/check.h
 8a9dc529c09dc5271b42a3176bde84282669e2e77e58c001ad0e34b4ac53138f tgg/control.h
 55bf68217e13a7235b559142371ca1dc55a6716ade55b41906645aac0e49dc81 tgg/draw.h

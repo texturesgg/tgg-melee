@@ -51,9 +51,6 @@ uintptr_t tgg_plat_module_of(const void* addr);
 
 /* The start of the executable's image. */
 const void* tgg_plat_exe_base(void);
-/* The built-in modules' records (tgg/builtin.h), linked into the executable. */
-struct tgg_builtin;
-int tgg_plat_builtins(const struct tgg_builtin** first);
 
 /* ---- Memory ---------------------------------------------------------------- */
 

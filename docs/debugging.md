@@ -14,7 +14,6 @@ At startup the loader says what it did:
 ```text
 mods: loading from /home/you/.local/share/tgg-melee/mods
 mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794 (see https://textures.gg/docs/mods/0.1/hooks#before-after-replace)
-mods: tgg.unlocks 1.0.0 (built in, counted: code)
 mods: tgg.lcancel-trainer 0.2.0 (counted: code)
 mods: tgg.ucf 0.84.0 (counted: code)
 mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
@@ -24,7 +23,7 @@ mods: gmMainLib_8015F600: 0 before, 1 after
 mods: ftCo_LandingAir_IASA: 0 before, 1 after
 mods: 3 of 4 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 tgg.lcancel-trainer: online
-mods: mod-set id cf45eac75ea15782, from tgg.unlocks, tgg.lcancel-trainer, tgg.ucf and 0 counted files
+mods: mod-set id cf45eac75ea15782, from tgg.lcancel-trainer, tgg.ucf and 0 counted files
 ```
 
 - One line per refused mod, saying why.

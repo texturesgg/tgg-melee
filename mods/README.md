@@ -9,8 +9,6 @@ include/tgg/events.h    the events mods subscribe to
 include/tgg/control.h   what mods call to drive the game: boot match, frame control (host/boot.c, host/control.c)
 include/tgg/emit.h      how the port's own code emits events (not in the SDK)
 include/tgg/check.h     TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
-include/tgg/builtin.h   how a module is built into the executable (not in the SDK)
-builtin/                the modules built into the executable (unlocks)
 src/                    the core: loader, hook table, events and symbols, the same on every platform
 src/platform.h          what the core needs from a platform
 src/linux/              the Linux backend: ELF files, dlopen, mprotect, the System V dispatcher
@@ -31,23 +29,22 @@ manifest and packages.
 The game is compiled with an entry pad on every function: five no-op bytes at its start.
 Before the game starts, `main` loads the mods (`host/mods.c`, driving `src/tgg_mods.h`):
 
-1. The built-in modules register, from records in the executable, except those turned off.
-2. Each mods folder's manifest is read, and its library's records are read from the file
+1. Each mods folder's manifest is read, and its library's records are read from the file
    without loading it. A mod built for another game layout or API, or naming a game
    symbol the game doesn't have, is refused here, before any of its code runs.
-3. Each mod's files are converted to the native layout (cached). A mod whose own archive,
+2. Each mod's files are converted to the native layout (cached). A mod whose own archive,
    or any file but a menu or trophy one, doesn't convert is refused.
-4. The load order is fixed: mods by id, bytewise, except that a mod loads after every mod
-   it depends on, and built-in modules come first. A mod whose dependency is missing,
+3. The load order is fixed: mods by id, bytewise, except that a mod loads after every mod
+   it depends on. A mod whose dependency is missing,
    refused or out of range is refused, and so is one that replaces a function an earlier
    mod replaces or imports something its provider doesn't export.
-5. The accepted libraries load (`dlopen`) in that order, their imports and game symbols are
+4. The accepted libraries load (`dlopen`) in that order, their imports and game symbols are
    filled (below), and each hooked function's entry pad becomes a jump to the dispatcher
    (the backend's assembly, `src/linux/sysv_x86_64.S`). Every call reaches the hooks, direct or through a function pointer.
    The function's own code is never touched, so it stays callable as the original.
-6. The accepted mods' files are served through aurora's disc overlay; for a path more than
+5. The accepted mods' files are served through aurora's disc overlay; for a path more than
    one replaces, the later mod in load order wins.
-7. Each mod's `TGG_INIT` runs, in load order, and the mod-set id is computed from the
+6. Each mod's `TGG_INIT` runs, in load order, and the mod-set id is computed from the
    counted mods (every mod with code, and a mod of files alone only when one of its
    files can affect play) and their files.
 
@@ -65,7 +62,7 @@ interface a platform answers:
 |---|---|
 | File formats | copies the records out of a library's file before it is loaded; lists the executable's static symbols with their source files |
 | Loading | loads and unloads a library, says where its image starts, says which image holds an address |
-| The executable | where it starts, and where its built-in modules' records are |
+| The executable | where it starts |
 | Memory | page size, memory within jump range of the game, page protection |
 | Directories | lists a folder, tells folders from files |
 | The dispatcher | `tgg_dispatch` and `tgg_call` in assembly for the platform's calling convention, and `abi.h` with the register block both fill |
@@ -79,38 +76,7 @@ section (its virtual size, since the file pads it), `os.c` loads with `LoadLibra
 game, and `win64_x86_64.S` is the dispatcher: four integer and four floating-point argument
 registers, the 32 bytes of shadow space, and unwind directives so the crash handler can walk
 through it. `CMakeLists.txt` picks the backend directory for the platform.
-
-The built-in modules need to find their records. Linux's linker defines `__start_` and
-`__stop_` symbols for a section named by a C identifier. PE has none, so each module brackets
-its records with two padding records (magic 0, which readers skip) in `.tggd$<module>$a` and
-`$z`, with the records in `$m`: the linker sorts input sections named with a `$` by what
-follows it and joins them into one. The list of modules is bracketed the same way in `.tggb`.
-Every marker is `aligned(8)`, since the compiler gives larger objects more alignment than
-that, which would leave gaps the readers' stride doesn't expect.
-
 The tests (`tests/`) use only `tgg_mods.h`, so they run against whatever backend is built.
-
-## Built-in modules
-
-
-The port's own features use the same records and the same loader as mods, as modules
-compiled into the executable (`builtin/`, one source file each). They're checked, ordered
-and loaded like any mod, before the mods folder's mods, so a mod can be refused for
-conflicting with one, and a mod folder named by a built-in module's id is refused. A
-module is on unless its environment variable is `0`, `off`, `no` or `false`, and one that's
-off isn't loaded at all.
-
-| Module | Turn it off | What it does |
-|---|---|---|
-| `tgg.unlocks` 1.0.0 | `TGG_UNLOCK_ALL=0` | a new save starts with every character, stage, unlockable and trophy unlocked |
-
-A module is one source file that defines `TGG_BUILTIN_MODULE` (a C identifier naming its
-section of records) before including `tgg/builtin.h`, and has one
-`TGG_BUILTIN(id, version, env)` record. Like any mod with code, a module counts toward the
-mod-set id, `tgg.unlocks` too: it only writes save data, but nothing proves a save can't
-reach a match. The build picks up
-every `builtin/*.c`. A module uses only the public API: if one needs something the API
-doesn't have, the API gets it.
 
 ## Events in the game
 
@@ -204,7 +170,7 @@ and mods are rebuilt. The port's own headers (`host/`) aren't shipped and don't 
 ctest --test-dir build --output-on-failure
 ```
 
-The `mods` test loads its mods and two built-in modules into a stand-in game marked by the
+The `mods` test loads its mods into a stand-in game marked by the
 same `tgg_mod_game` (`tests/CMakeLists.txt` lists each test mod and what it checks):
 
 - arguments reach hooks and the original unchanged, including stack and floating-point
@@ -216,9 +182,8 @@ same `tgg_mod_game` (`tests/CMakeLists.txt` lists each test mod and what it chec
 - conflicting mods, mods built for another layout, mods with a missing import and mods
   depending on a refused mod are refused, and a refused mod's library is never loaded;
 - an accepted mod's declared state is listed, and a mod of files alone loads;
-- a built-in module loads before every mod, runs its init first, replaces a function, and
-  keeps state; one that is off isn't loaded; a mod replacing the same function, or a folder
-  with its id, is refused.
+- the mod first by id loads and inits first; a mod replacing a function an earlier mod
+  replaces is refused.
 
 The `example-*` tests build each example against the SDK the build wrote.
 

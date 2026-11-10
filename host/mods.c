@@ -697,7 +697,7 @@ void host_mods_load(const TggConvert* ctx)
 
     Scan scan = { 0 };
     for (int mod = 0; mod < mod_count; mod++) {
-        if (tgg_mods_refused(mod) || tgg_mods_builtin(mod)) {
+        if (tgg_mods_refused(mod)) {
             continue; /* a built-in module has no folder */
         }
         char* files = join(tgg_mods_path(mod), "files", NULL);

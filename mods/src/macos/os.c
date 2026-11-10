@@ -3,7 +3,6 @@
  * macOS backend: loading libraries, memory and directories.
  */
 #include "platform.h"
-#include "tgg/builtin.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -70,16 +69,6 @@ const void* tgg_plat_exe_base(void)
         base = (const void*) tgg_plat_module_of((const void*) &tgg_plat_exe_base);
     }
     return base;
-}
-
-/* The linker defines these for any section a program names this way. */
-extern const tgg_builtin tgg_builtins_start[] __asm__("section$start$__DATA$tggbuiltins");
-extern const tgg_builtin tgg_builtins_stop[] __asm__("section$end$__DATA$tggbuiltins");
-
-int tgg_plat_builtins(const tgg_builtin** first)
-{
-    *first = tgg_builtins_start;
-    return (int) (tgg_builtins_stop - tgg_builtins_start);
 }
 
 size_t tgg_plat_page_size(void)

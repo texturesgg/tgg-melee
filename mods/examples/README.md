@@ -11,8 +11,7 @@ build and run it.
 | [landing-lag-x2](landing-lag-x2) | replacing a game function and calling the original |
 | [multi-file](multi-file) | a mod split across source files |
 
-The modules built into the port ([`mods/builtin`](../builtin)) are written the same way:
-`unlocks.c` is one after hook. For a bigger example, the `tgg.ucf` mod (UCF, in its own
+For a bigger example, the `tgg.ucf` mod (UCF, in its own
 repository) uses three events, two replacements and per-controller state.
 
 Every example has code, so every example counts toward the mod-set id.

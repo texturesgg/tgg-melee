@@ -4,7 +4,6 @@
  */
 #define _GNU_SOURCE
 #include "platform.h"
-#include "tgg/builtin.h"
 
 #include <dirent.h>
 #include <dlfcn.h>
@@ -58,16 +57,6 @@ const void* tgg_plat_exe_base(void)
         base = (const void*) tgg_plat_module_of((const void*) &tgg_plat_exe_base);
     }
     return base;
-}
-
-/* The linker defines these for a section whose name is a C identifier. */
-extern const tgg_builtin __start_tggbuiltins[] __attribute__((weak, visibility("hidden")));
-extern const tgg_builtin __stop_tggbuiltins[] __attribute__((weak, visibility("hidden")));
-
-int tgg_plat_builtins(const tgg_builtin** first)
-{
-    *first = __start_tggbuiltins;
-    return __start_tggbuiltins != NULL ? (int) (__stop_tggbuiltins - __start_tggbuiltins) : 0;
 }
 
 size_t tgg_plat_page_size(void)
