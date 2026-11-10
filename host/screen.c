@@ -75,6 +75,7 @@ static struct {
     const tgg_screen* next;     /* to show at the end of the frame */
     int close;                  /* tgg_screen_close was called */
     int play;                   /* tgg_screen_play_match was called */
+    int entering_match;         /* host_screen_match_enter is entering its match */
     int match_rules;            /* host_screen_match_rules has a match to put in */
     int from_page;              /* shown was opened from the Mods page */
     int leave_to;               /* a mode to close to, other than the menu (0: the menu) */
@@ -199,7 +200,14 @@ void host_screen_match_enter(GameModeState* state)
     memset(&vs, 0, sizeof vs);
     vs.start = host_screen_start;
     sc.match_rules = 1;
+    sc.entering_match = 1;
     gmVsMelee_EnterVs(state, &vs, NULL, NULL);
+    sc.entering_match = 0;
+}
+
+int host_screen_match_entering(void)
+{
+    return sc.entering_match;
 }
 
 void host_screen_match_exit(GameModeState* state)

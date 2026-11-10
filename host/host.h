@@ -284,6 +284,13 @@ struct MatchExitInfo;
 extern struct StartMeleeData host_screen_start;
 extern struct MatchExitInfo host_screen_exit;
 void host_screen_match_enter(struct GameModeState* state);
+/* A mod's screen (tgg_screen_play_match) is entering its match: the mod
+ * started it, so online VS mode doesn't offer it again */
+int host_screen_match_entering(void);
+
+/* lbCardGame_SaveChanges: a mod holds the saves (tgg_save_hold); the save
+ * waits until it lets go */
+bool host_save_held(void);
 void host_screen_match_exit(struct GameModeState* state);
 /* As VS mode enters a match (gmvsmelee.c): a screen's match in place of the
  * saved rules, once */

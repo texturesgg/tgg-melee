@@ -9,6 +9,9 @@
 #include <melee/gm/gmmain_lib.h>
 #include <melee/gm/types.h>
 #include <melee/if/textlib.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 #include <melee/sc/types.h>
 #include <sysdolphin/baselib/cobj.h>
 #include <sysdolphin/baselib/gobj.h>
@@ -254,6 +257,11 @@ void lbCardGame_SaveChanges(void)
 {
     HSD_ASSERT(675, _p(enable));
     *gm_GetPowerTime() += gmMainLib_8015FC74();
+#ifdef TARGET_PC
+    if (host_save_held()) {
+        return; /* a mod holds the saves (tgg_save_hold): this one waits */
+    }
+#endif
     _p(dirty) = true;
 }
 

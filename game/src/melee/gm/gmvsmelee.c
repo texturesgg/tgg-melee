@@ -273,8 +273,10 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
     }
 
 #ifdef TARGET_PC
-    if (host_online()) {
-        /* Online: every game plays the host's match, as it set it up */
+    if (host_online() && !host_screen_match_entering()) {
+        /* Online: every game plays the host's match, as it set it up in the
+         * game's menus (a mod that starts one from its screen has already
+         * agreed it with the other games) */
         if (host_online_me() == 0) {
             host_online_offer(start);
         } else {

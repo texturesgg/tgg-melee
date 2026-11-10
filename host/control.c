@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Frame control (tgg/control.h): pause, single step and speed, for mods.
+ * Frame control (tgg/control.h): pause, single step and speed, for mods;
+ * and holding the game's saves (tgg_save_hold, at the end).
  *
  * The scene loop (gmscene.c) runs one logic frame for each controller report
  * in the pad queue, which a periodic alarm on the OS clock fills once per
@@ -22,8 +23,11 @@
  */
 #include <sysdolphin/baselib/controller.h>
 #include <melee/lb/lb_0195.h>
+#include <melee/lb/lbcardgame.h>
 
 #include <aurora/aurora.h>
+
+#include <stdio.h>
 
 #include "host.h"
 /* The port's own code: the API's declarations, without a mod's records */
@@ -90,4 +94,38 @@ int host_frame_control(void)
     }
     HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
     return 1;
+}
+
+/* ---- Saves held (tgg_save_hold) ------------------------------------------ */
+
+static struct {
+    int holds;
+    int waiting; /* the game saved while held */
+} saves;
+
+void tgg_save_hold(int hold)
+{
+    if (hold) {
+        if (saves.holds++ == 0) {
+            lb_8001CDB4(); /* a save being written finishes first */
+        }
+        return;
+    }
+    if (saves.holds > 0 && --saves.holds == 0 && saves.waiting) {
+        saves.waiting = 0;
+        printf("saves: writing the save that waited\n");
+        lbCardGame_SaveChanges();
+    }
+}
+
+bool host_save_held(void)
+{
+    if (saves.holds == 0) {
+        return false;
+    }
+    if (!saves.waiting) {
+        printf("saves: a mod holds them; this one waits\n");
+    }
+    saves.waiting = 1;
+    return true;
 }

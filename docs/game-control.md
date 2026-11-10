@@ -184,3 +184,14 @@ a replay player: boot the recorded match, set its starting seed in
 [`match_setup`](events.md#match_setup), play each frame's inputs, count the frames that moved
 the match on in [`tick_end`](events.md#tick_end), and let the viewer pause, step and
 fast-forward.
+
+## Saves
+
+`tgg_save_hold(1)` holds the game's saves to the memory card, and `tgg_save_hold(0)` lets them
+go. Holding first finishes a save being written. While any mod holds, a save the game makes
+waits, and the last hold let go makes it. Holds add up, so let go of each one.
+
+It's for a mod that changes the save in memory for a while and puts it back before anything is
+written. Netplay uses it to play every session with everything unlocked: it holds the saves,
+unlocks everything, and when the session ends puts back the unlocks it changed, keeping
+whatever else the game recorded, which the save that waited then writes.

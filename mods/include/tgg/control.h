@@ -122,6 +122,16 @@ void tgg_set_speed(float speed);
 /** The speed tgg_set_speed set. */
 float tgg_speed(void);
 
+/**
+ * Holds the game's saves to the memory card (`hold` nonzero), or lets them go
+ * (0). Holding first finishes a save being written; while any mod holds, a
+ * save the game makes waits, and the last hold let go makes it. Holds add up:
+ * let go of each one. For a mod that changes the save in memory for a while
+ * (a session's unlocks) and puts it back before the game writes it.
+ * See https://textures.gg/docs/mods/latest/game-control#saves
+ */
+void tgg_save_hold(int hold);
+
 #ifdef __cplusplus
 }
 #endif
