@@ -73,6 +73,13 @@ jobs:
       - name: Build and test
         run: nix develop --command scripts/release.sh --types types/types.bin
 
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: sdk-x86_64-linux
+          path: dist/tgg-melee-sdk-*.tar.gz
+          if-no-files-found: error
+
   # The Visual C++ runtime the Windows package bundles
   vc-runtime:
     runs-on: blacksmith-2vcpu-windows-2025
@@ -121,6 +128,13 @@ jobs:
           TGG_VC_RUNTIME: ${{ github.workspace }}/vc
         run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
 
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: sdk-x86_64-windows
+          path: dist/tgg-melee-sdk-*.tar.gz
+          if-no-files-found: error
+
   macos-arm64:
     needs: types
     runs-on: blacksmith-6vcpu-macos-15
@@ -142,3 +156,43 @@ jobs:
 
       - name: Build and test
         run: nix develop --command scripts/release.sh --target macos --types types/types.bin
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: sdk-aarch64-macos
+          path: dist/tgg-melee-sdk-*.tar.gz
+          if-no-files-found: error
+
+  # main's SDK for each platform at dl.textures.gg/tgg-melee/main/, which the
+  # official mods' CI builds against between releases. Not a release: the
+  # files are replaced on every push to main and nothing points to them.
+  publish-main-sdk:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [linux-x86_64, windows-x86_64, macos-arm64]
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sdk-*
+          path: sdk
+
+      - name: Upload to tgg-melee-releases/tgg-melee/main/
+        run: |
+          set -eu
+          put() {
+            npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/tgg-melee/main/$1" \
+              --file "$2" --content-type "$3" --cache-control "no-cache" --remote
+          }
+          # tgg-melee-sdk-<plat>.tar.gz, whatever the version in the name
+          for plat in x86_64-linux x86_64-windows aarch64-macos; do
+            f=$(ls sdk/sdk-$plat/tgg-melee-sdk-*.tar.gz | head -1)
+            put "tgg-melee-sdk-$plat.tar.gz" "$f" application/gzip
+          done
+          jq -n --arg commit "$GITHUB_SHA" --arg built "$(date -u +%FT%TZ)" \
+            '{commit: $commit, built: $built}' > main.json
+          put main.json main.json application/json
