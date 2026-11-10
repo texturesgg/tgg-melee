@@ -16,6 +16,10 @@ endforeach()
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Objective-C++ too (aurora's Metal binding on macOS): Dawn's webgpu_cpp.h needs
+# C++20, and CMake gives Objective-C++ no -std of its own
+set(CMAKE_OBJCXX_STANDARD 20)
+set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_testing()
 
