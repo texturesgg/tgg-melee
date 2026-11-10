@@ -195,3 +195,40 @@ It's for a mod that changes the save in memory for a while and puts it back befo
 written. Netplay uses it to play every session with everything unlocked: it holds the saves,
 unlocks everything, and when the session ends puts back the unlocks it changed, keeping
 whatever else the game recorded, which the save that waited then writes.
+
+## Snapshots
+
+`tgg/snapshot.h` saves the whole simulation and loads it again: save states, taking over from
+a replay, rewinding one.
+
+```c
+static tgg_snapshot* saved;
+
+static void on_frame(void)
+{
+    if (pressed_save) {
+        tgg_snapshot_free(saved);
+        saved = tgg_snapshot_save();
+    } else if (pressed_load && saved != NULL) {
+        tgg_snapshot_load(saved);
+    }
+}
+```
+
+Both are asked for from presentation code (`frame`, `advance`, a screen) and happen at the next
+boundary between logic frames: before the next logic frame runs, or on the next displayed frame
+while the game is paused, so a load shows at once. The port first finishes the disc, ARAM and
+memory card work in flight. If both come in one frame, the save happens first.
+
+A snapshot holds what rollback restores: the game's memory, ARAM, the archives it loaded, the
+sound code's state and every mod's `TGG_STATE`. The controllers' queue, alarms, the display,
+and pause and speed stay as they are. Snapshots share what they have in common, in 4 KB pages,
+so a snapshot a second for a minute costs what changed in that minute: the first is about
+50 MB, each after it about what the match wrote since. `tgg_snapshot_bytes()` says what they
+take together. Free each with `tgg_snapshot_free`, in any order.
+
+A snapshot loads only into the match it was saved in (`TGG_SNAPSHOT_OTHER_MATCH` otherwise),
+and saving outside a match returns `NULL`. While a netplay session is on, both refuse
+(`TGG_SNAPSHOT_ONLINE`): a mod built on them is an [offline mod](manifest.md#offline-mods).
+After a load, the [`state_loaded`](events.md#state_loaded) event comes, and rollback can't go
+back past it.

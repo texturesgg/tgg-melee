@@ -571,6 +571,8 @@ static int pending_rollback(void (*frame_fn)(void), void (*draw_fn)(void), int (
 int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
 {
     init();
+    /* Snapshots asked for since the last frame (snapshot.c) */
+    host_snapshots_boundary();
     host_online_frame();
     host_menu_frame();
     if (rb.window == 0 || !tgg_in_match()) {
@@ -801,5 +803,26 @@ void host_rollback_report(void)
     if (rb.test != 0) {
         fprintf(stderr, "rollback test: %u frames re-run, %u mismatched\n", rb.reruns,
                 rb.mismatches);
+    }
+}
+
+void host_rollback_loaded(void)
+{
+    /* The frames before the load are of another timeline: none runs again */
+    if (rb.active) {
+        rb.barrier = rb.frame;
+        rb.request = INT_MAX;
+    }
+}
+
+/* snapshot.c: around putting a snapshot back, what rollback keeps across a
+ * restore (the controllers' queue, alarms, VI), as roll_back does */
+void host_live_keep(bool begin)
+{
+    static Live live;
+    if (begin) {
+        live_save(&live);
+    } else {
+        live_load(&live);
     }
 }

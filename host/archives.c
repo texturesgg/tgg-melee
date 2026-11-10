@@ -181,12 +181,30 @@ static void free_copy(uint8_t* copy)
     host_aligned_free(copy);
 }
 
+/* Copies a snapshot holds (snapshot.c): a retired one isn't freed while one
+ * of them may put it back in use */
+static struct Pin {
+    uint8_t* copy;
+    unsigned n;
+} * pins;
+static unsigned n_pins, pins_cap;
+
+static bool pinned(const uint8_t* copy)
+{
+    for (unsigned i = 0; i < n_pins; i++) {
+        if (pins[i].copy == copy) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void retire(uint8_t* copy)
 {
     if (copy == NULL) {
         return;
     }
-    if (keep_ticks == 0) {
+    if (keep_ticks == 0 && !pinned(copy)) {
         free_copy(copy);
         return;
     }
@@ -213,13 +231,55 @@ void host_archives_tick(unsigned keep)
     keep_ticks = keep;
     unsigned kept = 0;
     for (unsigned i = 0; i < n_retired; i++) {
-        if (ticks - retired[i].tick > keep) {
+        if (ticks - retired[i].tick > keep && !pinned(retired[i].copy)) {
             free_copy(retired[i].copy);
         } else {
             retired[kept++] = retired[i];
         }
     }
     n_retired = kept;
+}
+
+void host_archives_pin(uint8_t* copy)
+{
+    for (unsigned i = 0; i < n_pins; i++) {
+        if (pins[i].copy == copy) {
+            pins[i].n++;
+            return;
+        }
+    }
+    if (n_pins == pins_cap) {
+        pins_cap = pins_cap != 0 ? pins_cap * 2 : 256;
+        pins = realloc(pins, pins_cap * sizeof(*pins));
+        if (pins == NULL) {
+            OSPanic(__FILE__, __LINE__, "out of memory");
+        }
+    }
+    pins[n_pins].copy = copy;
+    pins[n_pins].n = 1;
+    n_pins++;
+}
+
+void host_archives_unpin(uint8_t* copy)
+{
+    for (unsigned i = 0; i < n_pins; i++) {
+        if (pins[i].copy != copy) {
+            continue;
+        }
+        if (--pins[i].n > 0) {
+            return;
+        }
+        pins[i] = pins[--n_pins];
+        /* Retired while pinned, without rollback to free it later: now */
+        for (unsigned k = 0; keep_ticks == 0 && k < n_retired; k++) {
+            if (retired[k].copy == copy) {
+                free_copy(copy);
+                retired[k] = retired[--n_retired];
+                break;
+            }
+        }
+        return;
+    }
 }
 
 static void remember(const uint8_t* src, uint8_t* copy, size_t size)

@@ -85,6 +85,8 @@ int host_frame_control(void)
         return -1;
     }
     if (control.steps == 0) {
+        /* Paused, a snapshot loads now, so the next drawing shows it */
+        host_snapshots_boundary();
         HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
         return 0;
     }

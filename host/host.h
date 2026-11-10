@@ -210,6 +210,9 @@ void host_archives_each_state(void (*fn)(uint8_t* state, size_t size, void* user
 void host_archives_tick(unsigned keep);
 /* Around restoring the table: copies the restored state doesn't use are let
  * go of, and the ones it uses again are kept. */
+/* A snapshot holds an archive copy (state.c): kept while held, even retired */
+void host_archives_pin(uint8_t* copy);
+void host_archives_unpin(uint8_t* copy);
 void host_archives_restore_begin(void);
 void host_archives_restore_end(void);
 /* A disc file's archive, converted and parsed into memory the port keeps for
@@ -372,6 +375,25 @@ void host_state_save(HostState* state);
 void host_state_restore(const HostState* state);
 /* The bytes the last save copied. */
 size_t host_state_bytes(const HostState* state);
+
+/* Snapshots (snapshot.c, tgg_snapshot_*): what host_state_save saves, ARAM too,
+ * in 4 KB pages shared with `like` (the newest live snapshot) where they
+ * match. Taken and put between logic frames, with nothing in flight. */
+typedef struct HostSnapshot HostSnapshot;
+HostSnapshot* host_snapshot_take(const HostSnapshot* like);
+void host_snapshot_put(const HostSnapshot* s);
+void host_snapshot_drop(HostSnapshot* s);
+size_t host_snapshot_new_bytes(const HostSnapshot* s);
+size_t host_snapshot_alive_bytes(void);
+/* snapshot.c: at a boundary between logic frames (rollback.c, and each
+ * displayed frame while paused), the saves and the load asked for */
+void host_snapshots_boundary(void);
+/* A match's setup starts (boot.c): snapshots of the last one no longer load */
+void host_snapshots_match_setup(void);
+/* rollback.c: a snapshot was loaded; no frame before it can be run again */
+void host_rollback_loaded(void);
+/* rollback.c: keep (true) and put back (false) what a restore mustn't touch */
+void host_live_keep(bool begin);
 /* A host variable saved and restored with the state. */
 void host_state_add_extra(void* ptr, size_t len);
 /* The game's .data and .bss, between game_begin.c's and game_end.c's

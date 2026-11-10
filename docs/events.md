@@ -42,6 +42,7 @@ parameters, and the `tgg_*` structs.
 | [`quit`](#quit) | present | none | |
 | [`hud_draw`](#hud_draw) | present | none | |
 | [`css_panel_draw`](#css_panel_draw) | present | `int port, float x, float y, float w, float h` | |
+| [`state_loaded`](#state_loaded) | present | none | |
 | [`match_setup`](#match_setup) | sim | `const StartMeleeData* data` | |
 | [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
 | [`match_end`](#match_end) | sim | none | |
@@ -132,6 +133,13 @@ Each displayed frame on a character select, after `hud_draw`, once for each open
 shows, in the 640 by 480 screen, for a mod to draw a little there with
 [`tgg/draw.h`](drawing.md): direct connect puts each player's name and ping on theirs. Nothing
 drawn is part of the game's state.
+
+### state_loaded
+
+A [snapshot](game-control.md#snapshots) was loaded, at the boundary before the next logic
+frame, which runs from it. For presentation code that counts or records things and has to
+know the simulation jumped: a trainer's success rate, the replay player's view, the replay
+recorder, which stops recording that match (its replay couldn't play back past the jump).
 
 ### match_setup
 

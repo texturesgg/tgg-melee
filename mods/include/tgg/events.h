@@ -213,6 +213,8 @@ typedef struct tgg_stage_offered {
      * open player panel, its name strip to draw on. */                        \
     X(PRESENT, css_panel_draw, (int port, float x, float y, float w, float h), \
       (port, x, y, w, h))                                                      \
+    /* A snapshot was loaded (tgg/snapshot.h): the simulation jumped. */      \
+    X(PRESENT, state_loaded, (void), ())                                       \
     /* A match's setup starts, before the stage and the players draw from    \
      * the RNG. */                                                             \
     X(SIM, match_setup, (const StartMeleeData* data), (data))                  \
@@ -307,6 +309,14 @@ typedef void tgg_event_hud_draw_fn(void);
  * player's name, their ping. Nothing drawn is part of the game's state.
  * See https://textures.gg/docs/mods/latest/events#css_panel_draw */
 typedef void tgg_event_css_panel_draw_fn(int port, float x, float y, float w, float h);
+
+/** Event `state_loaded` (PRESENT): a snapshot was loaded (tgg/snapshot.h), at
+ * the boundary before the next logic frame, which runs from it. For
+ * presentation code that counts or records things: a trainer's rate, a
+ * replay recorder, which should stop recording the match (its replay can't
+ * play back past a jump).
+ * See https://textures.gg/docs/mods/latest/events#state_loaded */
+typedef void tgg_event_state_loaded_fn(void);
 
 /** Event `match_setup` (SIM): a match's setup starts (the matches match_start
  * reports), before the stage and the players draw from the game's RNG. Set

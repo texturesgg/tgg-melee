@@ -333,6 +333,7 @@ void tgg_match_to_console(const StartMeleeData* data, void* console)
 
 void host_match_setup(StartMeleeData* data)
 {
+    host_snapshots_match_setup();
     host_replay_match_setup();
     tgg_emit_match_setup(data);
 }

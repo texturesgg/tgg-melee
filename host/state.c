@@ -30,6 +30,7 @@
 #include <sysdolphin/baselib/random.h>
 
 #include <aurora/aurora.h>
+#include <dolphin/ar.h>
 #include <dolphin/os.h>
 
 #include <stdlib.h>
@@ -217,6 +218,202 @@ void host_state_restore(const HostState* s)
             }
         }
     }
+}
+
+/* ---- Snapshots: the state kept for minutes (snapshot.c) -----------------------
+ * What host_state_save saves, and ARAM too (rollback undoes ARAM copies
+ * instead, which only works for its last few frames). Kept in 4 KB pages
+ * shared between snapshots: a page the same as the newest live snapshot's
+ * is the same page, counted, so each snapshot costs what changed since. */
+
+#define SNAP_PAGE 4096
+
+typedef struct SnapPage {
+    uint32_t refs;
+    uint8_t data[SNAP_PAGE];
+} SnapPage;
+
+typedef struct SnapRegion {
+    int kind;
+    uint8_t* ptr;
+    size_t len;
+    SnapPage** pages;
+} SnapRegion;
+
+struct HostSnapshot {
+    SnapRegion* regions;
+    size_t count, capacity;
+    size_t bytes;     /* the state's size */
+    size_t new_bytes; /* the pages this snapshot added */
+};
+
+static size_t snap_pages_alive;
+
+static void page_drop(SnapPage* p)
+{
+    if (p != NULL && --p->refs == 0) {
+        free(p);
+        snap_pages_alive--;
+    }
+}
+
+/* The region of `like` at the same place, or NULL */
+static const SnapRegion* like_region(const HostSnapshot* like, const uint8_t* ptr, size_t len, int kind)
+{
+    for (size_t i = 0; like != NULL && i < like->count; i++) {
+        const SnapRegion* r = &like->regions[i];
+        if (r->ptr == ptr && r->len == len && r->kind == kind) {
+            return r;
+        }
+    }
+    return NULL;
+}
+
+typedef struct SnapTake {
+    HostSnapshot* s;
+    const HostSnapshot* like;
+    int kind;
+} SnapTake;
+
+static void snap_region(uint8_t* ptr, size_t len, void* user)
+{
+    SnapTake* t = user;
+    HostSnapshot* s = t->s;
+    if (s->count == s->capacity) {
+        s->capacity = s->capacity != 0 ? s->capacity * 2 : 64;
+        s->regions = realloc(s->regions, s->capacity * sizeof *s->regions);
+        if (s->regions == NULL) {
+            abort();
+        }
+    }
+    SnapRegion* r = &s->regions[s->count++];
+    r->kind = t->kind;
+    r->ptr = ptr;
+    r->len = len;
+    if (t->kind == REGION_ARCHIVE) {
+        host_archives_pin(ptr); /* so it's there to load again */
+    }
+    const size_t n = (len + SNAP_PAGE - 1) / SNAP_PAGE;
+    r->pages = calloc(n != 0 ? n : 1, sizeof *r->pages);
+    if (r->pages == NULL) {
+        abort();
+    }
+    const SnapRegion* old = like_region(t->like, ptr, len, t->kind);
+    for (size_t i = 0; i < n; i++) {
+        const size_t at = i * SNAP_PAGE;
+        const size_t size = len - at < SNAP_PAGE ? len - at : SNAP_PAGE;
+        SnapPage* same = old != NULL ? old->pages[i] : NULL;
+        if (same != NULL && memcmp(same->data, ptr + at, size) == 0) {
+            same->refs++;
+            r->pages[i] = same;
+            continue;
+        }
+        SnapPage* p = malloc(sizeof *p);
+        if (p == NULL) {
+            abort();
+        }
+        p->refs = 1;
+        memcpy(p->data, ptr + at, size);
+        r->pages[i] = p;
+        snap_pages_alive++;
+        s->new_bytes += SNAP_PAGE;
+    }
+    s->bytes += len;
+}
+
+HostSnapshot* host_snapshot_take(const HostSnapshot* like)
+{
+    HostSnapshot* s = calloc(1, sizeof *s);
+    if (s == NULL) {
+        abort();
+    }
+    SnapTake fixed = { s, like, REGION_FIXED };
+    SnapTake archives = { s, like, REGION_ARCHIVE };
+    uint8_t* game[3];
+    size_t game_len[3];
+    const int n_game = host_state_game_ranges(game, game_len);
+    for (int i = 0; i < n_game; i++) {
+        snap_region(game[i], game_len[i], &fixed);
+    }
+    snap_region((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, &fixed);
+    uint8_t* aram = ARGetStorageAddress();
+    if (aram != NULL) {
+        snap_region(aram, ARGetSize(), &fixed);
+    }
+    host_audio_each_state(snap_region, &fixed);
+    host_archives_each_state(snap_region, &fixed);
+    host_archives_each(snap_region, &archives);
+    const tgg_state_region* state;
+    const int n = tgg_mods_state(&state);
+    for (int i = 0; i < n; i++) {
+        snap_region(state[i].ptr, state[i].len, &fixed);
+    }
+    for (int i = 0; i < n_extras; i++) {
+        snap_region(extras[i].ptr, extras[i].len, &fixed);
+    }
+    return s;
+}
+
+static void snap_put_region(const SnapRegion* r)
+{
+    for (size_t at = 0, i = 0; at < r->len; at += SNAP_PAGE, i++) {
+        const size_t size = r->len - at < SNAP_PAGE ? r->len - at : SNAP_PAGE;
+        memcpy(r->ptr + at, r->pages[i]->data, size);
+    }
+}
+
+void host_snapshot_put(const HostSnapshot* s)
+{
+    /* As host_state_restore: the fixed regions first, the archive table
+     * among them, then each archive copy that is loaded again */
+    host_archives_restore_begin();
+    for (size_t i = 0; i < s->count; i++) {
+        if (s->regions[i].kind == REGION_FIXED) {
+            snap_put_region(&s->regions[i]);
+        }
+    }
+    host_archives_restore_end();
+    for (size_t i = 0; i < s->count; i++) {
+        const SnapRegion* r = &s->regions[i];
+        if (r->kind == REGION_ARCHIVE) {
+            const Region probe = { REGION_ARCHIVE, r->ptr, r->len, NULL, 0 };
+            still_loaded_found = 0;
+            host_archives_each(find_copy, (void*) &probe);
+            if (still_loaded_found) {
+                snap_put_region(r);
+            }
+        }
+    }
+}
+
+void host_snapshot_drop(HostSnapshot* s)
+{
+    if (s == NULL) {
+        return;
+    }
+    for (size_t i = 0; i < s->count; i++) {
+        const SnapRegion* r = &s->regions[i];
+        const size_t n = (r->len + SNAP_PAGE - 1) / SNAP_PAGE;
+        for (size_t k = 0; k < n; k++) {
+            page_drop(r->pages[k]);
+        }
+        free(r->pages);
+        if (r->kind == REGION_ARCHIVE) {
+            host_archives_unpin(r->ptr);
+        }
+    }
+    free(s->regions);
+    free(s);
+}
+
+size_t host_snapshot_new_bytes(const HostSnapshot* s)
+{
+    return s->new_bytes;
+}
+
+size_t host_snapshot_alive_bytes(void)
+{
+    return snap_pages_alive * SNAP_PAGE;
 }
 
 const char* const host_sum_names[HOST_SUM_PARTS] = { "frame counter", "rng", "fighters",
