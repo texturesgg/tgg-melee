@@ -165,6 +165,44 @@ const tgg_screen* tgg_screen_at(int index, const char** id)
     return g_screens[index].screen;
 }
 
+/* The mode's states (gmscdata.c host_screen_states) */
+enum { STATE_SCREEN = 0, STATE_MATCH = 1, STATE_CSS = 2, STATE_SSS = 3 };
+
+/* tgg_choose_match: the character and stage selects, then the screen again */
+static struct {
+    int asked;                          /* the selects open next frame */
+    int stage;                          /* the stage every match plays on, or -1 */
+    VsModeData vs;                      /* what the selects start from and leave */
+    void (*done)(const StartMeleeData*); /* waiting for the choice */
+    int have;                           /* the choice is made: `done` gets it */
+    int backed_out;
+    StartMeleeData result;
+} ch;
+
+CSSData host_choose_css;
+SSSData host_choose_sss;
+
+int host_screen_choosing(void)
+{
+    return ch.done != NULL && !ch.have;
+}
+
+int tgg_choose_match(const tgg_choose_how* how, void (*done)(const StartMeleeData* match))
+{
+    if (!sc.in_scene || sc.shown == NULL || how == NULL || done == NULL || ch.done != NULL) {
+        return -1;
+    }
+    ch.vs = *gmVsMelee_GetVsData();
+    if (how->start != NULL) {
+        ch.vs.start = *how->start;
+    }
+    ch.stage = how->stage;
+    ch.done = done;
+    ch.have = 0;
+    ch.asked = 1;
+    return 0;
+}
+
 int tgg_screen_play_match(const StartMeleeData* data)
 {
     if (!sc.in_scene || sc.shown == NULL || data == NULL) {
@@ -214,6 +252,71 @@ void host_screen_match_exit(GameModeState* state)
 {
     (void) state;
     sc.from_match = 1;
+    gm_SetNextGameModeStateId(STATE_SCREEN);
+}
+
+/* The choice is made (or the players backed out): the screen comes back and
+ * gets it. Online, the host tells the other games. */
+static void chosen(const StartMeleeData* start)
+{
+    ch.backed_out = start == NULL;
+    if (start != NULL) {
+        ch.result = *start;
+    }
+    ch.have = 1;
+    gm_SetNextGameModeStateId(STATE_SCREEN);
+    if (host_online() && host_online_me() == 0) {
+        host_online_post_choice(start != NULL ? (int) start->rules.stkind : -1);
+    }
+}
+
+void host_choose_css_enter(GameModeState* state)
+{
+    gmVsMelee_EnterCss(state, &ch.vs, VS_MELEE);
+}
+
+void host_choose_css_exit(GameModeState* state)
+{
+    CSSData* css = gm_GetGameModeStateExitData(state);
+    if (css->pending_scene_change == CSSPendingSceneChange_2) {
+        chosen(NULL);
+        return;
+    }
+    ch.vs = css->vs;
+    if (host_online() && host_online_me() != 0) {
+        /* Another game hosts: it chose the stage, and this select left when it
+         * said so */
+        const int stage = host_online_choice();
+        if (stage < 0) {
+            chosen(NULL);
+            return;
+        }
+        ch.vs.start.rules.stkind = (u16) stage;
+        chosen(&ch.vs.start);
+        return;
+    }
+    if (ch.stage >= 0) {
+        ch.vs.start.rules.stkind = (u16) ch.stage;
+        chosen(&ch.vs.start);
+        return;
+    }
+    gm_SetNextGameModeStateId(STATE_SSS);
+}
+
+void host_choose_sss_enter(GameModeState* state)
+{
+    gmVsMelee_EnterSss(state, &ch.vs);
+}
+
+void host_choose_sss_exit(GameModeState* state)
+{
+    SSSData* sss = gm_GetGameModeStateExitData(state);
+    if (!sss->start_game) {
+        gm_SetNextGameModeStateId(STATE_CSS); /* back to the character select */
+        return;
+    }
+    ch.vs = sss->vs;
+    chosen(&ch.vs.start);
 }
 
 /* ---- The scene: the main menu's background ------------------------------------ */
@@ -323,8 +426,25 @@ void host_screens_frame(void)
             sc.shown->enter(sc.from_match);
         }
         sc.from_match = 0;
+        if (ch.have) {
+            /* Back from the selects: the screen gets what was chosen */
+            void (*done)(const StartMeleeData*) = ch.done;
+            ch.have = 0;
+            ch.done = NULL;
+            done(ch.backed_out ? NULL : &ch.result);
+        }
     }
     host_session_screen_frame(sc.shown);
+    if (ch.asked) {
+        ch.asked = 0;
+        sc.next = NULL;
+        sc.close = 0;
+        leave();
+        gm_SetNextGameModeStateId(STATE_CSS);
+        gm_801A4B60();
+        sc.in_scene = 0;
+        return;
+    }
     if (sc.play) {
         sc.play = 0;
         sc.next = NULL;

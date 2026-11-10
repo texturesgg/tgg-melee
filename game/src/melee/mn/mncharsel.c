@@ -5314,8 +5314,9 @@ void mnCharSel_Scene_OnEnter(void* arg0)
     int i;
 
 #ifdef TARGET_PC
-    /* Online, VS mode's character select drives one door per game */
-    if (gm_GetCurrentGameMode() == GM_VS) {
+    /* Online, VS mode's character select drives one door per game, and so does
+     * the one a screen opens to choose a match (tgg_choose_match) */
+    if (gm_GetCurrentGameMode() == GM_VS || host_screen_choosing()) {
         host_online_css_enter();
     }
 #endif
@@ -5416,7 +5417,9 @@ static void online_css_frame(void)
         pick.ready = mine->ckind < CKind_Playable_Count && mnCharSel_804A0BD0[me]->x5 == 0;
         host_online_post_pick(&pick);
     }
-    if (me != 0 && host_online_offered() && mnCharSel_804D6CF6 == 0) {
+    /* A joiner's select leaves when the host's match comes, or its choice
+     * (tgg_choose_match) */
+    if (me != 0 && (host_online_offered() || host_online_chosen()) && mnCharSel_804D6CF6 == 0) {
         mnCharSel_804D6CF6 = 1;
     }
 }

@@ -395,7 +395,8 @@ static GameScene scenes[] = {
 
 #ifdef TARGET_PC
 /// Mods' screens (host/screen.c): the screen, then the matches it starts,
-/// after which the screen comes back
+/// after which the screen comes back, and the character and stage selects
+/// tgg_choose_match opens
 static GameModeState host_screen_states[] = {
     {
         0,
@@ -419,6 +420,30 @@ static GameModeState host_screen_states[] = {
             GS_VS,
             &host_screen_start,
             &host_screen_exit,
+        },
+    },
+    {
+        2,
+        lbDvdPreload_3,
+        0,
+        host_choose_css_enter,
+        host_choose_css_exit,
+        {
+            GS_CSS,
+            &host_choose_css,
+            &host_choose_css,
+        },
+    },
+    {
+        3,
+        lbDvdPreload_3,
+        0,
+        host_choose_sss_enter,
+        host_choose_sss_exit,
+        {
+            GS_SSS,
+            &host_choose_sss,
+            &host_choose_sss,
         },
     },
     { -1 },

@@ -64,6 +64,8 @@ static struct {
     host_online_pick posted; /* this game's, as last posted */
     int have_offer;
     StartMeleeData offer;
+    int have_choice; /* the host chose (tgg_choose_match) */
+    int choice;      /* its stage, or -1: it backed out */
     int to_vs; /* the host went to VS mode's character select */
     char open[96]; /* the host opened this shared entry, "" for none */
 } on;
@@ -131,6 +133,7 @@ void host_online_css_enter(void)
     memset(&on.posted, 0, sizeof on.posted);
     on.have_offer = 0;
     on.to_vs = 0;
+    on.have_choice = 0;
 }
 
 const host_online_pick* host_online_pick_of(int side)
@@ -231,6 +234,10 @@ void tgg_session_posted(int from, const void* data, int len)
     } else if (m[0] == 'o' && from == 0 && len > 1 && len < (int) sizeof on.open) {
         memcpy(on.open, m + 1, (size_t) (len - 1));
         on.open[len - 1] = '\0';
+    } else if (m[0] == 'c' && from == 0 && len == 3) {
+        const int stage = m[1] << 8 | m[2];
+        on.choice = stage == 0xFFFF ? -1 : stage;
+        on.have_choice = 1;
     } else if (m[0] == 'p' && len == 5) {
         host_online_pick* p = &on.picks[from];
         p->known = 1;
@@ -239,6 +246,24 @@ void tgg_session_posted(int from, const void* data, int len)
         p->team = m[3];
         p->ready = m[4];
     }
+}
+
+/* ---- tgg_choose_match: the host's choice ---------------------------------------- */
+
+void host_online_post_choice(int stage)
+{
+    const uint8_t msg[3] = { 'c', (uint8_t) ((stage >> 8) & 0xFF), (uint8_t) (stage & 0xFF) };
+    post(msg, (int) sizeof msg);
+}
+
+int host_online_chosen(void)
+{
+    return on.have_choice;
+}
+
+int host_online_choice(void)
+{
+    return on.have_choice ? on.choice : -1;
 }
 
 void tgg_session_match_offered(const StartMeleeData* data)

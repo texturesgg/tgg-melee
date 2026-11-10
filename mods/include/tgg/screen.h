@@ -112,6 +112,29 @@ const tgg_screen* tgg_screen_at(int index, const char** id);
  */
 int tgg_screen_play_match(const StartMeleeData* data);
 
+/** How tgg_choose_match chooses. */
+typedef struct tgg_choose_how {
+    /** The rules, and the picks the character select starts from; NULL for
+     * VS mode's own (the saved rules and the last picks). */
+    const StartMeleeData* start;
+    /** A stage kind (StKind) every match plays on, with no stage select; -1
+     * for the players to pick one on the stage select. */
+    int stage;
+} tgg_choose_how;
+
+/**
+ * From a screen: the players choose a match on the game's own character
+ * select, then its stage select unless `how` fixes the stage, and the screen
+ * comes back with `done` called once with what they chose (a match to play
+ * with tgg_screen_play_match, or to read the fighters from), or NULL if they
+ * backed out. In a session every game calls it from the shared screen: each
+ * player picks on their own select, as online VS mode does, the host picks
+ * the stage, and every game gets the same match. Returns 0, or -1 when no
+ * screen is shown.
+ * See https://textures.gg/docs/mods/latest/screens#choosing-a-match
+ */
+int tgg_choose_match(const tgg_choose_how* how, void (*done)(const StartMeleeData* match));
+
 /**
  * Ends the match that's running, as if it had reached its end: the game
  * leaves it at the end of this displayed frame and goes on to what follows

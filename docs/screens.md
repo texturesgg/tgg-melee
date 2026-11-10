@@ -101,6 +101,36 @@ if it had reached its end: a replay viewer's "back" key, say. The game leaves th
 the end of the displayed frame and goes on to whatever follows it. It's for one player's
 game; nothing sends it to another player.
 
+## Choosing a match
+
+`tgg_choose_match(&how, done)` lets the players choose a match on the game's own screens: the
+character select, then the stage select unless `how.stage` fixes the stage (a stage kind, or
+-1 to pick one). `how.start` gives the rules and the picks the select starts from, or NULL
+for VS mode's own. When they're done the screen comes back and `done` is called once, with
+the match they chose, or NULL if they backed out:
+
+```c
+static void chosen(const StartMeleeData* match)
+{
+    if (match != NULL) {
+        party.fighters[0] = match->players[0].ckind;
+        tgg_screen_play_match(match); /* or keep the picks for the mode's own game */
+    }
+}
+
+static void frame(void)
+{
+    if (tgg_menu_input() & TGG_MENU_ACCEPT) {
+        const tgg_choose_how how = { NULL, -1 };
+        tgg_choose_match(&how, chosen);
+    }
+}
+```
+
+In a netplay session every game calls it from the shared screen. Each player picks on their
+own character select, as online VS mode does, the host picks the stage, and every game gets
+the same match.
+
 ## Shared screens
 
 A screen can be played by everyone in a netplay session at once: a party mode's board, a

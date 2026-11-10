@@ -267,6 +267,11 @@ void host_online_post_pick(const host_online_pick* pick);
 void host_online_pads(void);
 int host_online_offered(void);
 int host_online_take_offer(struct StartMeleeData* out);
+/* tgg_choose_match online: the host posts its choice (a stage kind, -1 for
+ * backing out); the other games' selects leave when it comes */
+void host_online_post_choice(int stage);
+int host_online_chosen(void);
+int host_online_choice(void);
 void host_online_offer(const struct StartMeleeData* data);
 void host_online_frame(void);
 /* screen.c: closes the shown screen to game mode `mode`; -1 without one */
@@ -284,6 +289,14 @@ struct MatchExitInfo;
 extern struct StartMeleeData host_screen_start;
 extern struct MatchExitInfo host_screen_exit;
 void host_screen_match_enter(struct GameModeState* state);
+/* tgg_choose_match: the mode's character and stage select states */
+extern struct CSSData host_choose_css;
+extern struct SSSData host_choose_sss;
+int host_screen_choosing(void); /* the selects are open for tgg_choose_match */
+void host_choose_css_enter(struct GameModeState* state);
+void host_choose_css_exit(struct GameModeState* state);
+void host_choose_sss_enter(struct GameModeState* state);
+void host_choose_sss_exit(struct GameModeState* state);
 /* A mod's screen (tgg_screen_play_match) is entering its match: the mod
  * started it, so online VS mode doesn't offer it again */
 int host_screen_match_entering(void);
