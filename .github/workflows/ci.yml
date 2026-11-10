@@ -1,0 +1,144 @@
+# Builds and tests every push to main and every pull request on Linux x86-64,
+# Windows x86-64 and macOS arm64, as the release does (scripts/release.sh:
+# the build, ctest, the packaged game and SDK, and the SDK's examples and a
+# hooked mod built against the unpacked SDK), without publishing anything. A
+# break on one platform (macOS's Objective-C++ needing C++20, say) shows here
+# instead of on someone's machine. No disc image here, so the release's
+# check that mods load in the game is skipped. A newer push to the same
+# branch cancels the run before it.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # The converter's types, from the DWARF build of the game (Linux only), for
+  # every platform's build
+  types:
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Export the types
+        run: |
+          nix develop --command bash -c '
+            cmake -S . -B build-types -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo &&
+            ninja -C build-types dwarf &&
+            ninja -C build-types types.bin'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: types
+          path: build-types/types.bin
+          if-no-files-found: error
+
+  linux-x86_64:
+    needs: types
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          # git describe names the version
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: types
+
+      - name: Build and test
+        run: nix develop --command scripts/release.sh --types types/types.bin
+
+  # The Visual C++ runtime the Windows package bundles
+  vc-runtime:
+    runs-on: blacksmith-2vcpu-windows-2025
+    steps:
+      - name: Copy the runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory vc | Out-Null
+          foreach ($dll in 'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','vcruntime140.dll','vcruntime140_1.dll','concrt140.dll') {
+            Copy-Item "$env:SystemRoot\System32\$dll" vc\
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vc-runtime
+          path: vc/
+          if-no-files-found: error
+
+  windows-x86_64:
+    needs: [types, vc-runtime]
+    runs-on: blacksmith-16vcpu-ubuntu-2404
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: types
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: vc-runtime
+          path: vc
+
+      # Cross-built with MinGW-w64 GCC; ctest runs its tests under Wine
+      - name: Build and test
+        env:
+          TGG_VC_RUNTIME: ${{ github.workspace }}/vc
+        run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
+
+  macos-arm64:
+    needs: types
+    runs-on: blacksmith-6vcpu-macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: types
+          path: types
+
+      - name: Build and test
+        run: nix develop --command scripts/release.sh --target macos --types types/types.bin
