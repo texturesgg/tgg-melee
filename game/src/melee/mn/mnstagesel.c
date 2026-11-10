@@ -8,6 +8,7 @@
 #include "mnmain.h"
 #include "mnstagesel.h"
 #ifdef TARGET_PC
+#include <host.h>
 #include <stdlib.h>
 #endif
 #include <melee/gm/gm_unsplit.h>
@@ -613,6 +614,16 @@ void mnStageSel_Scene_OnEnter(void* arg0)
             mnStageSel_803F06D0[i].x8 =
                 gm_80164430(mnStageSel_803F06D0[i].stkind) ? 2 : 1;
         }
+#ifdef TARGET_PC
+        /* Mods may hide stages (the stage_offered event, host/mods.c) */
+        for (i = 0; i < 0x1D; i++) {
+            if (mnStageSel_803F06D0[i].x8 == 2 &&
+                !host_stage_offered(mnStageSel_803F06D0[i].stkind))
+            {
+                mnStageSel_803F06D0[i].x8 = 0;
+            }
+        }
+#endif
 
         for (i = 0; i <= 0xA; i++) {
             HSD_JObj* temp_r22_6;

@@ -270,6 +270,8 @@ int host_menu_sel(int kind, int row);
 int host_menu_hidden(int kind, int sel);
 int host_menu_position(int kind, int sel);
 int host_menu_picture_sel(int kind, int sel);
+/* mods.c: whether the stage select shows stage `stkind` (stage_offered) */
+int host_stage_offered(int stkind);
 void host_menu_picture_shown(struct HSD_JObj* picture, int kind, int sel);
 int host_menu_input(int kind, uint32_t buttons);
 /* Back from a mod screen opened from a menu entry: the entry, once */

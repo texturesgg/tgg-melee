@@ -169,6 +169,18 @@ typedef struct tgg_costume_file {
     const char* file;
 } tgg_costume_file;
 
+/**
+ * A stage the stage select would show, as the stage_offered event passes it.
+ * See https://textures.gg/docs/mods/latest/events#stage_offered
+ */
+typedef struct tgg_stage_offered {
+    /** The stage (StageKind, melee/gr/forward.h): 31 is Battlefield. */
+    int stkind;
+    /** Nonzero: shown. A subscriber may clear it; each sees the previous
+     * one's value. */
+    int offered;
+} tgg_stage_offered;
+
 /** Every event: its phase, name, parameters and arguments, for the port's
  * emitters and checks. The events are documented on their tgg_event_<name>_fn
  * types and in the docs.
@@ -222,7 +234,9 @@ typedef struct tgg_costume_file {
     X(SIM, fighter_damaged, (Fighter_GObj* gobj, const tgg_damage* dmg), (gobj, dmg)) \
     /* A fighter costume is about to load from the disc: another file may be \
      * named in its place. */                                                 \
-    X(PRESENT, costume_file, (tgg_costume_file* costume), (costume))
+    X(PRESENT, costume_file, (tgg_costume_file* costume), (costume)) \
+    /* The stage select opens: each stage is offered, and may be refused. */   \
+    X(PRESENT, stage_offered, (tgg_stage_offered* stage), (stage))
 
 /*
  * One documented type per event: what TGG_ON checks a subscriber against, in
@@ -344,6 +358,14 @@ typedef void tgg_event_fighter_damaged_fn(Fighter_GObj* gobj, const tgg_damage* 
  * loaded costume until the scene changes.
  * See https://textures.gg/docs/mods/latest/events#costume_file */
 typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
+
+/** Event `stage_offered` (PRESENT): the stage select opens (VS and the
+ * other multiplayer modes), and asks about each stage it would show. A
+ * subscriber that clears `offered` hides the stage: its icon is gone and the
+ * cursor can't pick it. Stages the player hasn't unlocked aren't asked
+ * about. Random picks follow the game's Random Stage Switch, not this.
+ * See https://textures.gg/docs/mods/latest/events#stage_offered */
+typedef void tgg_event_stage_offered_fn(tgg_stage_offered* stage);
 
 #define TGG_EVENT_TYPE_(phase, name, params, args)                              \
     _Static_assert(__builtin_types_compatible_p(tgg_event_##name##_fn, void params), \
