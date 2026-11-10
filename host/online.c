@@ -40,6 +40,25 @@
 #include "tgg/screen.h"
 #include "tgg/session.h"
 
+/* Posts wait here for the next displayed frame: the menus that make them run
+ * in simulation code, which can't use the network */
+#define OUT_MAX 16
+static struct {
+    uint8_t data[OUT_MAX][96];
+    int len[OUT_MAX];
+    int n;
+} out;
+
+static int post(const void* data, int len)
+{
+    if (out.n == OUT_MAX || len > (int) sizeof out.data[0]) {
+        return -1;
+    }
+    memcpy(out.data[out.n], data, (size_t) len);
+    out.len[out.n++] = len;
+    return 0;
+}
+
 static struct {
     host_online_pick picks[TGG_SESSION_MAX];
     host_online_pick posted; /* this game's, as last posted */
@@ -80,7 +99,7 @@ void host_online_go_vs(void)
 {
     printf("online: to VS mode's character select\n");
     const uint8_t msg = 'v';
-    host_session_post(&msg, 1);
+    post(&msg, 1);
 }
 
 void host_online_open(const char* id)
@@ -88,7 +107,7 @@ void host_online_open(const char* id)
     uint8_t msg[96];
     const int n = snprintf((char*) msg + 1, sizeof msg - 1, "%s", id);
     msg[0] = 'o';
-    host_session_post(msg, 1 + n);
+    post(msg, 1 + n);
 }
 
 /* ---- The character select -------------------------------------------------- */
@@ -126,7 +145,7 @@ void host_online_post_pick(const host_online_pick* pick)
     }
     const uint8_t msg[5] = { 'p', (uint8_t) pick->ckind, (uint8_t) pick->color,
                              (uint8_t) pick->team, (uint8_t) pick->ready };
-    if (host_session_post(msg, (int) sizeof msg) == 0) {
+    if (post(msg, (int) sizeof msg) == 0) {
         on.posted = *pick;
     }
 }
@@ -232,6 +251,10 @@ void tgg_session_match_offered(const StartMeleeData* data)
 /* Each displayed frame: the host went to VS mode, so this game goes too */
 void host_online_frame(void)
 {
+    for (int i = 0; i < out.n; i++) {
+        host_session_post(out.data[i], out.len[i]);
+    }
+    out.n = 0;
     if (host_online() && !hosting() && on.open[0] != '\0') {
         /* The host opened a shared entry: this game opens it too */
         const tgg_screen* s = host_menu_shared_screen(on.open);

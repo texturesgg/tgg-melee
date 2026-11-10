@@ -100,7 +100,9 @@ typedef struct tgg_session_provider {
     int (*post)(const void* data, int len);
     /** The host: the game's own menus (VS mode's character and stage selects)
      * set up `data`'s match, which loads next; every game plays it, the
-     * others through tgg_session_match_offered. 0, or -1. */
+     * others through tgg_session_match_offered. It's called from the game's
+     * VS mode, in simulation code: send what it queues on the next displayed
+     * frame. 0, or -1. */
     int (*offer_match)(const StartMeleeData* data);
 } tgg_session_provider;
 
