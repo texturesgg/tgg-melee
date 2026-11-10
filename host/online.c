@@ -71,6 +71,15 @@ static struct {
     char open[96]; /* the host opened this shared entry, "" for none */
 } on;
 
+/* Players' names (tgg_session_name, at the end) */
+static struct {
+    char tag[32];     /* this game's Name Tag on the character select, in ASCII */
+    char set[32];     /* tgg_session_set_name's */
+    char posted[32];  /* this game's name as last posted */
+    int was_online;
+    char names[TGG_SESSION_MAX][32]; /* the other games' */
+} nm;
+
 int host_online(void)
 {
     return tgg_session_players() > 1;
@@ -236,6 +245,9 @@ void tgg_session_posted(int from, const void* data, int len)
     } else if (m[0] == 'o' && from == 0 && len > 1 && len < (int) sizeof on.open) {
         memcpy(on.open, m + 1, (size_t) (len - 1));
         on.open[len - 1] = '\0';
+    } else if (m[0] == 'n' && len <= 32) {
+        memcpy(nm.names[from], m + 1, (size_t) (len - 1));
+        nm.names[from][len - 1] = '\0';
     } else if (m[0] == 'b' && from == 0) {
         on.backed = 1;
     } else if (m[0] == 'c' && from == 0 && len == 3) {
@@ -290,8 +302,11 @@ void tgg_session_match_offered(const StartMeleeData* data)
 }
 
 /* Each displayed frame: the host went to VS mode, so this game goes too */
+static void names_frame(void);
+
 void host_online_frame(void)
 {
+    names_frame();
     for (int i = 0; i < out.n; i++) {
         host_session_post(out.data[i], out.len[i]);
     }
@@ -312,5 +327,85 @@ void host_online_frame(void)
     }
     if (gm_GetCurrentGameMode() == GM_MENU && !tgg_in_match()) {
         mn_80229860(GM_VS);
+    }
+}
+
+/* ---- Players' names (tgg_session_name) ---------------------------------------- */
+
+/* A Name Tag's Shift JIS (full-width letters, digits, spaces) as ASCII; ""
+ * when it has anything else, kana say, which the port's font can't draw */
+static void tag_ascii(const char* in, char* out, size_t cap)
+{
+    size_t n = 0;
+    out[0] = '\0';
+    for (const uint8_t* p = (const uint8_t*) in; p != NULL && p[0] != 0 && n + 1 < cap; p += 2) {
+        if (p[1] == 0) {
+            break;
+        }
+        char c = 0;
+        if (p[0] == 0x82 && p[1] >= 0x4F && p[1] <= 0x58) {
+            c = (char) ('0' + (p[1] - 0x4F));
+        } else if (p[0] == 0x82 && p[1] >= 0x60 && p[1] <= 0x79) {
+            c = (char) ('A' + (p[1] - 0x60));
+        } else if (p[0] == 0x82 && p[1] >= 0x81 && p[1] <= 0x9A) {
+            c = (char) ('a' + (p[1] - 0x81));
+        } else if (p[0] == 0x81 && p[1] == 0x40) {
+            c = ' ';
+        } else {
+            out[0] = '\0';
+            return;
+        }
+        out[n++] = c;
+        out[n] = '\0';
+    }
+}
+
+void host_online_set_tag(const char* sjis)
+{
+    tag_ascii(sjis, nm.tag, sizeof nm.tag);
+}
+
+void tgg_session_set_name(const char* name)
+{
+    snprintf(nm.set, sizeof nm.set, "%s", name != NULL ? name : "");
+}
+
+static const char* own_name(void)
+{
+    return nm.tag[0] != '\0' ? nm.tag : nm.set;
+}
+
+const char* tgg_session_name(int player)
+{
+    const char* name = NULL;
+    if (player == tgg_session_me()) {
+        name = own_name();
+    } else if (player >= 0 && player < TGG_SESSION_MAX) {
+        name = nm.names[player];
+    }
+    return name != NULL && name[0] != '\0' ? name : NULL;
+}
+
+/* Each displayed frame: this game's name goes to the others when a session
+ * starts and when it changes */
+static void names_frame(void)
+{
+    if (!host_online()) {
+        if (nm.was_online) {
+            nm.was_online = 0;
+            memset(nm.names, 0, sizeof nm.names);
+        }
+        return;
+    }
+    const char* own = own_name();
+    if (!nm.was_online || strcmp(own, nm.posted) != 0) {
+        uint8_t msg[1 + sizeof nm.posted];
+        msg[0] = 'n';
+        const size_t len = strlen(own);
+        memcpy(msg + 1, own, len);
+        if (post(msg, (int) (1 + len)) == 0) {
+            snprintf(nm.posted, sizeof nm.posted, "%s", own);
+            nm.was_online = 1;
+        }
     }
 }

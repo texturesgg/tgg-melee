@@ -271,6 +271,9 @@ int host_online_take_offer(struct StartMeleeData* out);
  * backing out); the other games' selects leave when it comes */
 /* The host backs out of the character select, and every game's select with it */
 void host_online_post_back(void);
+/* mncharsel.c: this game's Name Tag on the online character select (Shift JIS,
+ * NULL for none), for tgg_session_name */
+void host_online_set_tag(const char* sjis);
 int host_online_backed(void);
 void host_online_post_choice(int stage);
 int host_online_chosen(void);

@@ -5434,6 +5434,7 @@ static void online_css_frame(void)
     }
     if (me >= 0 && me < 4) {
         const PlayerInitData* mine = &css->vs.start.players[me];
+        host_online_set_tag(mine->nametag != 0x78 ? GetNameText(mine->nametag) : NULL);
         host_online_pick pick = { 1, mine->ckind, mine->color, mine->team, 0 };
         pick.ready = mine->ckind < CKind_Playable_Count && mnCharSel_804A0BD0[me]->x5 == 0;
         host_online_post_pick(&pick);

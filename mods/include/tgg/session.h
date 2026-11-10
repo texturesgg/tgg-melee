@@ -57,6 +57,20 @@ int tgg_session_me(void);
 uint32_t tgg_session_menu_input(int player);
 
 /**
+ * Player `player`'s name, for showing: the Name Tag they picked on the
+ * character select, else the name their game set with tgg_session_set_name,
+ * else NULL (show "P2" and so on). Each game's own goes to the others. A tag
+ * in kana, which the port's font can't draw, counts as none.
+ */
+const char* tgg_session_name(int player);
+
+/**
+ * This game's player's name when they pick no Name Tag: their textures.gg
+ * name, say. NULL or "" for none. The port copies it.
+ */
+void tgg_session_set_name(const char* name);
+
+/**
  * The session's shared random numbers: the same sequence on every game, as
  * long as only shared code draws from them, the same number of times.
  */
