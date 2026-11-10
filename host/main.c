@@ -170,8 +170,14 @@ static bool vanilla_pack(const TggConvert* ctx, bool rebuild)
 
 int main(int argc, char* argv[])
 {
-    /* Progress and mod messages show as they happen, to a file too */
+    /* Progress and mod messages show as they happen, to a file too. Windows'
+     * C runtime takes line buffering for full buffering (4 KB held until
+     * exit), so there it's unbuffered */
+#ifdef _WIN32
+    setvbuf(stdout, NULL, _IONBF, 0);
+#else
     setvbuf(stdout, NULL, _IOLBF, 0);
+#endif
 #if defined(__x86_64__)
     /* The game is built with FMA instructions (CMakeLists.txt) */
     __builtin_cpu_init();
