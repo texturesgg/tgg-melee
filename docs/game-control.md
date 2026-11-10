@@ -232,3 +232,15 @@ and saving outside a match returns `NULL`. While a netplay session is on, both r
 (`TGG_SNAPSHOT_ONLINE`): a mod built on them is an [offline mod](manifest.md#offline-mods).
 After a load, the [`state_loaded`](events.md#state_loaded) event comes, and rollback can't go
 back past it.
+
+## Fast forward
+
+`tgg_fast_forward(frames)` runs the next `frames` logic frames as fast as the machine can,
+offline: a replay player skipping to minute 6. Each frame is drawn without being shown, as a
+rollback re-run is (the game's drawing writes state the next frame reads, so a skipped frame
+plays exactly as a watched one), and they're spread over as many displayed frames as it takes,
+about 12 ms of each. Everything else comes as usual: `advance` before each frame, `frame` once
+per displayed frame, and [snapshots](#snapshots) asked for on the way are taken, so a player
+can keep its rewind points while it skips. `tgg_fast_forwarding()` says how many are left;
+`tgg_fast_forward(0)` stops. It does nothing during a netplay session or outside a match, and
+works while paused, so a paused replay can jump and stay paused.

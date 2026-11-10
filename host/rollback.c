@@ -826,3 +826,50 @@ void host_live_keep(bool begin)
         live_load(&live);
     }
 }
+
+/* ---- Fast forward (tgg_fast_forward) -------------------------------------------
+ * Logic frames as fast as the machine runs them, offline: before each
+ * displayed frame's own, as many as fit in about 12 ms, each drawn and not
+ * shown, as a re-run is (the drawing writes state the next frame reads).
+ * Everything else comes as usual: advance before each, the boundary with the
+ * snapshots asked for, the frame event once per displayed frame. */
+
+static int ff_left;
+
+void tgg_fast_forward(int frames)
+{
+    if (host_online()) {
+        return;
+    }
+    ff_left = frames > 0 ? frames : 0;
+}
+
+int tgg_fast_forwarding(void)
+{
+    return ff_left;
+}
+
+void host_fast_forward(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
+{
+    if (ff_left <= 0) {
+        return;
+    }
+    if (host_online() || !tgg_in_match()) {
+        ff_left = 0;
+        return;
+    }
+    const uint64_t start = now_ns();
+    while (ff_left > 0 && !leaving() && now_ns() - start < 12000000) {
+        /* Under rollback, a frame that is drawn below may run before the
+         * displayed frame's own */
+        rb.ran = 0;
+        if (!host_logic_frame(frame_fn, draw_fn, leaving)) {
+            break; /* held: a mod is waiting on something */
+        }
+        ff_left--;
+        static Live live;
+        live_save(&live);
+        draw_fn();
+        live_load(&live);
+    }
+}

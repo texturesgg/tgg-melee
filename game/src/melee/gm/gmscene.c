@@ -392,6 +392,12 @@ void gm_801A4D34(void (*on_frame)(void), UNUSED GameSceneInfo* info)
         gmMainLib_8046B0F0.xC = false;
 
 #ifdef TARGET_PC
+        /* tgg_fast_forward: logic frames run and drawn without being shown,
+         * before this displayed frame's own (host/rollback.c) */
+        pc_on_frame = on_frame;
+        host_fast_forward(pc_logic_frame, pc_draw_scene, pc_scene_leaving);
+#endif
+#ifdef TARGET_PC
         /* Frame control (host/control.c): while a mod holds the simulation,
          * this is the number of logic frames to run now, 0 or a step's 1 */
         pad_queue_count = host_frame_control();

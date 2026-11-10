@@ -394,6 +394,9 @@ void host_snapshots_match_setup(void);
 void host_rollback_loaded(void);
 /* rollback.c: keep (true) and put back (false) what a restore mustn't touch */
 void host_live_keep(bool begin);
+/* rollback.c, from the scene loop before each displayed frame's logic
+ * frames: tgg_fast_forward's frames, drawn and not shown */
+void host_fast_forward(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void));
 /* A host variable saved and restored with the state. */
 void host_state_add_extra(void* ptr, size_t len);
 /* The game's .data and .bss, between game_begin.c's and game_end.c's

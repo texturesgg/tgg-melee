@@ -123,6 +123,20 @@ void tgg_set_speed(float speed);
 float tgg_speed(void);
 
 /**
+ * Runs the next `frames` logic frames as fast as the machine can, offline: a
+ * replay player skipping to minute 6. Each is drawn without being shown, as
+ * a re-run is, over as many displayed frames as it takes (about 12 ms of
+ * each); `advance` comes before each, `frame` once per displayed frame, and
+ * snapshots asked for on the way are taken. Replaces a fast forward under
+ * way; 0 stops one. Does nothing during a netplay session, or outside a
+ * match. See https://textures.gg/docs/mods/latest/game-control#fast-forward
+ */
+void tgg_fast_forward(int frames);
+
+/** The logic frames a fast forward has left to run, 0 for none. */
+int tgg_fast_forwarding(void);
+
+/**
  * Holds the game's saves to the memory card (`hold` nonzero), or lets them go
  * (0). Holding first finishes a save being written; while any mod holds, a
  * save the game makes waits, and the last hold let go makes it. Holds add up:
