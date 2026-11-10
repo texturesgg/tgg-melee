@@ -295,9 +295,7 @@ void host_screens_frame(void)
         }
         sc.from_match = 0;
     }
-    if (sc.shown->frame != NULL) {
-        sc.shown->frame();
-    }
+    host_session_screen_frame(sc.shown);
     if (sc.play) {
         sc.play = 0;
         sc.next = NULL;

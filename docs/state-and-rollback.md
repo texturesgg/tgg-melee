@@ -92,14 +92,15 @@ like a `HSD_GObj*` or a text object, is a case worth knowing the details of toda
 - It's fine for rollback. The game's heaps are saved and restored with the state, so the
   object is still there after a restore, at the same address, and a re-run allocates in the
   same places. Offline and under synctest this works.
-- The checksum hashes the variable's bytes, so the address is part of it. An address can
-  differ between two machines, and there's no way to leave one variable out of the checksum
-  yet, so netplay, which compares checksums between machines, reports a desync.
+- It's fine for netplay. Where the game's memory sits differs between two machines, so the
+  checksum hashes a pointer into it (its heaps, its data and bss) by where it points in that
+  memory, which is the same on both.
 - A pointer to an object that's been freed dangles, as it would anywhere.
+- A pointer into a loaded archive (a model, an animation the game read from the disc) isn't
+  in the game's memory, so it still hashes as an address and netplay reports a desync. Keep
+  something that finds it again instead.
 
-So for now it's okay to keep a game-heap pointer in `TGG_STATE` if you only run offline,
-and the safer habit is to keep something that finds the object again (a player index, a
-slot) and look it up in simulation code each frame. Plain values in `TGG_STATE` always work.
+Plain values in `TGG_STATE` always work.
 
 ### Controller input
 

@@ -47,7 +47,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#if !defined(TGG_RUNTIME) && !defined(TGG_BUILTIN_MODULE)
+#if !defined(TGG_RUNTIME)
 #include "tgg/layout.h" /* written by the port's build: TGG_GAME_ABI, TGG_GAME_TARGET */
 
 /* The game's bool is an int, as in MSL; a one-byte bool moves the fields of
@@ -134,21 +134,8 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
 #define TGG_STR2_(x) #x
 #define TGG_STR_(x) TGG_STR2_(x)
 
-/* A mod's records are in the "tggdecls" section of its library. A module
- * built into the executable (tgg/builtin.h) names itself with
- * TGG_BUILTIN_MODULE, a C identifier, and keeps its records in a section of
- * its own, so the loader reads them like any mod's. */
-#ifdef TGG_BUILTIN_MODULE
-#ifdef _WIN32
-/* The linker joins .tggd$<module>$a, $m and $z into one section, in that order. */
-#define TGG_DECLS_SECTION_ ".tggd$" TGG_STR_(TGG_BUILTIN_MODULE) "$m"
-#elif defined(__APPLE__)
-/* A Mach-O section is named in its segment, in at most 16 characters. */
-#define TGG_DECLS_SECTION_ "__DATA,tggd_" TGG_STR_(TGG_BUILTIN_MODULE)
-#else
-#define TGG_DECLS_SECTION_ TGG_STR_(TGG_CAT_(tggdecls_, TGG_BUILTIN_MODULE))
-#endif
-#elif defined(__APPLE__)
+/* A mod's records are in the "tggdecls" section of its library. */
+#if defined(__APPLE__)
 #define TGG_DECLS_SECTION_ "__DATA,tggdecls"
 #else
 #define TGG_DECLS_SECTION_ "tggdecls"
@@ -558,7 +545,7 @@ const char* tgg_game_build(void);
 #define tgg_log(...) tgg_log_(&tgg_self_, __VA_ARGS__)
 void tgg_log_(const void* self, const char* fmt, ...) __attribute__((format(printf, 2, 3)));
 
-#if !defined(TGG_RUNTIME) && !defined(TGG_BUILTIN_MODULE)
+#if !defined(TGG_RUNTIME)
 /* An address in the mod's library, which tells the port which mod calls. */
 #ifdef _WIN32
 __attribute__((selectany)) const char tgg_self_ = 0;

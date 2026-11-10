@@ -101,6 +101,44 @@ if it had reached its end: a replay viewer's "back" key, say. The game leaves th
 the end of the displayed frame and goes on to whatever follows it. It's for one player's
 game; nothing sends it to another player.
 
+## Shared screens
+
+A screen can be played by everyone in a netplay session at once: a party mode's board, a
+vote, character picks. Mark it shared and write its `frame` as code every game runs the same
+way (`tgg/session.h`):
+
+```c
+static void party_frame(void)
+{
+    for (int p = 0; p < tgg_session_players(); p++) {
+        if (tgg_session_menu_input(p) & TGG_MENU_ACCEPT) {
+            picked[p] = 1;
+        }
+    }
+    if (everyone_picked()) {
+        StartMeleeData match = make_match(tgg_session_rand() % 6);
+        tgg_play_match(&match);
+    }
+}
+
+static const tgg_screen party = { .title = "Party", .frame = party_frame, .draw = party_draw, .shared = 1 };
+TGG_SCREEN("party", party);
+```
+
+- In a session, a shared screen's `frame` runs in lockstep: once every player's menu input
+  for the tick has arrived, the same inputs on every game (`tgg_session_menu_input(player)`).
+  Offline it runs every displayed frame, with this machine's input as player 0.
+- `tgg_session_players()` is how many games play (1 offline, up to 4), `tgg_session_me()`
+  this game's place (0 is the host).
+- `tgg_session_rand()` gives the same random numbers on every game, as long as only shared
+  code draws from it.
+- `tgg_play_match(&data)` starts the match on every game, offline or online. Every game calls
+  it with the same `data`, which shared code makes sure of.
+- Keep what `frame` decides in `TGG_STATE` or in variables only shared code writes, and
+  draw in `draw`, which isn't shared.
+
+The session itself comes from a netplay mod (`tgg.netplay`): your mod doesn't depend on it.
+
 ## Layout
 
 The screen is the game's 640 by 480 (see [screen coordinates](drawing.md#screen-coordinates)).

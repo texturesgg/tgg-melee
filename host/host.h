@@ -234,6 +234,10 @@ extern int host_in_logic_frame;
 /* Each displayed frame, before the frame event: the shown screen's frame
  * function, and the port's own requests */
 void host_screens_frame(void);
+/* session.c: runs a shown screen's frame: offline every displayed frame; a
+ * shared one in a session once every player's input for the tick is in. */
+struct tgg_screen;
+void host_session_screen_frame(const struct tgg_screen* screen);
 /* In hud_draw: the shown screen's draw function, and the main menu's hint */
 void host_screens_draw(void);
 /* The screen mode's scene (gmscdata.c): the menus' background, under the

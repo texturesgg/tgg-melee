@@ -17,8 +17,9 @@
  * The checksum covers values the simulation decides and peers can compare:
  * the match's frame counter, the RNG seed, each fighter's position,
  * velocity, percent, action and animation frame, each item's kind, state,
- * position and velocity, and every TGG_STATE variable. Not raw memory: that
- * holds pointers, which differ between machines.
+ * position and velocity, and every TGG_STATE variable, with pointers into the
+ * game's memory hashed by where they point in it (mix_state). Not raw memory:
+ * that holds pointers, which differ between machines.
  */
 #include <melee/ft/forward.h>
 #include <melee/ft/types.h>
@@ -231,6 +232,45 @@ static void mix(uint64_t* h, const void* data, size_t len)
     }
 }
 
+/* A mod's TGG_STATE variable, with each aligned word that points into the
+ * game's memory (MEM1, its heaps, or its own data and bss) hashed as the
+ * region and the offset from its start: the game allocates and lays out the
+ * same way on every machine, but where its memory sits differs, so the
+ * address would read as a desync between two machines that agree. */
+static void mix_state(uint64_t* h, const void* data, size_t len)
+{
+    uint8_t* game[4];
+    size_t game_len[4];
+    int n = host_state_game_ranges(game, game_len);
+    game[n] = (uint8_t*) OSPhysicalToCached(0);
+    game_len[n++] = MEM1_DEFAULT_SIZE;
+    const uint8_t* p = data;
+    size_t i = 0;
+    for (; ((uintptr_t) (p + i) & 7) != 0 && i < len; i++) {
+        mix(h, p + i, 1);
+    }
+    for (; i + 8 <= len; i += 8) {
+        uint64_t word;
+        memcpy(&word, p + i, 8);
+        int region = -1;
+        for (int r = 0; r < n && region < 0; r++) {
+            if (word >= (uintptr_t) game[r] && word < (uintptr_t) game[r] + game_len[r]) {
+                region = r;
+            }
+        }
+        if (region < 0) {
+            mix(h, &word, 8);
+            continue;
+        }
+        const uint64_t at[2] = { 0x7067677400000000ull | (uint64_t) region, /* "tggp", region */
+                                 word - (uintptr_t) game[region] };
+        mix(h, at, sizeof at);
+    }
+    for (; i < len; i++) {
+        mix(h, p + i, 1);
+    }
+}
+
 /* A TGG_STATE region of mod id is named "id:variable". */
 static int owned_by(const char* name, const char* id)
 {
@@ -272,7 +312,7 @@ void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
     int n = tgg_mods_state(&state);
     for (int i = 0; i < n; i++) {
         if (!owned_by(state[i].name, skip_id)) {
-            mix(&out[HOST_SUM_MODS], state[i].ptr, state[i].len);
+            mix_state(&out[HOST_SUM_MODS], state[i].ptr, state[i].len);
         }
     }
 }

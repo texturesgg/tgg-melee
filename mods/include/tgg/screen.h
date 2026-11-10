@@ -59,6 +59,11 @@ typedef struct tgg_screen {
     void (*draw)(void);
     /** It stops being shown: closed, or a match it started is starting. */
     void (*leave)(void);
+    /** Nonzero: a shared screen. In a session its `frame` runs in lockstep on
+     * every game, from every player's input (tgg_session_menu_input), so what
+     * it decides is the same everywhere (tgg/session.h). Offline it runs as any
+     * screen. */
+    int shared;
 } tgg_screen;
 
 /**
