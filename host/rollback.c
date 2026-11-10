@@ -861,17 +861,23 @@ void host_fast_forward(void (*frame_fn)(void), void (*draw_fn)(void), int (*leav
     }
     const uint64_t start = now_ns();
     while (ff_left > 0 && !leaving() && now_ns() - start < 12000000) {
-        /* Under rollback, a frame that is drawn below may run before the
-         * displayed frame's own */
-        rb.ran = 0;
         if (!host_logic_frame(frame_fn, draw_fn, leaving)) {
             break; /* held: a mod is waiting on something */
         }
         ff_left--;
+        /* As a re-run's: GX callbacks from aurora's thread wait for the
+         * drawing's end, or one that came during it (the displayed frame's
+         * copy finishing) would be undone with the video state, and the
+         * game would wait for that frame buffer forever */
+        host_hold_interrupts(true);
         static Live live;
         live_save(&live);
         draw_fn();
         live_load(&live);
+        host_hold_interrupts(false);
+        /* Drawn, so under rollback the next frame may run before the
+         * displayed frame's drawing, the displayed frame's own too */
+        rb.ran = 0;
         host_vi_flush_unshown();
     }
 }
