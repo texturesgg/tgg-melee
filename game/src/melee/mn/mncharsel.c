@@ -5309,11 +5309,23 @@ s32 mnCharSel_802640A0(void)
     return lbAudioAx_80023F28(gmMainLib_8015ECB0());
 }
 
+#ifdef TARGET_PC
+/* A character select is shown: its open panels get the css_panel_draw event
+ * (host/draw.c) */
+static int tgg_css_open;
+
+int host_css_panel_open(int port)
+{
+    return tgg_css_open && port >= 0 && port < 4 && mnCharSel_803F0DFC.doors[port].p_kind != 3;
+}
+#endif
+
 void mnCharSel_Scene_OnEnter(void* arg0)
 {
     int i;
 
 #ifdef TARGET_PC
+    tgg_css_open = 1;
     /* Online, VS mode's character select drives one door per game, and so does
      * the one a screen opens to choose a match (tgg_choose_match) */
     if (gm_GetCurrentGameMode() == GM_VS || host_screen_choosing()) {
@@ -5576,6 +5588,7 @@ void mnCharSel_Scene_OnExit(void* unused)
 
 #ifdef TARGET_PC
     host_online_css_exit();
+    tgg_css_open = 0;
 #endif
 
     HSD_SisLib_803A5FBC();

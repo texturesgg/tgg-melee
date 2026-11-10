@@ -293,6 +293,8 @@ void host_screen_match_enter(struct GameModeState* state);
 extern struct CSSData host_choose_css;
 extern struct SSSData host_choose_sss;
 int host_screen_choosing(void); /* the selects are open for tgg_choose_match */
+/* mncharsel.c: a character select is shown and its panel `port` is open */
+int host_css_panel_open(int port);
 void host_choose_css_enter(struct GameModeState* state);
 void host_choose_css_exit(struct GameModeState* state);
 void host_choose_sss_enter(struct GameModeState* state);

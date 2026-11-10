@@ -41,6 +41,7 @@ parameters, and the `tgg_*` structs.
 | [`advance`](#advance) | present | `tgg_advance* adv` | hold the frame |
 | [`quit`](#quit) | present | none | |
 | [`hud_draw`](#hud_draw) | present | none | |
+| [`css_panel_draw`](#css_panel_draw) | present | `int port, float x, float y, float w, float h` | |
 | [`match_setup`](#match_setup) | sim | `const StartMeleeData* data` | |
 | [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
 | [`match_end`](#match_end) | sim | none | |
@@ -123,6 +124,14 @@ a mod draws over the game with [`tgg/draw.h`](drawing.md): rectangles, text in t
 font, and the game's pictures, in the 640 by 480 screen. Subscribers draw in load order, so a
 later mod draws over an earlier one, and a shown [screen](screens.md) draws before them all.
 Nothing drawn is part of the game's state.
+
+### css_panel_draw
+
+Each displayed frame on a character select, after `hud_draw`, once for each open player panel
+(`port` 0 to 3). `x`, `y`, `w` and `h` are the strip at the bottom of the panel where a name tag
+shows, in the 640 by 480 screen, for a mod to draw a little there with
+[`tgg/draw.h`](drawing.md): direct connect puts each player's name and ping on theirs. Nothing
+drawn is part of the game's state.
 
 ### match_setup
 

@@ -771,5 +771,12 @@ void host_hud_draw(void)
     begin();
     host_screens_draw();
     tgg_emit_hud_draw();
+    /* A character select's panels: each one's name strip, as the select lays
+     * them out (the four doors 141 apart) */
+    for (int port = 0; port < 4; port++) {
+        if (host_css_panel_open(port)) {
+            tgg_emit_css_panel_draw(port, 60.0f + 141.0f * (float) port, 393.0f, 97.0f, 19.0f);
+        }
+    }
     end();
 }
