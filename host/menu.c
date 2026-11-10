@@ -202,6 +202,9 @@ static void menus_init(void)
 static Rows* menu_get(int kind)
 {
     menus_init();
+    if (kind == MENU_KIND_MAIN && host_online_menu()) {
+        return &g_menus[kind]; /* the host's main menu online */
+    }
     return kind >= 0 && kind < MENUS && g_menus[kind].on ? &g_menus[kind] : NULL;
 }
 
@@ -233,6 +236,12 @@ int host_menu_sel(int kind, int row)
 int host_menu_hidden(int kind, int sel)
 {
     const Entry* e = entry_get(kind, sel);
+    if (kind == MENU_KIND_MAIN && host_online_menu()) {
+        /* Online, the host plays VS Mode or a mod's shared entry */
+        const int shared = e != NULL && e->e != NULL && (e->e->shared || e->e->online) &&
+                           !e->e->hidden;
+        return sel == SEL_MAIN_VS ? 0 : !shared;
+    }
     return e != NULL && e->e != NULL && e->e->hidden;
 }
 
@@ -314,6 +323,10 @@ static int activate(const Entry* e)
     }
     lbAudioAx_80024030(1);
     mn_804D6BC8.cooldown = 5;
+    if (e->e->shared && e->e->screen != NULL && host_online_menu()) {
+        /* Online, a shared entry opens on every game */
+        host_online_open(e->id);
+    }
     if (e->e->screen != NULL) {
         g_return.set = 1;
         g_return.kind = (int) mn_804A04F0.cur_menu;
@@ -335,6 +348,14 @@ int host_menu_input(int kind, uint32_t buttons)
     }
     MenuFlow* mf = &mn_804A04F0;
     if (buttons & MenuInput_Confirm) {
+        if (kind == MENU_KIND_MAIN && host_online_menu() && mf->hovered_selection == SEL_MAIN_VS) {
+            /* Every game to VS mode's character select */
+            lbAudioAx_80024030(1);
+            mn_804D6BC8.cooldown = 5;
+            host_online_go_vs();
+            mn_80229860(GM_VS);
+            return 1;
+        }
         return activate(entry_get(kind, mf->hovered_selection));
     }
     if (buttons & MenuInput_Back) {
@@ -506,6 +527,13 @@ int host_menu_description(int kind, int sel, HSD_Text* text)
 
 int host_menu_return(int* kind, int* sel)
 {
+    if (host_online_menu()) {
+        /* The host's main menu online starts on VS Mode */
+        g_return.set = 0;
+        *kind = MENU_KIND_MAIN;
+        *sel = SEL_MAIN_VS;
+        return 1;
+    }
     if (!g_return.set) {
         return 0;
     }
@@ -513,4 +541,19 @@ int host_menu_return(int* kind, int* sel)
     *kind = g_return.kind;
     *sel = g_return.sel;
     return 1;
+}
+
+const tgg_screen* host_menu_shared_screen(const char* id)
+{
+    const char* name;
+    const int kind = menu_of(id, &name);
+    menus_init();
+    const Rows* menu = kind >= 0 ? &g_menus[kind] : NULL;
+    for (int r = 0; menu != NULL && r < menu->n; r++) {
+        const Entry* e = &menu->rows[r];
+        if (strcmp(e->id, id) == 0 && e->e != NULL && e->e->shared) {
+            return e->e->screen;
+        }
+    }
+    return NULL;
 }

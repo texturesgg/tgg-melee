@@ -1,0 +1,252 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Playing online through the game's own menus, while a netplay session is on
+ * (tgg/session.h): the host's main menu cut down to what can be played
+ * online, VS mode's character select with each game driving its own door,
+ * and the host's match played by every game.
+ *
+ *   - The host's main menu shows VS Mode and the entries mods mark shared
+ *     (host/menu.c asks host_online_menu). VS Mode takes every game to VS
+ *     mode's character select.
+ *   - On the character select each game drives its own door, the one of its
+ *     place in the session, from its own controller (host_online_pads); the
+ *     other doors show the picks the other games post. Only the host starts,
+ *     once every door is ready (mncharsel.c).
+ *   - The host's stage select, rules and players make the match. When it
+ *     loads, the host offers it (offer_match); the others skip their stage
+ *     select and play it (gmvsmelee.c).
+ *
+ * The games tell each other these through the provider's post: one letter,
+ * then its values.
+ *   'v'                                     the host: to VS mode's character select
+ *   'p' ckind color team ready              a game's pick on its door
+ */
+#include <dolphin/pad.h>
+#include <melee/gm/gm_1A3F.h>
+#include <melee/gm/types.h>
+#include <melee/mn/forward.h>
+#include <melee/mn/mnmain.h>
+#include <melee/mn/types.h>
+#include <sysdolphin/baselib/controller.h>
+
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "host.h"
+#define TGG_RUNTIME 1
+#include "tgg/control.h"
+#include "tgg/events.h"
+#include "tgg/screen.h"
+#include "tgg/session.h"
+
+static struct {
+    host_online_pick picks[TGG_SESSION_MAX];
+    host_online_pick posted; /* this game's, as last posted */
+    int have_offer;
+    StartMeleeData offer;
+    int to_vs; /* the host went to VS mode's character select */
+    char open[96]; /* the host opened this shared entry, "" for none */
+} on;
+
+int host_online(void)
+{
+    return tgg_session_players() > 1;
+}
+
+int host_online_me(void)
+{
+    return tgg_session_me();
+}
+
+int host_online_players(void)
+{
+    return tgg_session_players();
+}
+
+static int hosting(void)
+{
+    return host_online() && tgg_session_me() == 0;
+}
+
+/* ---- The host's main menu ------------------------------------------------- */
+
+int host_online_menu(void)
+{
+    return hosting();
+}
+
+void host_online_go_vs(void)
+{
+    printf("online: to VS mode's character select\n");
+    const uint8_t msg = 'v';
+    host_session_post(&msg, 1);
+}
+
+void host_online_open(const char* id)
+{
+    uint8_t msg[96];
+    const int n = snprintf((char*) msg + 1, sizeof msg - 1, "%s", id);
+    msg[0] = 'o';
+    host_session_post(msg, 1 + n);
+}
+
+/* ---- The character select -------------------------------------------------- */
+
+static int css_on;
+
+int host_online_css(void)
+{
+    return css_on && host_online();
+}
+
+void host_online_css_exit(void)
+{
+    css_on = 0;
+}
+
+void host_online_css_enter(void)
+{
+    css_on = 1;
+    memset(on.picks, 0, sizeof on.picks);
+    memset(&on.posted, 0, sizeof on.posted);
+    on.have_offer = 0;
+    on.to_vs = 0;
+}
+
+const host_online_pick* host_online_pick_of(int side)
+{
+    return side >= 0 && side < TGG_SESSION_MAX ? &on.picks[side] : NULL;
+}
+
+void host_online_post_pick(const host_online_pick* pick)
+{
+    if (memcmp(pick, &on.posted, sizeof *pick) == 0) {
+        return;
+    }
+    const uint8_t msg[5] = { 'p', (uint8_t) pick->ckind, (uint8_t) pick->color,
+                             (uint8_t) pick->team, (uint8_t) pick->ready };
+    if (host_session_post(msg, (int) sizeof msg) == 0) {
+        on.posted = *pick;
+    }
+}
+
+int host_online_take_offer(StartMeleeData* out)
+{
+    if (!on.have_offer) {
+        return 0;
+    }
+    /* The host's players and rules; this game's own callbacks */
+    for (int i = 0; i < 6; i++) {
+        out->players[i] = on.offer.players[i];
+    }
+    memcpy(&out->rules, &on.offer.rules, offsetof(StartMeleeRules, on_unpause_override));
+    return 1;
+}
+
+int host_online_offered(void)
+{
+    return on.have_offer;
+}
+
+void host_online_offer(const StartMeleeData* data)
+{
+    if (hosting()) {
+        printf("online: offering the match on stage %d\n", (int) data->rules.stkind);
+        if (host_session_offer_match(data) != 0) {
+            printf("online: the match couldn't be offered\n");
+        }
+    }
+}
+
+/* This game's controller drives its own door: the first one plugged in plays
+ * the port of this game's place, the other ports read as nothing. A game that
+ * doesn't host can't press Start. */
+void host_online_pads(void)
+{
+    const int me = tgg_session_me();
+    int from = -1;
+    for (int port = 0; port < 4 && from < 0; port++) {
+        if (HSD_PadMasterStatus[port].err == PAD_ERR_NONE) {
+            from = port;
+        }
+    }
+    HSD_PadStatus mine;
+    memset(&mine, 0, sizeof mine);
+    if (from >= 0) {
+        mine = HSD_PadMasterStatus[from];
+    }
+    if (me != 0) {
+        mine.button &= ~(u32) HSD_PAD_START;
+        mine.trigger &= ~(u32) HSD_PAD_START;
+        mine.repeat &= ~(u32) HSD_PAD_START;
+    }
+    for (int port = 0; port < 4; port++) {
+        if (port == me) {
+            HSD_PadMasterStatus[port] = mine;
+        } else {
+            const s8 err = HSD_PadMasterStatus[port].err;
+            memset(&HSD_PadMasterStatus[port], 0, sizeof HSD_PadMasterStatus[port]);
+            HSD_PadMasterStatus[port].err = err;
+        }
+    }
+}
+
+int host_online_to_vs(void)
+{
+    const int r = on.to_vs;
+    on.to_vs = 0;
+    return r;
+}
+
+/* ---- From the other games --------------------------------------------------- */
+
+void tgg_session_posted(int from, const void* data, int len)
+{
+    const uint8_t* m = data;
+    if (len < 1 || from < 0 || from >= TGG_SESSION_MAX) {
+        return;
+    }
+    if (m[0] == 'v' && from == 0) {
+        on.to_vs = 1;
+    } else if (m[0] == 'o' && from == 0 && len > 1 && len < (int) sizeof on.open) {
+        memcpy(on.open, m + 1, (size_t) (len - 1));
+        on.open[len - 1] = '\0';
+    } else if (m[0] == 'p' && len == 5) {
+        host_online_pick* p = &on.picks[from];
+        p->known = 1;
+        p->ckind = m[1];
+        p->color = m[2];
+        p->team = m[3];
+        p->ready = m[4];
+    }
+}
+
+void tgg_session_match_offered(const StartMeleeData* data)
+{
+    printf("online: the host's match, stage %d\n", (int) data->rules.stkind);
+    on.offer = *data;
+    on.have_offer = 1;
+}
+
+/* Each displayed frame: the host went to VS mode, so this game goes too */
+void host_online_frame(void)
+{
+    if (host_online() && !hosting() && on.open[0] != '\0') {
+        /* The host opened a shared entry: this game opens it too */
+        const tgg_screen* s = host_menu_shared_screen(on.open);
+        if (s == NULL || tgg_screen_open(s) == 0) {
+            on.open[0] = '\0';
+        }
+        return;
+    }
+    if (!host_online() || hosting() || !host_online_to_vs()) {
+        return;
+    }
+    if (host_screens_leave_to(GM_VS) == 0) {
+        return;
+    }
+    if (gm_GetCurrentGameMode() == GM_MENU && !tgg_in_match()) {
+        mn_80229860(GM_VS);
+    }
+}

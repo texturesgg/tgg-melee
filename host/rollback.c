@@ -568,6 +568,7 @@ static int pending_rollback(void (*frame_fn)(void), void (*draw_fn)(void), int (
 int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
 {
     init();
+    host_online_frame();
     if (rb.window == 0 || !tgg_in_match()) {
         if (rb.active) {
             rb.active = 0;

@@ -240,6 +240,36 @@ struct tgg_screen;
 void host_session_screen_frame(const struct tgg_screen* screen);
 /* A screen is shown (opened, or back from a match): its frames run again */
 void host_session_screen_entered(void);
+/* The provider's post and offer_match, while a session is on; -1 without one */
+struct StartMeleeData;
+int host_session_post(const void* data, int len);
+int host_session_offer_match(const struct StartMeleeData* data);
+
+/* online.c: playing online through the game's own menus */
+typedef struct host_online_pick {
+    int known, ckind, color, team, ready;
+} host_online_pick;
+int host_online(void);
+int host_online_me(void);
+int host_online_players(void);
+int host_online_menu(void);
+void host_online_go_vs(void);
+void host_online_open(const char* id);
+struct tgg_screen;
+const struct tgg_screen* host_menu_shared_screen(const char* id);
+int host_online_to_vs(void);
+void host_online_css_enter(void);
+void host_online_css_exit(void);
+int host_online_css(void);
+const host_online_pick* host_online_pick_of(int side);
+void host_online_post_pick(const host_online_pick* pick);
+void host_online_pads(void);
+int host_online_offered(void);
+int host_online_take_offer(struct StartMeleeData* out);
+void host_online_offer(const struct StartMeleeData* data);
+void host_online_frame(void);
+/* screen.c: closes the shown screen to game mode `mode`; -1 without one */
+int host_screens_leave_to(int mode);
 /* In hud_draw: the shown screen's draw function, and the main menu's hint */
 void host_screens_draw(void);
 /* The screen mode's scene (gmscdata.c): the menus' background, under the

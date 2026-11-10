@@ -130,3 +130,19 @@ void host_session_screen_frame(const tgg_screen* screen)
     ses.tick++;
     screen->frame();
 }
+
+int host_session_post(const void* data, int len)
+{
+    if (!in_session() || ses.provider->post == NULL) {
+        return -1;
+    }
+    return ses.provider->post(data, len);
+}
+
+int host_session_offer_match(const StartMeleeData* data)
+{
+    if (!in_session() || ses.provider->offer_match == NULL) {
+        return -1;
+    }
+    return ses.provider->offer_match(data);
+}

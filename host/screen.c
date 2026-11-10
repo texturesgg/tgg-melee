@@ -77,6 +77,7 @@ static struct {
     int play;                   /* tgg_screen_play_match was called */
     int match_rules;            /* host_screen_match_rules has a match to put in */
     int from_page;              /* shown was opened from the Mods page */
+    int leave_to;               /* a mode to close to, other than the menu (0: the menu) */
     unsigned menu_top_frame;    /* the main menu's top level last showed */
 } sc;
 
@@ -344,7 +345,8 @@ void host_screens_frame(void)
         }
         sc.shown = NULL;
         sc.from_page = 0;
-        gm_ChangeGameModeAfterCurrentScene(GM_MENU);
+        gm_ChangeGameModeAfterCurrentScene(sc.leave_to != 0 ? sc.leave_to : GM_MENU);
+        sc.leave_to = 0;
         gm_801A4B60();
         sc.in_scene = 0;
     }
@@ -599,4 +601,15 @@ void host_screens_draw(void)
         tgg_draw_rect(600 - w, 444, w, 26, TGG_RGBA(0, 0, 0, 140));
         tgg_draw_text(600 - 12, 447, 20, TGG_RGBA(200, 205, 225, 255), TGG_ALIGN_RIGHT, "Y  Mods");
     }
+}
+
+int host_screens_leave_to(int mode)
+{
+    if (!sc.in_scene || sc.shown == NULL) {
+        return -1;
+    }
+    sc.leave_to = mode;
+    sc.close = 1;
+    sc.from_page = 0;
+    return 0;
 }

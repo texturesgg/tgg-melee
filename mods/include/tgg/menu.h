@@ -62,12 +62,16 @@ typedef struct tgg_menu_entry {
     /** ... or calls this, from the menu (presentation code). */
     void (*action)(void);
     /** The game's entry whose picture shows beside the menu while this one is
-     * selected ("main/vs"); none: the menu's first entry's. */
+     * selected ("main/vs"); none: no picture. */
     const char* picture;
     /** Nonzero: playable online. While a netplay session is on, the host's
      * main menu offers VS Mode and the shared entries, and picking one opens
      * its screen on every game (a shared screen, tgg/session.h). */
     int shared;
+    /** Nonzero: also on the host's main menu while a session is on, and opens
+     * on the host's game only: a connect mod's own entry, to see or leave the
+     * session. */
+    int online;
 } tgg_menu_entry;
 
 /** Adds entry `id` ("<menu>/<name>", a new name): `var` is a static const

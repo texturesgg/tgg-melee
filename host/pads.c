@@ -68,6 +68,10 @@ void host_pads_read(void)
         read[port] = HSD_PadMasterStatus[port].button;
     }
     tgg_emit_pad_read(&pads);
+    if (host_online_css()) {
+        /* Online, on the character select: this game's controller drives its own door */
+        host_online_pads();
+    }
     if (host_rollback_guessing()) {
         /* TGG_ROLLBACK_TEST=<n>,guess: a frame's first run plays each port's
          * input of the frame before, as netplay guesses a remote player's,

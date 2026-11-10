@@ -1,4 +1,5 @@
 #ifdef TARGET_PC
+#include <host.h>
 #include <stdio.h>
 #include <stdlib.h>
 #endif
@@ -5312,6 +5313,12 @@ void mnCharSel_Scene_OnEnter(void* arg0)
 {
     int i;
 
+#ifdef TARGET_PC
+    /* Online, VS mode's character select drives one door per game */
+    if (gm_GetCurrentGameMode() == GM_VS) {
+        host_online_css_enter();
+    }
+#endif
     lbCardNew_AllocWorkArea();
     lbCardGame_LoadArchive(0);
     mnCharSel_804D6CB0 = (CSSData*) arg0;
@@ -5357,6 +5364,64 @@ void mnCharSel_Scene_OnEnter(void* arg0)
     mnCharSel_802640A0();
 }
 
+#ifdef TARGET_PC
+/* Online (host/online.c): this game drives the door of its place in the
+ * session; the other doors show the picks the other games post, and the
+ * doors nobody plays are closed. A game that doesn't host leaves when the
+ * host's match arrives. */
+static void online_css_frame(void)
+{
+    if (!host_online_css()) {
+        return;
+    }
+    CSSData* css = mnCharSel_804D6CB0;
+    const int me = host_online_me();
+    const int players = host_online_players();
+    for (int s = 0; s < 4; s++) {
+        CSSDoor* door = &mnCharSel_803F0DFC.doors[s];
+        if (s >= players) {
+            door->p_kind = 3;
+            continue;
+        }
+        if (s == me) {
+            continue;
+        }
+        const host_online_pick* pick = host_online_pick_of(s);
+        PlayerInitData* player = &css->vs.start.players[s];
+        player->slot_type = Gm_PKind_Human;
+        if (door->p_kind != 0) {
+            door->p_kind = 0;
+            mnCharSel_8025DB34((u8) s);
+        }
+        if (pick == NULL || !pick->known || !pick->ready) {
+            continue;
+        }
+        const int held = mnCharSel_804A0BC0[s] != NULL && mnCharSel_804A0BC0[s]->x5 == 1;
+        if (player->ckind != pick->ckind || player->color != pick->color || held) {
+            player->ckind = (s8) pick->ckind;
+            player->color = (u8) pick->color;
+            player->team = (u8) pick->team;
+            door->costume = (u8) pick->color;
+            if (mnCharSel_8025FDEC((u8) s) == 0) {
+                mnCharSel_8025DB34((u8) s);
+                if (mnCharSel_804A0BC0[s] != NULL) {
+                    mnCharSel_804A0BC0[s]->x5 = 2;
+                }
+            }
+        }
+    }
+    if (me >= 0 && me < 4) {
+        const PlayerInitData* mine = &css->vs.start.players[me];
+        host_online_pick pick = { 1, mine->ckind, mine->color, mine->team, 0 };
+        pick.ready = mine->ckind < CKind_Playable_Count && mnCharSel_804A0BD0[me]->x5 == 0;
+        host_online_post_pick(&pick);
+    }
+    if (me != 0 && host_online_offered() && mnCharSel_804D6CF6 == 0) {
+        mnCharSel_804D6CF6 = 1;
+    }
+}
+#endif
+
 void mnCharSel_Scene_OnFrame(void)
 {
     int num_slots;
@@ -5387,6 +5452,9 @@ void mnCharSel_Scene_OnFrame(void)
     }
 #endif
 
+#ifdef TARGET_PC
+    online_css_frame();
+#endif
     mnCharSel_804D6CEC += 1;
     if (mnCharSel_804D6CF6 <= 1) {
         cache = &lbDvd_GetPreloadCacheScene()->game_cache;
@@ -5502,6 +5570,10 @@ void mnCharSel_Scene_OnExit(void* unused)
     u64 tmp;
     int i;
     u8 type;
+
+#ifdef TARGET_PC
+    host_online_css_exit();
+#endif
 
     HSD_SisLib_803A5FBC();
     if (mnCharSel_804D6CD0 != NULL) {

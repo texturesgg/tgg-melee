@@ -190,6 +190,14 @@ void gmVsMelee_ExitCss(GameModeState* state, VsModeData* vs)
     }
 
     *vs = css->vs;
+#ifdef TARGET_PC
+    /* Online, a game that doesn't host plays the host's match: no stage
+     * select of its own */
+    if (host_online_me() != 0 && host_online_take_offer(&vs->start)) {
+        gmVsMelee_PreloadMatch(&vs->start);
+        gm_SetNextGameModeStateId(gmVsMode_State_Vs);
+    }
+#endif
     {
         u64 mask = 0;
         ssize_t i;
@@ -259,6 +267,16 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
         }
     }
 
+#ifdef TARGET_PC
+    if (host_online()) {
+        /* Online: every game plays the host's match, as it set it up */
+        if (host_online_me() == 0) {
+            host_online_offer(start);
+        } else {
+            host_online_take_offer(start);
+        }
+    }
+#endif
     gm_SetupSubColors(start);
     gm_LoadRumbleEnabled(start);
     gm_LoadAnnouncer();

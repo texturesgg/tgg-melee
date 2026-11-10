@@ -95,6 +95,13 @@ typedef struct tgg_session_provider {
     /** Starts `data`'s match on every game; every game calls it with the
      * same data. 0, or -1. */
     int (*play_match)(const StartMeleeData* data);
+    /** Sends `len` bytes (up to 400) of the port's own to every other game,
+     * which get them, in order, through tgg_session_posted. 0, or -1. */
+    int (*post)(const void* data, int len);
+    /** The host: the game's own menus (VS mode's character and stage selects)
+     * set up `data`'s match, which loads next; every game plays it, the
+     * others through tgg_session_match_offered. 0, or -1. */
+    int (*offer_match)(const StartMeleeData* data);
 } tgg_session_provider;
 
 /**
@@ -102,6 +109,13 @@ typedef struct tgg_session_provider {
  * time: returns 0, or -1 while another provider's session is open.
  */
 int tgg_session_provide(const tgg_session_provider* provider);
+
+/** A netplay mod passes on another game's post (`from`, its place). */
+void tgg_session_posted(int from, const void* data, int len);
+
+/** A netplay mod passes on the host's offer_match on every other game: the
+ * game plays `data`'s match next, through its own menus. */
+void tgg_session_match_offered(const StartMeleeData* data);
 
 #ifdef __cplusplus
 }
