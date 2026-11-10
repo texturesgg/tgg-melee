@@ -543,6 +543,10 @@ void host_net_close_all(void);
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
 void host_vi_begin(void);
+/* Submits the drawing so far as a frame that isn't shown and starts the next:
+ * between frames drawn and not shown, so they don't all fill one frame's
+ * buffers (fast forward). */
+void host_vi_flush_unshown(void);
 /* Whether TGG_UNPACED=1: frames run as fast as they go. */
 bool host_unpaced(void);
 /* Prints the TGG_FRAME_STATS summary so far, if any. */

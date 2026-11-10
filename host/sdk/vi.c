@@ -192,6 +192,14 @@ void host_vi_begin(void)
     stats_frame_begin();
 }
 
+void host_vi_flush_unshown(void)
+{
+    if (in_frame) {
+        aurora_end_frame_unshown();
+        in_frame = aurora_begin_frame();
+    }
+}
+
 static void handle_events(void)
 {
     if (host_exit_requested()) {

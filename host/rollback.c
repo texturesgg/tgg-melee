@@ -830,7 +830,8 @@ void host_live_keep(bool begin)
 /* ---- Fast forward (tgg_fast_forward) -------------------------------------------
  * Logic frames as fast as the machine runs them, offline: before each
  * displayed frame's own, as many as fit in about 12 ms, each drawn and not
- * shown, as a re-run is (the drawing writes state the next frame reads).
+ * shown, as a re-run is (the drawing writes state the next frame reads), and
+ * each submitted as its own unshown frame so they don't fill one frame's buffers.
  * Everything else comes as usual: advance before each, the boundary with the
  * snapshots asked for, the frame event once per displayed frame. */
 
@@ -871,5 +872,6 @@ void host_fast_forward(void (*frame_fn)(void), void (*draw_fn)(void), int (*leav
         live_save(&live);
         draw_fn();
         live_load(&live);
+        host_vi_flush_unshown();
     }
 }
