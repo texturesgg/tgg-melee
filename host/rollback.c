@@ -217,7 +217,9 @@ int tgg_rollback(int frame)
 
 /* TGG_ROLLBACK_SUMS=<file>: each confirmed frame's checksum, part by part,
  * and each TGG_STATE variable's, one line per frame, for comparing two
- * machines' runs */
+ * machines' runs. A display or offline mod's variables are marked "local/":
+ * another machine may not have the mod, so they aren't compared (nor in the
+ * checksum) */
 static int sums_written = -1;
 
 static void write_sums(void)
@@ -232,7 +234,8 @@ static void write_sums(void)
             const tgg_state_region* state;
             const int n = tgg_mods_state(&state);
             for (int i = 0; i < n && i < 16; i++) {
-                fprintf(sums_file, " %s=%016llx", state[i].name, (unsigned long long) s->state[i]);
+                fprintf(sums_file, " %s%s=%016llx", state[i].local ? "local/" : "", state[i].name,
+                        (unsigned long long) s->state[i]);
             }
             fprintf(sums_file, "\n");
         }

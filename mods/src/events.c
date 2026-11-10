@@ -84,7 +84,7 @@ int tgg_in_match(void)
         }                                                                      \
         if (g_subscribers[id].n != 0 && !(k_events[id].present && tgg_resim())) { \
             for (int i = 0; i < g_subscribers[id].n; i++) {                    \
-                if (g_subscribers[id].mods[i] != tgg_skipped_mod) {            \
+                if (!tgg_mod_skipped(g_subscribers[id].mods[i])) {             \
                     ((tgg_event_##name##_fn*) g_subscribers[id].fns[i]) args;  \
                 }                                                              \
             }                                                                  \

@@ -201,7 +201,11 @@ Two games only play the same match if they run the same code and the same mods. 
   sees (the manifest's `class`, `display`) stays out of both ids while its library replaces no
   game function and doesn't use `pad_read`, where input could be rewritten before it's sent.
   `tgg_mod_set_display()` lists them. `tgg_mod_set_all()` covers every mod that loaded,
-  display mods too, for games where the host wants every mod to match.
+  display mods too, for games where the host wants every mod to match. A display mod's
+  `TGG_STATE` is saved and restored but not in the checksum, since only one game may have it.
+- Offline mods (the manifest's `class`, `offline`, see [the manifest](manifest.md#offline-mods))
+  are in neither id, not even `tgg_mod_set_all()`: the game switches them off for the whole
+  session.
 - The match's setup (`StartMeleeData`, from [`match_setup`](events.md#match_setup)) and the
   seed it starts from, which one side picks and the other takes.
 

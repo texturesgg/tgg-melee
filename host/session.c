@@ -13,6 +13,7 @@
 #include <time.h>
 
 #include "host.h"
+#include "tgg_mods.h"
 
 #define TGG_RUNTIME 1
 #include "tgg/input.h"
@@ -74,6 +75,10 @@ int tgg_session_provide(const tgg_session_provider* provider)
 {
     if (provider != NULL && ses.provider != NULL && ses.provider != provider) {
         return -1;
+    }
+    /* Offline mods are off for the whole session (tgg_mods_set_online) */
+    if ((provider != NULL) != (ses.provider != NULL)) {
+        tgg_mods_set_online(provider != NULL);
     }
     ses.provider = provider;
     ses.tick = 0;

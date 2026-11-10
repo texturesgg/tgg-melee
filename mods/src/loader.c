@@ -35,6 +35,7 @@ typedef struct mod {
     char name[64]; /* the manifest's name, or "" */
     char source[48]; /* the commit of the reviewed source the registry built it from, or "" */
     bool display; /* a reviewed display mod whose records allow it: free */
+    bool offline; /* manifest class "offline": off during netplay, never counted */
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
@@ -66,6 +67,8 @@ static int* g_order;
 static int g_n_order;
 static bool g_skippable;
 int tgg_skipped_mod = -1;
+const bool* tgg_mods_off;
+static bool* g_off; /* by index: an offline mod */
 static tgg_state_region* g_state;
 static int g_n_state;
 static bool g_resim;
@@ -851,6 +854,14 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     check_records(m);
+    if (strcmp(mf.class_, "offline") == 0 && m->refused == NULL) {
+        /* The author may say so: the port switches it off for a whole netplay
+         * session, so it never needs to match another game */
+        m->offline = true;
+        m->counted = false;
+        m->why_counted = NULL;
+        snprintf(m->free_note, sizeof m->free_note, "an offline mod: off in netplay");
+    }
     if (strcmp(mf.class_, "display") == 0 && m->refused == NULL) {
         const char* blocker = display_blocker(m);
         if (blocker == NULL) {
@@ -1181,11 +1192,11 @@ static bool load_one(mod* m)
 }
 
 /* Lists a variable rollback saves and restores, as "owner:name". */
-static void add_state(const char* owner, const tgg_state_decl* s)
+static void add_state(const char* owner, const tgg_state_decl* s, bool local)
 {
     char* name = xasprintf("%s:%s", owner, s->name);
     g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
-    g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size};
+    g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size, local};
 }
 
 /* Which mods enter the mod-set id. Every mod with code does, since native code
@@ -1204,7 +1215,9 @@ static void classify(void)
         }
         for (int k = 0; k < m->n_deps; k++) {
             mod* dep = find_mod(m->deps[k].id, strlen(m->deps[k].id));
-            if (dep != NULL && !dep->counted) {
+            /* An offline mod never counts: during netplay its hooks and events
+             * are off, and only its exported functions still answer */
+            if (dep != NULL && !dep->counted && !dep->offline) {
                 count(dep, "a dependency of ");
                 snprintf(dep->needed_by, sizeof dep->needed_by, "%s", m->id);
             }
@@ -1227,7 +1240,7 @@ void tgg_mods_load(void)
     g_n_order = kept;
     classify();
 
-    add_state("tgg", tgg_events_state());
+    add_state("tgg", tgg_events_state(), false);
     for (int i = 0; i < g_n_order; i++) {
         mod* m = &g_mods[g_order[i]];
         for (int r = 0; r < m->n_records; r++) {
@@ -1238,7 +1251,7 @@ void tgg_mods_load(void)
             } else if (d->kind == TGG_KIND_EVENT) {
                 tgg_event_subscribe(tgg_event_id(d->symbol), d->fn, g_order[i]);
             } else if (d->kind == TGG_KIND_STATE) {
-                add_state(m->id, (const tgg_state_decl*) d);
+                add_state(m->id, (const tgg_state_decl*) d, m->display || m->offline);
             }
         }
         if (m->counted) {
@@ -1288,6 +1301,9 @@ static void compute_set_id(void)
     tgg_sha256_init(&a);
     for (int i = 0; i < g_n_order; i++) {
         const mod* m = &g_mods[g_order[i]];
+        if (m->offline) {
+            continue; /* never part of a netplay identity */
+        }
         tgg_sha256_update(&a, m->id, strlen(m->id) + 1);
         tgg_sha256_update(&a, m->version, strlen(m->version) + 1);
         tgg_sha256_update(&a, m->source, strlen(m->source) + 1);
@@ -1413,6 +1429,44 @@ void tgg_mods_allow_skip(bool allow)
 void tgg_mods_set_skip(int mod)
 {
     tgg_skipped_mod = mod;
+}
+
+/* ---- Offline mods ------------------------------------------------------------
+ * A mod of class "offline" is off while a netplay session is on: no hooks (a
+ * replacement calls the original), no events, no screens, no menu entries. */
+
+bool tgg_mod_offline(int mod)
+{
+    return mod >= 0 && mod < g_n_mods && g_mods[mod].offline;
+}
+
+void tgg_mods_set_online(bool online)
+{
+    if (g_off == NULL) {
+        g_off = xrealloc(NULL, (size_t) (g_n_mods > 0 ? g_n_mods : 1) * sizeof *g_off);
+    }
+    int n = 0;
+    for (int i = 0; i < g_n_mods; i++) {
+        g_off[i] = online && g_mods[i].offline && g_mods[i].loaded;
+        n += g_off[i];
+    }
+    tgg_mods_off = n > 0 ? g_off : NULL;
+    if (n > 0) {
+        tgg_mods_log("%s %d offline mod%s for the netplay session", online ? "switched off" : "back on:",
+                     n, n == 1 ? "" : "s");
+    } else if (!online && tgg_mods_off == NULL) {
+        for (int i = 0; i < g_n_mods; i++) {
+            if (g_mods[i].offline && g_mods[i].loaded) {
+                tgg_mods_log("offline mods back on");
+                break;
+            }
+        }
+    }
+}
+
+bool tgg_mods_is_off(int mod)
+{
+    return mod >= 0 && tgg_mods_off != NULL && tgg_mods_off[mod];
 }
 
 /* ---- Records the host reads -------------------------------------------------- */

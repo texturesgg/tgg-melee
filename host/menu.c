@@ -285,16 +285,23 @@ int host_menu_sel(int kind, int row)
     return menu != NULL && row >= 0 && row < menu->n ? menu->rows[row].sel : row;
 }
 
+/* An entry is hidden as its mod says, and while its mod is off (an offline
+ * mod, during a netplay session) */
+static int entry_hidden(const Entry* e)
+{
+    return e != NULL && e->e != NULL && (e->e->hidden || tgg_mods_is_off(e->mod));
+}
+
 int host_menu_hidden(int kind, int sel)
 {
     const Entry* e = entry_get(kind, sel);
     if (kind == MENU_KIND_MAIN && host_online_menu()) {
         /* Online, the host plays VS Mode or a mod's shared entry */
         const int shared = e != NULL && e->e != NULL && (e->e->shared || e->e->online) &&
-                           !e->e->hidden;
+                           !entry_hidden(e);
         return sel == SEL_MAIN_VS ? 0 : !shared;
     }
-    return e != NULL && e->e != NULL && e->e->hidden;
+    return entry_hidden(e);
 }
 
 int host_menu_on(int kind)
@@ -369,7 +376,7 @@ static int step(Rows* menu, int kind, int sel, int dir)
 
 static int host_menu_hidden_entry(const Entry* e)
 {
-    return e->e != NULL && e->e->hidden;
+    return entry_hidden(e);
 }
 
 /* Opens the submenu entry `e` names, sliding in as the game's submenus do */

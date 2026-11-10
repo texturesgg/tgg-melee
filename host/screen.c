@@ -121,12 +121,26 @@ static int declared(const tgg_screen* s)
     return 0;
 }
 
+/* The mod that declared screen `s`, or -1 (the Mods page, an unknown one) */
+static int screen_mod(const tgg_screen* s)
+{
+    for (int i = 0; i < g_n_screens; i++) {
+        if (g_screens[i].screen == s) {
+            return g_screens[i].mod;
+        }
+    }
+    return -1;
+}
+
 /* ---- The API ---------------------------------------------------------------- */
 
 int tgg_screen_open(const tgg_screen* screen)
 {
     if (screen == NULL || !declared(screen)) {
         return -1;
+    }
+    if (tgg_mods_is_off(screen_mod(screen))) {
+        return -1; /* an offline mod's, during a netplay session */
     }
     if (sc.in_scene) {
         sc.next = screen;
@@ -433,6 +447,10 @@ void host_screens_frame(void)
             ch.done = NULL;
             done(ch.backed_out ? NULL : &ch.result);
         }
+    }
+    if (tgg_mods_is_off(screen_mod(sc.shown))) {
+        /* A netplay session started: an offline mod's screen closes */
+        sc.close = 1;
     }
     host_session_screen_frame(sc.shown);
     if (ch.asked) {

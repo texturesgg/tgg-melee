@@ -52,6 +52,19 @@ TGG_HIDDEN void tgg_hooks_apply(bool skippable);
  * index, or -1 for none (loader.c). A skipped replacement calls the original. */
 TGG_HIDDEN extern int tgg_skipped_mod;
 
+/* Offline mods (manifest "class": "offline") are off while a netplay session
+ * is on: by the loader's index, set then (tgg_mods_set_online), else NULL */
+TGG_HIDDEN extern const bool* tgg_mods_off;
+TGG_HIDDEN bool tgg_mod_offline(int mod);
+
+/* A mod whose hooks and event handlers aren't called now: the skipped one,
+ * or an offline mod during a session. A skipped replacement calls the
+ * original. */
+static inline bool tgg_mod_skipped(int mod)
+{
+    return mod == tgg_skipped_mod || (tgg_mods_off != NULL && mod >= 0 && tgg_mods_off[mod]);
+}
+
 /* The address of a game symbol: exported, static by "file.c:name", or a
  * plain name only one static has (symtab.c). NULL with *why set when there
  * is none. */

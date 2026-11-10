@@ -311,7 +311,10 @@ void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
     const tgg_state_region* state;
     int n = tgg_mods_state(&state);
     for (int i = 0; i < n; i++) {
-        if (!owned_by(state[i].name, skip_id)) {
+        /* A display or offline mod's state is this game's alone: another game
+         * may not have the mod, so it can't be compared (rollback still saves
+         * it) */
+        if (!owned_by(state[i].name, skip_id) && !state[i].local) {
             mix_state(&out[HOST_SUM_MODS], state[i].ptr, state[i].len);
         }
     }

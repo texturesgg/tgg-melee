@@ -114,16 +114,16 @@ void tgg_hook_add(int kind, uint8_t* pad, const char* symbol, const void* fn, in
 void tgg_dispatch_c(tgg_hook* h, tgg_regs* r)
 {
     for (int i = 0; i < h->n_before; i++) {
-        if (h->before_mod[i] != tgg_skipped_mod) {
+        if (!tgg_mod_skipped(h->before_mod[i])) {
             tgg_call(h->before[i], r);
         }
     }
-    const bool replaced = h->replace != NULL && h->replace_mod != tgg_skipped_mod;
+    const bool replaced = h->replace != NULL && !tgg_mod_skipped(h->replace_mod);
     tgg_call(replaced ? h->replace : h->body, r);
     uint8_t ret[TGG_REGS_RET_SIZE];
     memcpy(ret, TGG_REGS_RET(r), sizeof ret);
     for (int i = 0; i < h->n_after; i++) {
-        if (h->after_mod[i] != tgg_skipped_mod) {
+        if (!tgg_mod_skipped(h->after_mod[i])) {
             tgg_call(h->after[i], r);
         }
     }
@@ -147,7 +147,10 @@ void tgg_hooks_apply(bool skippable)
     for (int i = 0; i < g_n_hooks; i++) {
         tgg_hook* h = &g_hooks[i];
         uint8_t* stub = stubs + (size_t) i * TGG_STUB_SIZE;
-        if (h->n_before == 0 && h->n_after == 0 && !skippable) {
+        /* An offline mod's replacement goes through the dispatcher too, so it
+         * can fall back to the original during a netplay session */
+        if (h->n_before == 0 && h->n_after == 0 && !skippable &&
+            !(h->replace != NULL && tgg_mod_offline(h->replace_mod))) {
             tgg_arch_write_stub(stub, NULL, h->replace);
         } else {
             tgg_arch_write_stub(stub, h, (const void*) &tgg_dispatch);

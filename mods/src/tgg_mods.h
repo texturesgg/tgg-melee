@@ -88,6 +88,9 @@ typedef struct tgg_state_region {
     const char* name; /* "mod-id:variable" */
     void* ptr;
     size_t len;
+    /* A display or offline mod's: this game's alone. Saved and restored,
+     * but not in the netplay checksum, since another game may not have it */
+    bool local;
 } tgg_state_region;
 int tgg_mods_state(const tgg_state_region** regions);
 
@@ -126,5 +129,11 @@ void tgg_mods_set_resim(bool resim);
  * replacement calls the original. */
 void tgg_mods_allow_skip(bool allow);
 void tgg_mods_set_skip(int mod);
+
+/* Offline mods (manifest "class": "offline") switch off while a netplay
+ * session is on (the host calls this when one starts and ends); whether mod
+ * `mod`'s hooks, events, screens and menu entries are off now */
+void tgg_mods_set_online(bool online);
+bool tgg_mods_is_off(int mod);
 
 #endif

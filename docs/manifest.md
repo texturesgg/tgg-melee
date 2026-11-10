@@ -22,6 +22,7 @@ Every mod has a `manifest.json` in its folder:
 | `version` | a [semantic version](https://semver.org), like `1.2.0` |
 | `depends` | the mods this one needs, each with a version range |
 | `entry` | the library's file name, when it isn't `mod.so` (`mod.dll` on Windows). Leave it out |
+| `class` | optional: `offline` for a mod that's off in netplay (see [offline mods](#offline-mods)). `display` is given by textures.gg's review, not written by hand |
 | `description`, `license` | optional |
 | `icon`, `screenshots`, `tags`, `homepage` | optional: what a mod store shows. See [store listing](#store-listing) |
 
@@ -97,7 +98,22 @@ match can read the difference, and the costume is free. If anything else differs
 can't read something, the costume counts. See [files and assets](files-and-assets.md#files-and-netplay).
 
 **A mod that a counted mod depends on counts too**, since its code may read what it
-provides.
+provides. Not an offline mod: it never counts.
+
+### Offline mods
+
+A mod for playing alone, like save states or a trainer that drives a CPU, can say so with
+`"class": "offline"`. You may write it yourself, because the game enforces it: while a netplay
+session is on, an offline mod is off. Its hooks don't run (a function it replaces runs the
+game's own), its events don't come, its screens close and can't open, and its menu entries
+hide. It never counts toward the mod-set id or `tgg_mod_set_all()`, so a player with it can
+play a player without it. It comes back when the session ends. Its exported functions still
+answer another mod that calls them, and its `TGG_STATE` is saved with rollback but not
+compared.
+
+```text
+mods: me.save-states 1.0.0 (free: an offline mod: off in netplay)
+```
 
 The log says which each mod is and why:
 
@@ -118,7 +134,7 @@ It's what two players compare to know they're running the same game. Free mods a
 it. The log prints it after loading:
 
 ```text
-mods: mod-set id f4e09d0aaee168b4, from tgg.damage-log, tgg.landing-lag-x2, tgg.lcancel-trainer and 0 counted files
+mods: mod-set id f4e09d0aaee168b4, from tgg.damage-log, tgg.landing-lag-x2, me.lcancel-trainer and 0 counted files
 ```
 
 The built-in unlocks are in it, so players with it on and off don't match. Rebuilding a

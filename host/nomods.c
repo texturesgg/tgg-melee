@@ -21,6 +21,7 @@ const char tgg_game_target[] = "x86_64-windows-gnu (no mods)";
 const char tgg_game_version[] = TGG_VERSION_STRING;
 
 int tgg_skipped_mod = -1;
+const bool* tgg_mods_off;
 
 static int g_resim;
 
@@ -66,6 +67,23 @@ const char* tgg_mods_id(int mod)
 void tgg_mods_set_skip(int mod)
 {
     (void) mod;
+}
+
+bool tgg_mod_offline(int mod)
+{
+    (void) mod;
+    return false;
+}
+
+void tgg_mods_set_online(bool online)
+{
+    (void) online;
+}
+
+bool tgg_mods_is_off(int mod)
+{
+    (void) mod;
+    return false;
 }
 
 void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user)
