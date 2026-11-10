@@ -289,6 +289,8 @@ add_executable(tgg-melee
     host/paths.c
     host/replay.c
     host/restart.c
+    host/tgg_cli.c
+    host/account.c
     host/rollback.c
     host/screen.c
     host/menu.c
@@ -308,8 +310,9 @@ add_executable(tgg-melee
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 if(WIN32)
     target_sources(tgg-melee PRIVATE host/platform_win32.c)
-    # Winsock and the adapter list, for tgg/net.h (host/net.c)
-    target_link_libraries(tgg-melee PRIVATE ws2_32 iphlpapi)
+    # Winsock, the adapter list, secure random bytes and the root store, for
+    # tgg/net.h (host/net.c)
+    target_link_libraries(tgg-melee PRIVATE ws2_32 iphlpapi bcrypt crypt32)
 else()
     target_sources(tgg-melee PRIVATE host/platform_posix.c)
 endif()
@@ -432,7 +435,9 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_setting_store_ tgg_net_open_ tgg_net_close
         tgg_net_local_port tgg_net_send tgg_net_send_to tgg_net_recv tgg_net_wait tgg_net_resolve
         tgg_net_addr_format tgg_net_addr_equal tgg_net_interfaces tgg_net_host_name
-        tgg_net_time_ms tgg_net_error)
+        tgg_net_time_ms tgg_net_error tgg_net_connect_ tgg_net_connected tgg_net_write
+        tgg_net_read tgg_net_random tgg_net_trust_roots
+        tgg_account_ticket tgg_account_poll tgg_account_cancel)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)
@@ -473,6 +478,6 @@ add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
 add_executable(net-test host/tests/net.c host/net.c)
 target_include_directories(net-test PRIVATE host mods/include mods/src)
 if(WIN32)
-    target_link_libraries(net-test PRIVATE ws2_32 iphlpapi)
+    target_link_libraries(net-test PRIVATE ws2_32 iphlpapi bcrypt crypt32)
 endif()
 add_test(NAME net COMMAND net-test)

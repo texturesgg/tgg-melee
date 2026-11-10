@@ -1,7 +1,8 @@
 # The mod API as tgg-melee's mods are built against it: its version, and a hash
 # of each header and mod build script (comments and whitespace in C don't count).
 # Written by a build with TGG_API_RELOCK=1; see mods/cmake/TggSdk.cmake.
-version 0.3
+version 0.4
+2e42dc50826c4b5b29f76e794ea98e9eae5f4c4b316838baaf06484fa0e6b285 tgg/account.h
 07c58779fd9b46b061470a809309462fc6a5a1429cbfa404ab01cd1c470b1b79 tgg/check.h
 8a9dc529c09dc5271b42a3176bde84282669e2e77e58c001ad0e34b4ac53138f tgg/control.h
 55bf68217e13a7235b559142371ca1dc55a6716ade55b41906645aac0e49dc81 tgg/draw.h
@@ -12,8 +13,8 @@ f4adc79fe977fc8eea9ba971591106b500708882245c3518034f46bf0ef3de9f tgg/events.h
 17afc836a5afb29593eb92cf5921c5b622ff8798ecc954ac0b4b905f590d0721 tgg/import.h
 c557119f6009dd32fd3d516db415aa4e52375ec07c2c2e6e1b23e1a1c596fd63 tgg/input.h
 e02719aabb97662ef37fca61f6e1f1876db70304da7f23d9f0b8336ecaf83005 tgg/menu.h
-f9a356f46bd4d335a45da534a7a6ccc3d230d8a00d9321c0c8b8c1a942972e60 tgg/mod.h
-3d305442796ccb7d33f016da074c8bba8ac21545dd7d10aca0c2fe5d141cecf7 tgg/net.h
+78a8186f7b852dec21ef29556b15199f9ea6bbd8757fcf6d434f982a5949530f tgg/mod.h
+a7eab8addc813cc1f938ca3ebe26e87b0a1e4453bdd1d21801963e884002420e tgg/net.h
 be48d4d04ad26be4103b865bef57f7db183e3db8967dc164c3407f7c64fb8c7a tgg/restart.h
 2d7c12b0f40be43559825734581f06ff43a1c4e64d9754c9dcbda0faee12de81 tgg/rollback.h
 2da3833dc6271f0e72579646dfa9ea2758571e4f325941c9bf6797b920b784b6 tgg/screen.h

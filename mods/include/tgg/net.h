@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Networking: UDP sockets that never block, looking up a host's address, and
- * this machine's own addresses. The same calls work on Linux, macOS and
- * Windows; the port links the system's network libraries, so a mod needs
- * nothing else.
+ * Networking: UDP sockets and TCP connections that never block, looking up a
+ * host's address, this machine's own addresses, and what TLS needs from the
+ * system (secure random bytes, the root certificates). The same calls work
+ * on Linux, macOS and Windows; the port links the system's network
+ * libraries, so a mod needs nothing else.
  *
  *     static tgg_socket* sock;
  *
@@ -82,6 +83,11 @@ enum {
     TGG_NET_ERR_FULL = -9,
     /** Anything else the system refused; the log has its own words. */
     TGG_NET_ERR_SYSTEM = -10,
+    /** A connection: the other end closed it. Close the socket. */
+    TGG_NET_CLOSED = -11,
+    /** A connection: nobody answered or took it at that address, or it was
+     * cut. Close the socket. */
+    TGG_NET_ERR_REFUSED = -12,
 };
 
 /** The most sockets one mod can have open at once. */
@@ -225,6 +231,64 @@ double tgg_net_time_ms(void);
 
 /** What a TGG_NET_* code means, in words ("the port is in use"). */
 const char* tgg_net_error(int code);
+
+/* ---- Connections (TCP) ------------------------------------------------------- */
+
+/**
+ * Starts a TCP connection to `addr` without waiting for it: sets `*out` to
+ * the new socket and returns TGG_NET_OK, and tgg_net_connected says when it
+ * is up. It counts toward TGG_NET_MAX_SOCKETS like a UDP socket, and
+ * tgg_net_close closes it. For TLS, HTTPS and WebSockets on top, depend on
+ * the tgg.http mod.
+ */
+#define tgg_net_connect(addr, out) tgg_net_connect_(&tgg_self_, (addr), (out))
+int tgg_net_connect_(const void* self, const tgg_net_addr* addr, tgg_socket** out);
+
+/**
+ * Whether a connection is up: 1 when it is, 0 while it is still being made,
+ * or TGG_NET_ERR_REFUSED (or another negative code) when it couldn't be made.
+ */
+int tgg_net_connected(tgg_socket* sock);
+
+/**
+ * Sends bytes on a connection without waiting: how many the system took (up
+ * to `len`; send the rest later), TGG_NET_ERR_FULL when it took none, or
+ * another negative code when the connection is gone.
+ */
+int tgg_net_write(tgg_socket* sock, const void* data, size_t len);
+
+/**
+ * Takes bytes that arrived on a connection without waiting: how many it
+ * copied to `buf` (up to `cap`), TGG_NET_EMPTY when none are waiting,
+ * TGG_NET_CLOSED once the other end has closed it and everything it sent has
+ * been read, or another negative code.
+ */
+int tgg_net_read(tgg_socket* sock, void* buf, size_t cap);
+
+/* ---- For TLS and other security code ------------------------------------------ */
+
+/**
+ * Fills `buf` with `len` bytes from the system's secure random generator,
+ * for keys and anything else that mustn't be guessable. TGG_NET_OK, or a
+ * negative code. Not for the simulation: the game's RNG is for that.
+ */
+int tgg_net_random(void* buf, size_t len);
+
+/** One certificate, as DER. */
+typedef struct tgg_net_cert {
+    const uint8_t* der;
+    size_t len;
+} tgg_net_cert;
+
+/**
+ * The certificates this system trusts to sign others (its root store), for
+ * checking a TLS server: sets `*out` to the list, which the port keeps for as
+ * long as the game runs, and returns how many there are (0 when none could
+ * be read), or a negative code. Linux and macOS: the bundle SSL_CERT_FILE
+ * names, else the system's own (/etc/ssl/certs/ca-certificates.crt and the
+ * like; /etc/ssl/cert.pem on macOS). Windows: the system's ROOT store.
+ */
+int tgg_net_trust_roots(const tgg_net_cert** out);
 
 #ifdef __cplusplus
 }

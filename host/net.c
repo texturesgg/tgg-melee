@@ -18,6 +18,8 @@
 #include <ws2tcpip.h>
 #include <iphlpapi.h>
 #include <windows.h>
+#include <bcrypt.h>
+#include <wincrypt.h>
 #include <mstcpip.h>
 #ifndef SIO_UDP_CONNRESET
 #define SIO_UDP_CONNRESET _WSAIOW(IOC_VENDOR, 12)
@@ -31,6 +33,7 @@
 #include <net/if.h>
 #include <netdb.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -86,6 +89,8 @@ struct tgg_socket {
     sock_t fd;
     int mod;    /* the mod that opened it (tgg_mods_of), -1 if unknown */
     int family; /* AF_INET6 (IPv4 mapped in) or AF_INET */
+    int stream; /* a TCP connection (tgg_net_connect), not a UDP socket */
+    int up;     /* a connection: it was made */
 };
 
 static tgg_socket* g_sockets;
@@ -553,7 +558,7 @@ int tgg_net_local_port(const tgg_socket* sock)
 
 int tgg_net_send(tgg_socket* sock, const tgg_net_addr* to, const void* data, size_t len)
 {
-    if (!valid(sock)) {
+    if (!valid(sock) || sock->stream) {
         return TGG_NET_ERR_ARG;
     }
     if (in_simulation(sock->mod)) {
@@ -599,7 +604,7 @@ int tgg_net_send(tgg_socket* sock, const tgg_net_addr* to, const void* data, siz
 
 int tgg_net_send_to(tgg_socket* sock, const char* host_port, const void* data, size_t len)
 {
-    if (!valid(sock)) {
+    if (!valid(sock) || sock->stream) {
         return TGG_NET_ERR_ARG;
     }
     if (in_simulation(sock->mod)) {
@@ -618,7 +623,7 @@ int tgg_net_send_to(tgg_socket* sock, const char* host_port, const void* data, s
 
 int tgg_net_recv(tgg_socket* sock, void* buf, size_t cap, tgg_net_addr* from)
 {
-    if (!valid(sock)) {
+    if (!valid(sock) || sock->stream) {
         return TGG_NET_ERR_ARG;
     }
     if (in_simulation(sock->mod)) {
@@ -870,7 +875,428 @@ const char* tgg_net_error(int code)
         return "the send queue is full";
     case TGG_NET_ERR_SYSTEM:
         return "the system refused (see the log)";
+    case TGG_NET_CLOSED:
+        return "the other end closed the connection";
+    case TGG_NET_ERR_REFUSED:
+        return "nobody took the connection, or it was cut";
     default:
         return "unknown error";
     }
+}
+
+/* ---- Connections (TCP) ---------------------------------------------------------- */
+
+int tgg_net_connect_(const void* self, const tgg_net_addr* addr, tgg_socket** out)
+{
+    const int mod = tgg_mods_of(self);
+    if (out != NULL) {
+        *out = NULL;
+    }
+    if (in_simulation(mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (out == NULL || addr == NULL || addr->port == 0 ||
+        (addr->family != TGG_NET_IPV4 && addr->family != TGG_NET_IPV6))
+    {
+        return TGG_NET_ERR_ARG;
+    }
+    int open = 0;
+    for (const tgg_socket* s = g_sockets; s != NULL; s = s->next) {
+        open += s->mod == mod;
+    }
+    if (open >= TGG_NET_MAX_SOCKETS) {
+        fprintf(stderr, "net: %s already has %d sockets open, the most a mod can have\n",
+                mod_name(mod), TGG_NET_MAX_SOCKETS);
+        return TGG_NET_ERR_TOO_MANY;
+    }
+    if (!started()) {
+        return TGG_NET_ERR_SYSTEM;
+    }
+    const int family = addr->family == TGG_NET_IPV6 ? AF_INET6 : AF_INET;
+    sock_t fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    if (fd == BAD_SOCK) {
+        const int err = last_error();
+        if (err == E_AFNOSUPPORT) {
+            return TGG_NET_ERR_UNREACHABLE;
+        }
+        return system_error(mod, "opening a connection", err);
+    }
+    if (!set_nonblocking(fd)) {
+        const int err = last_error();
+        close_sock(fd);
+        return system_error(mod, "making a connection non-blocking", err);
+    }
+    /* Small writes go at once: a WebSocket message shouldn't wait for more */
+    int on = 1;
+    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (const char*) &on, sizeof on);
+#ifdef SO_NOSIGPIPE
+    /* macOS: a write after the other end closed is an error, not a signal */
+    setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
+#endif
+    struct sockaddr_storage sa;
+    const socklen_t sa_len = to_sockaddr(addr, family, &sa);
+    if (connect(fd, (const struct sockaddr*) &sa, sa_len) != 0) {
+        const int err = last_error();
+#ifdef _WIN32
+        const int pending = err == WSAEWOULDBLOCK;
+#else
+        const int pending = err == EINPROGRESS;
+#endif
+        if (!pending) {
+            close_sock(fd);
+            if (err == E_NETUNREACH || err == E_HOSTUNREACH || err == E_ADDRNOTAVAIL) {
+                return TGG_NET_ERR_UNREACHABLE;
+            }
+            return TGG_NET_ERR_REFUSED;
+        }
+    }
+    tgg_socket* s = calloc(1, sizeof *s);
+    if (s == NULL) {
+        close_sock(fd);
+        return TGG_NET_ERR_SYSTEM;
+    }
+    s->fd = fd;
+    s->mod = mod;
+    s->family = family;
+    s->stream = 1;
+    s->next = g_sockets;
+    g_sockets = s;
+    *out = s;
+    return TGG_NET_OK;
+}
+
+int tgg_net_connected(tgg_socket* sock)
+{
+    if (!valid(sock) || !sock->stream) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (sock->up) {
+        return 1;
+    }
+#ifdef _WIN32
+    fd_set writable, failed;
+    FD_ZERO(&writable);
+    FD_ZERO(&failed);
+    FD_SET(sock->fd, &writable);
+    FD_SET(sock->fd, &failed);
+    struct timeval none = {0, 0};
+    const int n = select(0, NULL, &writable, &failed, &none);
+    if (n < 0) {
+        return system_error(sock->mod, "checking a connection", last_error());
+    }
+    if (n == 0) {
+        return 0;
+    }
+    if (FD_ISSET(sock->fd, &failed)) {
+        return TGG_NET_ERR_REFUSED;
+    }
+#else
+    struct pollfd p = {.fd = sock->fd, .events = POLLOUT};
+    const int n = poll(&p, 1, 0);
+    if (n < 0) {
+        return errno == EINTR ? 0 : system_error(sock->mod, "checking a connection", errno);
+    }
+    if (n == 0) {
+        return 0;
+    }
+#endif
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (getsockopt(sock->fd, SOL_SOCKET, SO_ERROR, (char*) &err, &len) != 0 || err != 0) {
+        return TGG_NET_ERR_REFUSED;
+    }
+    sock->up = 1;
+    return 1;
+}
+
+int tgg_net_write(tgg_socket* sock, const void* data, size_t len)
+{
+    if (!valid(sock) || !sock->stream || (data == NULL && len != 0)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (len > (size_t) 1 << 30) {
+        len = (size_t) 1 << 30;
+    }
+#ifdef _WIN32
+    const int sent = send(sock->fd, (const char*) data, (int) len, 0);
+#elif defined(MSG_NOSIGNAL)
+    const ssize_t sent = send(sock->fd, data, len, MSG_NOSIGNAL);
+#else
+    const ssize_t sent = send(sock->fd, data, len, 0);
+#endif
+    if (sent >= 0) {
+        if (sent > 0) {
+            sock->up = 1;
+        }
+        return (int) sent;
+    }
+    const int err = last_error();
+#ifndef _WIN32
+    if (err == ENOTCONN) {
+        return TGG_NET_ERR_FULL; /* still connecting */
+    }
+#else
+    if (err == WSAENOTCONN) {
+        return TGG_NET_ERR_FULL;
+    }
+#endif
+    if (err == E_AGAIN || err == E_NOBUFS || err == E_INTR) {
+        return TGG_NET_ERR_FULL;
+    }
+    return TGG_NET_ERR_REFUSED;
+}
+
+int tgg_net_read(tgg_socket* sock, void* buf, size_t cap)
+{
+    if (!valid(sock) || !sock->stream || (buf == NULL && cap != 0)) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(sock->mod)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (cap > (size_t) 1 << 30) {
+        cap = (size_t) 1 << 30;
+    }
+    if (cap == 0) {
+        return TGG_NET_EMPTY;
+    }
+#ifdef _WIN32
+    const int n = recv(sock->fd, (char*) buf, (int) cap, 0);
+#else
+    const ssize_t n = recv(sock->fd, buf, cap, 0);
+#endif
+    if (n > 0) {
+        sock->up = 1;
+        return (int) n;
+    }
+    if (n == 0) {
+        return TGG_NET_CLOSED;
+    }
+    const int err = last_error();
+#ifdef _WIN32
+    if (err == WSAENOTCONN) {
+        return TGG_NET_EMPTY;
+    }
+#else
+    if (err == ENOTCONN) {
+        return TGG_NET_EMPTY;
+    }
+#endif
+    if (err == E_AGAIN || err == E_INTR) {
+        return TGG_NET_EMPTY;
+    }
+    return TGG_NET_ERR_REFUSED;
+}
+
+/* ---- For TLS -------------------------------------------------------------------- */
+
+int tgg_net_random(void* buf, size_t len)
+{
+    if (buf == NULL && len != 0) {
+        return TGG_NET_ERR_ARG;
+    }
+    if (in_simulation(-1)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+#ifdef _WIN32
+    unsigned char* p = buf;
+    while (len > 0) {
+        const ULONG n = len > 0x10000000 ? 0x10000000 : (ULONG) len;
+        if (BCryptGenRandom(NULL, p, n, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) {
+            return system_error(-1, "reading secure random bytes", (int) GetLastError());
+        }
+        p += n;
+        len -= n;
+    }
+    return TGG_NET_OK;
+#elif defined(__APPLE__)
+    arc4random_buf(buf, len);
+    return TGG_NET_OK;
+#else
+    static int fd = -1;
+    if (fd < 0) {
+        fd = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+        if (fd < 0) {
+            return system_error(-1, "opening /dev/urandom", errno);
+        }
+    }
+    unsigned char* p = buf;
+    while (len > 0) {
+        const ssize_t n = read(fd, p, len);
+        if (n < 0 && errno == EINTR) {
+            continue;
+        }
+        if (n <= 0) {
+            return system_error(-1, "reading /dev/urandom", n < 0 ? errno : EIO);
+        }
+        p += n;
+        len -= (size_t) n;
+    }
+    return TGG_NET_OK;
+#endif
+}
+
+static tgg_net_cert* g_roots;
+static int g_n_roots = -1; /* -1 not read yet */
+
+static void add_root(const unsigned char* der, size_t len)
+{
+    static int cap;
+    if (g_n_roots == cap) {
+        const int grown = cap > 0 ? cap * 2 : 256;
+        tgg_net_cert* list = realloc(g_roots, (size_t) grown * sizeof *list);
+        if (list == NULL) {
+            return;
+        }
+        g_roots = list;
+        cap = grown;
+    }
+    unsigned char* copy = malloc(len);
+    if (copy == NULL) {
+        return;
+    }
+    memcpy(copy, der, len);
+    g_roots[g_n_roots].der = copy;
+    g_roots[g_n_roots].len = len;
+    g_n_roots++;
+}
+
+#ifndef _WIN32
+/* The DER inside each "-----BEGIN CERTIFICATE-----" block of a PEM bundle */
+static void add_pem_roots(const char* text)
+{
+    static const char begin[] = "-----BEGIN CERTIFICATE-----";
+    static const char end[] = "-----END CERTIFICATE-----";
+    for (const char* at = strstr(text, begin); at != NULL; at = strstr(at, begin)) {
+        at += sizeof begin - 1;
+        const char* stop = strstr(at, end);
+        if (stop == NULL) {
+            return;
+        }
+        unsigned char* der = malloc((size_t) (stop - at));
+        size_t n = 0;
+        unsigned bits = 0;
+        int have = 0, bad = der == NULL;
+        for (const char* c = at; c < stop && !bad; c++) {
+            int v;
+            if (*c >= 'A' && *c <= 'Z') {
+                v = *c - 'A';
+            } else if (*c >= 'a' && *c <= 'z') {
+                v = *c - 'a' + 26;
+            } else if (*c >= '0' && *c <= '9') {
+                v = *c - '0' + 52;
+            } else if (*c == '+') {
+                v = 62;
+            } else if (*c == '/') {
+                v = 63;
+            } else if (*c == '=' || *c == '\n' || *c == '\r' || *c == ' ' || *c == '\t') {
+                continue;
+            } else {
+                bad = 1;
+                break;
+            }
+            bits = bits << 6 | (unsigned) v;
+            have += 6;
+            if (have >= 8) {
+                have -= 8;
+                der[n++] = (unsigned char) (bits >> have);
+            }
+        }
+        if (!bad && n > 0) {
+            add_root(der, n);
+        }
+        free(der);
+        at = stop + sizeof end - 1;
+    }
+}
+
+static char* read_text_file(const char* path)
+{
+    FILE* f = fopen(path, "rb");
+    if (f == NULL) {
+        return NULL;
+    }
+    size_t cap = 1 << 20, n = 0;
+    char* text = malloc(cap + 1);
+    while (text != NULL) {
+        const size_t got = fread(text + n, 1, cap - n, f);
+        n += got;
+        if (got == 0 || n < cap) {
+            break;
+        }
+        if (cap >= (size_t) 16 << 20) {
+            break; /* no bundle is this big */
+        }
+        char* grown = realloc(text, cap * 2 + 1);
+        if (grown == NULL) {
+            free(text);
+            text = NULL;
+            break;
+        }
+        text = grown;
+        cap *= 2;
+    }
+    fclose(f);
+    if (text != NULL) {
+        text[n] = '\0';
+    }
+    return text;
+}
+#endif
+
+int tgg_net_trust_roots(const tgg_net_cert** out)
+{
+    if (out == NULL) {
+        return TGG_NET_ERR_ARG;
+    }
+    *out = NULL;
+    if (in_simulation(-1)) {
+        return TGG_NET_ERR_SIMULATION;
+    }
+    if (g_n_roots < 0) {
+        g_n_roots = 0;
+#ifdef _WIN32
+        HCERTSTORE store = CertOpenSystemStoreW(0, L"ROOT");
+        if (store != NULL) {
+            for (PCCERT_CONTEXT c = CertEnumCertificatesInStore(store, NULL); c != NULL;
+                 c = CertEnumCertificatesInStore(store, c))
+            {
+                if (c->dwCertEncodingType & X509_ASN_ENCODING) {
+                    add_root(c->pbCertEncoded, c->cbCertEncoded);
+                }
+            }
+            CertCloseStore(store, 0);
+        } else {
+            system_error(-1, "opening the system's root certificates", (int) GetLastError());
+        }
+#else
+        /* SSL_CERT_FILE, else the first bundle found: Debian, Ubuntu, Arch and
+         * NixOS; Fedora; Alpine and macOS (kept by the system, updated with
+         * it); openSUSE */
+        const char* paths[] = {getenv("SSL_CERT_FILE"), "/etc/ssl/certs/ca-certificates.crt",
+                               "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem",
+                               "/etc/ssl/ca-bundle.pem"};
+        for (size_t i = 0; i < sizeof paths / sizeof *paths && g_n_roots == 0; i++) {
+            if (paths[i] == NULL || paths[i][0] == '\0') {
+                continue;
+            }
+            char* text = read_text_file(paths[i]);
+            if (text != NULL) {
+                add_pem_roots(text);
+                free(text);
+            }
+        }
+        if (g_n_roots == 0) {
+            fprintf(stderr, "net: found no root certificates; set SSL_CERT_FILE to a bundle\n");
+        }
+#endif
+    }
+    *out = g_roots;
+    return g_n_roots;
 }

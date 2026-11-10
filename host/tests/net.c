@@ -3,7 +3,8 @@
  * tgg/net.h (host/net.c) on this system: datagrams over loopback, addresses
  * read and written, a datagram too big for its buffer, a port in use, the
  * per-mod socket limit, the refusal in simulation code, this machine's
- * addresses, and the sockets the port closes at exit. Each system's sockets
+ * addresses, the sockets the port closes at exit, a connection both ways and
+ * one refused, random bytes, and the root certificates. Each system's sockets
  * differ in these places (Winsock above all), so it runs on each.
  */
 #include <stdio.h>
@@ -203,11 +204,132 @@ static void this_machine(void)
     printf("net test: this machine is \"%s\"\n", tgg_net_host_name());
 }
 
+/* A listener on loopback, with the system's own calls: tgg/net.h only
+ * connects. Its port, or 0 when it couldn't listen. */
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+typedef SOCKET test_sock;
+#define test_close closesocket
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+typedef int test_sock;
+#define test_close close
+#endif
+
+static test_sock listener = (test_sock) -1;
+
+static int listen_loopback(void)
+{
+    listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof a);
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t len = sizeof a;
+    if (bind(listener, (struct sockaddr*) &a, sizeof a) != 0 || listen(listener, 1) != 0 ||
+        getsockname(listener, (struct sockaddr*) &a, &len) != 0)
+    {
+        return 0;
+    }
+    return ntohs(a.sin_port);
+}
+
+/* Calls `call` until it answers other than 0, for up to two seconds */
+#define WITHIN_2S(call, out)                                                          \
+    do {                                                                              \
+        const double until_ = tgg_net_time_ms() + 2000;                               \
+        while (((out) = (call)) == 0 && tgg_net_time_ms() < until_) {                 \
+        }                                                                             \
+    } while (0)
+
+/* The first thing tgg_net_read answers but EMPTY, within two seconds */
+static int read_within(tgg_socket* c, char* buf, size_t cap)
+{
+    const double until = tgg_net_time_ms() + 2000;
+    int n;
+    while ((n = tgg_net_read(c, buf, cap)) == TGG_NET_EMPTY && tgg_net_time_ms() < until) {
+    }
+    return n;
+}
+
+static void connections(void)
+{
+    const int port = listen_loopback();
+    CHECK(port != 0);
+    tgg_net_addr to;
+    EQ(tgg_net_resolve("127.0.0.1", port, &to), TGG_NET_OK);
+
+    tgg_socket* c = NULL;
+    EQ(tgg_net_connect_(&self, &to, &c), TGG_NET_OK);
+    int up;
+    WITHIN_2S(tgg_net_connected(c), up);
+    EQ(up, 1);
+    test_sock peer = accept(listener, NULL, NULL);
+    CHECK(peer != (test_sock) -1);
+
+    /* Both ways, and not on a UDP call */
+    EQ(tgg_net_write(c, "hello", 5), 5);
+    char buf[16] = {0};
+    int got = 0;
+    for (int tries = 0; tries < 200 && got < 5; tries++) {
+        const int n = recv(peer, buf + got, (int) sizeof buf - 1 - got, 0);
+        got += n > 0 ? n : 0;
+    }
+    EQ(got, 5);
+    CHECK(memcmp(buf, "hello", 5) == 0);
+    EQ(tgg_net_read(c, buf, sizeof buf), TGG_NET_EMPTY);
+    send(peer, "back", 4, 0);
+    memset(buf, 0, sizeof buf);
+    EQ(read_within(c, buf, sizeof buf), 4);
+    CHECK(memcmp(buf, "back", 4) == 0);
+    EQ(tgg_net_send(c, &to, "x", 1), TGG_NET_ERR_ARG);
+
+    /* The other end closes */
+    test_close(peer);
+    EQ(read_within(c, buf, sizeof buf), TGG_NET_CLOSED);
+    tgg_net_close(c);
+
+    /* Nobody listening */
+    test_close(listener);
+    EQ(tgg_net_connect_(&self, &to, &c), TGG_NET_OK);
+    WITHIN_2S(tgg_net_connected(c), up);
+    EQ(up, TGG_NET_ERR_REFUSED);
+    tgg_net_close(c);
+
+    /* Refused in simulation code */
+    host_in_logic_frame = 1;
+    EQ(tgg_net_connect_(&self, &to, &c), TGG_NET_ERR_SIMULATION);
+    host_in_logic_frame = 0;
+}
+
+static void for_tls(void)
+{
+    unsigned char a[32] = {0}, b[32] = {0}, zero[32] = {0};
+    EQ(tgg_net_random(a, sizeof a), TGG_NET_OK);
+    EQ(tgg_net_random(b, sizeof b), TGG_NET_OK);
+    CHECK(memcmp(a, b, sizeof a) != 0 && memcmp(a, zero, sizeof a) != 0);
+
+    const tgg_net_cert* roots = NULL;
+    const int n = tgg_net_trust_roots(&roots);
+    printf("net test: %d root certificates\n", n);
+    CHECK(n > 0);
+    for (int i = 0; i < n; i++) {
+        /* DER: a SEQUENCE, long form length */
+        CHECK(roots[i].len > 100 && roots[i].der[0] == 0x30);
+    }
+}
+
 int main(void)
 {
     addresses();
     datagrams();
     this_machine();
+    connections();
+    for_tls();
     if (failures != 0) {
         fprintf(stderr, "net test: %d failures\n", failures);
         return 1;

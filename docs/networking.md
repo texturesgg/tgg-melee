@@ -1,9 +1,10 @@
 # Networking
 
-A mod talks to other machines with [`tgg/net.h`](../mods/include/tgg/net.h): UDP sockets that
-never block, looking up a host's address, and this machine's own addresses. The calls are the
-same on Linux, macOS and Windows, and the port links the system's network libraries (Winsock
-on Windows), so a mod builds from one source everywhere with nothing else to link.
+A mod talks to other machines with [`tgg/net.h`](../mods/include/tgg/net.h): UDP sockets and TCP
+connections that never block, looking up a host's address, this machine's own addresses, and what
+TLS needs from the system. The calls are the same on Linux, macOS and Windows, and the port links
+the system's network libraries (Winsock on Windows), so a mod builds from one source everywhere
+with nothing else to link.
 
 ```c
 #include "tgg/events.h"
@@ -157,6 +158,8 @@ isn't the game's frames; in simulation code, count frames instead.
 | `TGG_NET_ERR_TOO_BIG` | a datagram over `TGG_NET_MAX_DATAGRAM`, or one bigger than the buffer (dropped) |
 | `TGG_NET_ERR_FULL` | the system's send queue is full and the datagram wasn't sent: send it again later |
 | `TGG_NET_ERR_SYSTEM` | anything else the system refused; the log has the system's own words, once per kind |
+| `TGG_NET_CLOSED` | a connection: the other end closed it |
+| `TGG_NET_ERR_REFUSED` | a connection: nobody took it at that address, or it was cut |
 
 ## Firewalls and ports
 
@@ -168,7 +171,30 @@ Tailscale, where the VPN address reaches the machine directly. Once one side has
 datagram to the other, most routers let the replies back in, so the side that can't be
 reached can still join the side that can.
 
-## Not here yet
+## Connections (TCP)
 
-TCP (streams, for a lobby server or a download) isn't in this API yet; it's planned as an
-addition next to the UDP calls.
+For HTTPS, WebSockets and anything else on TLS, depend on the `tgg.http` mod: it does all of
+this for you. These calls are what it runs on.
+
+| Call | Does |
+|---|---|
+| `tgg_net_connect(&addr, &sock)` | starts a TCP connection without waiting for it |
+| `tgg_net_connected(sock)` | 1 once it's up, 0 while it's being made, `TGG_NET_ERR_REFUSED` when it couldn't be |
+| `tgg_net_write(sock, data, len)` | sends what the system takes now: the count, or `TGG_NET_ERR_FULL` when it took nothing |
+| `tgg_net_read(sock, buf, cap)` | takes what arrived: the count, `TGG_NET_EMPTY`, or `TGG_NET_CLOSED` once the other end closed it |
+
+A connection counts toward the 16 sockets a mod can have, and `tgg_net_close` closes it. A write
+can take less than you gave it: keep the rest and send it next frame. `TGG_NET_ERR_REFUSED`
+means nobody took the connection at that address, or it was cut.
+
+## What TLS needs
+
+A mod links nothing but the C runtime, so the two things a TLS library asks the system for come
+from the port:
+
+- `tgg_net_random(buf, len)`: bytes from the system's secure random generator. Not for the
+  simulation; the game's RNG is for that.
+- `tgg_net_trust_roots(&certs)`: the root certificates the system trusts, as DER, read once and
+  kept. Linux and macOS read the bundle `SSL_CERT_FILE` names, else the system's own
+  (`/etc/ssl/certs/ca-certificates.crt` and the like; `/etc/ssl/cert.pem` on macOS). Windows
+  reads its `ROOT` store.

@@ -17,7 +17,8 @@ source, plus game files if they need them, and they load when the game starts. S
 - [Settings](settings.md): values the player picks, saved and shown on the Mods page
 - [The player's files](files.md): listing folders, where Slippi keeps replays, adding files from outside the mod
 - [Restarting into a replay's mods](restart.md): play a replay with the exact mods it was played with
-- [Networking](networking.md): UDP sockets, looking up addresses, this machine's addresses
+- [Networking](networking.md): UDP sockets, TCP connections, looking up addresses, this machine's addresses, what TLS needs
+- [The player's account](account.md): a ticket for a textures.gg service, without the player's sign-in
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
