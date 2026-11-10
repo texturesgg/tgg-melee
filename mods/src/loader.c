@@ -388,6 +388,19 @@ static bool valid_id(const char* id)
     return true;
 }
 
+/* "<menu>/<entry>": two ids */
+static bool valid_menu_id(const char* id)
+{
+    const char* slash = strchr(id, '/');
+    if (slash == NULL || slash == id || (size_t) (slash - id) > TGG_ID_MAX) {
+        return false;
+    }
+    char menu[TGG_ID_MAX + 1];
+    memcpy(menu, id, (size_t) (slash - id));
+    menu[slash - id] = '\0';
+    return valid_id(menu) && valid_id(slash + 1);
+}
+
 /* ---- Versions ----------------------------------------------------------------
  * Semantic versions compare by major, minor and patch; a pre-release or
  * build suffix is ignored. Ranges: "1.2.3" (exactly), "^1.2" (the same
@@ -514,6 +527,7 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
 #define DOC_NETPLAY "manifest#what-counts-for-netplay"
 #define DOC_API "writing-mods#mods-that-build-on-each-other"
 #define DOC_SCREENS "screens"
+#define DOC_MENUS "menus"
 #define DOC_SETTINGS "settings"
 
 /* The reason, then the link, in one line. */
@@ -657,7 +671,14 @@ static void check_records(mod* m)
         }
         case TGG_KIND_CONTENT: {
             const char* colon = strchr(d->symbol, ':');
-            if (strncmp(d->symbol, "screen:", 7) != 0 || colon == NULL || !valid_id(colon + 1)) {
+            const bool menu = strncmp(d->symbol, "menu-add:", 9) == 0 ||
+                              strncmp(d->symbol, "menu-change:", 12) == 0;
+            if (menu) {
+                if (!valid_menu_id(colon + 1)) {
+                    refuse_at(m, DOC_MENUS, "declares %s, which isn't a menu entry id like \"main/vs\"",
+                        d->symbol);
+                }
+            } else if (strncmp(d->symbol, "screen:", 7) != 0 || colon == NULL || !valid_id(colon + 1)) {
                 refuse_at(m, DOC_SCREENS, "declares content \"%s\", which isn't a screen with a valid id",
                     d->symbol);
             }
@@ -1024,6 +1045,17 @@ static void refuse_conflicts(mod* m)
                     refuse_at(m, DOC_API, "imports %s, and %s exports %s", d->symbol, provider->id, other);
                 } else {
                     refuse_at(m, DOC_API, "imports %s, which %s doesn't export", d->symbol, provider->id);
+                }
+            }
+        } else if (d->kind == TGG_KIND_CONTENT && strncmp(d->symbol, "menu-change:", 12) == 0) {
+            for (int k = 0; k < g_n_order; k++) {
+                const mod* o = &g_mods[g_order[k]];
+                for (int r = 0; r < o->n_records; r++) {
+                    if (o->records[r].kind == TGG_KIND_CONTENT &&
+                        strcmp(o->records[r].symbol, d->symbol) == 0) {
+                        refuse_at(m, DOC_MENUS, "conflicts with %s: both change %s", o->id,
+                            d->symbol + 12);
+                    }
                 }
             }
         } else if (d->kind == TGG_KIND_REPLACE) {

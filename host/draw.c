@@ -129,6 +129,11 @@ static int glyph_metrics(int c, float* left, float* advance)
     return g;
 }
 
+int host_glyph(int c, float* left, float* advance)
+{
+    return glyph_metrics(c, left, advance);
+}
+
 float tgg_text_width(float size, const char* text)
 {
     const float s = size / 32.0f;

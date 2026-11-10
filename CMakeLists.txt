@@ -291,6 +291,7 @@ add_executable(tgg-melee
     host/restart.c
     host/rollback.c
     host/screen.c
+    host/menu.c
     host/session.c
     host/sdk/audio.c
     host/sdk/clock.cpp

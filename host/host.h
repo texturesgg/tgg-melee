@@ -259,6 +259,23 @@ void host_screen_match_exit(struct GameModeState* state);
 void host_screen_match_rules(struct StartMeleeData* start);
 /* The main menu's top level is showing (mnmain.c), for its hint */
 void host_main_menu_top(void);
+/* menu.c: the game's menus as mods change them (tgg/menu.h), for mnmain.c.
+ * A mod's entries are selections from HOST_MENU_MOD on. */
+#define HOST_MENU_MOD 0x40
+struct HSD_JObj;
+struct HSD_Text;
+int host_menu_on(int kind);
+int host_menu_rows(int kind);
+int host_menu_sel(int kind, int row);
+int host_menu_hidden(int kind, int sel);
+int host_menu_position(int kind, int sel);
+int host_menu_picture_sel(int kind, int sel);
+void host_menu_picture_shown(struct HSD_JObj* picture, int kind, int sel);
+int host_menu_input(int kind, uint32_t buttons);
+void host_menu_label(struct HSD_JObj* cursor, int kind, int sel);
+int host_menu_description(int kind, int sel, struct HSD_Text* text);
+/* draw.c: an ASCII character's SIS glyph and its place on a line */
+int host_glyph(int c, float* left, float* advance);
 
 /* mods.c */
 /* Loads the mods: reads their manifests and records, converts their

@@ -713,6 +713,12 @@ void mn_80229894(s32 arg0, u16 arg1, s32 arg2)
 /// @brief checks if a menu selection is locked
 bool mn_80229938(MenuKind menu_kind, s32 selection)
 {
+#ifdef TARGET_PC
+    /* A mod's entries show unless hidden; the game's, unless a mod hides them */
+    if (selection >= HOST_MENU_MOD || host_menu_hidden(menu_kind, selection)) {
+        return selection >= HOST_MENU_MOD && !host_menu_hidden(menu_kind, selection);
+    }
+#endif
     if (menu_kind == MENU_KIND_REG && selection == SEL_REG_ALLSTAR) {
         if (gmMainLib_8015EDD4()) {
             return true;
@@ -747,6 +753,11 @@ int mn_80229A04(MenuKind kind, int selection)
 {
     int i;
     int count = 0;
+#ifdef TARGET_PC
+    if (host_menu_on(kind)) {
+        return host_menu_position(kind, selection);
+    }
+#endif
     for (i = 0; i < selection; i++) {
         if (mn_80229938(kind, i) != false) {
             count++;
@@ -778,6 +789,11 @@ static void mn_80229A7C(MainMenuData* data, MenuKind menu_kind, int selection)
         data->description = text;
         text->font_size.x = 0.0521f;
         text->font_size.y = 0.0521f;
+#ifdef TARGET_PC
+        if (host_menu_description(menu_kind, selection, text)) {
+            return;
+        }
+#endif
         HSD_SisLib_803A6368(text, sis_idx[selection]);
     }
 }
@@ -944,7 +960,12 @@ void mn_80229F60(HSD_GObj* gp, HSD_JObj* root, MainMenuSelection selection)
     HSD_JObjReqAnimAll(jobj, 1.0F);
     HSD_JObjAnimAll(jobj);
     HSD_JObjReqAnim(jobj,
+#ifdef TARGET_PC
+                    mn_803EB6B0[flow->cur_menu].start_frame +
+                        host_menu_picture_sel(flow->cur_menu, selection) * 2);
+#else
                     mn_803EB6B0[flow->cur_menu].start_frame + selection * 2);
+#endif
     mn_8022F3D8(jobj, 0xC, TOBJ_MASK);
     mn_8022F3D8(jobj, 0xD, TOBJ_MASK);
     mn_8022F3D8(jobj, 0xE, TOBJ_MASK);
@@ -954,6 +975,9 @@ void mn_80229F60(HSD_GObj* gp, HSD_JObj* root, MainMenuSelection selection)
     mn_8022F3D8(jobj, 0x12, TOBJ_MASK);
     mn_8022F3D8(jobj, 0x13, TOBJ_MASK);
     HSD_JObjAnim(jobj);
+#ifdef TARGET_PC
+    host_menu_label(jobj, flow->cur_menu, selection);
+#endif
     new_var = mn_8022F298(sp54[0]);
     HSD_JObjReqAnimAll(sp54[0], mn_803EB360[1].start_frame +
                                     (new_var - mn_803EB360[0].start_frame));
@@ -998,7 +1022,12 @@ void mn_8022A440(HSD_GObj* gp, HSD_JObj* root, MainMenuSelection selection)
     HSD_JObjReqAnimAll(r29, 0.0F);
     HSD_JObjAnimAll(r29);
     HSD_JObjReqAnim(r29,
+#ifdef TARGET_PC
+                    mn_803EB6B0[flow->cur_menu].start_frame +
+                        host_menu_picture_sel(flow->cur_menu, selection) * 2);
+#else
                     mn_803EB6B0[flow->cur_menu].start_frame + selection * 2);
+#endif
     mn_8022F3D8(r29, 0xC, TOBJ_MASK);
     mn_8022F3D8(r29, 0xD, TOBJ_MASK);
     mn_8022F3D8(r29, 0xE, TOBJ_MASK);
@@ -1008,6 +1037,9 @@ void mn_8022A440(HSD_GObj* gp, HSD_JObj* root, MainMenuSelection selection)
     mn_8022F3D8(r29, 0x12, TOBJ_MASK);
     mn_8022F3D8(r29, 0x13, TOBJ_MASK);
     HSD_JObjAnim(r29);
+#ifdef TARGET_PC
+    host_menu_label(r29, flow->cur_menu, selection);
+#endif
     f = mn_8022F298(sp24[0]);
     HSD_JObjReqAnimAll(sp24[0], (f - mn_803EB360[1].start_frame) +
                                     mn_803EB360[0].start_frame);
@@ -1022,7 +1054,11 @@ void mn_8022A440(HSD_GObj* gp, HSD_JObj* root, MainMenuSelection selection)
 void mn_8022A5D0(HSD_GObj* gp, MainMenuSelection selection)
 {
     u8 _[8];
+#ifdef TARGET_PC
+    HSD_JObj* spA0[12]; /* room for mods' entries */
+#else
     HSD_JObj* spA0[7];
+#endif
     HSD_JObj* sp84[7];
     HSD_JObj* sp80;
     Vec3 sp74;
@@ -1046,7 +1082,11 @@ void mn_8022A5D0(HSD_GObj* gp, MainMenuSelection selection)
     sp68 = mn_803B84F4;
     // var_r5 = &spA0[0];
     data = gp->user_data;
+#ifdef TARGET_PC
+    option_count = host_menu_rows(data->menu_kind);
+#else
     option_count = mn_803EB6B0[data->menu_kind].selection_count;
+#endif
 
     for (i = 0; i < option_count; i++) {
         temp_r3 = data->tree[var_r4[i]];
@@ -1057,7 +1097,13 @@ void mn_8022A5D0(HSD_GObj* gp, MainMenuSelection selection)
         }
         spA0[i] = var_r0;
     }
+#ifdef TARGET_PC
+    /* In the menu's order, with mods' entries (host/menu.c) */
+    for (int row = 0; row < option_count; row++) {
+        var_r26 = host_menu_sel(data->menu_kind, row);
+#else
     for (var_r26 = 0; var_r26 < option_count; var_r26++) {
+#endif
         if (mn_80229938(mn_804A04F0.cur_menu, var_r26) != 0) {
             var_r24 = mn_80229A04(mn_804A04F0.cur_menu, var_r26);
             lb_8001204C(spA0[var_r24], sp84, mn_803EAE7C, 7);
@@ -1148,7 +1194,12 @@ void mn_8022ADD8(HSD_GObj* gp, bool selection_changed)
             {
                 anim_loop = &mn_803EB480;
             } else {
+#ifdef TARGET_PC
+                anim_loop = &anim_loop2[host_menu_picture_sel(data->menu_kind,
+                                                               data->hovered_selection)];
+#else
                 anim_loop = &anim_loop2[data->hovered_selection];
+#endif
             }
             cur_frame = mn_8022F298(jobj);
             if ((u8) selection_changed != false ||
@@ -1158,6 +1209,9 @@ void mn_8022ADD8(HSD_GObj* gp, bool selection_changed)
                 HSD_JObjReqAnimAll(jobj, GetAnimStartFrame(anim_loop));
             }
             mn_8022ED6C(jobj, anim_loop);
+#ifdef TARGET_PC
+            host_menu_picture_shown(jobj, data->menu_kind, data->hovered_selection);
+#endif
         }
         break;
     }
@@ -1294,7 +1348,11 @@ void fn_8022AFEC(HSD_GObj* gp)
             selection_changed = true;
         }
         data2 = HSD_GObjGetUserData(gp);
+#ifdef TARGET_PC
+        option_count = host_menu_rows(data2->menu_kind);
+#else
         option_count = mn_803EB6B0[data2->menu_kind].selection_count & 0xFF;
+#endif
         {
             int i;
             for (i = 0; i < option_count; i++) {
@@ -1379,6 +1437,12 @@ static inline u8 CountUnlockedSelections(MenuKind kind)
 {
     int i;
     u8 count = 0;
+#ifdef TARGET_PC
+    for (i = 0; i < host_menu_rows(kind); i++) {
+        count += mn_80229938(kind, host_menu_sel(kind, i)) != 0;
+    }
+    return count;
+#endif
     for (i = 0; i < mn_803EB6B0[kind].selection_count; i++) {
         if (mn_80229938(kind, i) != 0) {
             count++;
@@ -1420,8 +1484,13 @@ HSD_GObj* mn_8022B3A0(u8 state)
     anim_loop = (AnimLoopSettings*) ((u8*) mn_803EB6B0[cur_menu].anim_loop +
                                      sizeof(AnimLoopSettings)) -
                 1;
+#ifdef TARGET_PC
+    option_count = host_menu_rows(cur_menu);
+    hovered_selection = mn_804A04F0.hovered_selection;
+#else
     option_count = mn_803EB6B0[cur_menu].selection_count & 0xFF;
     hovered_selection = mn_804A04F0.hovered_selection;
+#endif
 
     unlocked_count = CountUnlockedSelections(cur_menu);
     gobj = GObj_Create(6, 7, 0x80);
@@ -1460,7 +1529,13 @@ HSD_GObj* mn_8022B3A0(u8 state)
     for (i = 0; i < option_count; i++) {
         option_jobjs[i] = user_data->tree[mn_803EAE68[i]];
     }
+#ifdef TARGET_PC
+    /* In the menu's order, with mods' entries (host/menu.c) */
+    for (int row = 0; row < option_count; row++) {
+        i = host_menu_sel(cur_menu, row);
+#else
     for (i = 0; i < option_count; i++) {
+#endif
         model = &MenMainCursor_Top;
         if (mn_80229938(mn_804A04F0.cur_menu, i) != 0) {
             menu_kind = mn_804A04F0.cur_menu;
@@ -1480,7 +1555,12 @@ HSD_GObj* mn_8022B3A0(u8 state)
             HSD_JObjAnimAll(jobj.value);
             HSD_JObjReqAnim(jobj.value,
                             mn_803EB6B0[mn_804A04F0.cur_menu].start_frame +
+#ifdef TARGET_PC
+                                GetSelectionFrameOffset(
+                                    host_menu_picture_sel(cur_menu, i)));
+#else
                                 GetSelectionFrameOffset(i));
+#endif
             mn_8022F3D8(jobj.value, 0xC, TOBJ_MASK);
             mn_8022F3D8(jobj.value, 0xD, TOBJ_MASK);
             mn_8022F3D8(jobj.value, 0xE, TOBJ_MASK);
@@ -1490,6 +1570,9 @@ HSD_GObj* mn_8022B3A0(u8 state)
             mn_8022F3D8(jobj.value, 0x12, TOBJ_MASK);
             mn_8022F3D8(jobj.value, 0x13, TOBJ_MASK);
             HSD_JObjAnim(jobj.value);
+#ifdef TARGET_PC
+            host_menu_label(jobj.value, cur_menu, i);
+#endif
             if (i == hovered_selection) {
                 HSD_JObjReqAnimAll(
                     cursor_parts[2],
@@ -1524,10 +1607,18 @@ HSD_GObj* mn_8022B3A0(u8 state)
     {
         hover_anim = &mn_803EB480;
     } else {
+#ifdef TARGET_PC
+        hover_anim = &anim_loop[host_menu_picture_sel(user_data->menu_kind,
+                                                      user_data->hovered_selection)];
+#else
         hover_anim = &anim_loop[user_data->hovered_selection];
+#endif
     }
     HSD_JObjReqAnimAll(hover_jobj, hover_anim->start_frame);
     HSD_JObjAnimAll(hover_jobj);
+#ifdef TARGET_PC
+    host_menu_picture_shown(hover_jobj, user_data->menu_kind, user_data->hovered_selection);
+#endif
 
     mn_80229A7C(user_data, user_data->menu_kind, user_data->hovered_selection);
     return gobj;
@@ -1711,6 +1802,10 @@ GXColor* mn_8022BFBC(int arg0)
 /// @brief gets the menu light color index
 int mn_8022C010(int menu_kind, int selection)
 {
+#ifdef TARGET_PC
+    /* A mod's entry lights the menu as the game's entry it shows the picture of */
+    selection = host_menu_picture_sel(menu_kind, selection);
+#endif
     if (menu_kind == MENU_KIND_MAIN) {
         return selection;
     }
@@ -2226,6 +2321,12 @@ void mn_8022CE6C(HSD_GObj* gp)
 
     buttons = mn_80229624(4);
     mn_804A04F0.buttons = buttons;
+#ifdef TARGET_PC
+    /* A mod's entries and changes (host/menu.c) */
+    if (host_menu_input(MENU_KIND_DATA, buttons)) {
+        return;
+    }
+#endif
     if (buttons & MenuInput_Confirm) {
         mn_804A04F0.entering_menu = 1;
         switch ((DataMenuSelection)
@@ -2320,6 +2421,12 @@ void mn_8022D104(HSD_GObj* gp)
     selection_count = mn_803EB6B0[MENU_KIND_SETTINGS].selection_count & 0xFF;
     buttons = mn_80229624(4);
     mn_804A04F0.buttons = buttons;
+#ifdef TARGET_PC
+    /* A mod's entries and changes (host/menu.c) */
+    if (host_menu_input(MENU_KIND_SETTINGS, buttons)) {
+        return;
+    }
+#endif
     if (buttons & MenuInput_Confirm) {
         mn_804D6BC8.cooldown = 5;
         mn_804A04F0.entering_menu = 1;
@@ -2399,6 +2506,12 @@ void mn_8022D34C(HSD_GObj* gp)
 
     buttons = mn_80229624(4);
     mn_804A04F0.buttons = buttons;
+#ifdef TARGET_PC
+    /* A mod's entries and changes (host/menu.c) */
+    if (host_menu_input(MENU_KIND_TOY, buttons)) {
+        return;
+    }
+#endif
     if (buttons & MenuInput_Confirm) {
         mn_804D6BC8.cooldown = 5;
         mn_804A04F0.entering_menu = 1;
@@ -2476,6 +2589,12 @@ void mn_8022D594(HSD_GObj* gp)
 
     buttons = mn_80229624(4);
     mn_804A04F0.buttons = buttons;
+#ifdef TARGET_PC
+    /* A mod's entries and changes (host/menu.c) */
+    if (host_menu_input(MENU_KIND_VS, buttons)) {
+        return;
+    }
+#endif
     if (buttons & MenuInput_Confirm) {
         mn_804D6BC8.cooldown = 5;
         mn_804A04F0.entering_menu = 1;
@@ -2565,6 +2684,12 @@ void mn_8022D7F4(HSD_GObj* gp)
     selection_count = mn_803EB6B0[MENU_KIND_1P].selection_count & 0xFF;
     buttons = mn_80229624(4);
     mn_804A04F0.buttons = buttons;
+#ifdef TARGET_PC
+    /* A mod's entries and changes (host/menu.c) */
+    if (host_menu_input(MENU_KIND_1P, buttons)) {
+        return;
+    }
+#endif
     if (buttons & MenuInput_Confirm) {
         mn_804A04F0.entering_menu = 1;
         gm_801677E8(mn_8022C7CC_inline());
@@ -2674,6 +2799,9 @@ void mn_8022DB10(HSD_GObj* gp)
         sfxForward();
         mn_804D6BC8.cooldown = 5;
         mn_80229860(GM_TGG_SCREEN);
+        return;
+    }
+    if (host_menu_input(MENU_KIND_MAIN, buttons)) {
         return;
     }
 #endif

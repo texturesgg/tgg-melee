@@ -1,0 +1,85 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The game's own menus, changed by mods: an entry added to the main menu,
+ * VS Mode, Data and the rest, or an entry the game has relabeled, hidden,
+ * moved or made to do something else. Entries look and move like the game's:
+ * a mod entry's label is drawn in the game's font on the game's panel.
+ *
+ *     static const tgg_menu_entry online = {
+ *         .label = "Online",
+ *         .description = "Play people over the internet.",
+ *         .after = "main/vs",
+ *         .screen = &connect_screen,
+ *     };
+ *     TGG_MENU_ADD("main/online", online);
+ *
+ *     static const tgg_menu_entry no_name_entry = { .hidden = 1 };
+ *     TGG_MENU_CHANGE("vs/name", no_name_entry);
+ *
+ * Added entries stack: each mod's go where it says, in load order. Changing
+ * an entry is one mod's: a mod that changes an entry another mod already
+ * changes doesn't load, as with two replace hooks.
+ *
+ * The menus and their entries, by id:
+ *
+ *     main      main/1p  main/vs  main/trophies  main/options  main/data
+ *     1p        1p/regular  1p/event  1p/stadium  1p/training
+ *     vs        vs/melee  vs/tournament  vs/special  vs/rules  vs/name
+ *     trophies  trophies/gallery  trophies/lottery  trophies/collection
+ *     options   options/rumble  options/sound  options/screen  options/language
+ *               options/erase
+ *     data      data/snapshots  data/sound-test  data/records  data/special
+ *               data/archives
+ *
+ * A menu shows at most ten entries. With no mods, every menu is the game's.
+ *
+ * Docs: https://textures.gg/docs/mods/latest/menus
+ */
+#ifndef TGG_MENU_H
+#define TGG_MENU_H
+
+#include "tgg/mod.h"
+#include "tgg/screen.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** An entry a mod adds (TGG_MENU_ADD), or its change to one (TGG_MENU_CHANGE).
+ * Every field may be 0: a change leaves what it doesn't set as it was. */
+typedef struct tgg_menu_entry {
+    /** The label, in the game's font. Up to about 16 characters fit. */
+    const char* label;
+    /** The line under the menu while the entry is selected. */
+    const char* description;
+    /** The entry it comes after, by id ("main/vs"). An added entry with none
+     * goes last. */
+    const char* after;
+    /** Nonzero: not shown. */
+    int hidden;
+    /** What A does: opens this screen (tgg/screen.h) ... */
+    const tgg_screen* screen;
+    /** ... or calls this, from the menu (presentation code). */
+    void (*action)(void);
+    /** The game's entry whose picture shows beside the menu while this one is
+     * selected ("main/vs"); none: the menu's first entry's. */
+    const char* picture;
+    /** Nonzero: playable online. While a netplay session is on, the host's
+     * main menu offers VS Mode and the shared entries, and picking one opens
+     * its screen on every game (a shared screen, tgg/session.h). */
+    int shared;
+} tgg_menu_entry;
+
+/** Adds entry `id` ("<menu>/<name>", a new name): `var` is a static const
+ * tgg_menu_entry. */
+#define TGG_MENU_ADD(id, var) TGG_RECORD_(TGG_KIND_CONTENT, "menu-add:" id, &(var))
+
+/** Changes the game's entry `id` ("main/data"): its label, description,
+ * place, whether it shows, or what A does. One mod per entry. */
+#define TGG_MENU_CHANGE(id, var) TGG_RECORD_(TGG_KIND_CONTENT, "menu-change:" id, &(var))
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

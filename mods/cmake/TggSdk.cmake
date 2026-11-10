@@ -234,7 +234,7 @@ endif()
 set(docs_url "https://textures.gg/docs/mods/${docs_version}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
-set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h settings.h
+set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h menu.h settings.h
     files.h net.h restart.h session.h)
 if(glibc)
     list(APPEND headers glibc.h)
