@@ -102,6 +102,11 @@ struct StageSelUserData {
     int x4;
 };
 
+#ifdef TARGET_PC
+/* The stages a mod turned off: shown dimmed, and they can't be picked */
+static u8 tgg_stage_off[0x1E];
+#endif
+
 /// @todo .sdata2 order hack
 #ifdef MUST_MATCH
 static void order_sdata2(void)
@@ -196,11 +201,21 @@ void mnStageSel_80259C28(void)
         if (!(mnStageSel_804D6CA0 & 0x1100)) {
             return;
         }
+#ifdef TARGET_PC
+        /* A stage a mod turned off can't be picked */
+        if (mnStageSel_804D6CAE < 0x1E &&
+            mnStageSel_803F06D0[mnStageSel_804D6CAE].x8 >= 2 &&
+            !tgg_stage_off[mnStageSel_804D6CAE])
+        {
+            goto skip_randomize;
+        }
+#else
         if (mnStageSel_804D6CAE < 0x1E &&
             mnStageSel_803F06D0[mnStageSel_804D6CAE].x8 >= 2)
         {
             goto skip_randomize;
         }
+#endif
         lbAudioAx_80024030(3);
         return;
     }
@@ -615,12 +630,17 @@ void mnStageSel_Scene_OnEnter(void* arg0)
                 gm_80164430(mnStageSel_803F06D0[i].stkind) ? 2 : 1;
         }
 #ifdef TARGET_PC
-        /* Mods may hide stages (the stage_offered event, host/mods.c) */
+        /* Mods may turn stages off or hide them (the stage_offered event,
+         * host/mods.c) */
         for (i = 0; i < 0x1D; i++) {
-            if (mnStageSel_803F06D0[i].x8 == 2 &&
-                !host_stage_offered(mnStageSel_803F06D0[i].stkind))
-            {
-                mnStageSel_803F06D0[i].x8 = 0;
+            tgg_stage_off[i] = 0;
+            if (mnStageSel_803F06D0[i].x8 == 2) {
+                const int state = host_stage_offered(mnStageSel_803F06D0[i].stkind);
+                if (state == 2) {
+                    mnStageSel_803F06D0[i].x8 = 0;
+                } else if (state == 1) {
+                    tgg_stage_off[i] = 1;
+                }
             }
         }
 #endif
@@ -744,6 +764,15 @@ void mnStageSel_Scene_OnEnter(void* arg0)
                 break;
             }
         }
+
+#ifdef TARGET_PC
+        /* Every icon is in place: the stages a mod turned off fade */
+        for (i = 0; i < 0x1D; i++) {
+            if (tgg_stage_off[i] && mnStageSel_803F06D0[i].x0 != NULL) {
+                host_jobj_dim(mnStageSel_803F06D0[i].x0);
+            }
+        }
+#endif
 
         {
             HSD_JObj* jobj;

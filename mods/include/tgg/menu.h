@@ -31,6 +31,16 @@
  *     data      data/snapshots  data/sound-test  data/records  data/special
  *               data/archives
  *
+ * A mod's own submenu, a menu like VS Mode with only mods' entries, opens from
+ * an entry whose `submenu` names it; its entries are "<name>/<entry>":
+ *
+ *     static const tgg_menu_entry online = { .label = "Online", .after = "main/vs",
+ *                                            .submenu = "online" };
+ *     TGG_MENU_ADD("main/online", online);
+ *     static const tgg_menu_entry room = { .label = "Make a room", .action = make_room,
+ *                                          .describe = room_line };
+ *     TGG_MENU_ADD("online/make-room", room);
+ *
  * A menu shows at most ten entries. With no mods, every menu is the game's.
  *
  * Docs: https://textures.gg/docs/mods/latest/menus
@@ -61,6 +71,15 @@ typedef struct tgg_menu_entry {
     const tgg_screen* screen;
     /** ... or calls this, from the menu (presentation code). */
     void (*action)(void);
+    /** ... or opens the submenu with this name, made of the entries mods add to
+     * it ("online/make-room"): a menu like VS Mode or Data, titled with this
+     * entry's label. B goes back to this entry. */
+    const char* submenu;
+    /** The description, worked out each frame while the entry is selected: for
+     * one that changes (a room's code, who's in). It wins over `description`. */
+    const char* (*describe)(void);
+    /** On an entry with a submenu: called when B leaves the submenu. */
+    void (*leave)(void);
     /** The game's entry whose picture shows beside the menu while this one is
      * selected ("main/vs"); none: no picture. */
     const char* picture;
@@ -77,6 +96,10 @@ typedef struct tgg_menu_entry {
 /** Adds entry `id` ("<menu>/<name>", a new name): `var` is a static const
  * tgg_menu_entry. */
 #define TGG_MENU_ADD(id, var) TGG_RECORD_(TGG_KIND_CONTENT, "menu-add:" id, &(var))
+
+/** From an entry's action in a submenu: goes back to the entry it opened from,
+ * as B does (without calling `leave`). */
+void tgg_menu_back(void);
 
 /** Changes the game's entry `id` ("main/data"): its label, description,
  * place, whether it shows, or what A does. One mod per entry. */

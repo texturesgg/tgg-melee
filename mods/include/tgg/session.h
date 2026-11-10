@@ -104,6 +104,10 @@ typedef struct tgg_session_provider {
      * VS mode, in simulation code: send what it queues on the next displayed
      * frame. 0, or -1. */
     int (*offer_match)(const StartMeleeData* data);
+    /** The seed of the match offer_match or tgg_session_match_offered started:
+     * every game sets the game's random numbers to it as it enters the match,
+     * at the same point in the game's flow, before the stage draws any. */
+    uint32_t (*match_seed)(void);
 } tgg_session_provider;
 
 /**

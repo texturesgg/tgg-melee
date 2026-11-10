@@ -244,6 +244,7 @@ void host_session_screen_entered(void);
 struct StartMeleeData;
 int host_session_post(const void* data, int len);
 int host_session_offer_match(const struct StartMeleeData* data);
+int host_session_match_seed(uint32_t* seed);
 
 /* online.c: playing online through the game's own menus */
 typedef struct host_online_pick {
@@ -300,9 +301,15 @@ int host_menu_sel(int kind, int row);
 int host_menu_hidden(int kind, int sel);
 int host_menu_position(int kind, int sel);
 int host_menu_picture_sel(int kind, int sel);
-/* mods.c: whether the stage select shows stage `stkind` (stage_offered) */
+/* mods.c: how the stage select shows stage `stkind` (stage_offered): TGG_STAGE_* */
 int host_stage_offered(int stkind);
+/* menu.c: darkens a model (a stage icon turned off) */
+void host_jobj_dim(struct HSD_JObj* jobj);
 void host_menu_picture_shown(struct HSD_JObj* picture, int kind, int sel);
+void host_menu_panel(struct HSD_JObj* panel);
+/* Each displayed frame, out of simulation code: a menu entry's action */
+void host_menu_frame(void);
+int host_menu_describe_changed(int kind, int sel);
 int host_menu_input(int kind, uint32_t buttons);
 /* Back from a mod screen opened from a menu entry: the entry, once */
 int host_menu_return(int* kind, int* sel);

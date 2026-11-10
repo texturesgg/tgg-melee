@@ -890,6 +890,10 @@ void fn_80229BF4(HSD_GObj* gobj)
         break;
     }
     mn_8022ED6C(sp20, &mn_803EB354);
+#ifdef TARGET_PC
+    /* A mod's submenu shows its own title (host/menu.c) */
+    host_menu_panel(temp_r28);
+#endif
 }
 
 HSD_GObj* mn_80229DC0(void)
@@ -1415,6 +1419,14 @@ void fn_8022AFEC(HSD_GObj* gp)
             mn_80229A7C_dontinline(final_data, final_data->menu_kind,
                                    hovered_selection);
         }
+#ifdef TARGET_PC
+        /* A description a mod works out each frame (host/menu.c) */
+        if (host_menu_describe_changed(final_data->menu_kind, hovered_selection) &&
+            (s32) state == false)
+        {
+            mn_80229A7C_dontinline(final_data, final_data->menu_kind, hovered_selection);
+        }
+#endif
         final_data->description->hidden = 0;
         break;
     }
@@ -2861,6 +2873,28 @@ void mn_8022DB10(HSD_GObj* gp)
         increment_selection(selection_count, MENU_KIND_MAIN);
     }
 }
+
+#ifdef TARGET_PC
+/* Shows menu `kind` with `hovered` selected, entering it (as from its parent)
+ * or going back to it, from a menu's think, as the game's own menus do: for
+ * mods' submenus (host/menu.c) */
+void mn_tgg_goto_menu(u8 kind, u16 hovered, int entering)
+{
+    void (*think)(HSD_GObj*);
+    mn_804D6BC8.cooldown = 5;
+    mn_804A04F0.entering_menu = entering != 0;
+    mn_804A04F0.prev_menu = mn_804A04F0.cur_menu;
+    mn_804A04F0.cur_menu = kind;
+    mn_804A04F0.hovered_selection = hovered;
+    HSD_GObj_80390CD4(mn_8022B3A0(entering ? 1 : 3));
+    HSD_GObjFree(HSD_GObj_CurrentInvokedProcGObj);
+    think = mn_803EB6B0[kind].think;
+    if (think != NULL) {
+        HSD_GObjProc* proc = HSD_GObj_SetupProc(GObj_Create(0, 1, 0x80), think, 0);
+        proc->flags_3 = HSD_GObj_804D783C;
+    }
+}
+#endif
 
 void mnMain_Scene_OnFrame(void)
 {

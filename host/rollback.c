@@ -569,6 +569,7 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
 {
     init();
     host_online_frame();
+    host_menu_frame();
     if (rb.window == 0 || !tgg_in_match()) {
         if (rb.active) {
             rb.active = 0;

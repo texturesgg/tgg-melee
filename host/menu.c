@@ -42,12 +42,18 @@
 
 extern TextGlyphTexture HSD_SisLib_FontAtlas[287];
 extern MenuKindData mn_803EB6B0[];
+/* mnmain.c: shows menu `kind` with `hovered` selected, entering it or going back */
+void mn_tgg_goto_menu(u8 kind, u16 hovered, int entering);
 
 #define tgg_log_from(mod, fmt, ...) \
     printf("%s: " fmt "\n", tgg_mods_id(mod), __VA_ARGS__)
 
 #define MENUS 6 /* main, 1p, vs, trophies, options, data: MenuKind 0 to 5 */
 #define ROWS 10 /* the most entries a menu lays out (mnmain.c's slots) */
+/* Mods' own submenus, after the game's menus; each runs as VS Mode, with
+ * only its own entries */
+#define SUBS 8
+#define SUB_KIND MENU_KIND_VS
 
 static const char* const menu_names[MENUS] = { "main", "1p", "vs", "trophies", "options",
                                                "data" };
@@ -77,7 +83,22 @@ typedef struct Rows {
     int n;
 } Rows;
 
-static Rows g_menus[MENUS];
+static Rows g_menus[MENUS + SUBS];
+static char g_sub_names[SUBS][32];
+static int g_n_subs;
+/* The submenu shown (an index into g_menus), or -1; the entry it opened from */
+static int g_active = -1;
+/* The description is made again on the next settled frame */
+static int g_redo_line;
+static struct {
+    int kind, sel;
+    const char* title;
+    void (*leave)(void);
+} g_parent;
+/* tgg_menu_back was called: done on the menu's next input */
+static int g_back;
+/* An entry's action, to run on the next displayed frame */
+static void (*g_action)(void);
 static int g_ready;
 /* The entry a mod's screen was opened from, to come back to */
 static struct {
@@ -98,7 +119,21 @@ static int menu_of(const char* id, const char** name)
             return m;
         }
     }
-    return -1;
+    /* A mod's submenu */
+    const size_t len = (size_t) (slash - id);
+    for (int s = 0; s < g_n_subs; s++) {
+        if (strlen(g_sub_names[s]) == len && strncmp(id, g_sub_names[s], len) == 0) {
+            *name = slash + 1;
+            return MENUS + s;
+        }
+    }
+    if (g_n_subs == SUBS || len >= sizeof g_sub_names[0]) {
+        return -1;
+    }
+    memcpy(g_sub_names[g_n_subs], id, len);
+    g_sub_names[g_n_subs][len] = '\0';
+    *name = slash + 1;
+    return MENUS + g_n_subs++;
 }
 
 static int row_of(const Rows* menu, const char* id)
@@ -161,8 +196,7 @@ static void collect(int mod, const char* symbol, const void* ptr, void* user)
             return;
         }
         if (menu->n == ROWS) {
-            tgg_log_from(mod, "menus: %s has no room for %s (ten entries at most)",
-                         menu_names[m], id);
+            tgg_log_from(mod, "menus: no room for %s (ten entries at most)", id);
             return;
         }
         r = menu->n++;
@@ -170,9 +204,24 @@ static void collect(int mod, const char* symbol, const void* ptr, void* user)
         memset(row, 0, sizeof *row);
         row->mod = mod;
         row->e = e;
-        static int next_sel[MENUS];
+        static int next_sel[MENUS + SUBS];
         row->sel = HOST_MENU_MOD + next_sel[m]++;
         snprintf(row->id, sizeof row->id, "%s", id);
+        if (e->after == NULL) {
+            /* A mod's records come last-declared first: its entries with no
+             * place of their own go before the ones already in, so they show in
+             * the order it declares them */
+            int at = r;
+            while (at > 0 && menu->rows[at - 1].mod == mod && menu->rows[at - 1].e != NULL &&
+                   menu->rows[at - 1].sel >= HOST_MENU_MOD && menu->rows[at - 1].e->after == NULL)
+            {
+                at--;
+            }
+            const Entry moved = *row;
+            memmove(&menu->rows[at + 1], &menu->rows[at], (size_t) (r - at) * sizeof moved);
+            menu->rows[at] = moved;
+            r = at;
+        }
     }
     menu->on = 1;
     place(menu, r, e->after);
@@ -202,6 +251,9 @@ static void menus_init(void)
 static Rows* menu_get(int kind)
 {
     menus_init();
+    if (kind == SUB_KIND && g_active >= 0) {
+        return &g_menus[g_active]; /* a mod's submenu, as VS Mode */
+    }
     if (kind == MENU_KIND_MAIN && host_online_menu()) {
         return &g_menus[kind]; /* the host's main menu online */
     }
@@ -315,11 +367,52 @@ static int step(Rows* menu, int kind, int sel, int dir)
     return sel;
 }
 
+static int host_menu_hidden_entry(const Entry* e)
+{
+    return e->e != NULL && e->e->hidden;
+}
+
+/* Opens the submenu entry `e` names, sliding in as the game's submenus do */
+static int open_submenu(const Entry* e)
+{
+    char id[48];
+    snprintf(id, sizeof id, "%s/x", e->e->submenu);
+    const char* name;
+    const int m = menu_of(id, &name);
+    if (m < MENUS || g_menus[m].n == 0) {
+        tgg_log_from(e->mod, "menus: %s opens %s, which has no entries", e->id, e->e->submenu);
+        return 1;
+    }
+    int first = -1;
+    for (int r = 0; r < g_menus[m].n && first < 0; r++) {
+        if (!host_menu_hidden_entry(&g_menus[m].rows[r])) {
+            first = g_menus[m].rows[r].sel;
+        }
+    }
+    if (first < 0) {
+        return 1;
+    }
+    lbAudioAx_80024030(1);
+    g_parent.kind = (int) mn_804A04F0.cur_menu;
+    g_parent.sel = (int) mn_804A04F0.hovered_selection;
+    g_parent.title = e->e->label;
+    g_parent.leave = e->e->leave;
+    g_redo_line = 1;
+    g_active = m;
+    mn_tgg_goto_menu(SUB_KIND, (u16) first, 1);
+    return 1;
+}
+
 /* Does what a mod says the entry does */
 static int activate(const Entry* e)
 {
-    if (e == NULL || e->e == NULL || (e->e->screen == NULL && e->e->action == NULL)) {
+    if (e == NULL || e->e == NULL ||
+        (e->e->screen == NULL && e->e->action == NULL && e->e->submenu == NULL))
+    {
         return 0;
+    }
+    if (e->e->submenu != NULL) {
+        return open_submenu(e);
     }
     lbAudioAx_80024030(1);
     mn_804D6BC8.cooldown = 5;
@@ -335,9 +428,20 @@ static int activate(const Entry* e)
             tgg_log_from(e->mod, "menus: can't open %s's screen", e->id);
         }
     } else {
-        e->e->action();
+        /* Menus run in simulation code; the action is presentation code, on the
+         * next displayed frame */
+        g_action = e->e->action;
     }
     return 1;
+}
+
+void host_menu_frame(void)
+{
+    void (*action)(void) = g_action;
+    g_action = NULL;
+    if (action != NULL) {
+        action();
+    }
 }
 
 int host_menu_input(int kind, uint32_t buttons)
@@ -346,6 +450,14 @@ int host_menu_input(int kind, uint32_t buttons)
     if (menu == NULL) {
         return 0;
     }
+    if (g_back && kind == SUB_KIND && g_active >= 0) {
+        g_back = 0;
+        lbAudioAx_80024030(0);
+        g_active = -1;
+        mn_tgg_goto_menu((u8) g_parent.kind, (u16) g_parent.sel, 0);
+        return 1;
+    }
+    g_back = 0;
     MenuFlow* mf = &mn_804A04F0;
     if (buttons & MenuInput_Confirm) {
         if (kind == MENU_KIND_MAIN && host_online_menu() && mf->hovered_selection == SEL_MAIN_VS) {
@@ -359,6 +471,16 @@ int host_menu_input(int kind, uint32_t buttons)
         return activate(entry_get(kind, mf->hovered_selection));
     }
     if (buttons & MenuInput_Back) {
+        if (kind == SUB_KIND && g_active >= 0) {
+            /* Back to the entry the submenu opened from */
+            lbAudioAx_80024030(0);
+            if (g_parent.leave != NULL) {
+                g_parent.leave();
+            }
+            g_active = -1;
+            mn_tgg_goto_menu((u8) g_parent.kind, (u16) g_parent.sel, 0);
+            return 1;
+        }
         return 0;
     }
     if (buttons & (MenuInput_Up | MenuInput_Down)) {
@@ -491,10 +613,49 @@ void host_menu_label(HSD_JObj* cursor, int kind, int sel)
     t->imagedesc = &e->label_desc;
 }
 
+/* An entry's description: its describe function's, else its own */
+static const char* entry_line(const Entry* e)
+{
+    if (e->e->describe != NULL) {
+        const char* line = e->e->describe();
+        if (line != NULL) {
+            return line;
+        }
+    }
+    return e->e->description;
+}
+
+int host_menu_describe_changed(int kind, int sel)
+{
+    static char last[256];
+    static int last_kind = -1, last_sel = -1;
+    const Entry* e = entry_get(kind, sel);
+    if (g_redo_line) {
+        /* A submenu just opened: its first entry's line, once it has settled */
+        g_redo_line = 0;
+        last_kind = -1;
+        return 1;
+    }
+    if (e == NULL || e->e == NULL || e->e->describe == NULL) {
+        last_kind = -1;
+        return 0;
+    }
+    const char* line = entry_line(e);
+    if (line == NULL) {
+        line = "";
+    }
+    const int changed = kind != last_kind || sel != last_sel || strncmp(line, last, sizeof last - 1) != 0;
+    snprintf(last, sizeof last, "%s", line);
+    last_kind = kind;
+    last_sel = sel;
+    return changed;
+}
+
 int host_menu_description(int kind, int sel, HSD_Text* text)
 {
     const Entry* e = entry_get(kind, sel);
-    if (e == NULL || e->e == NULL || e->e->description == NULL) {
+    const char* line = e != NULL && e->e != NULL ? entry_line(e) : NULL;
+    if (line == NULL) {
         return 0;
     }
     /* As the game's descriptions are written: kerned, centered, gray, at 0.7,
@@ -503,8 +664,19 @@ int host_menu_description(int kind, int sel, HSD_Text* text)
                                0x00, 0xB3, 0x06, 0x00, 0x00, 0x00, 0x00, 0x18 };
     static const u8 tail[] = { 0x0F, 0x0D, 0x00 };
     u8 ascii[256], glyphs[512];
-    snprintf((char*) ascii, sizeof ascii, "%s", e->e->description);
-    const s32 n = HSD_SisLib_803A67EC(glyphs, ascii);
+    snprintf((char*) ascii, sizeof ascii, "%s", line);
+    /* Each character as its glyph code, 0x2000 plus its atlas index (the
+     * game's encoder puts digits and spaces in a fixed-width run, which a
+     * description's codes don't expect) */
+    s32 n = 0;
+    for (const u8* p = ascii; *p != '\0' && n + 2 < (s32) sizeof glyphs; p++) {
+        float left, advance;
+        const int g = host_glyph(*p, &left, &advance);
+        if (g >= 0) {
+            glyphs[n++] = (u8) (0x20 + (g >> 8));
+            glyphs[n++] = (u8) (g & 0xFF);
+        }
+    }
     SisBuffer* alloc = text->alloc_data;
     if (alloc == NULL) {
         alloc = HSD_SisLib_Alloc(sizeof(SisBuffer));
@@ -527,20 +699,24 @@ int host_menu_description(int kind, int sel, HSD_Text* text)
 
 int host_menu_return(int* kind, int* sel)
 {
+    if (g_return.set) {
+        /* Back to the entry a screen opened from, in its submenu if it's in one */
+        g_return.set = 0;
+        if (g_return.kind != SUB_KIND) {
+            g_active = -1;
+        }
+        *kind = g_return.kind;
+        *sel = g_return.sel;
+        return 1;
+    }
+    g_active = -1;
     if (host_online_menu()) {
         /* The host's main menu online starts on VS Mode */
-        g_return.set = 0;
         *kind = MENU_KIND_MAIN;
         *sel = SEL_MAIN_VS;
         return 1;
     }
-    if (!g_return.set) {
-        return 0;
-    }
-    g_return.set = 0;
-    *kind = g_return.kind;
-    *sel = g_return.sel;
-    return 1;
+    return 0;
 }
 
 const tgg_screen* host_menu_shared_screen(const char* id)
@@ -556,4 +732,154 @@ const tgg_screen* host_menu_shared_screen(const char* id)
         }
     }
     return NULL;
+}
+
+/* Darkens every material under `jobj`: a stage icon a mod turned off */
+static void dim(HSD_JObj* j, int siblings)
+{
+    for (; j != NULL; j = siblings ? j->next : NULL) {
+        if (!(j->flags & (JOBJ_INSTANCE | JOBJ_PTCL | JOBJ_SPLINE))) {
+            for (HSD_DObj* d = HSD_JObjGetDObj(j); d != NULL; d = d->next) {
+                if (d->mobj != NULL && d->mobj->mat != NULL) {
+                    GXColor* c = &d->mobj->mat->diffuse;
+                    c->r = (u8) (c->r * 35 / 100);
+                    c->g = (u8) (c->g * 35 / 100);
+                    c->b = (u8) (c->b * 35 / 100);
+                    d->mobj->mat->alpha = 0.3f;
+                }
+            }
+        }
+        if (!(j->flags & JOBJ_INSTANCE)) {
+            dim(j->child, 1);
+        }
+    }
+}
+
+void host_jobj_dim(HSD_JObj* jobj)
+{
+    dim(jobj, 0);
+}
+
+
+/* ---- A submenu's title ------------------------------------------------------ */
+
+#define TITLE_W 168
+#define TITLE_H 28
+
+/* `text` in the game's font, white and slanted like the menus' titles, left
+ * aligned in a title's texture: 168x32 I4 in 8x8 tiles */
+static uint8_t* render_title(const char* text)
+{
+    float width = 0;
+    for (const char* p = text; *p != '\0'; p++) {
+        float left, advance;
+        host_glyph((u8) *p, &left, &advance);
+        width += advance;
+    }
+    float scale = 0.95f;
+    if (width * scale > TITLE_W - 12) {
+        scale = (TITLE_W - 12) / (width > 0 ? width : 1);
+    }
+    static float cover[32][TITLE_W];
+    memset(cover, 0, sizeof cover);
+    float pen = 4;
+    const float top = (TITLE_H - 32 * scale) / 2;
+    for (const char* p = text; *p != '\0'; p++) {
+        float left, advance;
+        const int g = host_glyph((u8) *p, &left, &advance);
+        if (g >= 0) {
+            const float gx = pen - left * scale;
+            for (int y = 0; y < TITLE_H; y++) {
+                const float slant = (TITLE_H - y) * 0.22f; /* italic */
+                for (int x = 0; x < TITLE_W; x++) {
+                    for (int bold = 0; bold < 2; bold++) {
+                        const float u = (x + 0.5f - gx - slant - bold) / scale - 0.5f;
+                        const float v = (y + 0.5f - top) / scale - 0.5f;
+                        if (u < -1 || v < -1 || u > 32 || v > 32) {
+                            continue;
+                        }
+                        const int u0 = (int) (u < 0 ? u - 1 : u), v0 = (int) (v < 0 ? v - 1 : v);
+                        const float fu = u - u0, fv = v - v0;
+                        const float a = glyph_texel(g, u0, v0) * (1 - fu) * (1 - fv) +
+                                        glyph_texel(g, u0 + 1, v0) * fu * (1 - fv) +
+                                        glyph_texel(g, u0, v0 + 1) * (1 - fu) * fv +
+                                        glyph_texel(g, u0 + 1, v0 + 1) * fu * fv;
+                        if (a / 15.0f > cover[y][x]) {
+                            cover[y][x] = a / 15.0f;
+                        }
+                    }
+                }
+            }
+        }
+        pen += advance * scale;
+    }
+    uint8_t* out = calloc(TITLE_W * 32 / 2, 1);
+    if (out == NULL) {
+        abort();
+    }
+    for (int y = 0; y < 32; y++) {
+        for (int x = 0; x < TITLE_W; x++) {
+            const float c = cover[y][x] > 1 ? 1 : cover[y][x];
+            const int i = (int) (c * 15 + 0.5f);
+            uint8_t* b = &out[((y / 8) * (TITLE_W / 8) + x / 8) * 32 + (y % 8) * 4 + (x % 8) / 2];
+            *b |= (x & 1) ? (uint8_t) i : (uint8_t) (i << 4);
+        }
+    }
+    return out;
+}
+
+/* The title tobj that shows the main menu's entries' titles: five 168x28
+ * frames, 1-P Mode to Data; VS Mode is the second */
+static void swap_title(HSD_JObj* j, HSD_ImageDesc* title, int siblings)
+{
+    for (; j != NULL; j = siblings ? j->next : NULL) {
+        if (!(j->flags & (JOBJ_INSTANCE | JOBJ_PTCL | JOBJ_SPLINE))) {
+            for (HSD_DObj* d = HSD_JObjGetDObj(j); d != NULL; d = d->next) {
+                for (HSD_TObj* t = d->mobj != NULL ? d->mobj->tobj : NULL; t != NULL;
+                     t = t->next)
+                {
+                    HSD_ImageDesc** tbl = t->imagetbl;
+                    if (tbl == NULL) {
+                        continue;
+                    }
+                    int n = 0;
+                    while (n < 6 && tbl[n] != NULL && tbl[n]->width == TITLE_W &&
+                           tbl[n]->height == TITLE_H)
+                    {
+                        n++;
+                    }
+                    if (n == 5 && tbl[5] == NULL && t->imagedesc == tbl[1]) {
+                        t->imagedesc = title;
+                    }
+                }
+            }
+        }
+        if (!(j->flags & JOBJ_INSTANCE)) {
+            swap_title(j->child, title, 1);
+        }
+    }
+}
+
+void host_menu_panel(HSD_JObj* panel)
+{
+    static HSD_ImageDesc desc[SUBS];
+    static uint8_t* image[SUBS];
+    if (g_active < MENUS || g_parent.title == NULL) {
+        return;
+    }
+    const int s = g_active - MENUS;
+    if (image[s] == NULL) {
+        image[s] = render_title(g_parent.title);
+        memset(&desc[s], 0, sizeof desc[s]);
+        desc[s].image_ptr = (void*) image[s];
+        desc[s].width = TITLE_W;
+        desc[s].height = TITLE_H;
+        desc[s].format = GX_TF_I4;
+    }
+    swap_title(panel, &desc[s], 0);
+}
+
+void tgg_menu_back(void)
+{
+    g_back = g_active >= 0;
 }

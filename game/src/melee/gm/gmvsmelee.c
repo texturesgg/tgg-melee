@@ -21,6 +21,7 @@
 #include <melee/mn/types.h>
 #ifdef TARGET_PC
 #include <host.h>
+#include <sysdolphin/baselib/random.h>
 #endif
 
 /* 1A5360 */ static u8 findSmallestLoser(MatchEnd*);
@@ -195,6 +196,10 @@ void gmVsMelee_ExitCss(GameModeState* state, VsModeData* vs)
      * select of its own */
     if (host_online_me() != 0 && host_online_take_offer(&vs->start)) {
         gmVsMelee_PreloadMatch(&vs->start);
+        /* The stage's sounds, as the stage select queues them when it exits */
+        lbAudioAx_80026F2C(24);
+        lbAudioAx_8002702C(8, lbAudioAx_80026EBC(vs->start.rules.stkind));
+        lbAudioAx_80027168();
         gm_SetNextGameModeStateId(gmVsMode_State_Vs);
     }
 #endif
@@ -274,6 +279,14 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
             host_online_offer(start);
         } else {
             host_online_take_offer(start);
+        }
+        {
+            /* Every game's random numbers start from the match's seed here, at
+             * the same point in the flow: the host's stage select drew more */
+            u32 seed;
+            if (host_session_match_seed(&seed) == 0) {
+                *HSD_RandSeedPtr = seed;
+            }
         }
     }
 #endif

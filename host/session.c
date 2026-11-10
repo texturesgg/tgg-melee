@@ -146,3 +146,12 @@ int host_session_offer_match(const StartMeleeData* data)
     }
     return ses.provider->offer_match(data);
 }
+
+int host_session_match_seed(uint32_t* seed)
+{
+    if (!in_session() || ses.provider->match_seed == NULL) {
+        return -1;
+    }
+    *seed = ses.provider->match_seed();
+    return 0;
+}

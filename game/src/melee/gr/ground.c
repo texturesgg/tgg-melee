@@ -1,3 +1,6 @@
+#ifdef TARGET_PC
+#include <string.h>
+#endif
 #include "ground.h"
 
 #include <Runtime/platform.h>
@@ -847,6 +850,12 @@ Ground_GObj* Ground_GetStageGObj(int map_id)
         HSD_GObjFree(gobj);
         return NULL;
     }
+#ifdef TARGET_PC
+    /* Zeroed, so every game reads the same: netplay games and replays must
+     * agree, and stale heap contents differ between them (Brinstar's first
+     * acid timer read one, and two games desynced from frame 1) */
+    memset(gp, 0, sizeof *gp);
+#endif
     GObj_InitUserData(gobj, 3, mem_free, gp);
     gp->map_id = map_id;
     gp->gobj = gobj;

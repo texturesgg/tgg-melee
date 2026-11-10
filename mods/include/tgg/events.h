@@ -173,12 +173,21 @@ typedef struct tgg_costume_file {
  * A stage the stage select would show, as the stage_offered event passes it.
  * See https://textures.gg/docs/mods/latest/events#stage_offered
  */
+enum {
+    /** Shown, and the player can pick it: what the game does. */
+    TGG_STAGE_ON = 0,
+    /** Shown dimmed, where the game puts it, and it can't be picked. */
+    TGG_STAGE_OFF = 1,
+    /** Not shown. */
+    TGG_STAGE_HIDDEN = 2,
+};
+
 typedef struct tgg_stage_offered {
     /** The stage (StageKind, melee/gr/forward.h): 31 is Battlefield. */
     int stkind;
-    /** Nonzero: shown. A subscriber may clear it; each sees the previous
-     * one's value. */
-    int offered;
+    /** TGG_STAGE_ON, TGG_STAGE_OFF or TGG_STAGE_HIDDEN. A subscriber may change
+     * it; each sees the previous one's. */
+    int state;
 } tgg_stage_offered;
 
 /** Every event: its phase, name, parameters and arguments, for the port's
@@ -361,8 +370,8 @@ typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
 
 /** Event `stage_offered` (PRESENT): the stage select opens (VS and the
  * other multiplayer modes), and asks about each stage it would show. A
- * subscriber that clears `offered` hides the stage: its icon is gone and the
- * cursor can't pick it. Stages the player hasn't unlocked aren't asked
+ * subscriber may turn a stage off (shown dimmed in its place, and it can't be
+ * picked) or hide it. Stages the player hasn't unlocked aren't asked
  * about. Random picks follow the game's Random Stage Switch, not this.
  * See https://textures.gg/docs/mods/latest/events#stage_offered */
 typedef void tgg_event_stage_offered_fn(tgg_stage_offered* stage);

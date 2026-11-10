@@ -914,7 +914,7 @@ void host_mods_load(const TggConvert* ctx)
 
 int host_stage_offered(int stkind)
 {
-    tgg_stage_offered s = { stkind, 1 };
+    tgg_stage_offered s = { stkind, TGG_STAGE_ON };
     tgg_emit_stage_offered(&s);
-    return s.offered != 0;
+    return s.state;
 }
