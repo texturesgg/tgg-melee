@@ -15,7 +15,7 @@ With `tgg` set up ([getting started](https://textures.gg/docs/mods/0.1/getting-s
 the example out of the SDK and run it:
 
 ```sh
-tgg mod new lcancel-trainer --example lcancel-trainer --id tgg.lcancel-trainer
+tgg mod new lcancel-trainer --example lcancel-trainer --id me.lcancel-trainer
 cd lcancel-trainer
 tgg mod dev
 ```
@@ -24,11 +24,11 @@ tgg mod dev
 game closes.
 ## What to look for
 
-`tgg.lcancel-trainer: online` at startup. Then go to Training mode and land some aerials:
+`me.lcancel-trainer: online` at startup. Then go to Training mode and land some aerials:
 
 ```text
-tgg.lcancel-trainer: P1 aerial landing, frame 1.37: missed
-tgg.lcancel-trainer: P1 aerial landing, frame 1.37: L-cancel
+me.lcancel-trainer: P1 aerial landing, frame 1.37: missed
+me.lcancel-trainer: P1 aerial landing, frame 1.37: L-cancel
 ```
 
 The frame is fractional because the landing animation doesn't play at speed 1. The mod

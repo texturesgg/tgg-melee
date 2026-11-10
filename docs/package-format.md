@@ -291,7 +291,7 @@ class and why, as `counted: code`, `counted: files that can affect play`,
 
 ```text
 mods/
-  tgg.lcancel-trainer/     loaded
+  me.lcancel-trainer/     loaded
     manifest.json
     mod.so
     files/                 optional: replacements of disc files
