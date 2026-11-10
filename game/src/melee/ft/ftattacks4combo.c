@@ -20,7 +20,7 @@ void ftCo_800CED30(Fighter_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid;
 
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Link:
     case Ft_Kind_CLink:
         msid = ftLk_MS_AttackS42;

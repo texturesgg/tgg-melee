@@ -40,7 +40,7 @@ bool ftCo_AttackHi4_CheckInput(Fighter_GObj* gobj)
             ftCo_800957F4(gobj, ftCo_MS_LightThrowHi4);
             return true;
         }
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_Ness:
             ftNs_AttackHi4_Enter(gobj);
             break;
@@ -73,7 +73,7 @@ bool ftCo_AttackHi4_CheckInputNoD0(HSD_GObj* gobj)
             ftCo_800957F4(gobj, ftCo_MS_LightThrowHi4);
             return true;
         }
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_Ness:
             ftNs_AttackHi4_Enter(gobj);
             break;

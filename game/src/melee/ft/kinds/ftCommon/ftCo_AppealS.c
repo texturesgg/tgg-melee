@@ -52,7 +52,7 @@ bool ftCo_800DE9D8(Fighter_GObj* gobj)
 void ftCo_800DEA28(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_CLink:
         ftCl_Init_80149318(gobj);
         break;
@@ -92,14 +92,14 @@ void ftCo_800DEBD0(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     if (DbLevel >= DbLKind_DebugRom) {
-        if (fp->kind == Ft_Kind_Peach) {
+        if (FT_CODE(fp->kind) == Ft_Kind_Peach) {
             ftPe_Init_8011B93C(gobj);
         }
-        if (fp->kind == Ft_Kind_Zelda) {
+        if (FT_CODE(fp->kind) == Ft_Kind_Zelda) {
             ftZd_Init_801395C8(gobj);
         }
     }
-    if (fp->kind == Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Kirby) {
         ftKb_SpecialN_800F5D04(gobj, true);
     }
     ftCo_800DEAE8(gobj, ftCo_MS_AppealSR, ftCo_MS_AppealSL);

@@ -913,7 +913,7 @@ void ftAction_80072320(Fighter_GObj* gobj, CommandInfo* cmd)
                 sfx_param1, sfx_param2, sp8 + 0x1E, -1));
             break;
         }
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_GameWatch:
         case Ft_Kind_Samus:
             sp8 = fp->player_idx + fp->is_sub_fighter;
@@ -958,7 +958,7 @@ void ftAction_80072320(Fighter_GObj* gobj, CommandInfo* cmd)
             break;
         }
 
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_GameWatch:
         case Ft_Kind_Samus:
             sp8 = fp->player_idx + fp->is_sub_fighter;

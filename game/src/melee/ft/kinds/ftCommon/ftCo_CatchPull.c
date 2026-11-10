@@ -28,7 +28,7 @@ void fn_800D9CE8(Fighter_GObj* gobj)
     startFrame = frame;
     if (fp->motion_id == 0xD4) {
         nextMotion = 0xD5;
-        if (fp->kind == Ft_Kind_Yoshi) {
+        if (FT_CODE(fp->kind) == Ft_Kind_Yoshi) {
             yattrs = fp->dat_attrs;
             if (frame >= yattrs->x124 && frame < yattrs->x128) {
                 rate = frame - yattrs->x124;
@@ -41,7 +41,7 @@ void fn_800D9CE8(Fighter_GObj* gobj)
         nextMotion = 0xD7;
     }
 
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_CLink:
     case Ft_Kind_Link:
         item = fp->u.lk.xC;
@@ -73,7 +73,7 @@ void ftCo_CatchPull_Anim(Fighter_GObj* gobj)
     int should_transition = false;
     PAD_STACK(16);
 
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Link:
     case Ft_Kind_CLink: {
         Item_GObj* item_gobj = fp->u.lk.xC;

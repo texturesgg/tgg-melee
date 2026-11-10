@@ -146,7 +146,7 @@ void decideFighter(HSD_GObj* gobj, float stick_x_sign, float stick_angle)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     fp->facing_dir = stick_x_sign;
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Ness:
         ftNs_AttackS4_Enter(gobj);
         return;

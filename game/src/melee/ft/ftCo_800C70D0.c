@@ -25,9 +25,9 @@ void ftCo_800C70D0(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     ftCommon_MotionState ms;
-    if (fp->kind == Ft_Kind_Mario) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Mario) {
         ms = ftCo_MS_Wait;
-    } else if (fp->kind == Ft_Kind_Luigi) {
+    } else if (FT_CODE(fp->kind) == Ft_Kind_Luigi) {
         ms = ftCo_MS_Wait;
     } else {
         inlineB2(gobj);

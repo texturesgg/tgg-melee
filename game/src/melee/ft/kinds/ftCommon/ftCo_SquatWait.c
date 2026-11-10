@@ -63,7 +63,7 @@ static inline void ftCo_SquatWait_Enter_inline(Fighter_GObj* gobj,
         ftCommon_8007EFC0(fp, p_ftCommonData->x5F0);
     }
 
-    switch (GET_FIGHTER(gobj)->kind) { /* irregular */
+    switch (FT_CODE(GET_FIGHTER(gobj)->kind)) { /* irregular */
     case Ft_Kind_Link:
         ftLk_AttackAir_800EB3BC(gobj);
         return;

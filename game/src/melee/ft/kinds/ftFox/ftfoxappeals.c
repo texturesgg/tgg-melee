@@ -51,7 +51,7 @@ bool ftFx_AppealS_CheckInput(HSD_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     s32 ftKind = fp->kind;
 
-    if ((ftKind == Ft_Kind_Fox || ftKind == Ft_Kind_Falco) &&
+    if ((FT_CODE(ftKind) == Ft_Kind_Fox || FT_CODE(ftKind) == Ft_Kind_Falco) &&
         grCorneria_801E2CE8() &&
         !(fp->input.held_buttons[0] & HSD_PAD_DPADDOWN) && fp->x682 == 1)
     {
@@ -113,7 +113,7 @@ void ftFx_AppealS_Anim(HSD_GObj* gobj)
     PAD_STACK(4);
 
     if (ftCheckThrowB3(fp)) {
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_Fox:
             if (grCorneria_801E2B80()) {
                 fp->death1_cb = ftFx_AppealS_OnTakeDamage;

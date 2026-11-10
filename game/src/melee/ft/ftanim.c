@@ -1044,10 +1044,11 @@ void ftAnim_80070308(Fighter_GObj* fighter_gobj)
     ftAnim_80070200(fp, &fp->ft_data->x8->x8, &fp->tobj_list, &fp->dobj_list);
 }
 
-extern struct ftData_UnkCallbackPairs0_t {
+struct ftData_UnkCallbackPairs0_t {
     HSD_GObjEvent x0;
     void (*x4)(Fighter_GObj*, int, float frame);
-} ftData_UnkCallbackPairs0[Ft_Kind_Max];
+};
+KIND_TABLE_EXTERN(struct ftData_UnkCallbackPairs0_t, ftData_UnkCallbackPairs0, Ft_Kind_Max);
 
 static inline void tobjAnim(HSD_TObj** temp_r30, f32 frame)
 {

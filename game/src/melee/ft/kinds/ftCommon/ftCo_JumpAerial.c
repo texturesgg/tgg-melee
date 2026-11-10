@@ -102,7 +102,7 @@ bool ftCo_JumpAerial_CheckInput(Fighter_GObj* gobj, bool arg1)
             ft_800D2E7C(gobj, &v);
             return true;
         }
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_Ness:
             ftNs_JumpAerial_Enter(gobj);
             break;
@@ -133,8 +133,8 @@ static inline void ft_SetVec(Vec3* dst, Vec3* src)
 
 static inline void ft_JumpAerial_Sound(Fighter* fp, FighterKind ftkind)
 {
-    if (ftkind != Ft_Kind_Mewtwo &&
-        (ftkind >= 0x10 || ftkind != Ft_Kind_Ness) && fp->x197C != NULL)
+    if (FT_CODE(ftkind) != Ft_Kind_Mewtwo &&
+        (FT_CODE(ftkind) >= 0x10 || FT_CODE(ftkind) != Ft_Kind_Ness) && fp->x197C != NULL)
     {
         ft_PlaySFX(fp, 0x11B, SFX_VOLUME_MAX, SFX_PAN_MID);
     }

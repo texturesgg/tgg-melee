@@ -50,7 +50,7 @@ int get_anim_id(Fighter* fp, int swing_type, int arg1)
     if (arg1 != 3) {
         return lbl_803C6D70[swing_type][arg1];
     } else {
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_Captain:
             return swing_type + 341;
         default:

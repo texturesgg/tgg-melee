@@ -5,6 +5,7 @@
 #include <melee/ef/forward.h>
 #include <melee/ft/forward.h> // IWYU pragma: export
 #include <melee/it/forward.h>
+#include <melee/kind_table.h> // IWYU pragma: export
 #include <sysdolphin/baselib/forward.h>
 
 #include <dat_macros.h>
@@ -2289,8 +2290,15 @@ struct UnkFloat6_Camera {
 };
 
 typedef struct ftData_UnkModelStruct {
+#ifdef TARGET_PC
+    /* Two tables with a row per fighter kind, which the registries can
+     * lengthen (ftdata.c) */
+    Fighter_ModelEvent* model_events;
+    HSD_JObj* (**getter)(HSD_GObj*);
+#else
     Fighter_ModelEvent model_events[Ft_Kind_Max];
     HSD_JObj* (*getter[Ft_Kind_Max])(HSD_GObj*);
+#endif
 } ftData_UnkModelStruct;
 
 struct ftData_80085FD4_ret {

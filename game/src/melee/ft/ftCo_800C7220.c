@@ -24,7 +24,7 @@ static inline void inlineB2(Fighter_GObj* gobj)
 void ftCo_800C7220(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->kind != Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
         inlineB2(gobj);
     } else {
         Fighter_ChangeMotionState(gobj, ftCo_MS_Wait, Ft_MF_None, 0, 1, 0,
@@ -37,7 +37,7 @@ void ftCo_800C7220(Fighter_GObj* gobj)
 void ftCo_800C7294(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->kind != Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
         inlineB2(gobj);
     } else {
         Fighter_ChangeMotionState(gobj, ftCo_MS_WalkSlow, Ft_MF_None, 0, 1, 0,
@@ -50,7 +50,7 @@ void ftCo_800C7294(Fighter_GObj* gobj)
 void ftCo_800C7308(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->kind != Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
         inlineB2(gobj);
     } else {
         Fighter_ChangeMotionState(gobj, ftCo_MS_WalkMiddle, Ft_MF_None, 0, 1,

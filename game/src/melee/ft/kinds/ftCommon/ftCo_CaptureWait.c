@@ -18,7 +18,7 @@ void fn_800DB5D8(Fighter_GObj* gobj)
     ftHurtboxInit sp18;
     Fighter* fp = GET_FIGHTER(gobj);
     Fighter* victim_fp = GET_FIGHTER(fp->victim_gobj);
-    if (victim_fp->kind == Ft_Kind_Yoshi) {
+    if (FT_CODE(victim_fp->kind) == Ft_Kind_Yoshi) {
         fp->invisible = true;
         fp->accessory1_cb = ftCo_800DB464;
         ftColl_8007B0C0(gobj, HurtCapsule_Intangible);
@@ -45,7 +45,7 @@ void fn_800DB6C8(Fighter_GObj* gobj)
         fn_800DBAE4(gobj);
     }
 
-    switch (victim_fp->kind) {
+    switch (FT_CODE(victim_fp->kind)) {
     case Ft_Kind_Yoshi:
         ftCo_800DB368(victim_fp, fp);
         break;
@@ -76,8 +76,8 @@ void fn_800DB790(Fighter_GObj* gobj)
     Fighter_ChangeMotionState(gobj, ftCo_MS_CaptureWaitHi, Ft_MF_None, 0.0F,
                               1.0F, 0.0F, NULL);
 
-    if ((victim_fp = GET_FIGHTER((fp = GET_FIGHTER(gobj))->victim_gobj))
-            ->kind == Ft_Kind_Yoshi)
+    if (FT_CODE((victim_fp = GET_FIGHTER((fp = GET_FIGHTER(gobj))->victim_gobj))
+                    ->kind) == Ft_Kind_Yoshi)
     {
         fp->invisible = true;
         fp->accessory1_cb = ftCo_800DB464;
@@ -174,8 +174,8 @@ void fn_800DBAE4(Fighter_GObj* gobj)
     Fighter_ChangeMotionState(gobj, ftCo_MS_CaptureWaitLw, Ft_MF_None, 0.0F,
                               1.0F, 0.0F, NULL);
 
-    if ((victim_fp = GET_FIGHTER((fp = GET_FIGHTER(gobj))->victim_gobj))
-            ->kind == Ft_Kind_Yoshi)
+    if (FT_CODE((victim_fp = GET_FIGHTER((fp = GET_FIGHTER(gobj))->victim_gobj))
+                    ->kind) == Ft_Kind_Yoshi)
     {
         fp->invisible = true;
         fp->accessory1_cb = ftCo_800DB464;
@@ -211,8 +211,8 @@ static void fn_800DBBF8(Fighter_GObj* gobj)
     Fighter_ChangeMotionState(gobj, ftCo_MS_CaptureWaitLw, Ft_MF_UpdateCmd,
                               fp_before->cur_anim_frame, 1.0F, 0.0F, NULL);
 
-    if ((victim_fp = GET_FIGHTER((fp = GET_FIGHTER(gobj))->victim_gobj))
-            ->kind == Ft_Kind_Yoshi)
+    if (FT_CODE((victim_fp = GET_FIGHTER((fp = GET_FIGHTER(gobj))->victim_gobj))
+                    ->kind) == Ft_Kind_Yoshi)
     {
         fp->invisible = true;
         fp->accessory1_cb = ftCo_800DB464;

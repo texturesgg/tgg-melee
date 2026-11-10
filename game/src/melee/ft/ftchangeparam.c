@@ -1,5 +1,7 @@
 #include "ftchangeparam.h"
 
+#include <melee/kind_table.h>
+
 #include <placeholder.h>
 
 #include "fighter.h"
@@ -156,7 +158,7 @@ void ftCo_800D0FA0(Fighter_GObj* gobj)
     }
 }
 
-extern HSD_GObjEvent ftKindCalcIndiviParamTable[];
+KIND_TABLE_EXTERN(HSD_GObjEvent, ftKindCalcIndiviParamTable, Ft_Kind_Max);
 
 /// @brief Initializes a fighters attributes from the DAT, then applies
 /// specific modifiers such as metal, bunny hood, etc.

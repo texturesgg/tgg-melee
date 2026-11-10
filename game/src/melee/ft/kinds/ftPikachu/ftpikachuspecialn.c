@@ -65,7 +65,7 @@ void ftPk_SpecialN_Anim(Fighter_GObj* gobj)
             pos.z = 0.0f;
             itPikachuThunderJolt_Spawn(gobj, &pos, fp->facing_dir,
                                        pika_attr->specialn_itkind);
-            switch (ftLib_GetKind(gobj)) {
+            switch (FT_CODE(ftLib_GetKind(gobj))) {
             case Ft_Kind_Pikachu:
                 ft_PlaySFX(fp, 240076, 127, 64);
                 break;
@@ -105,7 +105,7 @@ void ftPk_SpecialAirN_Anim(HSD_GObj* gobj)
             it_pos.z = 0.0f;
             itPikachuThunderJolt_Spawn(gobj, &it_pos, fp->facing_dir,
                                        pika_attr->specialn_itkind);
-            switch (ftLib_GetKind(gobj)) {
+            switch (FT_CODE(ftLib_GetKind(gobj))) {
             case Ft_Kind_Pikachu:
                 ft_PlaySFX(fp, 240076, 127, 64);
                 break;

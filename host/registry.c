@@ -11,9 +11,23 @@
 
 #include "host.h"
 
+/* ftdata.c: the fighter tables (KIND_TABLE) */
+int ftData_KindTablesCheck(void (*bad)(const char* table));
+/* ftkirby.c: Kirby's */
+int ftKb_KindTablesCheck(void (*bad)(const char* table));
+
+static void bad_table(const char* table)
+{
+    printf("registry check: %s isn't the game's own table at its own length\n", table);
+}
+
 int host_registry_check(void)
 {
     int failed = 0;
-    printf("registry check: %s\n", failed == 0 ? "vanilla tables, counts and codes" : "FAILED");
+    failed += ftData_KindTablesCheck(bad_table);
+    failed += ftKb_KindTablesCheck(bad_table);
+    if (failed == 0) {
+        printf("registry check: the game's own tables, counts and codes\n");
+    }
     return failed == 0 ? 0 : 1;
 }

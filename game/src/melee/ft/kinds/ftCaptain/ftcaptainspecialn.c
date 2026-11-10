@@ -37,7 +37,7 @@ static inline void ftCaptain_SpecialN_CreateWindEffect(HSD_GObj* gobj)
     int cur_frame = fp->cur_anim_frame;
     FighterKind kind = ftLib_GetKind(gobj);
 
-    switch (kind) {
+    switch (FT_CODE(kind)) {
     case Ft_Kind_Captain:
         return;
     case Ft_Kind_Ganon:
@@ -154,7 +154,7 @@ static inline void doPhys(HSD_GObj* gobj)
     if (throw_b1) {
         if (!fp->x2219_b0) {
             FighterKind kind = ftLib_GetKind(gobj);
-            switch (kind) {
+            switch (FT_CODE(kind)) {
             case Ft_Kind_Captain:
                 efSync_Spawn(1167, gobj, fp->parts[FtPart_TopN].joint,
                              fp->parts[57].joint);

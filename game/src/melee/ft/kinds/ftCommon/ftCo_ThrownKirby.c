@@ -45,16 +45,16 @@ FighterKind ftCo_800BD9E0(Fighter_GObj* gobj, Fighter_GObj* victim_gobj)
     ftKb_Fighter* fp = GET_FIGHTER(gobj);
     Fighter* victim_fp = GET_FIGHTER(victim_gobj);
     FighterKind victim_kind = victim_fp->kind;
-    if (victim_kind == Ft_Kind_Kirby) {
+    if (FT_CODE(victim_kind) == Ft_Kind_Kirby) {
         ftCo_800BDA50(victim_gobj);
         return victim_fp->u.kb.hat.kind;
     }
     if ((unsigned) (victim_kind - Ft_Kind_Boy) <= 1 ||
-        victim_kind == Ft_Kind_Sandbag)
+        FT_CODE(victim_kind) == Ft_Kind_Sandbag)
     {
         return fp->u.kb.hat.kind;
     }
-    if (victim_kind == Ft_Kind_Nana) {
+    if (FT_CODE(victim_kind) == Ft_Kind_Nana) {
         victim_kind = Ft_Kind_Popo;
     }
     return victim_kind;
@@ -63,7 +63,7 @@ FighterKind ftCo_800BD9E0(Fighter_GObj* gobj, Fighter_GObj* victim_gobj)
 void ftCo_800BDA50(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->u.kb.hat.kind != Ft_Kind_Kirby) {
+    if (FT_CODE(fp->u.kb.hat.kind) != Ft_Kind_Kirby) {
         /// @todo Which @c mv is this?
         fp->mv.co.thrownkirby.x18_u.x0.x18_b1 = true;
     }
@@ -271,7 +271,7 @@ void ftCo_800BE494(Fighter_GObj* gobj)
         } else {
             fp->self_vel.x = self_vel.x * (fp->self_vel.x < 0 ? -1 : +1);
         }
-    } else if (fp->kind == Ft_Kind_Kirby &&
+    } else if (FT_CODE(fp->kind) == Ft_Kind_Kirby &&
                fp->mv.co.thrownkirby.x18_u.x0.x18_b1 && !fp->u.kb.hat.x8_b0)
     {
         ftKb_SpecialN_800F190C(gobj, fp->u.kb.hat.kind);

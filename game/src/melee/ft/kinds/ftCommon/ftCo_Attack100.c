@@ -133,7 +133,7 @@ bool ftCo_Attack_800D6A50(Fighter_GObj* gobj)
 void fn_800D6AC4(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_GameWatch:
         ftGw_Attack100Start_Enter(gobj);
         break;
@@ -344,7 +344,7 @@ void ftCo_800D71D8(Fighter_GObj* gobj)
 
 s32 ftCo_800D7268(Fighter* fp)
 {
-    if (fp->kind == Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Kirby) {
         return ftKb_SpecialN_800F1CD8(fp->gobj);
     }
     return 0;

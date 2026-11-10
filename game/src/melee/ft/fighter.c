@@ -96,7 +96,7 @@
 #include <tgg/emit.h>
 #endif
 
-extern MotionState* ftData_CharacterStateTables[Ft_Kind_Max];
+KIND_TABLE_EXTERN(MotionState*, ftData_CharacterStateTables, Ft_Kind_Max);
 
 /// ==== fighter.c variables ====
 /// =============================
@@ -167,7 +167,7 @@ void Fighter_800679B0(void)
 
     g_spawnNumCounter = 1;
 
-    for (i = 0; i < Ft_Kind_Max; i++) {
+    for (i = 0; i < FT_KIND_COUNT; i++) {
         if (ftData_Table_Unk1[i]) {
             ftData_Table_Unk1[i]();
         }
@@ -921,9 +921,9 @@ Fighter_GObj* Fighter_Create(struct plAllocInfo* input)
     HSD_GObj_SetupProc(gobj, &Fighter_procPlayer, 22);
     Fighter_Spawn(gobj);
 
-    if (fp->kind == Ft_Kind_MasterH) {
+    if (FT_CODE(fp->kind) == Ft_Kind_MasterH) {
         ftMh_MS_341_8014FE10(gobj);
-    } else if (fp->kind == Ft_Kind_CrezyH) {
+    } else if (FT_CODE(fp->kind) == Ft_Kind_CrezyH) {
         ftCh_Init_80155FCC(gobj);
     } else if (input->x6.has_transformation) {
         ftCo_800BFD04(gobj);
@@ -1128,7 +1128,7 @@ void Fighter_ChangeMotionState(Fighter_GObj* gobj, FtMotionId msid,
     }
 
     if (fp->ground_or_air == GA_Ground) {
-        if (fp->kind == Ft_Kind_Peach) {
+        if (FT_CODE(fp->kind) == Ft_Kind_Peach) {
             fp->u.pe.has_float = true;
         }
         fp->x2221_b5 = false;
@@ -2936,7 +2936,7 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
                 bool1 = damage_bool;
 
             } else {
-                switch (fp->kind) {
+                switch (FT_CODE(fp->kind)) {
                 case Ft_Kind_MasterH:
                     ftMh_MS_341_8014FE58(gobj);
                     break;

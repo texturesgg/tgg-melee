@@ -30,10 +30,10 @@ void ftCo_800DE3FC(Fighter_GObj* gobj, FtMotionId msid, float anim_speed)
     fp->mv.co.thrown.unk_bool = false;
     Fighter_ChangeMotionState(gobj, msid, Ft_MF_None, 0.0f, anim_speed, 0.0f,
                               fp->victim_gobj);
-    if (thrower_fp->kind == Ft_Kind_Yoshi) {
+    if (FT_CODE(thrower_fp->kind) == Ft_Kind_Yoshi) {
         ftColl_8007B62C(gobj, 2);
     }
-    if (thrower_fp->kind != Ft_Kind_Kirby || msid - ftCo_MS_ThrownF > 1U) {
+    if (FT_CODE(thrower_fp->kind) != Ft_Kind_Kirby || msid - ftCo_MS_ThrownF > 1U) {
         pl_80040614(thrower_fp->player_idx, thrower_fp->is_sub_fighter,
                     fp->grab_timer);
         fp->grab_timer = 0.0f;
@@ -122,7 +122,7 @@ void ftCo_ThrownHi_Cam(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     Fighter* victim = GET_FIGHTER(fp->victim_gobj);
-    if (victim->kind == Ft_Kind_Kirby && victim->motion_id == ftCo_MS_ThrowHi)
+    if (FT_CODE(victim->kind) == Ft_Kind_Kirby && victim->motion_id == ftCo_MS_ThrowHi)
     {
         ftCamera_800762F4(gobj);
 

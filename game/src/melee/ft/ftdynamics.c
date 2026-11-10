@@ -373,12 +373,12 @@ void ftCo_8009DD94(Fighter_GObj* gobj, bool arg1)
             ret_B0 = false;
         } else {
             kind = fp->kind;
-            if (kind == Ft_Kind_Mewtwo && fp->motion_id >= 0xDF &&
+            if (FT_CODE(kind) == Ft_Kind_Mewtwo && fp->motion_id >= 0xDF &&
                 fp->motion_id <= 0xE8)
             {
                 ret_B0 = true;
-            } else if (fp->ground_or_air == GA_Air || kind == Ft_Kind_Koopa ||
-                       kind == Ft_Kind_GKoops)
+            } else if (fp->ground_or_air == GA_Air || FT_CODE(kind) == Ft_Kind_Koopa ||
+                       FT_CODE(kind) == Ft_Kind_GKoops)
             {
                 ret_B0 = false;
             } else {
@@ -387,14 +387,14 @@ void ftCo_8009DD94(Fighter_GObj* gobj, bool arg1)
         }
         ftColl_8007AF60(gobj);
         ftCo_8009E614(fp);
-        if (fp->kind == Ft_Kind_Peach) {
+        if (FT_CODE(fp->kind) == Ft_Kind_Peach) {
             for (i = 0; i < dynamics_num - 1; i++, dyn++) {
                 lb_8001044C(&dyn->dyn_desc, &fp->x1670, fp->x166C,
                             fp->cur_pos.y, arg1, dyn->bone_id, 3, ret_B0);
             }
             lb_8001044C(&dyn->dyn_desc, &fp->x1670, fp->x166C, fp->cur_pos.y,
                         arg1, dyn->bone_id, 0, ret_B0);
-        } else if (fp->kind == Ft_Kind_Mewtwo) {
+        } else if (FT_CODE(fp->kind) == Ft_Kind_Mewtwo) {
             for (i = 0; i < dynamics_num; i++, dyn++) {
                 lb_8001044C(&dyn->dyn_desc, &fp->x1670, fp->x166C,
                             fp->cur_pos.y, arg1, dyn->bone_id, 8, ret_B0);
@@ -442,10 +442,10 @@ void ftCo_8009E140(Fighter* fp, bool arg1)
 {
     ssize_t i;
     PAD_STACK(2 * 4);
-    if (fp->kind == Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Kirby) {
         return;
     }
-    if (fp->kind == Ft_Kind_Purin) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Purin) {
         ftCo_8009CB40(fp, 0, arg1, 0);
         return;
     }
@@ -547,7 +547,7 @@ void ftCo_8009E4A8(Fighter* fp)
 
 void ftCo_8009E614(Fighter* fp)
 {
-    if ((fp->kind == Ft_Kind_Mars || fp->kind == Ft_Kind_Emblem) &&
+    if ((FT_CODE(fp->kind) == Ft_Kind_Mars || FT_CODE(fp->kind) == Ft_Kind_Emblem) &&
         !fp->x2227_b6)
     {
         int x = lb_80011ABC();
@@ -601,8 +601,8 @@ void ftCo_8009E7B4(Fighter* fp, u8 (*arg1)[2])
         s32 var_r3;
         u32 cached_b6;
         if ((cached_b6 = fp->x2227_b6)) {
-            if (fp->kind != Ft_Kind_Kirby) {
-                if (fp->kind == Ft_Kind_Purin) {
+            if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
+                if (FT_CODE(fp->kind) == Ft_Kind_Purin) {
                     ftCo_8009CB40(fp, 0, 0, 0);
                     return;
                 }
@@ -611,7 +611,7 @@ void ftCo_8009E7B4(Fighter* fp, u8 (*arg1)[2])
                 }
             }
         } else {
-            if (fp->kind != Ft_Kind_Mars && fp->kind != Ft_Kind_Emblem) {
+            if (FT_CODE(fp->kind) != Ft_Kind_Mars && FT_CODE(fp->kind) != Ft_Kind_Emblem) {
                 var_r3 = 0;
             } else if (!cached_b6) {
                 if (lb_80011ABC() > 0) {
@@ -621,8 +621,8 @@ void ftCo_8009E7B4(Fighter* fp, u8 (*arg1)[2])
                 }
             }
             if (var_r3) {
-                if (fp->kind != Ft_Kind_Kirby) {
-                    if (fp->kind == Ft_Kind_Purin) {
+                if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
+                    if (FT_CODE(fp->kind) == Ft_Kind_Purin) {
                         ftCo_8009CB40(fp, 0, 1, 0);
                         return;
                     }
@@ -662,8 +662,8 @@ void ftCo_8009E7B4(Fighter* fp, u8 (*arg1)[2])
                     return;
                 } else {
                     if (fp->x594.x0.x594_b3) {
-                        if (fp->kind != Ft_Kind_Kirby) {
-                            if (fp->kind == Ft_Kind_Purin) {
+                        if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
+                            if (FT_CODE(fp->kind) == Ft_Kind_Purin) {
                                 ftCo_8009CB40(fp, 0, 0, 0);
                                 return;
                             }
@@ -672,8 +672,8 @@ void ftCo_8009E7B4(Fighter* fp, u8 (*arg1)[2])
                             }
                         }
                     } else {
-                        if (fp->kind != Ft_Kind_Kirby) {
-                            if (fp->kind == Ft_Kind_Purin) {
+                        if (FT_CODE(fp->kind) != Ft_Kind_Kirby) {
+                            if (FT_CODE(fp->kind) == Ft_Kind_Purin) {
                                 ftCo_8009CB40(fp, 0, 1, 0);
                                 return;
                             }
@@ -685,8 +685,8 @@ void ftCo_8009E7B4(Fighter* fp, u8 (*arg1)[2])
                 }
             }
         }
-    } else if (fp->x2227_b6 && fp->kind != Ft_Kind_Kirby) {
-        if (fp->kind == Ft_Kind_Purin) {
+    } else if (fp->x2227_b6 && FT_CODE(fp->kind) != Ft_Kind_Kirby) {
+        if (FT_CODE(fp->kind) == Ft_Kind_Purin) {
             ftCo_8009CB40(fp, 0, 0, 0);
             return;
         }

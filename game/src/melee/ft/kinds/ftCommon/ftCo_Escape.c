@@ -79,7 +79,7 @@ bool ftCo_80099264(Fighter_GObj* gobj)
 void ftCo_800992A8(Fighter_GObj* gobj, FtMotionId msid, bool arg2)
 {
     Fighter* fp = gobj->user_data;
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Samus:
         ftCo_80099390(gobj, msid, arg2);
         break;
@@ -228,7 +228,7 @@ bool ftCo_8009980C(Fighter_GObj* gobj)
 void ftCo_80099894(Fighter_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Yoshi:
         ftCo_80099954(gobj);
         break;

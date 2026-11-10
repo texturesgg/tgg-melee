@@ -25,7 +25,7 @@ static void doEnter(Fighter_GObj* gobj, ftKirby_MotionState pk_msid,
 {
     Fighter* fp = GET_FIGHTER(gobj);
     ftKirby_MotionState msid = pk_msid;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Pikachu:
         break;
     case Ft_Kind_Pichu:
@@ -65,7 +65,7 @@ void ftKb_PkSpecialN_Anim(Fighter_GObj* gobj)
 
         if (!fp->cmd_vars[ftPk_SpecialN_Cmd1]) {
             fp->cmd_vars[ftPk_SpecialN_Cmd1] = true;
-            switch (fp->u.kb.hat.kind) {
+            switch (FT_CODE(fp->u.kb.hat.kind)) {
             case Ft_Kind_Pikachu:
                 it_pos.x =
                     FMADD(fp->x34_scale.y,
@@ -113,7 +113,7 @@ void ftKb_PkSpecialAirN_Anim(Fighter_GObj* gobj)
 
         if (!fp->cmd_vars[ftPk_SpecialN_Cmd1]) {
             fp->cmd_vars[ftPk_SpecialN_Cmd1] = true;
-            switch (fp->u.kb.hat.kind) {
+            switch (FT_CODE(fp->u.kb.hat.kind)) {
             case Ft_Kind_Pikachu:
                 it_pos.x =
                     FMADD(fp->x34_scale.y,
@@ -144,7 +144,7 @@ void ftKb_PkSpecialAirN_Anim(Fighter_GObj* gobj)
         }
     }
 
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Pikachu:
         landing_lag = da->specialairn_pk_landing_lag;
         break;
@@ -191,7 +191,7 @@ void ftKb_PkSpecialN_Coll(Fighter_GObj* gobj)
         {
             ftKirby_MotionState msid = ftKb_MS_PkSpecialAirN;
             f32 anim_frame = fp->cur_anim_frame;
-            switch (GET_FIGHTER(gobj)->u.kb.hat.kind) {
+            switch (FT_CODE(GET_FIGHTER(gobj)->u.kb.hat.kind)) {
             case Ft_Kind_Pikachu:
                 break;
             case Ft_Kind_Pichu:
@@ -215,7 +215,7 @@ void ftKb_PkSpecialAirN_Coll(Fighter_GObj* gobj)
         {
             ftKirby_MotionState msid = ftKb_MS_PkSpecialN;
             f32 anim_frame = fp->cur_anim_frame;
-            switch (GET_FIGHTER(gobj)->u.kb.hat.kind) {
+            switch (FT_CODE(GET_FIGHTER(gobj)->u.kb.hat.kind)) {
             case Ft_Kind_Pikachu:
                 break;
             case Ft_Kind_Pichu:

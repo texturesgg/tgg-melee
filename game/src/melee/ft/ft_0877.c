@@ -249,7 +249,7 @@ s32 ft_GetFtKindMask(void)
     for (gobj = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; gobj != 0;
          gobj = gobj->next)
     {
-        ftKind = (GET_FIGHTER(gobj))->kind;
+        ftKind = FT_CODE((GET_FIGHTER(gobj))->kind);
         if (ftKind < Ft_Kind_MasterH) {
             result = result | 1 << ftKind;
         }
@@ -360,7 +360,7 @@ s32 ft_80087D0C(Fighter* fighter, s32 sfx_id)
         }
         break;
     case 13: {
-        switch (fighter->kind) {
+        switch (FT_CODE(fighter->kind)) {
         case Ft_Kind_Popo:
         case Ft_Kind_Nana:
             if (0x1FBFD <= sfx && sfx <= 0x1FC62 &&

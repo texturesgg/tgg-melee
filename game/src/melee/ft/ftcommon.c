@@ -1011,9 +1011,21 @@ void ftCommon_8007E690(Fighter* fp, HSD_AnimJoint* arg1)
     }
 }
 
+#ifdef TARGET_PC
+extern void (**ftData_OnItemDropExt)(HSD_GObj*, s32);
+#else
 extern void (*ftData_OnItemDropExt[])(HSD_GObj*, s32);
+#endif
+#ifdef TARGET_PC
+extern void (**ftData_OnItemDrop)(HSD_GObj*, s32); // OnItemDrop?
+#else
 extern void (*ftData_OnItemDrop[])(HSD_GObj*, s32); // OnItemDrop?
+#endif
+#ifdef TARGET_PC
+extern void (**ftData_OnItemPickup)(HSD_GObj*, s32);
+#else
 extern void (*ftData_OnItemPickup[])(HSD_GObj*, s32);
+#endif
 
 void ftCommon_8007E6DC(HSD_GObj* gobj, HSD_GObj* item_gobj, s32 arg2)
 {
@@ -1391,10 +1403,26 @@ void ftCommon_8007EFC8(HSD_GObj* gobj, void (*arg1)(HSD_GObj*))
     arg1(dst_gobj);
 }
 
+#ifdef TARGET_PC
+extern void (**ftData_OnItemInvisible)(HSD_GObj*);
+#else
 extern void (*ftData_OnItemInvisible[])(HSD_GObj*);
+#endif
+#ifdef TARGET_PC
+extern void (**ftData_OnItemVisible)(HSD_GObj*);
+#else
 extern void (*ftData_OnItemVisible[])(HSD_GObj*);
+#endif
+#ifdef TARGET_PC
+extern void (**ftData_OnKnockbackEnter)(HSD_GObj*);
+#else
 extern void (*ftData_OnKnockbackEnter[])(HSD_GObj*);
+#endif
+#ifdef TARGET_PC
+extern void (**ftData_OnKnockbackExit)(HSD_GObj*);
+#else
 extern void (*ftData_OnKnockbackExit[])(HSD_GObj*);
+#endif
 
 void ftCommon_8007F578(HSD_GObj* gobj)
 {
@@ -1486,7 +1514,11 @@ void ftCommon_8007F8B4(Fighter* fp, Vec3* v)
     v->z = fp->cur_pos.z + fp->xD4_unk_vel.z;
 }
 
+#ifdef TARGET_PC
+extern void (**ftData_UnkMotionStates2)(HSD_GObj*);
+#else
 extern void (*ftData_UnkMotionStates2[])(HSD_GObj*);
+#endif
 
 void ftCommon_8007F8E8(HSD_GObj* gobj)
 {
@@ -1498,7 +1530,11 @@ void ftCommon_8007F8E8(HSD_GObj* gobj)
     }
 }
 
+#ifdef TARGET_PC
+extern void (**ftData_UnkMotionStates1)(HSD_GObj*);
+#else
 extern void (*ftData_UnkMotionStates1[])(HSD_GObj*);
+#endif
 
 static inline void _func_8007F948_inline(HSD_GObj* gobj)
 {
@@ -1690,7 +1726,7 @@ bool ftCommon_8007FFD8(Fighter* fp, float arg8)
 bool ftCommon_80080144(Fighter* fp)
 {
     int kind = fp->kind;
-    if ((kind == Ft_Kind_Popo || kind == Ft_Kind_Nana) && fp->costume_id >= 2)
+    if ((FT_CODE(kind) == Ft_Kind_Popo || FT_CODE(kind) == Ft_Kind_Nana) && fp->costume_id >= 2)
     {
         return true;
     }

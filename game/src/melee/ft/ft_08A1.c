@@ -53,9 +53,9 @@ bool ft_8008A244(Fighter_GObj* gobj)
 /// Seems to be called to end many actions if no frames are remaining
 void ft_8008A2BC(HSD_GObj* gobj)
 {
-    if (ftLib_GetKind(gobj) == Ft_Kind_MasterH) {
+    if (FT_CODE(ftLib_GetKind(gobj)) == Ft_Kind_MasterH) {
         ftMh_MS_389_80151018(gobj);
-    } else if (ftLib_GetKind(gobj) == Ft_Kind_CrezyH) {
+    } else if (FT_CODE(ftLib_GetKind(gobj)) == Ft_Kind_CrezyH) {
         ftCh_GrabUnk1_8015BC88(gobj);
     } else {
         ft_8008A348(gobj, 0);
@@ -82,7 +82,7 @@ void ft_8008A348(Fighter_GObj* gobj, float anim_blend)
     if (fp->ground_or_air == GA_Air) {
         ftCommon_8007D7FC(fp);
     }
-    if (fp->kind == Ft_Kind_Peach) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Peach) {
         if (fp->item_gobj != NULL &&
             itGetKind(fp->item_gobj) == It_Kind_Peach_Parasol)
         {
@@ -96,7 +96,7 @@ void ft_8008A348(Fighter_GObj* gobj, float anim_blend)
         ftCo_8008A6D8(gobj, ftCo_MS_DeadUpFall);
     }
     ftCommon_8007EFC0(fp, p_ftCommonData->x5F0);
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Link:
         ftLk_AttackAir_800EB3BC(gobj);
         return;

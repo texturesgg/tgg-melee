@@ -171,7 +171,7 @@ static inline void ftFox_SpecialN_FireBlasterShot(HSD_GObj* gobj, Fighter* fp,
                 da->x1C_FOX_BLASTER_SHOT_ITKIND);
     it_802AE1D0(fp->u.fx.x222C_blasterGObj);
 
-    switch (ftLib_GetKind(gobj)) {
+    switch (FT_CODE(ftLib_GetKind(gobj))) {
     case Ft_Kind_Fox:
         ft_PlaySFX(fp, foxSFX[fp->facing_dir == -1], SFX_VOLUME_MAX,
                    SFX_PAN_MID);
@@ -555,7 +555,7 @@ void ftFx_Throw_Anim(HSD_GObj* gobj)
     ftFox_DatAttrs* da = fp->dat_attrs;
     s32 ftKind = ftGetKind(fp);
 
-    if (ftKind == Ft_Kind_Fox || ftKind == Ft_Kind_Falco) {
+    if (FT_CODE(ftKind) == Ft_Kind_Fox || FT_CODE(ftKind) == Ft_Kind_Falco) {
         if (!ftAnim_IsFramesRemaining(gobj)) {
             fp->u.fx.x222C_blasterGObj = NULL;
             Fighter_SetDamageCallback(gobj, NULL);
@@ -618,7 +618,7 @@ void ftFx_Throw_Anim(HSD_GObj* gobj)
                     switch (ftGetAction(fp)) {
                     case ftCo_MS_ThrowHi:
                     case ftCo_MS_ThrowLw: {
-                        switch (ftLib_GetKind(gobj)) {
+                        switch (FT_CODE(ftLib_GetKind(gobj))) {
                         case Ft_Kind_Fox:
                             ft_PlaySFX(fp, 110109, SFX_VOLUME_MAX,
                                        SFX_PAN_MID);
@@ -634,7 +634,7 @@ void ftFx_Throw_Anim(HSD_GObj* gobj)
                         break;
                     }
                     case ftCo_MS_ThrowB:
-                        switch (ftLib_GetKind(gobj)) {
+                        switch (FT_CODE(ftLib_GetKind(gobj))) {
                         case Ft_Kind_Fox:
                             ft_PlaySFX(fp, foxSFX[1 == fp->facing_dir],
                                        SFX_VOLUME_MAX, SFX_PAN_MID);
@@ -657,7 +657,7 @@ void ftFx_Throw_Anim(HSD_GObj* gobj)
             if (fp->u.fx.x222C_blasterGObj != NULL) {
                 fp->u.fx.x222C_blasterGObj = NULL;
                 Fighter_SetDamageCallback(gobj, NULL);
-                switch (ftLib_GetKind(gobj)) {
+                switch (FT_CODE(ftLib_GetKind(gobj))) {
                 case Ft_Kind_Fox:
                     ft_PlaySFX(fp, 110100, SFX_VOLUME_MAX, SFX_PAN_MID);
                     return;

@@ -90,7 +90,7 @@ ftFx_SpecialNIndex ftKb_SpecialNFx_800FDD4C(Fighter_GObj* gobj)
     if (gobj != NULL) {
         Fighter* fp = GET_FIGHTER(gobj);
         if (fp != NULL) {
-            switch (fp->u.kb.hat.kind) {
+            switch (FT_CODE(fp->u.kb.hat.kind)) {
             case Ft_Kind_Fox: {
                 s32 motion_id = fp->motion_id;
                 switch (motion_id) {
@@ -142,7 +142,7 @@ bool ftKb_SpecialNFx_800FDDF4(Fighter_GObj* gobj)
     if (gobj != NULL) {
         Fighter* fp = GET_FIGHTER(gobj);
         if (fp != NULL) {
-            switch (fp->u.kb.hat.kind) {
+            switch (FT_CODE(fp->u.kb.hat.kind)) {
             case Ft_Kind_Fox: {
                 s32 motion_id = fp->motion_id;
                 switch (motion_id) {
@@ -235,7 +235,7 @@ void ftKb_SpecialNFx_800FDF30(Fighter_GObj* gobj)
         }
         sp2C.z = 0;
 
-        switch (fp->u.kb.hat.kind) {
+        switch (FT_CODE(fp->u.kb.hat.kind)) {
         case Ft_Kind_Fox:
             if (1 == fp->facing_dir) {
                 launchAngle = da->specialn_fx_launch_angle;
@@ -276,7 +276,7 @@ static inline FtMotionId ftKbGetStartMotionId(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid = ftKb_MS_FxSpecialNStart;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Falco:
         msid = ftKb_MS_FcSpecialNStart;
         break;
@@ -312,7 +312,7 @@ void ftKb_SpecialNFx_800FE100(HSD_GObj* gobj)
 
     fp->mv.fx.SpecialN.isBlasterLoop = false;
 
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Fox:
         blaster_id = da->specialn_fx_blaster_item_id;
         break;
@@ -340,7 +340,7 @@ static inline FtMotionId ftKbGetAirStartMotionId(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid = ftKb_MS_FxSpecialAirNStart;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Falco:
         msid = ftKb_MS_FcSpecialAirNStart;
         break;
@@ -369,7 +369,7 @@ void ftKb_SpecialNFx_800FE240(HSD_GObj* gobj)
 
     fp->mv.fx.SpecialN.isBlasterLoop = false;
 
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Fox:
         blaster_id = da->specialn_fx_blaster_item_id;
         break;
@@ -397,7 +397,7 @@ static inline FtMotionId ftKbGetLoopMotionId(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid = ftKb_MS_FxSpecialNLoop;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Falco:
         msid = ftKb_MS_FcSpecialNLoop;
         break;
@@ -433,7 +433,7 @@ static inline FtMotionId ftKbGetEndMotionId(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid = ftKb_MS_FxSpecialNEnd;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Falco:
         msid = ftKb_MS_FcSpecialNEnd;
         break;
@@ -505,7 +505,7 @@ static inline FtMotionId ftKbGetAirLoopMotionId(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid = ftKb_MS_FxSpecialAirNLoop;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Falco:
         msid = ftKb_MS_FcSpecialAirNLoop;
         break;
@@ -541,7 +541,7 @@ static inline FtMotionId ftKbGetAirEndMotionId(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     FtMotionId msid = ftKb_MS_FxSpecialAirNEnd;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Falco:
         msid = ftKb_MS_FcSpecialAirNEnd;
         break;
@@ -613,7 +613,7 @@ void ftKb_FxSpecialAirNEnd_Anim(Fighter_GObj* gobj)
     }
     if (!ftAnim_IsFramesRemaining(gobj)) {
         ftKb_SpecialNFx_800FDEB4(gobj);
-        switch (fp->u.kb.hat.kind) {
+        switch (FT_CODE(fp->u.kb.hat.kind)) {
         case Ft_Kind_Fox:
             do {
             } while (0);

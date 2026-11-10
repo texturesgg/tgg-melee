@@ -81,7 +81,7 @@ static void doAirEnd0(HSD_GObj* gobj)
     if (fp->x221C_b5) {
         Fighter* other_fp = GET_FIGHTER(fp->unk_gobj);
         if (other_fp != NULL) {
-            switch (other_fp->kind) {
+            switch (FT_CODE(other_fp->kind)) {
             case Ft_Kind_Mars:
             case Ft_Kind_Emblem: {
                 FtMotionId msid = other_fp->motion_id;

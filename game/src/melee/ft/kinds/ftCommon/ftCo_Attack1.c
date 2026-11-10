@@ -88,7 +88,7 @@ static void onPkPc21EC(Fighter_GObj* gobj)
 
 static void decideAttack11(Fighter_GObj* gobj)
 {
-    switch (GET_FIGHTER(gobj)->kind) {
+    switch (FT_CODE(GET_FIGHTER(gobj)->kind)) {
     case Ft_Kind_GameWatch:
         ftGw_Attack11_Enter(gobj);
         return;
@@ -100,7 +100,7 @@ static void decideAttack11(Fighter_GObj* gobj)
 
 static MotionFlags getMotionFlags(Fighter* fp)
 {
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Pichu:
     case Ft_Kind_Pikachu:
         fp->x21EC = onPkPc21EC;
@@ -171,7 +171,7 @@ void ftCo_Attack11_Coll(Fighter_GObj* gobj)
 static void doAttack12Rapid(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_GameWatch:
         ftGw_Attack11_Enter(gobj);
         return;
@@ -197,7 +197,7 @@ static void doAttack12Normal(Fighter_GObj* gobj)
 
 static void doAttack12(Fighter_GObj* gobj)
 {
-    switch (GET_FIGHTER(gobj)->kind) {
+    switch (FT_CODE(GET_FIGHTER(gobj)->kind)) {
     case Ft_Kind_Pikachu:
     case Ft_Kind_Pichu:
         doAttack12Rapid(gobj);
@@ -258,7 +258,7 @@ void ftCo_Attack12_IASA(Fighter_GObj* gobj)
 static void doAttack13(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Mars:
         doAttack12Rapid(gobj);
         return;

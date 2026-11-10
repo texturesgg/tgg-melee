@@ -61,7 +61,7 @@ void ftCa_SpecialS_Enter(HSD_GObj* gobj)
                               NULL);
     setCallbacks(gobj);
     ftAnim_8006EBA4(gobj);
-    switch (ftLib_GetKind(gobj)) {
+    switch (FT_CODE(ftLib_GetKind(gobj))) {
     case Ft_Kind_Captain: {
         efSync_Spawn(1169, gobj, fp->parts[FtPart_HeadN].joint);
         fp->u.ca.during_specials_start = true;
@@ -94,7 +94,7 @@ static inline void setupAirStart(HSD_GObj* gobj)
                               0, NULL);
     setCallbacks(gobj);
     ftAnim_8006EBA4(gobj);
-    switch (ftLib_GetKind(gobj)) {
+    switch (FT_CODE(ftLib_GetKind(gobj))) {
     case Ft_Kind_Captain: {
         efSync_Spawn(1169, gobj, fp->parts[FtPart_HeadN].joint);
         fp->u.ca.during_specials_start = true;
@@ -216,7 +216,7 @@ void ftCa_SpecialS_Anim(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     if (!fp->u.ca.during_specials) {
-        switch (ftLib_GetKind(gobj)) {
+        switch (FT_CODE(ftLib_GetKind(gobj))) {
         case Ft_Kind_Captain: {
             efSync_Spawn(1170, gobj, fp->parts[FtPart_TransN].joint,
                          &fp->facing_dir);
@@ -259,7 +259,7 @@ void ftCa_SpecialAirS_Anim(HSD_GObj* gobj)
     ftCaptain_DatAttrs* captainAttrs = fp->dat_attrs;
     u8 _[8];
     if (!fp->u.ca.during_specials) {
-        switch (ftLib_GetKind(gobj)) {
+        switch (FT_CODE(ftLib_GetKind(gobj))) {
         case Ft_Kind_Captain: {
             efSync_Spawn(1171, gobj, fp->parts[FtPart_TransN].joint,
                          &fp->facing_dir);

@@ -19,7 +19,7 @@ void ftCo_800BF034(Fighter_GObj* gobj)
                               0, 1, 0, NULL);
     fp->x2219_b2 = true;
     fp->x2219_b1 = true;
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Fox: {
         ftFox_DatAttrs* da = fp->dat_attrs;
         fp->item_gobj =
@@ -44,7 +44,7 @@ void ftCo_800BF108(Fighter_GObj* gobj)
     Fighter_ChangeMotionState(gobj, ftCo_MS_Sleep, Ft_MF_None, 0, 1, 0, NULL);
     fp->x2219_b2 = true;
     fp->x2219_b1 = true;
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case Ft_Kind_Fox: {
         ftFox_DatAttrs* da = fp->dat_attrs;
         fp->item_gobj =

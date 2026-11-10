@@ -52,7 +52,7 @@ bool ftLib_IsMasterHandPresent(void)
     for (cur = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; cur != NULL;
          cur = cur->next)
     {
-        if (ftLib_GetKind(cur) == Ft_Kind_MasterH) {
+        if (FT_CODE(ftLib_GetKind(cur)) == Ft_Kind_MasterH) {
             return true;
         }
     }
@@ -68,7 +68,7 @@ bool ftLib_IsCrazyHandPresent(void)
     for (cur = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; cur != NULL;
          cur = cur->next)
     {
-        if (ftLib_GetKind(cur) == Ft_Kind_CrezyH) {
+        if (FT_CODE(ftLib_GetKind(cur)) == Ft_Kind_CrezyH) {
             return true;
         }
     }
@@ -1035,7 +1035,7 @@ s32 ftLib_GetLastHitSourceKind(HSD_GObj* gobj)
 
 void ftLib_GetGameWatchColor(HSD_GObj* gobj, void* dst)
 {
-    if (ftLib_GetKind(gobj) == Ft_Kind_GameWatch) {
+    if (FT_CODE(ftLib_GetKind(gobj)) == Ft_Kind_GameWatch) {
         ftGw_Init_8014A7F4(gobj, dst);
     } else {
         ftKb_Init_800EEB00(gobj, dst);
@@ -1044,7 +1044,7 @@ void ftLib_GetGameWatchColor(HSD_GObj* gobj, void* dst)
 
 void ftLib_GetGameWatchOutlineColor(HSD_GObj* gobj, void* dst)
 {
-    if (ftLib_GetKind(gobj) == Ft_Kind_GameWatch) {
+    if (FT_CODE(ftLib_GetKind(gobj)) == Ft_Kind_GameWatch) {
         ftGw_Init_8014A814(gobj, dst);
     } else {
         ftKb_Init_800EEB1C(gobj, dst);

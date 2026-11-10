@@ -2430,7 +2430,7 @@ ftKirby_CostumeArchive ftKb_Init_803C9F38[6] = { 0 };
 ftKirby_CostumeArchive ftKb_Init_803C9F68[6] = { 0 };
 ftKirby_CostumeArchive ftKb_Init_803C9F98[6] = { 0 };
 
-ftKirby_CostumeArchive* ftKb_Init_803C9FC8[Ft_Kind_Max] = {
+KIND_TABLE(ftKirby_CostumeArchive*, ftKb_Init_803C9FC8, Ft_Kind_Max) = {
     NULL,
     NULL,
     NULL,
@@ -2516,7 +2516,7 @@ void ftKb_Init_800EE528(void)
     ftKirby_CostumeArchive** struct_list = ftKb_Init_803C9FC8;
 
     s32 i;
-    for (i = 0; i < Ft_Kind_Max; i++) {
+    for (i = 0; i < FT_KIND_COUNT; i++) {
         ftKirby_CostumeArchive* unk_struct;
         number_list[i] = 0;
         unk_struct = struct_list[i];
@@ -2611,7 +2611,7 @@ void ftKb_Init_UnkMotionStates4(HSD_GObj* gobj)
     s32 _[2];
     Fighter* fp = GET_FIGHTER(gobj);
     ftKb_DatAttrs* da = fp->dat_attrs;
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Donkey:
         if (fp->u.kb.xBC == da->specialn_dk_swings_to_full_charge) {
             ftCo_800BFFD0(fp, 58, 0);
@@ -2826,7 +2826,7 @@ void ftKb_SpecialN_800EEEC4(HSD_GObj* gobj, FighterKind kind)
 {
     HSD_GObjEvent cb;
 
-    if ((cb = ftKb_Init_803C9CC8[kind * 2 + 1]) != NULL) {
+    if ((cb = ftKb_Init_803C9CC8[FT_CODE(kind) * 2 + 1]) != NULL) {
         cb(gobj);
     }
 }
@@ -3766,8 +3766,8 @@ void ftKb_SpecialN_Enter(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
 
-    if (ftKb_Init_803C9DD0[fp->u.kb.hat.kind] != NULL) {
-        ftKb_Init_803C9DD0[fp->u.kb.hat.kind](gobj);
+    if (ftKb_Init_803C9DD0[FT_CODE(fp->u.kb.hat.kind)] != NULL) {
+        ftKb_Init_803C9DD0[FT_CODE(fp->u.kb.hat.kind)](gobj);
     } else {
         ftKb_SpecialN_800F5F68(gobj);
     }
@@ -3776,8 +3776,8 @@ void ftKb_SpecialN_Enter(Fighter_GObj* gobj)
 void ftKb_SpecialAirN_Enter(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (ftKb_Init_803C9E54[fp->u.kb.hat.kind] != NULL) {
-        ftKb_Init_803C9E54[fp->u.kb.hat.kind](gobj);
+    if (ftKb_Init_803C9E54[FT_CODE(fp->u.kb.hat.kind)] != NULL) {
+        ftKb_Init_803C9E54[FT_CODE(fp->u.kb.hat.kind)](gobj);
     } else {
         ftKb_SpecialN_800F6070(gobj);
     }
@@ -3789,7 +3789,7 @@ void ftKb_SpecialN_800F16D0(Fighter_GObj* gobj, FighterKind kind)
     KirbyHatStruct* hat;
     PAD_STACK(8);
 
-    switch (kind) {
+    switch (FT_CODE(kind)) {
     case Ft_Kind_Mario:
         it_8026B3F8((Article*) g->copies[Ft_Kind_Mario]->hat_dynamics[0],
                     It_Kind_Kirby_MarioFire);
@@ -3933,7 +3933,7 @@ void ftKb_SpecialN_800F19AC(Fighter_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     FighterKind kind = fp->u.kb.hat.kind;
 
-    switch (kind) {
+    switch (FT_CODE(kind)) {
     case Ft_Kind_Popo:
         ftKb_SpecialNIc_80108D04(gobj);
         break;
@@ -3981,7 +3981,7 @@ void ftKb_SpecialN_800F1A8C(Fighter_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     FighterKind kind = fp->u.kb.hat.kind;
 
-    switch (kind) {
+    switch (FT_CODE(kind)) {
     case Ft_Kind_Popo:
         ftKb_SpecialNIc_80108D04(gobj);
         break;
@@ -4029,7 +4029,7 @@ void ftKb_Init_UnkMotionStates3(Fighter_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     FighterKind kind = fp->u.kb.hat.kind;
 
-    switch (kind) {
+    switch (FT_CODE(kind)) {
     case Ft_Kind_Koopa:
     case Ft_Kind_GKoops:
         ftKb_SpecialNKp_800FA7D4(gobj);
@@ -4047,7 +4047,7 @@ void ftKb_SpecialN_800F1BAC(Fighter_GObj* gobj, s32 kind, bool arg2)
     if (fp->u.kb.hat.kind != kind) {
         fp->u.kb.hat.kind = kind;
         ftKb_SpecialN_800F190C(gobj, fp->u.kb.hat.kind);
-        if ((cb = ftKb_Init_803C9CC8[fp->u.kb.hat.kind * 2]) != NULL) {
+        if ((cb = ftKb_Init_803C9CC8[FT_CODE(fp->u.kb.hat.kind) * 2]) != NULL) {
             cb(gobj);
         }
         ftKb_SpecialN_800F16D0(gobj, fp->u.kb.hat.kind);
@@ -4064,7 +4064,7 @@ void ftKb_SpecialN_800F1BAC(Fighter_GObj* gobj, s32 kind, bool arg2)
 bool fn_800F1CA0(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    switch (fp->u.kb.hat.kind) {
+    switch (FT_CODE(fp->u.kb.hat.kind)) {
     case Ft_Kind_Captain:
     case Ft_Kind_Seak:
     case Ft_Kind_Popo:
@@ -4089,7 +4089,7 @@ void ftKb_SpecialN_800F1D24(Fighter_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     s32 x60;
     CollData* coll = &fp->coll_data;
-    if (fp->kind == Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Kirby) {
         x60 = fp->u.kb.x60;
         if (x60 != 0) {
             fp->u.kb.x60 = x60 - 1;
@@ -4147,7 +4147,26 @@ void ftKb_SpecialN_800F1DAC(HSD_GObj* gobj)
 void ftKb_SpecialN_800F1F1C(Fighter_GObj* gobj, Vec3* pos)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->kind == Ft_Kind_Kirby) {
+    if (FT_CODE(fp->kind) == Ft_Kind_Kirby) {
         efAsync_Spawn(gobj, &fp->x60C, 2, 0x49E, fp->parts[0].joint, pos);
     }
 }
+
+#ifdef TARGET_PC
+/* The registries' self-check (host/registry.c): with no mods, Kirby's tables
+ * with a row per fighter kind are the game's own arrays at their own length */
+int ftKb_KindTablesCheck(void (*bad)(const char* table))
+{
+    int failed = 0;
+#define CHECK_TABLE(name)                                                      \
+    if (name != name##_vanilla || name##_count != Ft_Kind_Max) {               \
+        bad(#name);                                                            \
+        failed++;                                                              \
+    }
+    CHECK_TABLE(ftKb_Init_803CA9D0)
+    CHECK_TABLE(ftKb_Init_803CB46C)
+    CHECK_TABLE(ftKb_Init_803C9FC8)
+#undef CHECK_TABLE
+    return failed;
+}
+#endif

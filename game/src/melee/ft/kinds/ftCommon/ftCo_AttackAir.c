@@ -73,7 +73,7 @@ bool ftCo_AttackAir_CheckItemThrowInput(Fighter_GObj* gobj)
 
 static void decideFighter(Fighter_GObj* gobj)
 {
-    switch (GET_FIGHTER(gobj)->kind) {
+    switch (FT_CODE(GET_FIGHTER(gobj)->kind)) {
     case Ft_Kind_Link:
     case Ft_Kind_CLink:
         ftLk_AttackAir_Enter(gobj);

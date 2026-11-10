@@ -39,7 +39,7 @@ bool ftCo_AttackLw4_CheckInput(Fighter_GObj* gobj)
             ftCo_800957F4(gobj, ftCo_MS_LightThrowLw4);
             return true;
         }
-        switch (fp->kind) {
+        switch (FT_CODE(fp->kind)) {
         case Ft_Kind_Ness:
             ftNs_AttackLw4_Enter(gobj);
             break;

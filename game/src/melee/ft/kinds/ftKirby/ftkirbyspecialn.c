@@ -231,8 +231,8 @@ void ftKb_SpecialN_800F5B5C(Fighter_GObj* gobj, Vec3* output)
 void ftKb_SpecialN_800F5BA4(Fighter* fp)
 {
     ftKb_DatAttrs* da = fp->dat_attrs;
-    if ((s32) fp->kind == Ft_Kind_Kirby &&
-        (s32) fp->u.kb.hat.kind != Ft_Kind_Kirby && !fp->u.kb.hat.x8_b0 &&
+    if ((s32) FT_CODE(fp->kind) == Ft_Kind_Kirby &&
+        (s32) FT_CODE(fp->u.kb.hat.kind) != Ft_Kind_Kirby && !fp->u.kb.hat.x8_b0 &&
         fp->victim_gobj == NULL &&
         fp->dmg.x1860_element != HitElement_Cape &&
         HSD_Randi((s32) da->specialn_odds_lose_ability_on_hit) == 0)
@@ -244,8 +244,8 @@ void ftKb_SpecialN_800F5BA4(Fighter* fp)
 void ftKb_SpecialN_800F5C34(Fighter* fp)
 {
     ftKb_DatAttrs* da = fp->dat_attrs;
-    if ((s32) fp->kind == Ft_Kind_Kirby &&
-        (s32) fp->u.kb.hat.kind != Ft_Kind_Kirby && !fp->u.kb.hat.x8_b0 &&
+    if ((s32) FT_CODE(fp->kind) == Ft_Kind_Kirby &&
+        (s32) FT_CODE(fp->u.kb.hat.kind) != Ft_Kind_Kirby && !fp->u.kb.hat.x8_b0 &&
         fp->victim_gobj == NULL &&
         HSD_Randi((s32) da->specialn_odds_lose_ability_on_hit) == 0)
     {
@@ -276,7 +276,7 @@ void ftKb_SpecialN_800F5D04(Fighter_GObj* gobj, bool arg1)
     ftKb_SpecialN_800F190C(gobj, fp->u.kb.hat.kind);
     ftKb_SpecialN_800EEEC4(gobj, fp->u.kb.hat.kind);
     new_var = fp;
-    if ((s32) fp->u.kb.hat.kind != Ft_Kind_Kirby && arg1 == 1) {
+    if ((s32) FT_CODE(fp->u.kb.hat.kind) != Ft_Kind_Kirby && arg1 == 1) {
         Fighter* fp2 = GET_FIGHTER(gobj);
         da = fp2->dat_attrs;
         pos.x = fp2->cur_pos.x;
@@ -1727,8 +1727,8 @@ void ftKb_SpecialN_800F9070(HSD_GObj* gobj)
 void ftKb_SpecialN_800F9090(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    if (fp->target_item_gobj != NULL && fp->kind == Ft_Kind_Kirby &&
-        fp->u.kb.hat.kind == Ft_Kind_Kirby)
+    if (fp->target_item_gobj != NULL && FT_CODE(fp->kind) == Ft_Kind_Kirby &&
+        FT_CODE(fp->u.kb.hat.kind) == Ft_Kind_Kirby)
     {
         bool capturing = false;
         if (fp->motion_id == ftKb_MS_SpecialNCapture1 ||
