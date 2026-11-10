@@ -199,6 +199,9 @@ int main(int argc, char* argv[])
     const char* check_file = NULL;
     const char* iso = getenv("TGG_MELEE_ISO");
     for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--registry-check") == 0) {
+            return host_registry_check();
+        }
         if (strcmp(argv[i], "--version") == 0) {
             printf("tgg-melee %s (game layout %s, mod API %s, %s)\n", tgg_game_version,
                    tgg_game_abi, tgg_game_api_version, tgg_game_target);

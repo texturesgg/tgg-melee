@@ -531,6 +531,9 @@ bool host_headless(void);
  * leaves from inside a logic frame (a replay's end, TGG_EXIT_FRAME), then the
  * sockets mods left open are closed. */
 void host_quit(void);
+/* registry.c: `--registry-check`, 0 when the registries read the game's own
+ * tables and counts */
+int host_registry_check(void);
 
 /* net.c */
 /* Closes every socket mods opened (tgg/net.h). */

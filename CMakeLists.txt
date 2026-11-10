@@ -112,7 +112,10 @@ target_compile_options(melee PRIVATE
     -ftrivial-auto-var-init=zero
     -ffp-contract=off
     -fno-tree-vectorize
-    -fno-fast-math)
+    -fno-fast-math
+    # sizeof on a table the registries turn into a pointer would quietly give
+    # the pointer's size (tgg-melee-goals/registries-plan.md)
+    -Werror=sizeof-pointer-div)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     target_compile_options(melee PRIVATE -mfma)
 endif()
@@ -300,6 +303,7 @@ add_executable(tgg-melee
     host/menu.c
     host/online.c
     host/snapshot.c
+    host/registry.c
     host/session.c
     host/sdk/audio.c
     host/sdk/clock.cpp
@@ -479,6 +483,7 @@ install(FILES ${TGG_DATA_FILES} DESTINATION bin)
 add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
 target_link_libraries(sdk-mtx-test PRIVATE aurora::mtx)
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
+add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 
 # tgg/net.h on this system's sockets
 add_executable(net-test host/tests/net.c host/net.c)
