@@ -9,7 +9,8 @@ for this. The `tgg` command line installs a release of it, and builds and runs y
 - Linux on x86-64 with glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35 and newer).
   Windows and macOS aren't supported yet.
 - A Melee disc image: NTSC 1.02 (`GALE01`, revision 2). Nothing from the game is shipped
-  with the port, it reads your disc.
+  with the port, it reads your disc. One you've put skins into for Dolphin works too
+  ([an edited disc](files-and-assets.md#an-edited-disc)).
 - A controller. Anything SDL knows works, including the official GameCube adapter. There's
   no keyboard mapping.
 - GCC 12 or later and CMake 3.25 or later to build mods. Ninja is optional but faster. You

@@ -167,6 +167,19 @@ bool host_disc_list(HostDiscFile** files, size_t* count);
 /* A disc file's contents (malloc'd); may be called from several threads. */
 uint8_t* host_disc_read(const char* path, size_t* size);
 
+/* clean.c */
+/* Compare the disc with a clean NTSC 1.02 disc (cached per image), keep clean
+ * copies of the files skins replace, and serve them in place of edited ones.
+ * Call after the disc opens, before anything reads it. */
+void host_disc_clean(const char* iso);
+/* Register the disc overlay: the clean copies, with `files` on top. */
+struct AuroraOverlayFile;
+void host_disc_overlay(const struct AuroraOverlayFile* files, size_t count);
+/* Add the edited disc files that count to the mod-set id. */
+void host_disc_add_counted(void);
+/* Whether a disc path is a menu or trophy file, which never reaches a match. */
+bool host_free_path(const char* disc_path);
+
 /* archives.c */
 typedef struct TggConvert TggConvert;
 typedef enum HostPackStatus {

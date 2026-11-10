@@ -108,6 +108,31 @@ mods: /PlMrNr.dat: aaa.mario-red/files/PlMrNr.dat lost to zzz.mario-blue/files/P
 Both mods still load. To pick the other one, turn one off by renaming its folder to start
 with a dot.
 
+## An edited disc
+
+The port plays the files of a clean NTSC 1.02 disc, and it knows each of them by its
+contents. The first time it sees a disc it compares every file, and keeps a copy of each
+clean costume, stage and effects file (about 150 MB, in `clean/` in the data folder), the
+files people put skins into. It remembers the result for that disc image, so later starts
+skip the comparison.
+
+So a disc you've installed skins into for Dolphin still plays clean here:
+
+- an edited file it kept a clean copy of is played from the copy;
+- an edited menu or trophy file is played as it is, since it never reaches a match;
+- any other edited file is played as it is and counts for netplay, like a mod's file, so
+  someone with a clean disc gets "other mods" up front instead of a desync.
+
+The log says what it found:
+
+```text
+disc: 3 files differ from a clean NTSC 1.02 disc: 2 played from clean copies, 0 menu or trophy files played as they are, 1 counted for netplay: PlFx.dat
+```
+
+Run the port once on a clean disc before editing it and every costume and stage edit is
+covered. Skins for the port itself go through a skin loader mod instead
+([adding files](files.md#adding-files)).
+
 ## Files and netplay
 
 A mod of files alone only has to match between players when one of its files can affect

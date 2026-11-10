@@ -275,6 +275,7 @@ add_executable(tgg-melee
     host/archives.c
     host/boot.c
     host/control.c
+    host/clean.c
     host/disc.c
     host/draw.c
     host/files.c

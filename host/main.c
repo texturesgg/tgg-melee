@@ -259,6 +259,7 @@ int main(int argc, char* argv[])
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);
         return 1;
     }
+    host_disc_clean(iso);
     if (check_name != NULL) {
         return check_costume(check_name, check_file);
     }

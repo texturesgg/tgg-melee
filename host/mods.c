@@ -108,7 +108,7 @@ static bool glob_nocase(const char* pattern, const char* name)
     return glob_nocase(pattern + 1, name + 1);
 }
 
-static bool is_free_path(const char* disc_path)
+bool host_free_path(const char* disc_path)
 {
     static const char* const patterns[] = {
         "Mn*.dat", "Mn*.usd", "Ty*.dat", "Ty*.usd",
@@ -406,33 +406,7 @@ static void check_costume(size_t k, void* user)
 /* Whether the file counts toward the mod-set id */
 static bool file_counts(const Entry* e)
 {
-    return !e->asset && !is_free_path(e->disc_path) && !e->costume_free;
-}
-
-/* The overlay */
-
-static void* overlay_open(void* userdata)
-{
-    return fopen(userdata, "rb");
-}
-
-static void overlay_close(void* handle)
-{
-    fclose(handle);
-}
-
-static int64_t overlay_read(void* handle, uint8_t* buf, size_t len)
-{
-    size_t n = fread(buf, 1, len, handle);
-    return n < len && ferror(handle) ? -1 : (int64_t) n;
-}
-
-static int64_t overlay_seek(void* handle, int64_t offset, int32_t whence)
-{
-    if (fseeko(handle, offset, whence) != 0) {
-        return -1;
-    }
-    return ftello(handle);
+    return !e->asset && !host_free_path(e->disc_path) && !e->costume_free;
 }
 
 static double elapsed(const struct timespec* start)
@@ -570,7 +544,7 @@ static void overlay_put(const Entry* e)
         .userData = e->host_path,
         .size = e->size,
     };
-    aurora_dvd_overlay_files(added.files, added.count, NULL);
+    host_disc_overlay(added.files, added.count);
 }
 
 static bool adding(const char* what)
@@ -648,7 +622,7 @@ int tgg_files_replace(const char* disc_path, const char* host_path)
     }
     char path[128];
     snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
-    if (!is_free_path(path) || DVDConvertPathToEntrynum(path) < 0) {
+    if (!host_free_path(path) || DVDConvertPathToEntrynum(path) < 0) {
         printf("mods: tgg_files_replace: %s isn't a menu or trophy file on the disc\n", path);
         return -1;
     }
@@ -670,11 +644,11 @@ int tgg_file_looks_only(const char* disc_path)
     snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
     const Entry* e = added_entry(path);
     if (e != NULL) {
-        return is_free_path(e->disc_path) || e->costume_free ? 1 : 0;
+        return host_free_path(e->disc_path) || e->costume_free ? 1 : 0;
     }
     for (size_t i = 0; i < added.count; i++) {
         if (strcasecmp(added.files[i].fileName, path) == 0) {
-            return is_free_path(path) ? 1 : 0; /* a mod's files/ */
+            return host_free_path(path) ? 1 : 0; /* a mod's files/ */
         }
     }
     return DVDConvertPathToEntrynum(path) >= 0 ? 1 : -1;
@@ -815,7 +789,7 @@ void host_mods_load(const TggConvert* ctx)
      * file that can affect play counts toward the mod-set id. */
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
-        if (!e->ok && (e->asset || !is_free_path(e->disc_path))) {
+        if (!e->ok && (e->asset || !host_free_path(e->disc_path))) {
             char why[700];
             snprintf(why, sizeof(why), "%s didn't convert: %s", e->label,
                      e->error);
@@ -909,16 +883,7 @@ void host_mods_load(const TggConvert* ctx)
             tgg_mods_add_counted_file(e->disc_path, e->sha256);
         }
     }
-    const AuroraOverlayCallbacks callbacks = {
-        .open = overlay_open,
-        .close = overlay_close,
-        .read = overlay_read,
-        .seek = overlay_seek,
-    };
-    aurora_dvd_overlay_callbacks(&callbacks);
-    if (registered != 0) {
-        aurora_dvd_overlay_files(files, registered, NULL);
-    }
+    host_disc_overlay(files, registered);
     prune_cache(cache_dir, suffix);
     printf("mods: %d of %d loaded, %zu files in use (%zu with archives), "
            "%zu left out, %.2f s\n",
@@ -941,6 +906,7 @@ void host_mods_load(const TggConvert* ctx)
     added.cap = scan.count + 1;
 
     tgg_mods_settings_load(host_settings_path());
+    host_disc_add_counted();
     added.open = true;
     tgg_mods_init();
     added.open = false;
