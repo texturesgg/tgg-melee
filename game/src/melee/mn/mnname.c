@@ -1,4 +1,7 @@
 #include "mnname.h"
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 
 #include <placeholder.h>
 
@@ -596,9 +599,18 @@ static inline u8 mnName_CountValid(void)
     return count;
 }
 
+#ifdef TARGET_PC
+static int tgg_keyboard_input(void);
+#endif
+
 void mnName_MainInput(HSD_GObj* arg0)
 {
     MnName_GObj* gobj2 = (MnName_GObj*) mnName_804D6BF8->user_data;
+#ifdef TARGET_PC
+    if (tgg_keyboard_input()) {
+        return;
+    }
+#endif
     u32 buttons = mn_80229624(4U);
     s32 isFull;
     PAD_STACK(0x18);
@@ -1778,3 +1790,50 @@ bool IsNameNotAllowed(char* name)
     }
     return false;
 }
+
+#ifdef TARGET_PC
+/* A mod's entry asked for the keyboard (tgg_menu_keyboard, host/menu.c): the
+ * name list opens as Name Entry opens it, and goes straight to its keyboard
+ * as its New does. From a menu's think, which goes. */
+static int tgg_keyboard_step; /* 1: open the keyboard; 2: leave the list */
+
+void mn_tgg_open_keyboard(void)
+{
+    HSD_GObj* think = HSD_GObj_CurrentInvokedProcGObj;
+    mnName_8023AC40();
+    HSD_GObjFree(think);
+    tgg_keyboard_step = 1;
+}
+
+void mn_tgg_keyboard_closed(void)
+{
+    tgg_keyboard_step = 2;
+}
+
+/* The name list's input, a frame after each step, as a player would press */
+static int tgg_keyboard_input(void)
+{
+    if (tgg_keyboard_step == 1) {
+        /* As its New */
+        MnName_GObj* gobj2 = (MnName_GObj*) mnName_804D6BF8->user_data;
+        tgg_keyboard_step = 0;
+        mnName_80239878(1U, (HSD_GObj*) gobj2);
+        mnName_80238A04((HSD_GObj*) gobj2, 0x18U, 1U);
+        HSD_SisLib_803A5CC4(MNNAME_TEXT2(gobj2));
+        mnNameNew_EnterFromMnName((s32) mnName_CountValid());
+        return 1;
+    }
+    if (tgg_keyboard_step == 2) {
+        /* As its Back, to the menu the keyboard was opened from */
+        int kind, sel;
+        tgg_keyboard_step = 0;
+        host_menu_keyboard_return(&kind, &sel);
+        mn_804D6BC8.cooldown = 5;
+        mn_804A04F0.entering_menu = 0;
+        HSD_SisLib_803A5D30();
+        mn_80229894(kind, (u16) sel, 3);
+        return 1;
+    }
+    return 0;
+}
+#endif

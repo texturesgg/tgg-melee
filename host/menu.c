@@ -435,8 +435,12 @@ static int activate(const Entry* e)
     return 1;
 }
 
+static void keyboard_frame(void);
+static int keyboard_open(void);
+
 void host_menu_frame(void)
 {
+    keyboard_frame();
     void (*action)(void) = g_action;
     g_action = NULL;
     if (action != NULL) {
@@ -449,6 +453,9 @@ int host_menu_input(int kind, uint32_t buttons)
     Rows* menu = menu_get(kind);
     if (menu == NULL) {
         return 0;
+    }
+    if (kind == SUB_KIND && g_active >= 0 && keyboard_open()) {
+        return 1;
     }
     if (g_back && kind == SUB_KIND && g_active >= 0) {
         g_back = 0;
@@ -882,4 +889,76 @@ void host_menu_panel(HSD_JObj* panel)
 void tgg_menu_back(void)
 {
     g_back = g_active >= 0;
+}
+
+/* ---- The game's Name Entry keyboard, for a mod's entry -------------------- */
+
+static struct {
+    void (*done)(const char* text);
+    int pending; /* open it on the menu's next input */
+    int open;    /* it's shown */
+    int kind, sel;
+    int have;    /* typed, or backed out: done gets it on the next frame */
+    char text[16];
+    int cancelled;
+} g_kb;
+
+/* mnname.c: opens the game's Name Entry keyboard from a menu's think */
+void mn_tgg_open_keyboard(void);
+
+int tgg_menu_keyboard(void (*done)(const char* text))
+{
+    if (g_active < 0 || done == NULL || g_kb.open || g_kb.pending) {
+        return -1;
+    }
+    g_kb.done = done;
+    g_kb.pending = 1;
+    return 0;
+}
+
+/* From the submenu's think: the keyboard opens */
+static int keyboard_open(void)
+{
+    if (!g_kb.pending) {
+        return 0;
+    }
+    g_kb.pending = 0;
+    g_kb.open = 1;
+    g_kb.kind = (int) mn_804A04F0.cur_menu;
+    g_kb.sel = (int) mn_804A04F0.hovered_selection;
+    lbAudioAx_80024030(1);
+    mn_tgg_open_keyboard();
+    return 1;
+}
+
+int host_menu_keyboard_open(void)
+{
+    return g_kb.open;
+}
+
+void host_menu_keyboard_closed(const char* text)
+{
+    g_kb.open = 0;
+    g_kb.have = 1;
+    g_kb.cancelled = text == NULL;
+    snprintf(g_kb.text, sizeof g_kb.text, "%s", text != NULL ? text : "");
+}
+
+void host_menu_keyboard_return(int* kind, int* sel)
+{
+    *kind = g_kb.kind;
+    *sel = g_kb.sel;
+    g_redo_line = 1; /* the rebuilt panel starts without the entry's line */
+}
+
+/* On the displayed frame after: the mod gets what was typed */
+static void keyboard_frame(void)
+{
+    if (!g_kb.have) {
+        return;
+    }
+    g_kb.have = 0;
+    if (g_kb.done != NULL) {
+        g_kb.done(g_kb.cancelled ? NULL : g_kb.text);
+    }
 }

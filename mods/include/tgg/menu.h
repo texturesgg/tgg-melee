@@ -101,6 +101,12 @@ typedef struct tgg_menu_entry {
  * as B does (without calling `leave`). */
 void tgg_menu_back(void);
 
+/** From an entry's action in a submenu: opens the game's own Name Entry
+ * keyboard, for up to four characters (a room code). `done` gets what was
+ * typed, in ASCII, or NULL when the player backs out, on the next displayed
+ * frame; the submenu is back on the entry. 0, or -1 outside a submenu. */
+int tgg_menu_keyboard(void (*done)(const char* text));
+
 /** Changes the game's entry `id` ("main/data"): its label, description,
  * place, whether it shows, or what A does. One mod per entry. */
 #define TGG_MENU_CHANGE(id, var) TGG_RECORD_(TGG_KIND_CONTENT, "menu-change:" id, &(var))

@@ -2,6 +2,9 @@
 
 #include "inlines.h"
 #include "mncharsel.h"
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 #include "mnmain.h"
 #include "mnname.h"
 #include "types.h"
@@ -255,6 +258,103 @@ Vec3 unk_vec = { -0.8f, 0.4f, 0.0f };
 #endif
 static Vec3 mnNameNew_803EE330 = { -0.7f, 0.7f, 0.0f };
 
+#ifdef TARGET_PC
+/* The game's text is Shift-JIS, which the GameCube's compiler makes of these
+ * literals; a PC compiler keeps them UTF-8, so the PC converts the key tables
+ * once (mnNameNew_TablesToSjis) and spells the full-width space itself */
+#define MN_SPACE "\x81\x40"
+
+/* Shift-JIS for the characters the key tables hold, 0 for any other */
+static u16 mnNameNew_SjisOf(u32 c)
+{
+    static const struct {
+        u16 ucs, sjis;
+    } one[] = {
+        { 0x3000, 0x8140 }, { 0x3001, 0x8141 }, { 0x3002, 0x8142 },
+        { 0x30FC, 0x815B }, { 0xFF5E, 0x8160 }, { 0xFF01, 0x8149 },
+        { 0xFF04, 0x8190 }, { 0xFF05, 0x8193 }, { 0xFF06, 0x8195 },
+        { 0xFF0B, 0x817B }, { 0xFF0D, 0x817C }, { 0xFF0E, 0x8144 },
+        { 0xFF1D, 0x8181 }, { 0xFF1F, 0x8148 }, { 0xFF20, 0x8197 },
+    };
+    for (u32 i = 0; i < sizeof one / sizeof *one; i++) {
+        if (one[i].ucs == c) {
+            return one[i].sjis;
+        }
+    }
+    if (c >= 0xFF10 && c <= 0xFF19) {
+        return 0x824F + (c - 0xFF10);
+    }
+    if (c >= 0xFF21 && c <= 0xFF3A) {
+        return 0x8260 + (c - 0xFF21);
+    }
+    if (c >= 0xFF41 && c <= 0xFF5A) {
+        return 0x8281 + (c - 0xFF41);
+    }
+    if (c >= 0x3041 && c <= 0x3093) {
+        return 0x829F + (c - 0x3041);
+    }
+    if (c >= 0x30A1 && c <= 0x30DE) {
+        return 0x8340 + (c - 0x30A1);
+    }
+    if (c >= 0x30DF && c <= 0x30F6) {
+        return 0x8380 + (c - 0x30DF);
+    }
+    return 0;
+}
+
+/* Points `*s` at a Shift-JIS copy when it holds UTF-8 */
+static void mnNameNew_ToSjis(GlyphChar** s, char** pool, char* end)
+{
+    const u8* in = (const u8*) *s;
+    if (in == NULL || in[0] < 0x80) {
+        return; /* ASCII and the null character stay as they are */
+    }
+    char* out = *pool;
+    while (*in != 0 && out + 3 <= end) {
+        u32 c;
+        if ((in[0] & 0xF0) == 0xE0 && in[1] != 0 && in[2] != 0) {
+            c = ((in[0] & 0x0F) << 12) | ((in[1] & 0x3F) << 6) | (in[2] & 0x3F);
+            in += 3;
+        } else {
+            c = *in++;
+        }
+        const u16 sjis = c < 0x80 ? 0 : mnNameNew_SjisOf(c);
+        if (sjis != 0) {
+            *out++ = (char) (sjis >> 8);
+            *out++ = (char) sjis;
+        } else if (c < 0x80) {
+            *out++ = (char) c;
+        }
+    }
+    *out++ = 0;
+    *s = (GlyphChar*) *pool;
+    *pool = out;
+}
+
+static void mnNameNew_TablesToSjis(void)
+{
+    static char sjis[4096];
+    static int done;
+    if (done) {
+        return;
+    }
+    done = 1;
+    char* pool = sjis;
+    char* end = sjis + sizeof sjis;
+    for (int i = 0; i < 50; i++) {
+        mnNameNew_ToSjis(&mnNameNew_KeyMap.x34[i], &pool, end);
+        mnNameNew_ToSjis(&mnNameNew_KeyMap.xFC[i], &pool, end);
+        mnNameNew_ToSjis(&mnNameNew_KeyMap.character_bytes[i], &pool, end);
+        for (int j = 0; j < 4; j++) {
+            mnNameNew_ToSjis(&mnNameNew_GlyphTable.lower_glyphs[i][j], &pool, end);
+            mnNameNew_ToSjis(&mnNameNew_GlyphTable.upper_glyphs[i][j], &pool, end);
+        }
+    }
+}
+#else
+#define MN_SPACE "　"
+#endif
+
 void mnNameNew_8023B0F8(HSD_GObj* arg0, u8 arg1)
 {
     HSD_JObj* jobj;
@@ -292,6 +392,31 @@ void mnNameNew_8023B0F8(HSD_GObj* arg0, u8 arg1)
     HSD_JObjAnimAll(jobj);
 }
 
+#ifdef TARGET_PC
+/* The keyboard's text as ASCII: four slots of a Shift-JIS character each
+ * (full-width letters and digits, as the keyboard makes them) */
+static void tgg_typed_text(char* out, int cap)
+{
+    int n = 0;
+    for (int i = 0; i < 4 && n + 1 < cap; i++) {
+        const u8* c = (const u8*) &mnNameNew_CurrentNameText[i * 3];
+        if ((s8) c[0] == (s8) *mnNameNew_NullCharacter) {
+            break;
+        }
+        if (c[0] == 0x82 && c[1] >= 0x4F && c[1] <= 0x58) {
+            out[n++] = (char) ('0' + c[1] - 0x4F);
+        } else if (c[0] == 0x82 && c[1] >= 0x60 && c[1] <= 0x79) {
+            out[n++] = (char) ('A' + c[1] - 0x60);
+        } else if (c[0] == 0x82 && c[1] >= 0x81 && c[1] <= 0x9A) {
+            out[n++] = (char) ('a' + c[1] - 0x81);
+        } else if (c[0] >= 0x20 && c[0] < 0x7F) {
+            out[n++] = (char) c[0];
+        }
+    }
+    out[n] = '\0';
+}
+#endif
+
 void mnNameNew_8023B224(u8 arg0)
 {
     NameNewEntry* data;
@@ -299,6 +424,19 @@ void mnNameNew_8023B224(u8 arg0)
 
     PAD_STACK(8);
 
+#ifdef TARGET_PC
+    if (host_menu_keyboard_open()) {
+        /* A mod asked for the keyboard (host/menu.c): what was typed goes to
+         * it, nothing to the save, and the menu it was opened from comes back,
+         * as the name list's Back goes */
+        char ascii[16];
+        tgg_typed_text(ascii, sizeof ascii);
+        host_menu_keyboard_closed(arg0 != 0 ? ascii : NULL);
+        mnName_8023A9B4(0U);
+        mn_tgg_keyboard_closed();
+        return;
+    }
+#endif
     data = mnNameNew_804D6C08->user_data;
     name_index = data->name_index;
     if (arg0 != 0) {
@@ -713,8 +851,8 @@ bool NameContainsOnlySpaces(void)
     for (i = 0; i < 4; i++) {
         null_char = (s8) *mnNameNew_NullCharacter;
         if (null_char != (s8) text[0]) {
-            if ((s8) * (char*) "　" != (s8) text[0] ||
-                ((GlyphChar*) "　")[1] != text[1])
+            if ((s8) * (char*) MN_SPACE != (s8) text[0] ||
+                ((GlyphChar*) MN_SPACE)[1] != text[1])
             {
                 return false;
             }
@@ -971,6 +1109,18 @@ static inline bool CanConfirmName(char* name)
 
 static inline void SubmitName(NameNewEntry* data, char* name)
 {
+#ifdef TARGET_PC
+    if (host_menu_keyboard_open()) {
+        /* A mod's text: anything typed, none of a name tag's checks */
+        if (!IsNameEmpty()) {
+            lbAudioAx_80024030(1);
+            mnNameNew_8023B224(1U);
+        } else {
+            lbAudioAx_80024030(3);
+        }
+        return;
+    }
+#endif
     if (CanConfirmName(name)) {
         lbAudioAx_80024030(1);
         CreateNameAtIndex(data->name_index);
@@ -1019,9 +1169,9 @@ void mnNameNew_MainInput(HSD_GObj* arg0)
         if (sel < 0x32U) {
             if (data->mode != 2 && sel < 0x32U) {
                 key_char = layout->lower_glyphs[(u8) sel][0];
-                space_lead = "　"[0];
+                space_lead = MN_SPACE[0];
                 if (space_lead == (s8) key_char[0] &&
-                    (s8) "　"[1] == (s8) key_char[1])
+                    (s8) MN_SPACE[1] == (s8) key_char[1])
                 {
                     n = 1;
                 } else {
@@ -1040,8 +1190,8 @@ void mnNameNew_MainInput(HSD_GObj* arg0)
                     return;
                 }
                 cursor = data->cursor_pos;
-                mnNameNew_CurrentNameText[cursor * 3] = "　"[0];
-                mnNameNew_CurrentNameText[cursor * 3 + 1] = "　"[1];
+                mnNameNew_CurrentNameText[cursor * 3] = MN_SPACE[0];
+                mnNameNew_CurrentNameText[cursor * 3 + 1] = MN_SPACE[1];
                 mnNameNew_CurrentNameText[cursor * 3 + 2] =
                     *((GlyphChar*) mnNameNew_NullCharacter);
                 lbAudioAx_80024030(1);
@@ -1873,6 +2023,9 @@ void mnNameNew_8023E32C(s32 arg0)
     StaticModelDesc* setup_desc;
 
     PAD_STACK(8);
+#ifdef TARGET_PC
+    mnNameNew_TablesToSjis();
+#endif
 
     setup_desc = &mnNameNew_804A06F0;
     gobj = GObj_Create(6U, 7U, 0x80U);
@@ -1929,6 +2082,9 @@ void mnNameNew_EnterFromMnCharSel(HSD_Archive* arg0, s32 arg1)
     s32 is_us;
 
     PAD_STACK(16);
+#ifdef TARGET_PC
+    mnNameNew_TablesToSjis();
+#endif
 
     text = mnNameNew_CurrentNameText;
 

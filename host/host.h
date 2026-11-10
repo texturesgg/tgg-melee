@@ -309,6 +309,13 @@ void host_menu_picture_shown(struct HSD_JObj* picture, int kind, int sel);
 void host_menu_panel(struct HSD_JObj* panel);
 /* Each displayed frame, out of simulation code: a menu entry's action */
 void host_menu_frame(void);
+/* The game's Name Entry keyboard opened for a mod (tgg_menu_keyboard): whether
+ * it's shown; it closed with `text` (NULL: backed out), back to `kind`/`sel` */
+int host_menu_keyboard_open(void);
+void host_menu_keyboard_closed(const char* text);
+void host_menu_keyboard_return(int* kind, int* sel);
+/* mnname.c: the keyboard opened for a mod closed: the name list leaves next */
+void mn_tgg_keyboard_closed(void);
 int host_menu_describe_changed(int kind, int sel);
 int host_menu_input(int kind, uint32_t buttons);
 /* Back from a mod screen opened from a menu entry: the entry, once */
