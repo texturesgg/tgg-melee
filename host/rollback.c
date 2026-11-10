@@ -601,6 +601,14 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
         rb.barrier = 0;
         rb.confirmed = -1;
         rb.request = INT_MAX;
+        /* In a session every game starts the first frame from the match's
+         * seed, whatever its setup drew: the setup reads this game's save
+         * (a stage's alternate music is rolled for only where the save has
+         * it unlocked, Ground_801C24F8) */
+        u32 seed;
+        if (host_session_match_seed(&seed) == 0) {
+            *HSD_RandSeedPtr = seed;
+        }
         rb.sim_seed = *HSD_RandSeedPtr;
         host_audio_sim(true);
         host_aram_track(true);
