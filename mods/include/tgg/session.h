@@ -66,9 +66,9 @@ uint32_t tgg_session_rand(void);
  * Starts a VS match set up as `data` says, on every game in the session: the
  * one call a mod makes to start a match, offline or online. From a screen;
  * in a session, from a shared screen's frame, where every game calls it with
- * the same `data`. The screen comes back when the match ends, as with
- * tgg_screen_play_match. Returns 0, or -1 when no screen is shown or the
- * session can't start one.
+ * the same `data`. The screen's `frame` doesn't run again until it comes
+ * back when the match ends, as with tgg_screen_play_match. Returns 0, or -1
+ * when no screen is shown or the session can't start one.
  */
 int tgg_play_match(const StartMeleeData* data);
 

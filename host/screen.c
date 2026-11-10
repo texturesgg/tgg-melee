@@ -58,6 +58,7 @@ MatchExitInfo host_screen_exit;
 typedef struct Screen {
     int mod;
     const char* id;
+    char* full_id; /* "<mod id>/<id>" */
     const tgg_screen* screen;
 } Screen;
 
@@ -86,7 +87,13 @@ static void collect(int mod, const char* symbol, const void* fn, void* user)
         return;
     }
     g_screens = realloc(g_screens, (size_t) (g_n_screens + 1) * sizeof *g_screens);
-    g_screens[g_n_screens++] = (Screen) { mod, symbol + 7, fn };
+    const size_t len = strlen(tgg_mods_id(mod)) + 1 + strlen(symbol + 7) + 1;
+    char* full_id = malloc(len);
+    if (g_screens == NULL || full_id == NULL) {
+        abort();
+    }
+    snprintf(full_id, len, "%s/%s", tgg_mods_id(mod), symbol + 7);
+    g_screens[g_n_screens++] = (Screen) { mod, symbol + 7, full_id, fn };
 }
 
 static void screens_init(void)
@@ -142,6 +149,18 @@ void tgg_screen_close(void)
 const tgg_screen* tgg_screen_shown(void)
 {
     return sc.in_scene && sc.shown != &mods_page ? sc.shown : NULL;
+}
+
+const tgg_screen* tgg_screen_at(int index, const char** id)
+{
+    screens_init();
+    if (index < 0 || index >= g_n_screens) {
+        return NULL;
+    }
+    if (id != NULL) {
+        *id = g_screens[index].full_id;
+    }
+    return g_screens[index].screen;
 }
 
 int tgg_screen_play_match(const StartMeleeData* data)
@@ -290,6 +309,7 @@ void host_screens_frame(void)
     }
     if (!sc.entered) {
         sc.entered = 1;
+        host_session_screen_entered();
         if (sc.shown->enter != NULL) {
             sc.shown->enter(sc.from_match);
         }

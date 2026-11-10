@@ -238,6 +238,8 @@ void host_screens_frame(void);
  * shared one in a session once every player's input for the tick is in. */
 struct tgg_screen;
 void host_session_screen_frame(const struct tgg_screen* screen);
+/* A screen is shown (opened, or back from a match): its frames run again */
+void host_session_screen_entered(void);
 /* In hud_draw: the shown screen's draw function, and the main menu's hint */
 void host_screens_draw(void);
 /* The screen mode's scene (gmscdata.c): the menus' background, under the

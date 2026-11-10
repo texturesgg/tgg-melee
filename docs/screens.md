@@ -133,11 +133,16 @@ TGG_SCREEN("party", party);
 - `tgg_session_rand()` gives the same random numbers on every game, as long as only shared
   code draws from it.
 - `tgg_play_match(&data)` starts the match on every game, offline or online. Every game calls
-  it with the same `data`, which shared code makes sure of.
+  it with the same `data`, which shared code makes sure of. The screen's `frame` stops
+  there until the match ends and the screen comes back, on every game at the same tick.
 - Keep what `frame` decides in `TGG_STATE` or in variables only shared code writes, and
   draw in `draw`, which isn't shared.
 
 The session itself comes from a netplay mod (`tgg.netplay`): your mod doesn't depend on it.
+A connect mod's lobby (`tgg.direct-connect`) offers every shared screen the games have, by
+title, and opens the one the host picks on every game. `tgg_screen_at(i, &id)` lists the
+declared screens for that, with ids (`"<mod id>/<screen id>"`) that are the same on every
+game.
 
 ## Layout
 

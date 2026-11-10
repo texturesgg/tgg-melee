@@ -28,6 +28,7 @@ static struct {
     uint32_t tick;      /* the next shared tick to run */
     uint32_t sent;      /* the next tick to send this game's input for */
     uint32_t input[TGG_SESSION_MAX];
+    int matched;        /* tgg_play_match started a match: the screen waits for it */
 } ses;
 
 static int in_session(void)
@@ -91,14 +92,23 @@ int tgg_play_match(const StartMeleeData* data)
         return -1;
     }
     if (in_session()) {
-        return ses.provider->play_match(data);
+        /* The games may take a while to agree on it; meanwhile the screen's
+         * frames stop on every game at the same tick */
+        const int r = ses.provider->play_match(data);
+        ses.matched = r == 0;
+        return r;
     }
     return tgg_screen_play_match(data);
 }
 
+void host_session_screen_entered(void)
+{
+    ses.matched = 0;
+}
+
 void host_session_screen_frame(const tgg_screen* screen)
 {
-    if (screen->frame == NULL) {
+    if (screen->frame == NULL || ses.matched) {
         return;
     }
     if (!screen->shared || !in_session()) {

@@ -94,6 +94,14 @@ void tgg_screen_close(void);
 const tgg_screen* tgg_screen_shown(void);
 
 /**
+ * Declared screen `index`, in load order, or NULL past the last. `id` (may
+ * be NULL) gets its full id, "<mod id>/<screen id>", the same on every game
+ * with the mod: a lobby lists the shared ones (tgg_screen.shared) to offer
+ * them, and the games in a session open the one picked by its id.
+ */
+const tgg_screen* tgg_screen_at(int index, const char** id);
+
+/**
  * From a screen: leaves it for a VS match set up as `data` says (as
  * tgg_boot_match takes one: rules, stage, players), loading its fighters and
  * stage as the character and stage selects would. After the match ends

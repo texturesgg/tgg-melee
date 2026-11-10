@@ -425,7 +425,7 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_game_build tgg_draw_bounds tgg_draw_rect tgg_draw_text tgg_text_width
         tgg_text_fit tgg_text_fit_end tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
         tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down
-        tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown
+        tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown tgg_screen_at
         tgg_screen_play_match tgg_play_match tgg_session_players tgg_session_me tgg_session_menu_input tgg_session_rand tgg_session_provide tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix
         tgg_slippi_folders tgg_data_dir tgg_files_add tgg_files_replace tgg_file_looks_only
         tgg_setting_store_ tgg_net_open_ tgg_net_close
