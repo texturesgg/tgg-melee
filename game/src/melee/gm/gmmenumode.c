@@ -13,6 +13,9 @@
 #include <melee/mn/mnsnap.h>
 #include <melee/mn/types.h>
 #include <sysdolphin/baselib/memory.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 
 struct DebugSoundTestData {
     struct SoundTestMenuData* x0;
@@ -100,6 +103,17 @@ void onEnter(GameModeState* scene)
         return;
     }
     data->load_assets = 1;
+#ifdef TARGET_PC
+    /* Back from a mod's screen opened from a menu entry: to that entry */
+    {
+        int kind, sel;
+        if (host_menu_return(&kind, &sel)) {
+            data->menu_kind = (u8) kind;
+            data->hovered_selection = (u16) sel;
+            return;
+        }
+    }
+#endif
     previous_mode = gm_GetPreviousGameMode();
     if (previous_mode == GM_CHALLENGER_APPROACH) {
         previous_mode = gm_801737D8();

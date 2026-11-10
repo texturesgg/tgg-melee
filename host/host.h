@@ -272,6 +272,8 @@ int host_menu_position(int kind, int sel);
 int host_menu_picture_sel(int kind, int sel);
 void host_menu_picture_shown(struct HSD_JObj* picture, int kind, int sel);
 int host_menu_input(int kind, uint32_t buttons);
+/* Back from a mod screen opened from a menu entry: the entry, once */
+int host_menu_return(int* kind, int* sel);
 void host_menu_label(struct HSD_JObj* cursor, int kind, int sel);
 int host_menu_description(int kind, int sel, struct HSD_Text* text);
 /* draw.c: an ASCII character's SIS glyph and its place on a line */

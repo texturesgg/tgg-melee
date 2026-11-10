@@ -79,6 +79,10 @@ typedef struct Rows {
 
 static Rows g_menus[MENUS];
 static int g_ready;
+/* The entry a mod's screen was opened from, to come back to */
+static struct {
+    int set, kind, sel;
+} g_return;
 
 static int menu_of(const char* id, const char** name)
 {
@@ -311,6 +315,9 @@ static int activate(const Entry* e)
     lbAudioAx_80024030(1);
     mn_804D6BC8.cooldown = 5;
     if (e->e->screen != NULL) {
+        g_return.set = 1;
+        g_return.kind = (int) mn_804A04F0.cur_menu;
+        g_return.sel = (int) mn_804A04F0.hovered_selection;
         if (tgg_screen_open(e->e->screen) != 0) {
             tgg_log_from(e->mod, "menus: can't open %s's screen", e->id);
         }
@@ -494,5 +501,16 @@ int host_menu_description(int kind, int sel, HSD_Text* text)
     alloc->end = alloc->data + alloc->size - 1;
     alloc->count = 1;
     text->sis_buffer = alloc->data;
+    return 1;
+}
+
+int host_menu_return(int* kind, int* sel)
+{
+    if (!g_return.set) {
+        return 0;
+    }
+    g_return.set = 0;
+    *kind = g_return.kind;
+    *sel = g_return.sel;
     return 1;
 }
