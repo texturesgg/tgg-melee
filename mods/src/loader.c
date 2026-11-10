@@ -37,6 +37,7 @@ typedef struct mod {
     char version[64];
     char name[64]; /* the manifest's name, or "" */
     char source[48]; /* the commit of the reviewed source the registry built it from, or "" */
+    bool display; /* a reviewed display mod whose records allow it: free */
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
@@ -292,6 +293,7 @@ typedef struct {
     char name[64];
     char entry[128];
     char source[48]; /* the registry's reviewed commit, or "" */
+    char class_[16]; /* the class the registry's review gave it, or "" */
     bool has_netplay; /* the removed field: refused */
     dep* deps;
     int n_deps;
@@ -369,6 +371,8 @@ static int manifest_field(json* j, const char* key, void* user)
         field = m->entry, cap = sizeof m->entry;
     } else if (strcmp(key, "source") == 0) {
         field = m->source, cap = sizeof m->source;
+    } else if (strcmp(key, "class") == 0) {
+        field = m->class_, cap = sizeof m->class_;
     } else if (strcmp(key, "netplay") == 0) {
         m->has_netplay = true;
     }
@@ -557,6 +561,23 @@ static void warn_at(mod* m, const char* doc, const char* fmt, ...)
 }
 
 #define refuse(m, ...) refuse_at((m), DOC_REFUSED, __VA_ARGS__)
+
+/* Why a mod stamped display (manifest "class") can't be one, or NULL: a
+ * function it replaces, or input it rewrites before netplay sends it
+ * (pad_read). Any other change it makes to a match desyncs, which the frame
+ * checksums catch. */
+static const char* display_blocker(const mod* m)
+{
+    for (int r = 0; r < m->n_records; r++) {
+        if (m->records[r].kind == TGG_KIND_REPLACE) {
+            return "it replaces a game function";
+        }
+        if (m->records[r].kind == TGG_KIND_EVENT && strcmp(m->records[r].symbol, "pad_read") == 0) {
+            return "it rewrites input (pad_read)";
+        }
+    }
+    return NULL;
+}
 
 /* Puts a mod in the mod-set id, keeping the first reason. */
 static void count(mod* m, const char* why)
@@ -819,6 +840,17 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     check_records(m);
+    if (strcmp(mf.class_, "display") == 0 && m->refused == NULL) {
+        const char* blocker = display_blocker(m);
+        if (blocker == NULL) {
+            m->display = true;
+            m->counted = false;
+            m->why_counted = NULL;
+            snprintf(m->free_note, sizeof m->free_note, "a reviewed display mod");
+        } else {
+            tgg_mods_log("%s: reviewed as a display mod, but %s, so it counts", m->id, blocker);
+        }
+    }
     return true;
 }
 
@@ -1293,6 +1325,8 @@ static int by_path(const void* a, const void* b)
 static char g_set_id[17];
 static char g_versions_id[17];
 static char g_set_names[1024];
+static char g_all_id[17];
+static char g_display_names[1024];
 
 static void hash_settings(tgg_sha256* s, int mod);
 
@@ -1302,6 +1336,27 @@ static void compute_set_id(void)
     g_set_id[0] = '\0';
     g_versions_id[0] = '\0';
     g_set_names[0] = '\0';
+    /* Every mod that loaded, display mods too, for peers who want every mod to
+     * match; and the display mods by name, for telling a player what differs */
+    g_display_names[0] = '\0';
+    tgg_sha256 a;
+    tgg_sha256_init(&a);
+    for (int i = 0; i < g_n_order; i++) {
+        const mod* m = &g_mods[g_order[i]];
+        tgg_sha256_update(&a, m->id, strlen(m->id) + 1);
+        tgg_sha256_update(&a, m->version, strlen(m->version) + 1);
+        tgg_sha256_update(&a, m->source, strlen(m->source) + 1);
+        if (m->display) {
+            const size_t at = strlen(g_display_names);
+            snprintf(g_display_names + at, sizeof g_display_names - at, "%s%s %s",
+                     at > 0 ? ", " : "", m->id, m->version);
+        }
+    }
+    uint8_t all[32];
+    tgg_sha256_final(&a, all);
+    for (int i = 0; i < 8; i++) {
+        snprintf(g_all_id + 2 * i, 3, "%02x", all[i]);
+    }
     int counted = 0;
     for (int i = 0; i < g_n_order; i++) {
         counted += g_mods[g_order[i]].counted;
@@ -1383,6 +1438,16 @@ const char* tgg_mod_set_names(void)
 const char* tgg_mod_set_versions(void)
 {
     return g_versions_id;
+}
+
+const char* tgg_mod_set_all(void)
+{
+    return g_all_id;
+}
+
+const char* tgg_mod_set_display(void)
+{
+    return g_display_names;
 }
 
 int tgg_mods_state(const tgg_state_region** regions)

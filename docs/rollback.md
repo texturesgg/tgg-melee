@@ -197,6 +197,11 @@ Two games only play the same match if they run the same code and the same mods. 
   `source`), so every system's build of one release matches and anything else doesn't; a mod
   built anywhere else has none, and then only its version vouches for it. The checksums show it
   if two builds still play differently.
+- Display mods don't count: a mod textures.gg's review marked as only changing what a player
+  sees (the manifest's `class`, `display`) stays out of both ids while its library replaces no
+  game function and doesn't use `pad_read`, where input could be rewritten before it's sent.
+  `tgg_mod_set_display()` lists them. `tgg_mod_set_all()` covers every mod that loaded,
+  display mods too, for games where the host wants every mod to match.
 - The match's setup (`StartMeleeData`, from [`match_setup`](events.md#match_setup)) and the
   seed it starts from, which one side picks and the other takes.
 

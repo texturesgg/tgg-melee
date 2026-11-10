@@ -485,6 +485,23 @@ const char* tgg_mod_set_names(void);
 const char* tgg_mod_set_versions(void);
 
 /**
+ * 16 hex digits over every mod that loaded, display mods included: each one's
+ * id, version and source. Netplay compares it as well as the mod-set id when
+ * the host asks for every mod to match (a tournament, a ladder). Valid when
+ * tgg_mod_set_id is.
+ * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
+ */
+const char* tgg_mod_set_all(void);
+
+/**
+ * The display mods that loaded, as "id version" separated by ", ", or "":
+ * mods a review marked as only changing what a player sees, which stay out of
+ * the mod-set id. For telling a player what the other game has. Valid when
+ * tgg_mod_set_id is.
+ */
+const char* tgg_mod_set_display(void);
+
+/**
  * The running game as a mod profile, the JSON a replay's metadata.tgg.profile
  * holds: the game's name, version and layout, each built-in module on or off,
  * and every other mod that counts toward the mod-set id with its version and
