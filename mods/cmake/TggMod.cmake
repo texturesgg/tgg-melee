@@ -188,10 +188,19 @@ function(tgg_add_mod name)
     # The same pass warns where a mod takes a game function's address
     # (tools/tgg_fnaddr.c), since comparing it with the game's pointer fails.
     tgg_fnaddr_tool(fnaddr)
+    # And where it compares a fighter's own kind with a vanilla fighter's
+    # (TggKindCheck.cmake), which is false for a fighter a mod adds.
+    set(kind_sources)
+    foreach(source IN LISTS arg_SOURCES)
+        get_filename_component(source "${source}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        list(APPEND kind_sources "${source}")
+    endforeach()
+    list(JOIN kind_sources "|" kind_sources)
     add_custom_command(OUTPUT "${imports}"
         COMMAND ${CMAKE_COMMAND} -D "nm=${CMAKE_NM}" -D "objects=$<JOIN:$<TARGET_OBJECTS:${objects}>,|>"
             -D "out=${imports}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
         COMMAND "${fnaddr}" $<TARGET_OBJECTS:${objects}>
+        COMMAND ${CMAKE_COMMAND} -D "sources=${kind_sources}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggKindCheck.cmake"
         DEPENDS $<TARGET_OBJECTS:${objects}> "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
             tgg-fnaddr "${fnaddr}"
         COMMAND_EXPAND_LISTS

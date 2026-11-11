@@ -7,6 +7,7 @@
 #   tgg-game-sdk.json     what a mod is compiled with (docs/package-format.md)
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
+#   TggKindCheck.cmake    the warning where a mod compares a fighter's own kind
 #   tools/tgg_fnaddr.c    the check for game function addresses, built for the host
 #   tools/macos-as.sh     on macOS, the assembler filter mods are built through
 #   toolchain.cmake       on macOS, the CMake toolchain file mods are built with
@@ -167,7 +168,7 @@ string(APPEND layout "defs ${defs}\nopts ${options}\n"
 string(APPEND layout "api ${api_version}\n")
 file(GLOB api_headers "${mods_include}/tgg/*.h")
 list(SORT api_headers)
-set(api_files ${api_headers} "${mod_cmake}" "${check_cmake}" "${imports_cmake}" "${fnaddr_source}")
+set(api_files ${api_headers} "${mod_cmake}" "${check_cmake}" "${imports_cmake}" "${kindcheck_cmake}" "${fnaddr_source}")
 set(api_labels)
 foreach(file IN LISTS api_files)
     get_filename_component(api_name "${file}" NAME)
@@ -235,7 +236,7 @@ set(docs_url "https://textures.gg/docs/mods/${docs_version}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg")
 set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h menu.h settings.h
-    files.h net.h restart.h session.h account.h snapshot.h)
+    files.h net.h restart.h session.h account.h snapshot.h fighters.h)
 if(glibc)
     list(APPEND headers glibc.h)
 endif()
@@ -253,6 +254,7 @@ write_if_changed("${sdk}/include/tgg/docs.h"
 copy_with_docs("${mod_cmake}" "${sdk}/TggMod.cmake")
 copy_with_docs("${check_cmake}" "${sdk}/TggCheck.cmake")
 file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
+file(COPY_FILE "${kindcheck_cmake}" "${sdk}/TggKindCheck.cmake" ONLY_IF_DIFFERENT)
 file(MAKE_DIRECTORY "${sdk}/tools")
 copy_with_docs("${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c")
 if(macos_as)

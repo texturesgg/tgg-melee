@@ -96,6 +96,12 @@ places to start:
 Many functions still have address names like `ftCo_80099794`. They work the same as named
 ones.
 
+To ask which fighter a fighter is, use `tgg_fighter_is(fp, Ft_Kind_Zelda)` from
+`tgg/fighters.h`, or `switch (FT_CODE(fp->kind))`. Mods can add fighters, and a clone of
+Zelda has its own `fp->kind` and plays as Zelda, so `fp->kind == Ft_Kind_Zelda` is false for
+it. The build warns on that line and names the fix. `fp->kind` is still the fighter's own
+number: keep it to store, and to index the game's per-fighter tables.
+
 ## Netplay
 
 Every mod with code counts toward the mod-set id, which players compare before they play
