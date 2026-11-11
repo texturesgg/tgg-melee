@@ -3,3 +3,25 @@
 # (tgg-identity aliases), and the SDK's tgg/game/aliases.h and the loader honor
 # them, so a mod that spells an old name still builds, with a warning, and
 # `tgg mod fix` renames it. Statics are "file.c:name".
+HSD_QuatLib_8037EB28 MatToEuler
+HSD_QuatLib_8037EC4C QuatMul
+HSD_QuatLib_8037ECE0 AngleAxisToQuat
+HSD_QuatLib_8037EF28 QuatSlerp
+ftcolanim.c:ftCo_800BFE74 ftcolanimlist.c:ftCo_800BFE74
+ftcolanim.c:ftCo_800BFE94 ftcolanimlist.c:ftCo_800BFE94
+ftcolanim.c:ftCo_800BFEB4 ftcolanimlist.c:ftCo_800BFEB4
+ftcolanim.c:ftCo_800BFED4 ftcolanimlist.c:ftCo_800BFED4
+ftcolanim.c:ftCo_800BFEF4 ftcolanimlist.c:ftCo_800BFEF4
+ftcolanim.c:ftCo_800BFF14 ftcolanimlist.c:ftCo_800BFF14
+ftcolanim.c:ft_800BFF34 ftcolanimlist.c:ft_800BFF34
+ftcolanim.c:ft_800BFF70 ftcolanimlist.c:ft_800BFF70
+hsd_803991D8 applyForceJObj
+hsd_8039CF4C psSetPointJObj
+hsd_8039D048 psClearPointJObj
+hsd_8039D1E4 psSetUserFunc
+hsd_8039D1EC psGetNewIDNum
+hsd_804D78D8 numPeakPSAppSRT
+hsd_804D78DA numPeakGenerators
+hsd_804D78DE numActivePSAppSRT
+hsd_804D78E0 numActiveGenerators
+particle.c:hsd_804D78E2 particle.c:numActiveParticles
