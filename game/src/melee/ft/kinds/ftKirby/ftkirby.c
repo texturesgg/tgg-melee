@@ -2759,6 +2759,8 @@ void ftKb_SpecialN_800EEC34(int arg0, int arg1, int arg2)
     int i;
     int lo;
 
+    /* An added fighter's copy is its base's */
+    arg0 = FT_CODE(arg0);
     if (ftKb_Init_803CA9D0[arg0].filename != NULL) {
         lbDvd_800178E8(2, ftKb_Init_803CA9D0[arg0].filename, 4, 4, 0, 1, 3, 1,
                        0);
@@ -2788,6 +2790,8 @@ void ftKb_SpecialN_800EED50(s32 arg0, s32 arg1)
     Fighter_CostumeStrings* costumes;
     Fighter_CostumeStrings* cs;
 
+    /* An added fighter's copy is its base's */
+    arg0 = FT_CODE(arg0);
     if (arg0 != -1 && arg0 != 4) {
         if (ftKb_Init_803CA9D0[arg0].filename != NULL) {
             // The layout depends on the fighter: an ftKbCopy* struct
@@ -4155,8 +4159,9 @@ void ftKb_SpecialN_800F1F1C(Fighter_GObj* gobj, Vec3* pos)
 
 #ifdef TARGET_PC
 /* Kirby's tables with a row per fighter kind, for the registries
- * (host/registry.c). He only ever copies a vanilla fighter (ftCo_800BD9E0), so
- * the added rows are never read. */
+ * (host/registry.c). He only ever copies a vanilla fighter (ftCo_800BD9E0), and
+ * his copy loaders take an added fighter's base, so the added rows are never
+ * read. */
 static const KindTable ftKb_kind_tables[] = {
     KIND_TABLE_INFO(ftKb_Init_803CA9D0, 0),
     KIND_TABLE_INFO(ftKb_Init_803CB46C, 0),

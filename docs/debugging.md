@@ -167,6 +167,7 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_FORCE_STAGE=<n>` | skips the stage select with stage n, a `StKind` (`melee/gr/forward.h`: 8 is Yoshi's Story) |
 | `TGG_VS_MODE`, `TGG_VS_STOCKS`, `TGG_VS_TIME`, `TGG_VS_ITEMS`, `TGG_VS_TEAMS=1` | VS rules without the menus |
 | `TGG_RNG_SEED=<n>` | starts the game's RNG from n, so runs repeat |
+| `TGG_CLONE_SWAP=<slots>` | players in the listed slots (`0` to `5`, as in `012345`) play the first added character based on theirs, so a replay or synctest runs a mod's characters in vanilla matches |
 | `TGG_UNLOCK_CHARS=<hex>`, `TGG_UNLOCK_STAGES=<hex>` | the save's unlocked characters and stages, as bit masks |
 | `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](state-and-rollback.md#checking-a-mod-with-synctest)) |
 | `TGG_ROLLBACK_TEST=<n>` | rolls back n frames before every frame of a match and compares the re-runs ([rollback](rollback.md#testing)) |
@@ -232,7 +233,8 @@ TGG_BOOT_MATCH=fox,marth,31 tgg mod dev
 ```
 
 A fighter is a character name (`fox`, `falco`, `marth`, `puff`, `doc`, `ganon`, `popo` and
-the rest) or its `CharacterKind` number (`melee/ft/forward.h`). It is a human on the
+the rest), its `CharacterKind` number (`melee/ft/forward.h`), or the content id of a
+character a mod adds (`tgg.heavy-mario/heavy-mario`). It is a human on the
 controller of its number, or a CPU with `:cpu` after it (`fox:cpu`) and a level from 1 to 9
 (`fox:cpu5`, level 9 otherwise). `:c<n>` picks costume n, 0 to 5 in the order the character
 select has them (`puff:c2`, `puff:cpu:c3`); past the character's last costume it's costume 0.

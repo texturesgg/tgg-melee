@@ -1,4 +1,5 @@
 #include <melee/ft/forward.h>
+#include <melee/kind_table.h>
 
 #include "gm_1601.h"
 #include "gm_16F1.h"
@@ -195,6 +196,11 @@ void gm_80173BC4(s8 ckind)
     int var_r29;
     int temp_r28;
 
+#ifdef TARGET_PC
+    if (CH_ADDED(ckind)) {
+        return; /* an added character keeps no records on the card */
+    }
+#endif
     var_r29 = 0;
     temp_r28 = gmMainLib_8015EDBC()->x114[gm_CKindToSelKind(ckind)];
     for (selkind = 0; selkind < SELKIND_COUNT; selkind++) {

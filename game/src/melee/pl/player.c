@@ -36,7 +36,7 @@ typedef struct _ftMapping {
 char str_PdPmdat_start_of_data[] = "PdPm.dat";
 char str_plLoadCommonData[] = "plLoadCommonData";
 
-ftMapping ftMapping_list[ChKind_Max] = {
+KIND_TABLE(ftMapping, ftMapping_list, ChKind_Max) = {
     //////ftMapping_list
     /* CKind_Captain   */ { Ft_Kind_Captain, 0xFF },
     /* CKind_Donkey    */ { Ft_Kind_Donkey, 0xFF },
@@ -72,6 +72,35 @@ ftMapping ftMapping_list[ChKind_Max] = {
     /* ChKind_Sandbag  */ { Ft_Kind_Sandbag, 0xFF },
     /* ChKind_Popo     */ { Ft_Kind_Popo, 0xFF }
 };
+
+#ifdef TARGET_PC
+/* Character kinds (kind_table.h): how many, and the vanilla character each
+ * plays as. The registries (host/registry.c) set both before the first scene. */
+int chKind_count = ChKind_Max;
+const unsigned char* chKind_codes;
+
+int chKind_Count(void)
+{
+    return chKind_count;
+}
+
+int chKind_Code(int ckind)
+{
+    return chKind_codes != NULL && (unsigned) ckind < (unsigned) chKind_count ? chKind_codes[ckind]
+                                                                              : ckind;
+}
+
+/* The character tables here, for the registries */
+static const KindTable pl_char_tables[] = {
+    KIND_TABLE_INFO(ftMapping_list, 0),
+};
+
+const KindTable* Player_CharTables(int* n)
+{
+    *n = (int) (sizeof pl_char_tables / sizeof pl_char_tables[0]);
+    return pl_char_tables;
+}
+#endif
 
 ////.bss
 StaticPlayer player_slots[Gm_Player_NumMax];

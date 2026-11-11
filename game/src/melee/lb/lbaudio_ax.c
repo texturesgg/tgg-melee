@@ -3,6 +3,7 @@
 #include <Runtime/platform.h>
 
 #include <melee/ft/forward.h>
+#include <melee/kind_table.h>
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -122,10 +123,11 @@ static char cur_hps_stem[0x40] = "";
 static char cur_ssm_file[0x40] = "/audio/";
 static char cur_hps_file[0x40] = "/audio/";
 
-static struct lbl_803BB3C0_t {
+struct lbl_803BB3C0_t {
     u8 x0;
     u64 x8;
-} lbl_803BB3C0[ChKind_Max] = {
+};
+KIND_TABLE_STATIC(struct lbl_803BB3C0_t, lbl_803BB3C0, ChKind_Max) = {
     { 0x06, 0x000000040 }, { 0x08, 0x000000100 }, { 0x0B, 0x000000800 },
     { 0x1D, 0x020000000 }, { 0x0E, 0x000004000 }, { 0x0F, 0x000008000 },
     { 0x10, 0x000010000 }, { 0x11, 0x000020000 }, { 0x12, 0x000040000 },
@@ -2003,7 +2005,7 @@ static bool fn_80026E58(int arg0)
 
 u64 lbAudioAx_80026E84(CharacterKind ckind)
 {
-    if (ckind < 0 || ckind >= ChKind_Max) {
+    if (ckind < 0 || ckind >= CH_KIND_COUNT) {
         return 0;
     }
     return lbl_803BB3C0[ckind].x8;
@@ -2595,3 +2597,17 @@ void lbAudioAx_80028B90(void)
 {
     lbl_804D38CC = 0x7F;
 }
+
+#ifdef TARGET_PC
+/* The character tables here, for the registries (host/registry.c): an added
+ * character's sound bank is its base's */
+static const KindTable lbAudioAx_char_tables[] = {
+    KIND_TABLE_INFO(lbl_803BB3C0, 0),
+};
+
+const KindTable* lbAudioAx_CharTables(int* n)
+{
+    *n = (int) (sizeof lbAudioAx_char_tables / sizeof lbAudioAx_char_tables[0]);
+    return lbAudioAx_char_tables;
+}
+#endif

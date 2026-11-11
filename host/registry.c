@@ -38,6 +38,21 @@ extern const KindField ftCo_AttrFields[];
 extern const int ftCo_AttrFieldCount;
 extern int ftKind_count;
 extern const unsigned char* ftKind_codes;
+/* player.c, gm_1601.c, lbaudio_ax.c: the character tables */
+const KindTable* Player_CharTables(int* n);
+const KindTable* gm_CharTables(int* n);
+const KindTable* lbAudioAx_CharTables(int* n);
+void gm_CharSetName(int ckind, char* sjis);
+extern int chKind_count;
+extern const unsigned char* chKind_codes;
+
+/* A row of ftMapping_list (player.c): a character's fighter, its partner or
+ * other form, and whether it transforms */
+typedef struct ftMapping_row {
+    signed char internal_id;
+    signed char extra_internal_id;
+    signed char has_transformation;
+} ftMapping_row;
 
 /* Vanilla fighters by kind, as content ids: "melee/<name>" */
 static const char* const vanilla_names[Ft_Kind_Max] = {
@@ -59,6 +74,7 @@ typedef struct Added {
     const tgg_mods_fighter* rec;
     int base;     /* a fighter kind, vanilla or added */
     int code;     /* the vanilla fighter at the bottom of the chain */
+    int ccode;    /* the vanilla character it plays as */
     /* The record's attributes, resolved: ftCo_AttrFields index and value */
     int field[TGG_FIGHTER_ATTRS_MAX];
 } Added;
@@ -205,20 +221,73 @@ static void* alloc_constant(size_t n)
     return p;
 }
 
+/* Lengthens a table to `count` rows: vanilla rows as they are, the rows between
+ * the vanilla ones and the first added one (0x21, "none") empty, each added
+ * row its base's (whose own row is already its base's, down to vanilla). A
+ * table can be longer or shorter than its numbering (the results' 0x1B rows);
+ * an added row whose base is past its end stays empty. */
 static void grow(const KindTable* t, int count, const unsigned char* codes)
 {
+    const int vanilla = *t->count;
     unsigned char* rows = t->written ? alloc_written((size_t) count * t->row)
                                      : alloc_constant((size_t) count * t->row);
     memset(rows, 0, (size_t) count * t->row);
-    /* Vanilla rows as they are, "none" empty, each added row its base's (whose
-     * own row is already its base's, down to vanilla) */
-    memcpy(rows, t->vanilla, (size_t) Ft_Kind_Max * t->row);
+    memcpy(rows, t->vanilla, (size_t) vanilla * t->row);
     for (int k = Ft_Kind_Max + 1; k < count; k++) {
-        memcpy(rows + (size_t) k * t->row, (const unsigned char*) t->vanilla + (size_t) codes[k] * t->row,
-               t->row);
+        if (codes[k] < vanilla) {
+            memcpy(rows + (size_t) k * t->row,
+                   (const unsigned char*) t->vanilla + (size_t) codes[k] * t->row, t->row);
+        }
     }
     *t->table = rows;
     *t->count = count;
+}
+
+/* An added character's name in the game's text: Shift-JIS, full width, as the
+ * game's own names are ("Ｆｏｘ"); what has no full-width form is left out */
+static char* sjis_name(const char* name)
+{
+    char* out = alloc_constant(strlen(name) * 2 + 1);
+    size_t n = 0;
+    for (const unsigned char* p = (const unsigned char*) name; *p != '\0'; p++) {
+        unsigned code = 0;
+        if (*p >= 'A' && *p <= 'Z') {
+            code = 0x8260 + (*p - 'A');
+        } else if (*p >= 'a' && *p <= 'z') {
+            code = 0x8281 + (*p - 'a');
+        } else if (*p >= '0' && *p <= '9') {
+            code = 0x824F + (*p - '0');
+        } else if (*p == ' ') {
+            code = 0x8140;
+        } else if (*p == '.') {
+            code = 0x8144;
+        } else if (*p == '-') {
+            code = 0x817C;
+        } else if (*p == '&') {
+            code = 0x8195;
+        } else if (*p == '\'') {
+            code = 0x8166;
+        }
+        if (code != 0) {
+            out[n++] = (char) (code >> 8);
+            out[n++] = (char) (code & 0xFF);
+        }
+    }
+    out[n] = '\0';
+    return out;
+}
+
+/* The vanilla character a vanilla fighter is (the first ftMapping_list row
+ * that makes it: Popo is the Ice Climbers); Nana, who is no character on her
+ * own, is the Ice Climbers too */
+static int character_of(int fighter, const ftMapping_row* map)
+{
+    for (int ck = 0; ck < ChKind_Max; ck++) {
+        if (map[ck].internal_id == fighter) {
+            return ck;
+        }
+    }
+    return fighter == Ft_Kind_Nana ? CKind_PopoNana : ChKind_None;
 }
 
 void host_registry_build(void)
@@ -261,6 +330,36 @@ void host_registry_build(void)
     host_state_add_extra(written_block, written_cap);
     ftKind_codes = codes;
     ftKind_count = count;
+
+    /* Characters: each added fighter is a character of the same number, its
+     * rows in the character tables its base character's, its fighter its own */
+    const KindTable* tables[3];
+    int n_tables[3];
+    tables[0] = Player_CharTables(&n_tables[0]);
+    tables[1] = gm_CharTables(&n_tables[1]);
+    tables[2] = lbAudioAx_CharTables(&n_tables[2]);
+    const ftMapping_row* map = tables[0][0].vanilla; /* ftMapping_list */
+    unsigned char* ccodes = alloc_constant((size_t) count);
+    for (int k = 0; k <= ChKind_Max; k++) {
+        ccodes[k] = (unsigned char) k;
+    }
+    for (int i = 0; i < n_added; i++) {
+        added[i].ccode = character_of(added[i].code, map);
+        ccodes[kind_of_added(i)] = (unsigned char) added[i].ccode;
+    }
+    for (int t = 0; t < 3; t++) {
+        for (int i = 0; i < n_tables[t]; i++) {
+            grow(&tables[t][i], count, ccodes);
+        }
+    }
+    ftMapping_row* rows = *tables[0][0].table;
+    for (int i = 0; i < n_added; i++) {
+        const int k = kind_of_added(i);
+        rows[k].internal_id = (signed char) k;
+        gm_CharSetName(k, sjis_name(added[i].rec->name[0] != '\0' ? added[i].rec->name : added[i].rec->id));
+    }
+    chKind_codes = ccodes;
+    chKind_count = count;
     for (int i = 0; i < n_added; i++) {
         printf("registry: fighter %s is %#x, behaving as melee/%s\n", added[i].id, kind_of_added(i),
                vanilla_names[added[i].code]);
@@ -296,10 +395,11 @@ void host_registry_attrs(int kind, void* attrs)
     apply_attrs(kind, attrs);
 }
 
-/* TGG_CLONE_SWAP=<slot>[,<slot>...]: each listed player's fighter is the
- * first added fighter that behaves as it, if there is one. For checks: the
- * null clone on the replay corpus, a clone in synctest. */
-int host_registry_swap(int slot, int kind)
+/* TGG_CLONE_SWAP=<slots>, the digits 0 to 5 ("012345"): each listed player plays the first added
+ * character that plays as theirs, and each of their fighters (Nana, Sheik as
+ * well) is the first added fighter that behaves as it, if there is one. For
+ * checks: the null clone on the replay corpus, clones in synctest. */
+static int swap_slots(void)
 {
     static int slots = -1;
     if (slots < 0) {
@@ -311,16 +411,46 @@ int host_registry_swap(int slot, int kind)
             }
         }
     }
-    if (kind < 0 || kind >= Ft_Kind_Max || !(slots & (1 << slot))) {
+    return slots;
+}
+
+int host_registry_swap_character(int slot, int ckind)
+{
+    if (ckind < 0 || ckind >= ChKind_Max || !(swap_slots() & (1 << slot))) {
+        return ckind;
+    }
+    for (int i = 0; i < n_added; i++) {
+        if (added[i].ccode == ckind) {
+            printf("registry: player %d plays %s\n", slot + 1, added[i].id);
+            return kind_of_added(i);
+        }
+    }
+    return ckind;
+}
+
+int host_registry_swap(int slot, int kind)
+{
+    if (kind < 0 || kind >= Ft_Kind_Max || !(swap_slots() & (1 << slot))) {
         return kind;
     }
     for (int i = 0; i < n_added; i++) {
         if (added[i].code == kind) {
-            printf("registry: player %d plays %s for melee/%s\n", slot + 1, added[i].id, vanilla_names[kind]);
+            printf("registry: player %d's %s is %s\n", slot + 1, vanilla_names[kind], added[i].id);
             return kind_of_added(i);
         }
     }
     return kind;
+}
+
+/* The character a content id names ("tgg.heavy-mario/heavy-mario"), or -1 */
+int host_registry_character(const char* id)
+{
+    for (int i = 0; i < n_added; i++) {
+        if (strcmp(added[i].id, id) == 0) {
+            return kind_of_added(i);
+        }
+    }
+    return -1;
 }
 
 /* ---- The self-check --------------------------------------------------------- */

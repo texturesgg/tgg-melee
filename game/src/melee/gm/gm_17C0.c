@@ -1,4 +1,5 @@
 #include <Runtime/platform.h>
+#include <melee/kind_table.h>
 
 #include <sysdolphin/baselib/forward.h>
 
@@ -289,7 +290,7 @@ void gm_8017C838(void)
         break;
     case 0x44:
         sp10[0] = Ft_Kind_Kirby;
-        if (temp_r30->x0.x0.ckind == CKind_Kirby && temp_r30->x0.x0.color == 0)
+        if (CH_CODE(temp_r30->x0.x0.ckind) == CKind_Kirby && temp_r30->x0.x0.color == 0)
         {
             var_r3 = 1;
         } else {
@@ -611,10 +612,10 @@ void gm_8017CE34(StartMeleeData* arg0, Unk1PData* arg1, s8* arg2, u8 arg3,
         player_stocks = arg1->x0.stocks;
     }
 
-    if ((arg1->x0.ckind == CKind_Zelda) && (arg1->xC.x12 != 0)) {
+    if ((CH_CODE(arg1->x0.ckind) == CKind_Zelda) && (arg1->xC.x12 != 0)) {
         player_ckind = CKind_Seak;
     } else if (((arg1->x8 & 0x80) != 0) && (arg1->x9 == 1) &&
-               (arg1->x0.ckind == CKind_PopoNana))
+               (CH_CODE(arg1->x0.ckind) == CKind_PopoNana))
     {
         player_ckind = ChKind_Popo;
     } else {
@@ -754,12 +755,12 @@ void gm_8017CE34(StartMeleeData* arg0, Unk1PData* arg1, s8* arg2, u8 arg3,
                 arg0->players[player_idx].vs_metal = 1;
                 arg0->players[player_idx].cpu_kind = 0x1B;
             }
-            if ((s32) arg0->players[player_idx].ckind == CKind_GKoops) {
+            if ((s32) CH_CODE(arg0->players[player_idx].ckind) == CKind_GKoops) {
                 arg0->players[player_idx].xC_b1 = 0;
             }
             enemy_ckind = (u8) arg0->players[player_idx].ckind;
-            if (((s8) enemy_ckind == CKind_MasterH) ||
-                ((s8) enemy_ckind == CKind_CrezyH))
+            if (((s8) CH_CODE(enemy_ckind) == CKind_MasterH) ||
+                ((s8) CH_CODE(enemy_ckind) == CKind_CrezyH))
             {
                 arg0->players[player_idx].xC_b7 = 1;
                 arg0->players[player_idx].hp = 0x12C;
@@ -767,7 +768,7 @@ void gm_8017CE34(StartMeleeData* arg0, Unk1PData* arg1, s8* arg2, u8 arg3,
                 arg0->players[player_idx].xD_b0 = 1;
                 arg0->players[player_idx].xD_b2 = 1;
                 arg0->players[player_idx].spawn_dir = -1;
-                if ((s32) arg0->players[player_idx].ckind == CKind_CrezyH) {
+                if ((s32) CH_CODE(arg0->players[player_idx].ckind) == CKind_CrezyH) {
                     arg0->players[player_idx].slot_type = 3;
                 }
                 boss_count += 1;

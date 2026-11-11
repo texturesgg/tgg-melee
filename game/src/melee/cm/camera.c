@@ -1,4 +1,5 @@
 #include "camera.h"
+#include <melee/kind_table.h>
 
 #include <Runtime/platform.h>
 
@@ -1441,7 +1442,7 @@ void Camera_8002B1F8(CameraTransformState* transform)
           (Camera_8002928C(subject) != 0) &&
           (Camera_80029124(&subject->bone_pos, 0) == CAM_BOUNDS_INSIDE) &&
           !ftLib_IsDead(temp_r3)) ||
-         ((Player_GetPlayerCharacter(1) == ChKind_Sandbag) &&
+         ((CH_CODE(Player_GetPlayerCharacter(1)) == ChKind_Sandbag) &&
           (temp_r3_2 = Player_GetEntity(1), ((temp_r3_2 == NULL) == 0)) &&
           (subject = ftLib_GetCameraSubject(temp_r3_2),
            ((subject == NULL) == 0)) &&

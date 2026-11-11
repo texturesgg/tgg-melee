@@ -1,4 +1,5 @@
 #include "gm_1798.h"
+#include <melee/kind_table.h>
 
 #include <placeholder.h>
 
@@ -357,11 +358,11 @@ void fn_8017A078(s32 arg0)
 
     if (mode == 0) {
         s32 kind = disp->state.char_kind[arg0];
-        if (kind == CKind_Koopa && disp->state.variant[arg0] == 1) {
+        if (CH_CODE(kind) == CKind_Koopa && disp->state.variant[arg0] == 1) {
             eye.z += 6.0f;
-        } else if (kind == CKind_Mars && disp->state.variant[arg0] == 1) {
+        } else if (CH_CODE(kind) == CKind_Mars && disp->state.variant[arg0] == 1) {
             eye.z += 7.5f;
-        } else if (kind == CKind_Captain && disp->state.variant[arg0] == 2) {
+        } else if (CH_CODE(kind) == CKind_Captain && disp->state.variant[arg0] == 2) {
             eye.z += 6.0f;
         }
     }
@@ -524,7 +525,7 @@ Fighter_GObj* fn_8017A67C(CharacterKind kind, int arg1, int arg2)
         Player_SetPadPort(arg2, arg2);
         Player_SetSlottype(arg2, Gm_PKind_Demo);
 
-        if (kind == CKind_GameWatch) {
+        if (CH_CODE(kind) == CKind_GameWatch) {
             Player_SetFacingDirection(arg2, -1.0f);
         } else {
             Player_SetFacingDirection(arg2, 0.0f);
@@ -560,7 +561,7 @@ Fighter_GObj* fn_8017A67C(CharacterKind kind, int arg1, int arg2)
                 pos2.y = 100.0f * (f32) (arg2 + 1);
                 Player_80032A04(arg2, &pos2);
                 Player_SetScale(arg2,
-                                1.8f * gmResultCharacterData.scale[kind]);
+                                1.8f * gmResultCharacterData.scale[CH_CODE(kind)]);
                 Player_80036F34(arg2, variant);
             } else {
                 int var_idx;
@@ -571,7 +572,7 @@ Fighter_GObj* fn_8017A67C(CharacterKind kind, int arg1, int arg2)
                 } else {
                     var_idx = 3;
                 }
-                scale = gmResultCharacterScaleData[kind].x20[var_idx];
+                scale = gmResultCharacterScaleData[CH_CODE(kind)].x20[var_idx];
                 Player_80036F34(arg2, variant);
                 Player_SetScale(
                     arg2,

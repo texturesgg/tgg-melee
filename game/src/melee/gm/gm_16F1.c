@@ -1,4 +1,5 @@
 #include "gm_16F1.h"
+#include <melee/kind_table.h>
 
 #include <Runtime/platform.h>
 
@@ -2285,12 +2286,12 @@ u8 fn_80173098(int arg0)
 
     temp_r3 = fn_8017DEC8(arg0);
     if (temp_r3->xC.xD == 0) {
-        if (temp_r3->x0.ckind == CKind_Mars &&
+        if (CH_CODE(temp_r3->x0.ckind) == CKind_Mars &&
             !gm_IsCKindUnlocked(CKind_Emblem))
         {
             return CKind_Emblem;
         }
-        if (temp_r3->x0.ckind == CKind_Mario &&
+        if (CH_CODE(temp_r3->x0.ckind) == CKind_Mario &&
             !gm_IsCKindUnlocked(CKind_DrMario))
         {
             return CKind_DrMario;
