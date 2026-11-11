@@ -4,8 +4,8 @@
 #include <melee/lb/forward.h>
 
 #include <math.h>
-#include <placeholder.h>
 
+#include "forward.h"
 #include "ftseak.h"
 #include "types.h"
 #include <melee/ft/fighter.h>
@@ -83,16 +83,16 @@ void ftSk_SpecialS_80110490(Fighter* fp)
 void ftSk_SpecialS_80110610(HSD_GObj* gobj, s32 arg1, float arg2)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    UNK_T* items = fp->ft_data->x48_items;
+    union ftData_Item* items = fp->ft_data->x48_items;
 
     u8 _[4];
 
-    HSD_Joint** item;
+    HSD_Joint* item;
 
     if (arg1 == 305) {
-        item = items[4];
+        item = items[4].joint;
     } else {
-        item = items[5];
+        item = items[5].joint;
     }
 
     ftSk_SpecialS_80110490(fp);
@@ -109,7 +109,7 @@ void ftSk_SpecialS_80110610(HSD_GObj* gobj, s32 arg1, float arg2)
 
             if (fp->mv.sk.specials.x14 < 1) {
                 ftAnim_80070108(fp, FtPart_TransN, 1 - fp->mv.sk.specials.x14,
-                                fp->mv.sk.specials.x14, item[2]);
+                                fp->mv.sk.specials.x14, item->child);
             }
 
             if (arg2 < 1) {
@@ -123,11 +123,11 @@ void ftSk_SpecialS_80110610(HSD_GObj* gobj, s32 arg1, float arg2)
     }
 
     if (arg2 < 1) {
-        ftAnim_80070010(fp, FtPart_TransN, arg2, 1 - arg2, item[2]);
+        ftAnim_80070010(fp, FtPart_TransN, arg2, 1 - arg2, item->child);
         return;
     }
 
-    ftAnim_8006FA58(fp, FtPart_TransN, item[2]);
+    ftAnim_8006FA58(fp, FtPart_TransN, item->child);
 }
 
 void ftSk_SpecialS_80110788(HSD_GObj* gobj)
@@ -497,7 +497,8 @@ void ftSk_SpecialS_80110F70(HSD_GObj* gobj)
 
 void ftSk_SpecialS_Enter(HSD_GObj* gobj)
 {
-    Fighter_ChangeMotionState(gobj, 349, Ft_MF_None, 0.0, 1, 0, NULL);
+    Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialSStart, Ft_MF_None, 0.0, 1,
+                              0, NULL);
     ftAnim_8006EBA4(gobj);
     ftSk_SpecialS_80110F70(gobj);
 }
@@ -507,7 +508,8 @@ void ftSk_SpecialAirS_Enter(HSD_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
     fp->self_vel.y = 0;
 
-    Fighter_ChangeMotionState(gobj, 352, Ft_MF_None, 0.0, 1, 0, NULL);
+    Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialAirSStart, Ft_MF_None, 0.0,
+                              1, 0, NULL);
     ftAnim_8006EBA4(gobj);
     ftSk_SpecialS_80110F70(gobj);
 }
@@ -638,8 +640,9 @@ void ftSk_SpecialS_80111440(HSD_GObj* gobj)
 
     ftCommon_8007D5D4(fp);
     {
-        Fighter_ChangeMotionState(gobj, 352, transition_flags,
-                                  fp->cur_anim_frame, 1, 0, NULL);
+        Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialAirSStart,
+                                  transition_flags, fp->cur_anim_frame, 1, 0,
+                                  NULL);
     }
 
     {
@@ -660,7 +663,8 @@ void ftSk_SpecialS_801114E4(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
 
-    ftCommon_AirToGroundStateChange(gobj, fp, 349, transition_flags);
+    ftCommon_AirToGroundStateChange(gobj, fp, ftSk_MS_SpecialSStart,
+                                    transition_flags);
 
     {
         Fighter* fp2 = GET_FIGHTER(gobj);
@@ -792,7 +796,8 @@ void ftSk_SpecialS_80111830(HSD_GObj* gobj)
 
     Fighter* fp = gobj->user_data;
 
-    Fighter_ChangeMotionState(gobj, 350, Ft_MF_SkipHit, 0.0, 1, 0, NULL);
+    Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialS, Ft_MF_SkipHit, 0.0, 1, 0,
+                              NULL);
     ftSk_SpecialS_80110610(gobj, 305, 0);
 
     fp2 = gobj->user_data;
@@ -837,7 +842,8 @@ void ftSk_SpecialS_80111830(HSD_GObj* gobj)
 
 void ftSk_SpecialS_80111988(HSD_GObj* gobj)
 {
-    Fighter_ChangeMotionState(gobj, 353, Ft_MF_SkipHit, 0.0, 1.0, 0.0, NULL);
+    Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialAirS, Ft_MF_SkipHit, 0.0,
+                              1.0, 0.0, NULL);
     ftSk_SpecialS_80110610(gobj, 308, 0.0);
 
     {
@@ -946,7 +952,8 @@ void ftSk_SpecialS_80111CB0(HSD_GObj* gobj)
     u8 _[8];
 
     Fighter* fp = GET_FIGHTER(gobj);
-    ftCommon_GroundToAirStateChange(gobj, fp, 354, transition_flags);
+    ftCommon_GroundToAirStateChange(gobj, fp, ftSk_MS_SpecialAirSEnd,
+                                    transition_flags);
 
     {
         Fighter* fp2 = gobj->user_data;
@@ -966,7 +973,8 @@ void ftSk_SpecialS_80111CB0(HSD_GObj* gobj)
 void ftSk_SpecialS_80111D54(HSD_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    ftCommon_AirToGroundStateChange(gobj, fp, 351, transition_flags);
+    ftCommon_AirToGroundStateChange(gobj, fp, ftSk_MS_SpecialSEnd,
+                                    transition_flags);
 
     {
         Fighter* fp2 = GET_FIGHTER(gobj);
@@ -984,7 +992,8 @@ void ftSk_SpecialS_80111D54(HSD_GObj* gobj)
 
 void ftSk_SpecialS_80111DF8(HSD_GObj* gobj)
 {
-    Fighter_ChangeMotionState(gobj, 351, Ft_MF_SkipHit, 0, 1, 0, NULL);
+    Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialSEnd, Ft_MF_SkipHit, 0, 1,
+                              0, NULL);
 
     {
         Fighter* fp = GET_FIGHTER(gobj);
@@ -1008,7 +1017,8 @@ void ftSk_SpecialS_80111DF8(HSD_GObj* gobj)
 
 void ftSk_SpecialS_80111EB4(HSD_GObj* gobj)
 {
-    Fighter_ChangeMotionState(gobj, 354, Ft_MF_SkipHit, 0, 1, 0, NULL);
+    Fighter_ChangeMotionState(gobj, ftSk_MS_SpecialAirSEnd, Ft_MF_SkipHit, 0,
+                              1, 0, NULL);
 
     {
         Fighter* fp = gobj->user_data;

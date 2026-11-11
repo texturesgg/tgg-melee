@@ -34,14 +34,14 @@ void efLib_render_callback(HSD_GObj*, intptr_t);
 
 // Particle linkNo skip masks (bits 16+) for hsd_8039CEAC / hsd_8039EE24
 // Set bit = skip processing for that linkNo
-/* TODO: Get these from particles.h once that is fully fleshed out */
+/// @TODO: Get these from particles.h once that is fully fleshed out
 #define PTCL_SKIP_LINKNO_0 0x10000
 #define PTCL_SKIP_LINKNO_1 0x20000
 #define PTCL_SKIP_LINKNO_2 0x40000
 
 // Particle linkNo render masks (bits 0+) for psDispParticles
 // Set bit = include for rendering
-/* TODO: Get these from particles.h once that is fully fleshed out */
+/// @TODO: Get these from particles.h once that is fully fleshed out
 #define PTCL_RENDER_LINKNO_0 0x1
 #define PTCL_RENDER_LINKNO_1 0x2
 #define PTCL_RENDER_LINKNO_2 0x4
@@ -115,7 +115,7 @@ void efLib_Init(void)
 
     HSD_JObjSetSPtclCallback(efLib_Cb_SPtcl);
     HSD_JObjSetDPtclCallback(efLib_Cb_DPtcl);
-    psInitAppSRT(0, 0xA4);
+    psInitAppSRT(0, sizeof(HSD_psAppSRT));
     efAsync_QueueInit();
 
     for (i = 0; i < 8; i++) {
@@ -926,7 +926,7 @@ void efLib_Cb_DPtcl(int linkNo, int bank, int gfx_id, HSD_JObj* jobj)
     efLib_SpawnParticleEffect(bank, gfx_id, jobj, 1);
 }
 
-void efLib_Cb_ParticleRender(HSD_Particle* particle)
+int efLib_Cb_ParticleRender(HSD_Particle* particle)
 {
     Vec3 translate;
     Vec3 scale;
@@ -952,11 +952,8 @@ void efLib_Cb_ParticleRender(HSD_Particle* particle)
     }
 }
 
-static void (*particleCallbacks[3])(HSD_Particle* particle) = {
-    efLib_Cb_ParticleRender,
-    NULL,
-    NULL,
-};
+static HSD_PSUserFunc particleCallbacks = { efLib_Cb_ParticleRender, NULL,
+                                            NULL };
 
 // Global particle callback. Checks if the particle cmdList matches
 // bank 0 refs (0x96, 0x97, 0x98, 0x21B). If matched, attaches an
@@ -965,16 +962,16 @@ static void (*particleCallbacks[3])(HSD_Particle* particle) = {
 void efLib_Cb_PtclAppSRTHook(HSD_Generator* gen)
 {
     if (gen->cmdList == ptclref_804D0E5C[0][0x96]->cmdList) {
-        hsd_8039D1E4(gen, particleCallbacks);
+        psSetUserFunc(gen, &particleCallbacks);
     }
     if (gen->cmdList == ptclref_804D0E5C[0][0x97]->cmdList) {
-        hsd_8039D1E4(gen, particleCallbacks);
+        psSetUserFunc(gen, &particleCallbacks);
     }
     if (gen->cmdList == ptclref_804D0E5C[0][0x98]->cmdList) {
-        hsd_8039D1E4(gen, particleCallbacks);
+        psSetUserFunc(gen, &particleCallbacks);
     }
     if (gen->cmdList == ptclref_804D0E5C[0][0x21B]->cmdList) {
-        hsd_8039D1E4(gen, particleCallbacks);
+        psSetUserFunc(gen, &particleCallbacks);
     }
 }
 
