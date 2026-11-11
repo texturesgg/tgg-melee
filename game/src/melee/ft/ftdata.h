@@ -71,5 +71,14 @@
 /* 3C2800 */ extern MotionState ftData_MotionStateList[ftCo_MS_Count];
 /* 3C52A0 */ extern MotionState ftData_803C52A0[14];
 /* 4598B8 */ KIND_TABLE_EXTERN(ftData*, gFtDataList, Ft_Kind_Max);
+/* The loaded data of the fighter `kind` names, for code that names one rather
+ * than asking a fighter (ftdata.c: an added fighter that behaves as it, if
+ * that fighter isn't loaded) */
+#ifdef TARGET_PC
+ftData* ftData_Loaded(FighterKind kind);
+#define FT_DATA(kind) ftData_Loaded(kind)
+#else
+#define FT_DATA(kind) gFtDataList[kind]
+#endif
 
 #endif

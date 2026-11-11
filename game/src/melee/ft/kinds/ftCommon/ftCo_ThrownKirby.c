@@ -49,7 +49,7 @@ FighterKind ftCo_800BD9E0(Fighter_GObj* gobj, Fighter_GObj* victim_gobj)
         ftCo_800BDA50(victim_gobj);
         return victim_fp->u.kb.hat.kind;
     }
-    if ((unsigned) (victim_kind - Ft_Kind_Boy) <= 1 ||
+    if ((unsigned) (FT_CODE(victim_kind) - Ft_Kind_Boy) <= 1 ||
         FT_CODE(victim_kind) == Ft_Kind_Sandbag)
     {
         return fp->u.kb.hat.kind;
@@ -57,7 +57,7 @@ FighterKind ftCo_800BD9E0(Fighter_GObj* gobj, Fighter_GObj* victim_gobj)
     if (FT_CODE(victim_kind) == Ft_Kind_Nana) {
         victim_kind = Ft_Kind_Popo;
     }
-    return victim_kind;
+    return FT_CODE(victim_kind); /* who Kirby copies: a vanilla fighter */
 }
 
 void ftCo_800BDA50(Fighter_GObj* gobj)

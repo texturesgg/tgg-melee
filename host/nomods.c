@@ -99,6 +99,20 @@ const char* tgg_mods_name(int mod)
     return NULL;
 }
 
+int tgg_mods_fighters(int mod, const tgg_mods_fighter** fighters)
+{
+    (void) mod;
+    *fighters = NULL;
+    return 0;
+}
+
+int tgg_mods_depends_on(int mod, const char* id)
+{
+    (void) mod;
+    (void) id;
+    return 0;
+}
+
 int tgg_mods_settings_count(void)
 {
     return 0;

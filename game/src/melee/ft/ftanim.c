@@ -782,7 +782,7 @@ void ftAnim_8006F7C8(Fighter* ft, Fighter_Part part, int arg2, FigaTree* tree)
 void ftAnim_8006F954(Fighter* fp, Fighter_Part part, bool do_blending,
                      FigaTree* unused)
 {
-    if (fp->kind != fp->x594.x0_1.x597_bits) {
+    if (FT_CODE(fp->kind) != fp->x594.x0_1.x597_bits) {
         ftAnim_8006F628(fp, part, do_blending);
     } else {
         ftAnim_8006F7C8(fp, part, do_blending, fp->x590);
@@ -919,7 +919,7 @@ void ftAnim_8006FCE4(Fighter* fp, bool do_blending)
 
 void ftAnim_8006FE08(Fighter* fp, bool do_blending)
 {
-    if (fp->kind != fp->x594.x0_1.x597_bits) {
+    if (FT_CODE(fp->kind) != fp->x594.x0_1.x597_bits) {
         ftAnim_8006FCE4(fp, do_blending);
     } else {
         ftAnim_8006F4C8(fp, do_blending, fp->x590);

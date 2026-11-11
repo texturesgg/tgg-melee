@@ -106,6 +106,24 @@ int tgg_mods_of(const void* addr);
 /* The mod's name from its manifest, or its id */
 const char* tgg_mods_name(int mod);
 
+/* A fighter in a mod's manifest "content" (the registries, host/registry.c) */
+#define TGG_FIGHTER_ATTRS_MAX 32
+typedef struct tgg_mods_attr {
+    char name[64]; /* a field of ftCo_DatAttrs */
+    double value;
+} tgg_mods_attr;
+typedef struct tgg_mods_fighter {
+    char id[65];    /* the mod's own id for it */
+    char name[64];
+    char base[132]; /* "melee/mario", or "<mod id>/<fighter id>" */
+    tgg_mods_attr attrs[TGG_FIGHTER_ATTRS_MAX];
+    int n_attrs;
+} tgg_mods_fighter;
+/* The fighters the mod's manifest adds, in its order */
+int tgg_mods_fighters(int mod, const tgg_mods_fighter** fighters);
+/* Whether the mod declares a dependency on the mod `id` */
+int tgg_mods_depends_on(int mod, const char* id);
+
 /* Settings (tgg/settings.h): fills every accepted mod's setting variables
  * from their defaults, then `path` (settings.json), then TGG_SET. Before
  * tgg_mods_init. */

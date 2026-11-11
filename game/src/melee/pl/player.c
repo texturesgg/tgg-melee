@@ -10,6 +10,9 @@
 #include <dolphin/mtx.h>
 #include <melee/ft/fighter.h>
 #include <melee/ft/ft_0877.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 #include <melee/ft/ft_0D4D.h>
 #include <melee/ft/ftdata.h>
 #include <melee/ft/ftdemo.h>
@@ -220,6 +223,9 @@ void Player_80031AD0(int slot)
 
     internal_id = ftMapping_list[player->ckind].internal_id;
     Player_CheckSlot(slot);
+#ifdef TARGET_PC
+    internal_id = host_registry_swap(slot, internal_id);
+#endif
 
     first_struct.internal_id = internal_id;
     first_struct.slot = slot;
@@ -237,6 +243,9 @@ void Player_80031AD0(int slot)
 
         Player_CheckSlot(slot);
 
+#ifdef TARGET_PC
+        internal_id = host_registry_swap(slot, internal_id);
+#endif
         second_struct.internal_id = internal_id;
         second_struct.slot = slot;
         second_struct.x6.b0 = true;

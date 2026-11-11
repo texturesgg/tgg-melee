@@ -201,7 +201,7 @@ void fn_800DA054(Fighter_GObj* gobj)
 void fn_800DA190(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    switch (fp->kind) {
+    switch (FT_CODE(fp->kind)) {
     case 6:
     case 13:
     case 20:

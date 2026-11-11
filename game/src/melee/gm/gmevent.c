@@ -1270,7 +1270,7 @@ void gm_801BC670(HSD_GObj* arg0)
         temp_r31->x2C = temp_r30->x0;
         temp_r31->x30 = 0;
     }
-    if (Player_80036394(0) == Ft_Kind_Seak) {
+    if (FT_CODE(Player_80036394(0)) == Ft_Kind_Seak) {
         temp_r31->x38 = 0x13;
     } else {
         temp_r31->x38 = 0x21;
@@ -1410,7 +1410,7 @@ static inline bool isSeakDefeated(int slot)
     if (Player_GetStocks(slot) <= 0 &&
         (fighter_gobj = Player_GetEntity(slot)) != NULL)
     {
-        if (ftLib_GetKind(fighter_gobj) == Ft_Kind_Seak) {
+        if (FT_CODE(ftLib_GetKind(fighter_gobj)) == Ft_Kind_Seak) {
             return true;
         }
         Player_SetStocks(slot, 1);

@@ -1,6 +1,10 @@
 #include "ftchangeparam.h"
 
 #include <melee/kind_table.h>
+#ifdef TARGET_PC
+#include <host.h>
+#include <stddef.h>
+#endif
 
 #include <placeholder.h>
 
@@ -152,6 +156,9 @@ void ftCo_800D0FA0(Fighter_GObj* gobj)
     Fighter* fp = GET_FIGHTER(gobj);
 
     fp->co_attrs = *fp->ft_data->x0;
+#ifdef TARGET_PC
+    host_registry_attrs(fp->kind, &fp->co_attrs);
+#endif
     {
         fp->x294_itPickup = *fp->ft_data->x40;
         fp->x2C4 = *fp->ft_data->x50;
@@ -173,6 +180,9 @@ void ftCo_800D105C(Fighter_GObj* fgp)
 
     fp = GET_FIGHTER(fgp);
     fp->co_attrs = *fp->ft_data->x0;
+#ifdef TARGET_PC
+    host_registry_attrs(fp->kind, &fp->co_attrs);
+#endif
     fp->x294_itPickup = *fp->ft_data->x40;
     fp->x2C4 = *fp->ft_data->x50;
 
@@ -250,3 +260,85 @@ void ftCo_800D105C(Fighter_GObj* fgp)
         }
     }
 }
+
+#ifdef TARGET_PC
+/* ftCo_DatAttrs by the names the game spells them, for a manifest fighter's
+ * "attributes" (host/registry.c) */
+#define F(n) { #n, (unsigned short) offsetof(ftCo_DatAttrs, n), 'f' }
+#define I(n) { #n, (unsigned short) offsetof(ftCo_DatAttrs, n), 'i' }
+#define B(n) { #n, (unsigned short) offsetof(ftCo_DatAttrs, n), 'b' }
+const KindField ftCo_AttrFields[] = {
+    F(walk_accel_mul),
+    F(walk_accel_base),
+    F(walk_max_vel),
+    F(slow_walk_max),
+    F(mid_walk_point),
+    F(fast_walk_min),
+    F(ground_friction),
+    F(dash_initial_velocity),
+    F(dash_accel_mul),
+    F(dash_accel_base),
+    F(dash_max_velocity),
+    F(run_animation_scaling),
+    F(max_run_brake_frames),
+    F(ground_max_horizontal_velocity),
+    F(jump_startup_time),
+    F(jump_h_initial_velocity),
+    F(jump_v_initial_velocity),
+    F(ground_to_air_jump_momentum_multiplier),
+    F(jump_h_max_velocity),
+    F(hop_v_initial_velocity),
+    F(air_jump_v_multiplier),
+    F(air_jump_h_multiplier),
+    I(max_jumps),
+    F(gravity),
+    F(terminal_velocity),
+    F(air_drift_stick_mul),
+    F(aerial_drift_base),
+    F(air_drift_max),
+    F(aerial_friction),
+    F(fast_fall_velocity),
+    F(air_max_horizontal_velocity),
+    F(jab_2_input_window),
+    F(jab_3_input_window),
+    F(standing_turn_frames),
+    F(weight),
+    F(model_scaling),
+    F(initial_shield_size),
+    F(shield_break_initial_velocity),
+    I(rapid_jab_window),
+    F(clank_animation_length),
+    I(hit_spark_variant),
+    F(ledge_jump_horizontal_velocity),
+    F(ledge_jump_vertical_velocity),
+    F(item_throw_velocity_multiplier),
+    F(heavy_throw_velocity_multiplier),
+    F(specials_ground_speed_retention),
+    F(kirby_b_star_damage),
+    F(normal_landing_lag),
+    F(landingairn_lag),
+    F(landingairf_lag),
+    F(landingairb_lag),
+    F(landingairhi_lag),
+    F(landingairlw_lag),
+    F(name_tag_height),
+    F(passivewall_vel_x),
+    F(wall_jump_horizontal_velocity),
+    F(wall_jump_vertical_velocity),
+    F(passiveceil_vel_x),
+    F(trophy_scale),
+    F(screw_attack_launch_velocity),
+    F(wall_jump_min_approach_speed),
+    F(damageice_ice_size),
+    F(damageicejump_vel_y),
+    F(damageicejump_vel_x_mult),
+    F(respawn_platform_scale),
+    F(warp_star_hitbox_scale),
+    I(camera_zoom_target_bone),
+    B(weight_independent_throws_mask),
+};
+const int ftCo_AttrFieldCount = (int) (sizeof ftCo_AttrFields / sizeof ftCo_AttrFields[0]);
+#undef F
+#undef I
+#undef B
+#endif

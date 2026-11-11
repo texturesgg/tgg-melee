@@ -59,6 +59,9 @@ typedef struct mod {
     const tgg_decl* live;
     uintptr_t base;
     bool loaded;
+    /* The manifest's "content": what the registries add (host/registry.c) */
+    tgg_mods_fighter* fighters;
+    int n_fighters;
 } mod;
 
 static mod* g_mods;
@@ -290,6 +293,9 @@ typedef struct {
     bool has_netplay; /* the removed field: refused */
     dep* deps;
     int n_deps;
+    tgg_mods_fighter* fighters;
+    int n_fighters;
+    char content_error[160]; /* why "content" can't be read, or "" */
 } manifest;
 
 /* Calls field(key) for each member of the object at j->p; field reads the
@@ -345,6 +351,101 @@ static int depends_field(json* j, const char* key, void* user)
     return json_string(j, d->range, sizeof d->range);
 }
 
+/* Calls element() for each value of the array at j->p */
+static int json_array(json* j, int (*element)(json* j, void* user), void* user)
+{
+    json_ws(j);
+    if (j->p >= j->end || *j->p != '[') {
+        return -1;
+    }
+    j->p++;
+    json_ws(j);
+    if (j->p < j->end && *j->p == ']') {
+        j->p++;
+        return 0;
+    }
+    for (;;) {
+        json_ws(j);
+        if (element(j, user) != 0) {
+            return -1;
+        }
+        json_ws(j);
+        if (j->p < j->end && *j->p == ',') {
+            j->p++;
+        } else if (j->p < j->end && *j->p == ']') {
+            j->p++;
+            return 0;
+        } else {
+            return -1;
+        }
+    }
+}
+
+static int json_number(json* j, double* out)
+{
+    char text[64];
+    size_t n = 0;
+    while (j->p < j->end && n + 1 < sizeof text &&
+           (strchr("+-.eE", *j->p) != NULL || (*j->p >= '0' && *j->p <= '9'))) {
+        text[n++] = *j->p++;
+    }
+    text[n] = '\0';
+    char* end;
+    *out = strtod(text, &end);
+    return n > 0 && *end == '\0' ? 0 : -1;
+}
+
+/* ---- Manifest content: what the registries add --------------------------- */
+
+static int attr_field(json* j, const char* key, void* user)
+{
+    tgg_mods_fighter* f = user;
+    if (f->n_attrs == TGG_FIGHTER_ATTRS_MAX || strlen(key) >= sizeof f->attrs[0].name) {
+        return -1;
+    }
+    tgg_mods_attr* a = &f->attrs[f->n_attrs++];
+    snprintf(a->name, sizeof a->name, "%s", key);
+    return json_number(j, &a->value);
+}
+
+static int fighter_field(json* j, const char* key, void* user)
+{
+    tgg_mods_fighter* f = user;
+    if (strcmp(key, "id") == 0) {
+        return json_string(j, f->id, sizeof f->id);
+    } else if (strcmp(key, "name") == 0) {
+        return json_string(j, f->name, sizeof f->name);
+    } else if (strcmp(key, "base") == 0) {
+        return json_string(j, f->base, sizeof f->base);
+    } else if (strcmp(key, "attributes") == 0) {
+        return json_object(j, attr_field, f);
+    }
+    return 1; /* art and the rest: read by later steps of the registries */
+}
+
+static int fighter_element(json* j, void* user)
+{
+    manifest* m = user;
+    m->fighters = xrealloc(m->fighters, (size_t) (m->n_fighters + 1) * sizeof *m->fighters);
+    tgg_mods_fighter* f = &m->fighters[m->n_fighters++];
+    memset(f, 0, sizeof *f);
+    if (json_object(j, fighter_field, f) != 0) {
+        snprintf(m->content_error, sizeof m->content_error,
+                 "fighter %d in its \"content\" can't be read (an attribute that isn't a number, or more than %d?)",
+                 m->n_fighters, TGG_FIGHTER_ATTRS_MAX);
+        return -1;
+    }
+    return 0;
+}
+
+static int content_field(json* j, const char* key, void* user)
+{
+    if (strcmp(key, "fighters") == 0) {
+        return json_array(j, fighter_element, user);
+    }
+    return 1;
+}
+
 static int manifest_field(json* j, const char* key, void* user)
 {
     manifest* m = user;
@@ -352,6 +453,8 @@ static int manifest_field(json* j, const char* key, void* user)
     size_t cap = 0;
     if (strcmp(key, "depends") == 0) {
         return json_object(j, depends_field, m);
+    } else if (strcmp(key, "content") == 0) {
+        return json_object(j, content_field, m);
     } else if (strcmp(key, "api") == 0) {
         field = m->api, cap = sizeof m->api;
     } else if (strcmp(key, "id") == 0) {
@@ -781,9 +884,15 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     json j = {(const char*) text, (const char*) text + size};
     const int parsed = json_object(&j, manifest_field, &mf);
     free(text);
+    m->fighters = mf.fighters;
+    m->n_fighters = mf.n_fighters;
     m->deps = mf.deps;
     m->n_deps = mf.n_deps;
     if (parsed != 0) {
+        if (mf.content_error[0] != '\0') {
+            refuse_at(m, DOC_MANIFEST, "%s", mf.content_error);
+            return true;
+        }
         refuse_at(m, DOC_MANIFEST, "its manifest.json is not valid JSON");
         return true;
     }
@@ -818,6 +927,19 @@ static bool open_mod(const char* dir, const char* name, mod* m)
                 m->deps[i].range);
             return true;
         }
+    }
+
+    /* Added fighters are gameplay content: the mod counts, whatever else it has */
+    for (int i = 0; i < m->n_fighters; i++) {
+        const tgg_mods_fighter* f = &m->fighters[i];
+        if (!valid_id(f->id) || f->base[0] == '\0') {
+            refuse_at(m, DOC_MANIFEST, "fighter %d in its \"content\" needs an \"id\" (a-z, 0-9, '.', '-', '_') "
+                      "and a \"base\" (\"melee/mario\", say)", i + 1);
+            return true;
+        }
+    }
+    if (m->n_fighters > 0) {
+        count(m, "adds fighters");
     }
 
     /* The library: the entry the manifest names, else mod.so (mod.dll on Windows) if there is
@@ -961,6 +1083,22 @@ int tgg_mods_counted(int i)
 int tgg_mods_has_code(int i)
 {
     return g_mods[i].lib != NULL;
+}
+
+int tgg_mods_fighters(int i, const tgg_mods_fighter** fighters)
+{
+    *fighters = g_mods[i].fighters;
+    return g_mods[i].n_fighters;
+}
+
+int tgg_mods_depends_on(int i, const char* id)
+{
+    for (int k = 0; k < g_mods[i].n_deps; k++) {
+        if (strcmp(g_mods[i].deps[k].id, id) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* ---- Load order ------------------------------------------------------------ */
@@ -1146,6 +1284,9 @@ static const void* live_export(const mod* m, const char* name)
 
 static bool load_one(mod* m)
 {
+    if (m->refused != NULL) {
+        return false; /* after the load order: the registries refused it */
+    }
     for (int k = 0; k < m->n_deps; k++) {
         const mod* d = find_mod(m->deps[k].id, strlen(m->deps[k].id));
         if (!d->loaded) {

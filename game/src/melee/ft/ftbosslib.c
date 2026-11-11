@@ -224,7 +224,7 @@ HSD_GObj* ftBossLib_GetFighterGObj(FighterKind kind)
 
     for (cur = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; cur; cur = cur->next)
     {
-        if (kind == ftLib_GetKind(cur)) {
+        if (kind == FT_CODE(ftLib_GetKind(cur))) {
             return cur;
         }
     }

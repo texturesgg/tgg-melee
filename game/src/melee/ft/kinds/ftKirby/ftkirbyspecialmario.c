@@ -184,7 +184,7 @@ void ftKb_SpecialNLg_800F951C(Fighter_GObj* gobj)
     motion_id = 0x190;
     anim_frame = fp->cur_anim_frame;
 
-    if (fp2->u.kb.hat.kind != 0) {
+    if (FT_CODE(fp2->u.kb.hat.kind) != Ft_Kind_Mario) {
         motion_id = 0x201;
     }
 
@@ -206,7 +206,7 @@ void ftKb_SpecialNLg_800F9598(Fighter_GObj* gobj)
     motion_id = 0x18F;
     anim_frame = fp->cur_anim_frame;
 
-    if (fp2->u.kb.hat.kind != 0) {
+    if (FT_CODE(fp2->u.kb.hat.kind) != Ft_Kind_Mario) {
         motion_id = 0x200;
     }
 

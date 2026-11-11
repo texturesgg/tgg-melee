@@ -961,7 +961,7 @@ const char* gm_80160A60(int arg0)
     if (Player_GetPlayerSlotType(arg0) != Gm_PKind_NA) {
         ckind = Player_GetPlayerCharacter(arg0);
         if (ckind == CKind_Zelda || ckind == CKind_Seak) {
-            if (Player_80036394(arg0) == Ft_Kind_Seak) {
+            if (FT_CODE(Player_80036394(arg0)) == Ft_Kind_Seak) {
                 if (lbLang_IsSavedLanguageUS()) {
                     return lbl_803D4FDC[CKind_Seak];
                 } else {

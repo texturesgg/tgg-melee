@@ -25,6 +25,29 @@
     int name##_count = (n);                                                    \
     type name##_vanilla[n]
 #define KIND_TABLE_COUNT(name) (name##_count)
+
+/* A table as the registries see it (host/registry.c): they point `*table` at
+ * a longer copy and set `*count`. A written table is one the game writes while
+ * it runs, so its copy is simulation state. */
+typedef struct KindTable {
+    const char* name;
+    void** table;
+    void* vanilla;
+    int* count;
+    unsigned row;
+    unsigned char written;
+} KindTable;
+#define KIND_TABLE_INFO(name, written)                                         \
+    { #name, (void**) &name, name##_vanilla, &name##_count,                    \
+      (unsigned) sizeof(name##_vanilla[0]), written }
+
+/* A field of a record by its name in the game's headers (a manifest
+ * fighter's "attributes"): f float, i int, b byte */
+typedef struct KindField {
+    const char* name;
+    unsigned short offset;
+    char type;
+} KindField;
 #else
 #define KIND_TABLE_EXTERN(type, name, n) extern type name[n]
 #define KIND_TABLE(type, name, n) type name[n]
@@ -39,13 +62,10 @@
  * port fills ftKind_codes); a kind out of range, like none, is itself.
  */
 #ifdef TARGET_PC
-extern int ftKind_count;
-extern const unsigned char* ftKind_codes;
-static inline int ftKind_Code(int kind)
-{
-    return (unsigned) kind < (unsigned) ftKind_count ? ftKind_codes[kind] : kind;
-}
-#define FT_KIND_COUNT ftKind_count
+/* Functions (ftdata.c), so mods reach them as they reach any game function */
+int ftKind_Count(void);
+int ftKind_Code(int kind);
+#define FT_KIND_COUNT ftKind_Count()
 #define FT_CODE(kind) ftKind_Code(kind)
 #else
 #define FT_KIND_COUNT Ft_Kind_Max

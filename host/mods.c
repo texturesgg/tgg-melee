@@ -808,7 +808,9 @@ void host_mods_load(const TggConvert* ctx)
      * load and the hooks go in */
     tgg_mods_resolve();
     tgg_mods_allow_skip(host_synctest_enabled());
+    host_registry_resolve();
     tgg_mods_load();
+    host_registry_build();
 
     /* Only accepted mods' files are served, and the later mod in load
      * order wins a path */

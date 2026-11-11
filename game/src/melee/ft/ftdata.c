@@ -2,6 +2,7 @@
 
 #ifdef TARGET_PC
 #include <host.h>
+#include <string.h>
 // The costume file a mod names in its place (the costume_file event)
 #define FT_COSTUME_FILE(kind, costume, name) host_costume_file(kind, costume, name)
 #else
@@ -1907,7 +1908,7 @@ struct ftData_80085FD4_ret* ftData_80085FD4(Fighter* fp, int msid)
         Player_GetPlayerSlotType(fp->player_idx) != Gm_PKind_Demo &&
         fp->x24[msid].x14 == 0)
     {
-        return (struct ftData_80085FD4_ret*) &gFtDataList[Ft_Kind_Popo]
+        return (struct ftData_80085FD4_ret*) &FT_DATA(Ft_Kind_Popo)
             ->xC[msid];
     }
     return (struct ftData_80085FD4_ret*) &fp->x24[msid];
@@ -1928,7 +1929,8 @@ Fighter* ftData_80086060(Fighter* fp)
 
 #ifdef TARGET_PC
 /* Fighter kinds (kind_table.h): how many, and the vanilla fighter each behaves
- * as; with no added fighters, every vanilla kind is itself */
+ * as; with no added fighters, every vanilla kind is itself. The registries
+ * (host/registry.c) set both before the first scene. */
 int ftKind_count = Ft_Kind_Max;
 static const unsigned char ftKind_codes_vanilla[Ft_Kind_Max] = {
     0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
@@ -1936,83 +1938,106 @@ static const unsigned char ftKind_codes_vanilla[Ft_Kind_Max] = {
     0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20,
 };
 const unsigned char* ftKind_codes = ftKind_codes_vanilla;
-#endif
 
-#ifdef TARGET_PC
-/* The registries' self-check (host/registry.c): with no mods, each table above
- * is the game's own array at its own length. Returns how many aren't, after
- * naming each through `bad`. */
-int ftData_KindTablesCheck(void (*bad)(const char* table))
+int ftKind_Count(void)
 {
-    int failed = 0;
-#define CHECK_TABLE(name)                                                      \
-    if (name != name##_vanilla || name##_count != Ft_Kind_Max) {               \
-        bad(#name);                                                            \
-        failed++;                                                              \
+    return ftKind_count;
+}
+
+int ftKind_Code(int kind)
+{
+    return (unsigned) kind < (unsigned) ftKind_count ? ftKind_codes[kind] : kind;
+}
+
+static int ftData_UnkIntBoolFunc0_events_count = Ft_Kind_Max;
+static int ftData_UnkIntBoolFunc0_getters_count = Ft_Kind_Max;
+
+/* Every table above with a row per fighter kind, for the registries: they
+ * lengthen each one, and the self-check finds each the game's own */
+static const KindTable ftData_kind_tables[] = {
+    KIND_TABLE_INFO(gFtDataList, 1),
+    KIND_TABLE_INFO(ft_8045996C, 1),
+    KIND_TABLE_INFO(CostumeListsForeachCharacter, 1),
+    KIND_TABLE_INFO(ftData_Table_Unk0, 1),
+    KIND_TABLE_INFO(ftData_Table_Unk1, 0),
+    KIND_TABLE_INFO(ftData_OnLoad, 0),
+    KIND_TABLE_INFO(ftData_OnDeath, 0),
+    KIND_TABLE_INFO(ftData_OnUserDataRemove, 0),
+    KIND_TABLE_INFO(ftData_CharacterStateTables, 0),
+    KIND_TABLE_INFO(ftData_UnkMotionStates0, 0),
+    KIND_TABLE_INFO(ftData_SpecialS, 0),
+    KIND_TABLE_INFO(ftData_SpecialAirHi, 0),
+    KIND_TABLE_INFO(ftData_SpecialAirLw, 0),
+    KIND_TABLE_INFO(ftData_SpecialAirS, 0),
+    KIND_TABLE_INFO(ftData_SpecialAirN, 0),
+    KIND_TABLE_INFO(ftData_SpecialN, 0),
+    KIND_TABLE_INFO(ftData_SpecialLw, 0),
+    KIND_TABLE_INFO(ftData_SpecialHi, 0),
+    KIND_TABLE_INFO(ftData_OnAbsorb, 0),
+    KIND_TABLE_INFO(ftData_OnItemPickupExt, 0),
+    KIND_TABLE_INFO(ftData_OnItemInvisible, 0),
+    KIND_TABLE_INFO(ftData_OnItemVisible, 0),
+    KIND_TABLE_INFO(ftData_OnItemDropExt, 0),
+    KIND_TABLE_INFO(ftData_OnItemPickup, 0),
+    KIND_TABLE_INFO(ftData_OnItemDrop, 0),
+    KIND_TABLE_INFO(ftData_UnkMotionStates1, 0),
+    KIND_TABLE_INFO(ftData_UnkMotionStates2, 0),
+    KIND_TABLE_INFO(ftData_OnKnockbackEnter, 0),
+    KIND_TABLE_INFO(ftData_OnKnockbackExit, 0),
+    KIND_TABLE_INFO(ftData_UnkMotionStates3, 0),
+    KIND_TABLE_INFO(ftData_UnkMotionStates4, 0),
+    KIND_TABLE_INFO(ftKindCalcIndiviParamTable, 0),
+    KIND_TABLE_INFO(ftData_803C1F40, 0),
+    KIND_TABLE_INFO(ftData_UnkMotionStates5, 0),
+    KIND_TABLE_INFO(ftData_UnkMtxFunc0, 0),
+    KIND_TABLE_INFO(ftData_UnkCallbackPairs0, 0),
+    KIND_TABLE_INFO(ftData_803C2360, 0),
+    KIND_TABLE_INFO(ftData_803C23E4, 0),
+    KIND_TABLE_INFO(ftData_803C2468, 0),
+    KIND_TABLE_INFO(ftData_803C24EC, 0),
+    KIND_TABLE_INFO(ftData_UnkDemoCallbacks0, 0),
+    KIND_TABLE_INFO(ftData_UnkIntPairs, 1),
+    KIND_TABLE_INFO(ftData_UnkBytePerCharacter, 0),
+    { "ftData_UnkIntBoolFunc0.model_events", (void**) &ftData_UnkIntBoolFunc0.model_events,
+      ftData_UnkIntBoolFunc0_events_vanilla, &ftData_UnkIntBoolFunc0_events_count,
+      (unsigned) sizeof(ftData_UnkIntBoolFunc0_events_vanilla[0]), 0 },
+    { "ftData_UnkIntBoolFunc0.getter", (void**) &ftData_UnkIntBoolFunc0.getter,
+      ftData_UnkIntBoolFunc0_getters_vanilla, &ftData_UnkIntBoolFunc0_getters_count,
+      (unsigned) sizeof(ftData_UnkIntBoolFunc0_getters_vanilla[0]), 0 },
+};
+
+const KindTable* ftData_KindTables(int* n)
+{
+    *n = (int) (sizeof ftData_kind_tables / sizeof ftData_kind_tables[0]);
+    return ftData_kind_tables;
+}
+
+/* After the registries copied an added kind's rows from its base: what a row
+ * points at that the game writes gets a copy of its own. A costume list holds
+ * the loaded costume archives, so each kind has its own (`alloc` gives
+ * simulation state). */
+void ftData_KindAdded(int kind, void* (*alloc)(size_t))
+{
+    struct UnkCostumeList* list = &CostumeListsForeachCharacter[kind];
+    const size_t bytes = list->numCostumes * sizeof(list->costume_list[0]);
+    UnkCostumeStruct* own = alloc(bytes);
+    memcpy(own, list->costume_list, bytes);
+    list->costume_list = own;
+}
+
+/* gFtDataList[kind] for code that names a fighter instead of asking one for
+ * its data (Yoshi's eggs, Kirby's star): that fighter's data if it's loaded,
+ * else that of an added fighter that behaves as it */
+ftData* ftData_Loaded(FighterKind kind)
+{
+    if (gFtDataList[kind] != NULL) {
+        return gFtDataList[kind];
     }
-    CHECK_TABLE(gFtDataList)
-    CHECK_TABLE(ft_8045996C)
-    CHECK_TABLE(CostumeListsForeachCharacter)
-    CHECK_TABLE(ftData_Table_Unk0)
-    CHECK_TABLE(ftData_Table_Unk1)
-    CHECK_TABLE(ftData_OnLoad)
-    CHECK_TABLE(ftData_OnDeath)
-    CHECK_TABLE(ftData_OnUserDataRemove)
-    CHECK_TABLE(ftData_CharacterStateTables)
-    CHECK_TABLE(ftData_UnkMotionStates0)
-    CHECK_TABLE(ftData_SpecialS)
-    CHECK_TABLE(ftData_SpecialAirHi)
-    CHECK_TABLE(ftData_SpecialAirLw)
-    CHECK_TABLE(ftData_SpecialAirS)
-    CHECK_TABLE(ftData_SpecialAirN)
-    CHECK_TABLE(ftData_SpecialN)
-    CHECK_TABLE(ftData_SpecialLw)
-    CHECK_TABLE(ftData_SpecialHi)
-    CHECK_TABLE(ftData_OnAbsorb)
-    CHECK_TABLE(ftData_OnItemPickupExt)
-    CHECK_TABLE(ftData_OnItemInvisible)
-    CHECK_TABLE(ftData_OnItemVisible)
-    CHECK_TABLE(ftData_OnItemDropExt)
-    CHECK_TABLE(ftData_OnItemPickup)
-    CHECK_TABLE(ftData_OnItemDrop)
-    CHECK_TABLE(ftData_UnkMotionStates1)
-    CHECK_TABLE(ftData_UnkMotionStates2)
-    CHECK_TABLE(ftData_OnKnockbackEnter)
-    CHECK_TABLE(ftData_OnKnockbackExit)
-    CHECK_TABLE(ftData_UnkMotionStates3)
-    CHECK_TABLE(ftData_UnkMotionStates4)
-    CHECK_TABLE(ftKindCalcIndiviParamTable)
-    CHECK_TABLE(ftData_803C1F40)
-    CHECK_TABLE(ftData_UnkMotionStates5)
-    CHECK_TABLE(ftData_UnkMtxFunc0)
-    CHECK_TABLE(ftData_UnkCallbackPairs0)
-    CHECK_TABLE(ftData_803C2360)
-    CHECK_TABLE(ftData_803C23E4)
-    CHECK_TABLE(ftData_803C2468)
-    CHECK_TABLE(ftData_803C24EC)
-    CHECK_TABLE(ftData_UnkDemoCallbacks0)
-    CHECK_TABLE(ftData_UnkIntPairs)
-    CHECK_TABLE(ftData_UnkBytePerCharacter)
-    if (ftKind_count != Ft_Kind_Max) {
-        bad("ftKind_count");
-        failed++;
-    }
-    for (int k = 0; k < Ft_Kind_Max; k++) {
-        if (FT_CODE(k) != k) {
-            bad("ftKind_codes (a vanilla kind isn't itself)");
-            failed++;
-            break;
+    for (int k = Ft_Kind_Max + 1; k < ftKind_count; k++) {
+        if (ftKind_codes[k] == kind && gFtDataList[k] != NULL) {
+            return gFtDataList[k];
         }
     }
-    if (ftData_UnkIntBoolFunc0.model_events != ftData_UnkIntBoolFunc0_events_vanilla) {
-        bad("ftData_UnkIntBoolFunc0.model_events");
-        failed++;
-    }
-    if (ftData_UnkIntBoolFunc0.getter != ftData_UnkIntBoolFunc0_getters_vanilla) {
-        bad("ftData_UnkIntBoolFunc0.getter");
-        failed++;
-    }
-#undef CHECK_TABLE
-    return failed;
+    return gFtDataList[kind];
 }
 #endif

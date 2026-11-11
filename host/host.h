@@ -534,6 +534,15 @@ void host_quit(void);
 /* registry.c: `--registry-check`, 0 when the registries read the game's own
  * tables and counts */
 int host_registry_check(void);
+/* registry.c: mods' added fighters numbered and their bases checked, after the
+ * load order and before mod code loads (a mod whose fighters don't make sense
+ * is refused); then the longer tables, before the first scene */
+void host_registry_resolve(void);
+void host_registry_build(void);
+/* An added fighter's attributes over its copy of its base's (ftCo_DatAttrs) */
+void host_registry_attrs(int kind, void* attrs);
+/* TGG_CLONE_SWAP: the fighter kind a player gets instead of `kind` */
+int host_registry_swap(int slot, int kind);
 
 /* net.c */
 /* Closes every socket mods opened (tgg/net.h). */

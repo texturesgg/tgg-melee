@@ -4153,20 +4153,18 @@ void ftKb_SpecialN_800F1F1C(Fighter_GObj* gobj, Vec3* pos)
 }
 
 #ifdef TARGET_PC
-/* The registries' self-check (host/registry.c): with no mods, Kirby's tables
- * with a row per fighter kind are the game's own arrays at their own length */
-int ftKb_KindTablesCheck(void (*bad)(const char* table))
+/* Kirby's tables with a row per fighter kind, for the registries
+ * (host/registry.c). He only ever copies a vanilla fighter (ftCo_800BD9E0), so
+ * the added rows are never read. */
+static const KindTable ftKb_kind_tables[] = {
+    KIND_TABLE_INFO(ftKb_Init_803CA9D0, 0),
+    KIND_TABLE_INFO(ftKb_Init_803CB46C, 0),
+    KIND_TABLE_INFO(ftKb_Init_803C9FC8, 0),
+};
+
+const KindTable* ftKb_KindTables(int* n)
 {
-    int failed = 0;
-#define CHECK_TABLE(name)                                                      \
-    if (name != name##_vanilla || name##_count != Ft_Kind_Max) {               \
-        bad(#name);                                                            \
-        failed++;                                                              \
-    }
-    CHECK_TABLE(ftKb_Init_803CA9D0)
-    CHECK_TABLE(ftKb_Init_803CB46C)
-    CHECK_TABLE(ftKb_Init_803C9FC8)
-#undef CHECK_TABLE
-    return failed;
+    *n = (int) (sizeof ftKb_kind_tables / sizeof ftKb_kind_tables[0]);
+    return ftKb_kind_tables;
 }
 #endif

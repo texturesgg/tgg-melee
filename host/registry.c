@@ -2,30 +2,358 @@
 /*
  * The fighter and stage registries (tgg-melee-goals/registries-plan.md).
  *
+ * Vanilla stays in the game's own tables. Mods add fighters after it, numbered
+ * from 0x22 in load order (0x21 stays "none"), and each added fighter has a
+ * base: its rows in every per-fighter table start as a copy of its base's, and
+ * FT_CODE (kind_table.h) answers "who does this behave as" with the vanilla
+ * fighter at the bottom of its chain of bases.
+ *
+ *   host_registry_resolve  after the load order, before any mod code loads:
+ *                          numbers, bases and attributes, refusing a mod
+ *                          whose fighters don't make sense
+ *   host_registry_build    before the first scene: the longer tables, each
+ *                          added row its base's, then frozen
+ *
+ * With no added fighters nothing is built: the game reads its own tables.
+ *
  * The self-check, `tgg-melee --registry-check` (a ctest): with no mods, every
  * table the registries can lengthen still points at the game's own array,
- * every count is the game's, and every "who does this behave as" lookup is
- * the identity. It grows with each table converted.
+ * every count is the game's, and every FT_CODE is the identity.
  */
+#include <melee/ft/forward.h>
+#include <melee/kind_table.h>
+
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "host.h"
+#include "tgg_mods.h"
 
-/* ftdata.c: the fighter tables (KIND_TABLE) */
-int ftData_KindTablesCheck(void (*bad)(const char* table));
-/* ftkirby.c: Kirby's */
-int ftKb_KindTablesCheck(void (*bad)(const char* table));
+/* ftdata.c, ftkirby.c, ftchangeparam.c */
+const KindTable* ftData_KindTables(int* n);
+const KindTable* ftKb_KindTables(int* n);
+void ftData_KindAdded(int kind, void* (*alloc)(size_t));
+extern const KindField ftCo_AttrFields[];
+extern const int ftCo_AttrFieldCount;
+extern int ftKind_count;
+extern const unsigned char* ftKind_codes;
 
-static void bad_table(const char* table)
+/* Vanilla fighters by kind, as content ids: "melee/<name>" */
+static const char* const vanilla_names[Ft_Kind_Max] = {
+    "mario",      "fox",          "captain-falcon",  "donkey-kong",    "kirby",
+    "bowser",     "link",         "sheik",           "ness",           "peach",
+    "popo",       "nana",         "pikachu",         "samus",          "yoshi",
+    "jigglypuff", "mewtwo",       "luigi",           "marth",          "zelda",
+    "young-link", "dr-mario",     "falco",           "pichu",          "game-and-watch",
+    "ganondorf",  "roy",          "master-hand",     "crazy-hand",     "wireframe-male",
+    "wireframe-female", "giga-bowser", "sandbag",
+};
+
+/* Fighter kinds are an s8 where the game makes a fighter (plAllocInfo) */
+#define ADDED_MAX (127 - (Ft_Kind_Max + 1))
+
+typedef struct Added {
+    char id[200]; /* "<mod id>/<fighter id>" */
+    int mod;
+    const tgg_mods_fighter* rec;
+    int base;     /* a fighter kind, vanilla or added */
+    int code;     /* the vanilla fighter at the bottom of the chain */
+    /* The record's attributes, resolved: ftCo_AttrFields index and value */
+    int field[TGG_FIGHTER_ATTRS_MAX];
+} Added;
+
+static Added added[ADDED_MAX];
+static int n_added;
+static int built;
+
+static int kind_of_added(int i)
 {
-    printf("registry check: %s isn't the game's own table at its own length\n", table);
+    return Ft_Kind_Max + 1 + i;
+}
+
+/* The kind a content id names, or -1 */
+static int find_fighter(const char* id)
+{
+    if (strncmp(id, "melee/", 6) == 0) {
+        for (int k = 0; k < Ft_Kind_Max; k++) {
+            if (strcmp(id + 6, vanilla_names[k]) == 0) {
+                return k;
+            }
+        }
+        return -1;
+    }
+    for (int i = 0; i < n_added; i++) {
+        if (strcmp(added[i].id, id) == 0) {
+            return kind_of_added(i);
+        }
+    }
+    return -1;
+}
+
+static int find_field(const char* name)
+{
+    for (int f = 0; f < ftCo_AttrFieldCount; f++) {
+        if (strcmp(ftCo_AttrFields[f].name, name) == 0) {
+            return f;
+        }
+    }
+    return -1;
+}
+
+/* Why the mod's fighters can't be added, or NULL; each one that can is */
+static const char* add_mod_fighters(int mod, char* why, size_t cap)
+{
+    const tgg_mods_fighter* recs;
+    const int n = tgg_mods_fighters(mod, &recs);
+    const char* mod_id = tgg_mods_id(mod);
+    const int first = n_added;
+    for (int r = 0; r < n; r++) {
+        const tgg_mods_fighter* f = &recs[r];
+        if (n_added == ADDED_MAX) {
+            snprintf(why, cap, "it adds a fighter past the %d the game has room for", ADDED_MAX);
+            break;
+        }
+        Added* a = &added[n_added];
+        memset(a, 0, sizeof *a);
+        snprintf(a->id, sizeof a->id, "%s/%s", mod_id, f->id);
+        if (find_fighter(a->id) >= 0) {
+            snprintf(why, cap, "it adds the fighter %s twice", a->id);
+            break;
+        }
+        /* A base is vanilla, this mod's own (declared earlier), or one in a
+         * mod it depends on */
+        const char* slash = strchr(f->base, '/');
+        const size_t owner = slash != NULL ? (size_t) (slash - f->base) : 0;
+        if (slash != NULL && strncmp(f->base, "melee/", 6) != 0 &&
+            !(strlen(mod_id) == owner && strncmp(f->base, mod_id, owner) == 0))
+        {
+            char owner_id[132];
+            snprintf(owner_id, sizeof owner_id, "%.*s", (int) owner, f->base);
+            if (!tgg_mods_depends_on(mod, owner_id)) {
+                snprintf(why, cap, "%s's base %s is in %s, which it doesn't depend on", a->id,
+                         f->base, owner_id);
+                break;
+            }
+        }
+        a->base = find_fighter(f->base);
+        if (a->base < 0) {
+            snprintf(why, cap, "%s's base %s isn't a fighter (\"melee/mario\", say, or one added "
+                     "before it)", a->id, f->base);
+            break;
+        }
+        a->code = a->base < Ft_Kind_Max ? a->base : added[a->base - Ft_Kind_Max - 1].code;
+        for (int i = 0; i < f->n_attrs; i++) {
+            a->field[i] = find_field(f->attrs[i].name);
+            if (a->field[i] < 0) {
+                snprintf(why, cap, "%s's attribute %s isn't a field of ftCo_DatAttrs", a->id,
+                         f->attrs[i].name);
+                break;
+            }
+        }
+        if (why[0] != '\0') {
+            break;
+        }
+        a->mod = mod;
+        a->rec = f;
+        n_added++;
+    }
+    if (why[0] != '\0') {
+        n_added = first; /* none of the mod's */
+        return why;
+    }
+    return NULL;
+}
+
+void host_registry_resolve(void)
+{
+    const int* order;
+    const int n = tgg_mods_order(&order);
+    for (int i = 0; i < n; i++) {
+        char why[300] = "";
+        if (add_mod_fighters(order[i], why, sizeof why) != NULL) {
+            tgg_mods_refuse(order[i], why);
+        }
+    }
+}
+
+/* ---- Building the tables ---------------------------------------------------- */
+
+/* The tables the game writes while it runs are simulation state: they're
+ * built in one block, registered with the state saver */
+static unsigned char* written_block;
+static size_t written_used, written_cap;
+
+static void* alloc_written(size_t n)
+{
+    n = (n + 15) & ~(size_t) 15;
+    if (written_used + n > written_cap) {
+        fprintf(stderr, "registry: the written tables outgrew their block\n");
+        abort();
+    }
+    void* p = written_block + written_used;
+    written_used += n;
+    return p;
+}
+
+static void* alloc_constant(size_t n)
+{
+    void* p = calloc(1, n);
+    if (p == NULL) {
+        abort();
+    }
+    return p;
+}
+
+static void grow(const KindTable* t, int count, const unsigned char* codes)
+{
+    unsigned char* rows = t->written ? alloc_written((size_t) count * t->row)
+                                     : alloc_constant((size_t) count * t->row);
+    memset(rows, 0, (size_t) count * t->row);
+    /* Vanilla rows as they are, "none" empty, each added row its base's (whose
+     * own row is already its base's, down to vanilla) */
+    memcpy(rows, t->vanilla, (size_t) Ft_Kind_Max * t->row);
+    for (int k = Ft_Kind_Max + 1; k < count; k++) {
+        memcpy(rows + (size_t) k * t->row, (const unsigned char*) t->vanilla + (size_t) codes[k] * t->row,
+               t->row);
+    }
+    *t->table = rows;
+    *t->count = count;
+}
+
+void host_registry_build(void)
+{
+    if (n_added == 0 || built) {
+        return;
+    }
+    built = 1;
+    const int count = Ft_Kind_Max + 1 + n_added;
+    unsigned char* codes = alloc_constant((size_t) count);
+    for (int k = 0; k < Ft_Kind_Max; k++) {
+        codes[k] = (unsigned char) k;
+    }
+    codes[Ft_Kind_Max] = Ft_Kind_Max;
+    for (int i = 0; i < n_added; i++) {
+        codes[kind_of_added(i)] = (unsigned char) added[i].code;
+    }
+
+    int n_data, n_kirby;
+    const KindTable* data = ftData_KindTables(&n_data);
+    const KindTable* kirby = ftKb_KindTables(&n_kirby);
+    written_cap = 0;
+    for (int i = 0; i < n_data; i++) {
+        if (data[i].written) {
+            written_cap += ((size_t) count * data[i].row + 15) & ~(size_t) 15;
+        }
+    }
+    /* Each added fighter's own costume list (ftData_KindAdded) */
+    written_cap += (size_t) n_added * 1024;
+    written_block = alloc_constant(written_cap);
+    for (int i = 0; i < n_data; i++) {
+        grow(&data[i], count, codes);
+    }
+    for (int i = 0; i < n_kirby; i++) {
+        grow(&kirby[i], count, codes);
+    }
+    for (int i = 0; i < n_added; i++) {
+        ftData_KindAdded(kind_of_added(i), alloc_written);
+    }
+    host_state_add_extra(written_block, written_cap);
+    ftKind_codes = codes;
+    ftKind_count = count;
+    for (int i = 0; i < n_added; i++) {
+        printf("registry: fighter %s is %#x, behaving as melee/%s\n", added[i].id, kind_of_added(i),
+               vanilla_names[added[i].code]);
+    }
+}
+
+/* A fighter's own copy of its attributes, just copied from its data: an added
+ * fighter's bases' attributes, then its own */
+static void apply_attrs(int kind, unsigned char* attrs)
+{
+    if (kind <= Ft_Kind_Max || kind > Ft_Kind_Max + n_added) {
+        return;
+    }
+    const Added* a = &added[kind - Ft_Kind_Max - 1];
+    apply_attrs(a->base, attrs);
+    for (int i = 0; i < a->rec->n_attrs; i++) {
+        const KindField* f = &ftCo_AttrFields[a->field[i]];
+        const double v = a->rec->attrs[i].value;
+        if (f->type == 'f') {
+            float x = (float) v;
+            memcpy(attrs + f->offset, &x, sizeof x);
+        } else if (f->type == 'i') {
+            int x = (int) v;
+            memcpy(attrs + f->offset, &x, sizeof x);
+        } else {
+            attrs[f->offset] = (unsigned char) v;
+        }
+    }
+}
+
+void host_registry_attrs(int kind, void* attrs)
+{
+    apply_attrs(kind, attrs);
+}
+
+/* TGG_CLONE_SWAP=<slot>[,<slot>...]: each listed player's fighter is the
+ * first added fighter that behaves as it, if there is one. For checks: the
+ * null clone on the replay corpus, a clone in synctest. */
+int host_registry_swap(int slot, int kind)
+{
+    static int slots = -1;
+    if (slots < 0) {
+        slots = 0;
+        const char* env = getenv("TGG_CLONE_SWAP");
+        for (const char* p = env; p != NULL && *p != '\0'; p++) {
+            if (*p >= '0' && *p <= '5') {
+                slots |= 1 << (*p - '0');
+            }
+        }
+    }
+    if (kind < 0 || kind >= Ft_Kind_Max || !(slots & (1 << slot))) {
+        return kind;
+    }
+    for (int i = 0; i < n_added; i++) {
+        if (added[i].code == kind) {
+            printf("registry: player %d plays %s for melee/%s\n", slot + 1, added[i].id, vanilla_names[kind]);
+            return kind_of_added(i);
+        }
+    }
+    return kind;
+}
+
+/* ---- The self-check --------------------------------------------------------- */
+
+static int check_tables(const KindTable* t, int n)
+{
+    int failed = 0;
+    for (int i = 0; i < n; i++) {
+        if (*t[i].table != t[i].vanilla || *t[i].count != Ft_Kind_Max) {
+            printf("registry check: %s isn't the game's own table at its own length\n", t[i].name);
+            failed++;
+        }
+    }
+    return failed;
 }
 
 int host_registry_check(void)
 {
-    int failed = 0;
-    failed += ftData_KindTablesCheck(bad_table);
-    failed += ftKb_KindTablesCheck(bad_table);
+    int n, failed = 0;
+    const KindTable* t = ftData_KindTables(&n);
+    failed += check_tables(t, n);
+    t = ftKb_KindTables(&n);
+    failed += check_tables(t, n);
+    if (ftKind_count != Ft_Kind_Max) {
+        printf("registry check: ftKind_count is %d\n", ftKind_count);
+        failed++;
+    }
+    for (int k = 0; k < Ft_Kind_Max; k++) {
+        if (FT_CODE(k) != k) {
+            printf("registry check: FT_CODE(%#x) is %#x\n", k, FT_CODE(k));
+            failed++;
+        }
+    }
     if (failed == 0) {
         printf("registry check: the game's own tables, counts and codes\n");
     }

@@ -1,6 +1,9 @@
 #include "fighter.h"
 
 #include <math.h>
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
 #include <placeholder.h>
 
 #include "ft_07C1.h"
@@ -212,6 +215,26 @@ void Fighter_LoadCommonData(void)
     Fighter_804D6504 = data->x50;
     gCrowdConfig = data->crowd_config;
     Fighter_804D64FC = data->x58;
+#ifdef TARGET_PC
+    /* PlCo.dat's two tables with a row per fighter kind, and one more (0x21:
+     * the skeleton some thrown animations use): with added fighters the game
+     * reads longer copies, each added row its base's */
+    if (FT_KIND_COUNT > Ft_Kind_Max) {
+        static FighterPartsTable** parts;
+        static struct Fighter_804D6540_t** x14;
+        if (parts == NULL) {
+            parts = calloc((size_t) FT_KIND_COUNT, sizeof *parts);
+            x14 = calloc((size_t) FT_KIND_COUNT, sizeof *x14);
+        }
+        for (int k = 0; k < FT_KIND_COUNT; k++) {
+            const int from = k <= Ft_Kind_Max ? k : FT_CODE(k);
+            parts[k] = ftPartsTable[from];
+            x14[k] = Fighter_804D6540[from];
+        }
+        ftPartsTable = parts;
+        Fighter_804D6540 = x14;
+    }
+#endif
 }
 
 void Fighter_UpdateModelScale(Fighter_GObj* gobj)
