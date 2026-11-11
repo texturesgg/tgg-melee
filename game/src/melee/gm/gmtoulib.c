@@ -1,4 +1,5 @@
 #include "gmtoulib.h"
+#include <melee/kind_table.h>
 
 #include <melee/ft/forward.h>
 #include <melee/pl/forward.h>
@@ -2326,7 +2327,7 @@ static inline int fn_8018FA24_inline0(int char_kind)
     if (char_kind < CKind_Seak) {
         return char_kind;
     }
-    if (char_kind == CKind_GKoops) {
+    if (CH_CODE(char_kind) == CKind_GKoops) {
         return 5;
     }
     return char_kind + 1;
@@ -2598,7 +2599,7 @@ static inline int gm_801905F0_inline0(int c_kind)
     if (c_kind < CKind_Seak) {
         return c_kind;
     }
-    if (c_kind == CKind_GKoops) {
+    if (CH_CODE(c_kind) == CKind_GKoops) {
         return CKind_Koopa;
     }
     return c_kind + 1;

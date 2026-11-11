@@ -1,4 +1,5 @@
 #include "gmresult.h"
+#include <melee/kind_table.h>
 
 #include "types.h"
 #include <melee/lb/lb_013B.h>
@@ -1513,7 +1514,7 @@ HSD_JObj* fn_80176BF0(HSD_JObj* arg0, u8 arg1, int arg2)
     if (arg2 != 0) {
         var_r29 = 11;
     } else {
-        var_r29 = fn_80176BF0_inline(arg1);
+        var_r29 = fn_80176BF0_inline(CH_CODE(arg1));
     }
     for (jobj = HSD_JObjGetChild(jobj); jobj != NULL;
          jobj = HSD_JObjGetNext(jobj))

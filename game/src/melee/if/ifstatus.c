@@ -1,4 +1,5 @@
 #include "ifstatus.h"
+#include <melee/kind_table.h>
 
 #include "if_2F72.h"
 #include "ifall.h"
@@ -696,7 +697,7 @@ HSD_GObj* ifStatus_802F61FC(IfDamageState* state, s32 player_idx)
     tobj = jobj->child->u.dobj->mobj->tobj;
     lb_8000C07C(jobj, 0, hud->damage_mark_anims, hud->damage_mark_matanims,
                 hud->damage_mark_shapeanims);
-    if (chara == CKind_MasterH || (u32) (chara - CKind_GKoops) <= 1) {
+    if (CH_CODE(chara) == CKind_MasterH || (u32) (CH_CODE(chara) - CKind_GKoops) <= 1) {
         chara = CKind_Boy;
     }
     HSD_TObjReqAnimAll(tobj, 0.5f + gm_80168B34(chara, 0, 0));

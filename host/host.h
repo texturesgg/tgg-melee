@@ -543,6 +543,10 @@ void host_registry_build(void);
 void host_registry_attrs(int kind, void* attrs);
 /* TGG_CLONE_SWAP: the fighter kind a player gets instead of `kind` */
 int host_registry_swap(int slot, int kind);
+/* TGG_CLONE_SWAP: the character a player gets instead of `ckind` */
+int host_registry_swap_character(int slot, int ckind);
+/* The character a content id names, or -1 */
+int host_registry_character(const char* id);
 
 /* net.c */
 /* Closes every socket mods opened (tgg/net.h). */

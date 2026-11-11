@@ -335,6 +335,9 @@ void host_match_setup(StartMeleeData* data)
 {
     host_snapshots_match_setup();
     host_replay_match_setup();
+    for (int i = 0; i < Gm_Player_NumMax; i++) {
+        data->players[i].ckind = (u8) host_registry_swap_character(i, data->players[i].ckind);
+    }
     tgg_emit_match_setup(data);
 }
 
@@ -408,7 +411,7 @@ static const struct {
 
 static int parse_player(const char* text, PlayerInitData* player)
 {
-    char name[32];
+    char name[200];
     const char* colon = strchr(text, ':');
     const size_t len = colon != NULL ? (size_t) (colon - text) : strlen(text);
     size_t i;
@@ -423,6 +426,13 @@ static int parse_player(const char* text, PlayerInitData* player)
         if (player->ckind >= CKind_Playable_Count) {
             return 0;
         }
+    } else if (strchr(name, '/') != NULL) {
+        /* A character a mod added, by its content id */
+        const int ckind = host_registry_character(name);
+        if (ckind < 0) {
+            return 0;
+        }
+        player->ckind = (u8) ckind;
     } else {
         for (i = 0; i < sizeof char_names / sizeof *char_names; i++) {
             if (strcmp(name, char_names[i].name) == 0) {

@@ -1,4 +1,5 @@
 #include "gmvs.h"
+#include <melee/kind_table.h>
 
 #include <Runtime/platform.h>
 
@@ -1597,10 +1598,10 @@ void fn_8016D8AC(int arg0, struct PlayerInitData* arg1)
     }
     if (arg1->slot_type == Gm_PKind_Human &&
         (HSD_PadCopyStatus[(u8) Player_GetPadPort(arg0)].button & HSD_PAD_A) &&
-        (Player_GetPlayerCharacter(arg0) == CKind_Zelda ||
-         Player_GetPlayerCharacter(arg0) == CKind_Seak))
+        (CH_CODE(Player_GetPlayerCharacter(arg0)) == CKind_Zelda ||
+         CH_CODE(Player_GetPlayerCharacter(arg0)) == CKind_Seak))
     {
-        if (Player_GetPlayerCharacter(arg0) == CKind_Zelda) {
+        if (CH_CODE(Player_GetPlayerCharacter(arg0)) == CKind_Zelda) {
             Player_SetPlayerCharacter(arg0, CKind_Seak);
         } else {
             Player_SetPlayerCharacter(arg0, CKind_Zelda);
@@ -1860,7 +1861,7 @@ void fn_8016E124(void)
 
     for (i = 0; i < 6; i++) {
         if (Player_GetPlayerSlotType(i) != 3 &&
-            Player_GetPlayerCharacter(i) == CKind_Kirby)
+            CH_CODE(Player_GetPlayerCharacter(i)) == CKind_Kirby)
         {
             s8 temp_r3 = Player_GetCostumeId(i);
             bool var_r5 = false;
@@ -2193,7 +2194,7 @@ float gm_8016ECE8(void)
     var_f29 = 0.0F;
     for (i = 0; i < 6; i++) {
         CharacterKind kind = Player_GetPlayerCharacter(i);
-        if (kind == CKind_MasterH || kind == CKind_CrezyH) {
+        if (CH_CODE(kind) == CKind_MasterH || CH_CODE(kind) == CKind_CrezyH) {
             var_f29 +=
                 (float) Player_GetRemainingHP(i) / Player_GetOtherStamina(i);
             count++;

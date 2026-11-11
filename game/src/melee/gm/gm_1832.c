@@ -1,4 +1,5 @@
 #include "gm_1832.h"
+#include <melee/kind_table.h>
 
 #include "gm_1601.h"
 #include "gm_unsplit.h"
@@ -833,7 +834,7 @@ void fn_80185D64(void)
     }
 
     for (i = 0; i < lbl_8047368C.xF0; i++) {
-        if (lbl_8047368C.xF4[i] == CKind_GKoops) {
+        if (CH_CODE(lbl_8047368C.xF4[i]) == CKind_GKoops) {
             lbl_8047368C.xF4[i] = CKind_Koopa;
         }
         chr = lbl_8047368C.xF4[i];

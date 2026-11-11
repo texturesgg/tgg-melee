@@ -24,6 +24,11 @@
     type* name = name##_vanilla;                                               \
     int name##_count = (n);                                                    \
     type name##_vanilla[n]
+#define KIND_TABLE_STATIC(type, name, n)                                       \
+    static type name##_vanilla[n];                                             \
+    static type* name = name##_vanilla;                                        \
+    static int name##_count = (n);                                             \
+    static type name##_vanilla[n]
 #define KIND_TABLE_COUNT(name) (name##_count)
 
 /* A table as the registries see it (host/registry.c): they point `*table` at
@@ -38,7 +43,7 @@ typedef struct KindTable {
     unsigned char written;
 } KindTable;
 #define KIND_TABLE_INFO(name, written)                                         \
-    { #name, (void**) &name, name##_vanilla, &name##_count,                    \
+    { #name, (void**) &name, (void*) name##_vanilla, &name##_count,                    \
       (unsigned) sizeof(name##_vanilla[0]), written }
 
 /* A field of a record by its name in the game's headers (a manifest
@@ -51,6 +56,7 @@ typedef struct KindField {
 #else
 #define KIND_TABLE_EXTERN(type, name, n) extern type name[n]
 #define KIND_TABLE(type, name, n) type name[n]
+#define KIND_TABLE_STATIC(type, name, n) static type name[n]
 #define KIND_TABLE_COUNT(name) (sizeof(name) / sizeof((name)[0]))
 #endif
 
@@ -70,6 +76,25 @@ int ftKind_Code(int kind);
 #else
 #define FT_KIND_COUNT Ft_Kind_Max
 #define FT_CODE(kind) (kind)
+#endif
+
+/*
+ * Character kinds (CharacterKind: what the character select, a match's
+ * players and the results use), the same way: CH_KIND_COUNT, and CH_CODE(ckind)
+ * the vanilla character an added one plays as. An added character's number
+ * is its fighter's (0x22 up).
+ */
+#ifdef TARGET_PC
+int chKind_Count(void);
+int chKind_Code(int ckind);
+#define CH_KIND_COUNT chKind_Count()
+#define CH_CODE(ckind) chKind_Code(ckind)
+/* Whether the character is one a mod added: it has no records on the card */
+#define CH_ADDED(ckind) ((int) (ckind) > ChKind_Max)
+#else
+#define CH_KIND_COUNT ChKind_Max
+#define CH_CODE(ckind) (ckind)
+#define CH_ADDED(ckind) 0
 #endif
 
 #endif

@@ -1,4 +1,5 @@
 #include "gm_1601.h"
+#include <melee/kind_table.h>
 
 #include <Runtime/platform.h>
 
@@ -65,19 +66,19 @@ struct ResultAnimEntry {
     char* path;
 };
 
-/* 3B75F8 */ static const float lbl_803B75F8[] = {
+/* 3B75F8 */ KIND_TABLE_STATIC(const float, lbl_803B75F8, ChKind_Max) = {
     0.95, 0.8, 1, 0.65, 1,    1,   1, 1, 1,   1, 1, 1, 1, 1, 0.67, 1, 1,
     1,    1,   1, 1,    0.95, 0.8, 1, 1, 0.9, 1, 1, 1, 1, 1, 1,    0,
 };
-static const float lbl_803B767C[] = {
+KIND_TABLE_STATIC(const float, lbl_803B767C, ChKind_Max) = {
     0.8, 1, 1, 0.6, 1,   1,   1, 1, 1,   1,   1, 1, 1,   0.9, 0.8, 0.8, 1,
     1,   1, 1, 1,   0.7, 0.8, 1, 1, 0.8, 0.8, 1, 1, 0.8, 0.8, 1,   0,
 };
-static const float lbl_803B7700[] = {
+KIND_TABLE_STATIC(const float, lbl_803B7700, ChKind_Max) = {
     0.8, 0.9, 1, 0.8, 1, 1,   1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
     1,   1,   1, 1,   1, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0,
 };
-static const float lbl_803B7784[] = {
+KIND_TABLE_STATIC(const float, lbl_803B7784, ChKind_Max) = {
     0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 };
@@ -112,7 +113,7 @@ static const u8 lbl_803B7844[] = {
     CKind_Ganon,
 };
 
-/* 3B78A4 */ static const u8 ckind_to_selkind_map[ChKind_Max] = {
+/* 3B78A4 */ KIND_TABLE_STATIC(const u8, ckind_to_selkind_map, ChKind_Max) = {
     /* 00 */ SELKIND_CAPTAIN,
     /* 01 */ SELKIND_DONKEY,
     /* 02 */ SELKIND_FOX,
@@ -242,21 +243,21 @@ static const u8 lbl_803B790C[0xB][3] = {
     0.8,  1.25,      0.93, 1.0752689, 1.07, 0.9345794,
 };
 
-static const s16 lbl_803B7978[] = {
+KIND_TABLE_STATIC(const s16, lbl_803B7978, ChKind_Max + 1) = {
     0x001B, 0x0003, 0x0012, 0x0039, 0x000F, 0x001E, 0x0006, 0x002D, 0x0000,
     0x0036, 0x0033, 0x0018, 0x0021, 0x0015, 0x0024, 0x0030, 0x0009, 0x000C,
     0x0027, 0x002A, 0x0042, 0x0045, 0x003C, 0x004B, 0x0048, 0x003F, 0xFFFF,
     0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0x0000, 0x0000,
 };
 
-static const s16 lbl_803B79BC[] = {
+KIND_TABLE_STATIC(const s16, lbl_803B79BC, ChKind_Max + 1) = {
     0x001C, 0x0004, 0x0013, 0x003A, 0x0010, 0x001F, 0x0007, 0x002E, 0x0001,
     0x0037, 0x0034, 0x0019, 0x0022, 0x0016, 0x0025, 0x0031, 0x000A, 0x000D,
     0x0028, 0x002B, 0x0043, 0x0046, 0x003D, 0x004C, 0x0049, 0x0040, 0xFFFF,
     0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0x0000, 0x0000,
 };
 
-static const s16 lbl_803B7A00[] = {
+KIND_TABLE_STATIC(const s16, lbl_803B7A00, ChKind_Max + 1) = {
     0x001D, 0x0005, 0x0014, 0x003B, 0x0011, 0x0020, 0x0008, 0x002F, 0x0002,
     0x0038, 0x0035, 0x001A, 0x0023, 0x0017, 0x0026, 0x0032, 0x000B, 0x000E,
     0x0029, 0x002C, 0x0044, 0x0047, 0x003E, 0x004D, 0x004A, 0x0041, 0xFFFF,
@@ -269,7 +270,7 @@ static const s16 lbl_803B7A00[] = {
 /* 166A8C */ static f32 fn_80166A8C(Vec3*, Vec3*);
 
 /// JP character names
-char* lbl_803D4D74[] = {
+KIND_TABLE(char*, lbl_803D4D74, ChKind_Max) = {
     "Ｃ．ファルコン",
     "ドンキ－コング",
     "フォックス",
@@ -306,7 +307,7 @@ char* lbl_803D4D74[] = {
 };
 
 /// US character names
-char* lbl_803D4FDC[] = {
+KIND_TABLE(char*, lbl_803D4FDC, ChKind_Max) = {
     "Ｃ． Ｆａｌｃｏｎ",
     "ＤＫ",
     "Ｆｏｘ",
@@ -342,14 +343,14 @@ char* lbl_803D4FDC[] = {
     NULL,
 };
 
-char* lbl_803D5060[] = {
+KIND_TABLE(char*, lbl_803D5060, ChKind_Max) = {
     NULL, NULL, "フォックス", NULL, NULL, NULL, NULL, NULL,     NULL,
     NULL, NULL, NULL,         NULL, NULL, NULL, NULL, "サムス", NULL,
     NULL, NULL, NULL,         NULL, NULL, NULL, NULL, NULL,     NULL,
     NULL, NULL, NULL,         NULL, NULL, NULL,
 };
 
-char* lbl_803D50E4[] = {
+KIND_TABLE(char*, lbl_803D50E4, ChKind_Max) = {
     NULL, NULL, "Ｆｏｘ", NULL, NULL, NULL, NULL, NULL,         NULL,
     NULL, NULL, NULL,     NULL, NULL, NULL, NULL, "Ｓａｍｕｓ", NULL,
     NULL, NULL, NULL,     NULL, NULL, NULL, NULL, NULL,         NULL,
@@ -375,12 +376,13 @@ static struct lbl_803D5168_t {
     { 0x31, 0x18 }, { 0x3A, 0x19 }, { 0x48, 0x00 }, { 0 },
 };
 
-static struct lbl_803D51A0_t {
+struct lbl_803D51A0_t {
     /* 0 */ u8 ncolors;
     /* 1 */ u8 x1;
     /* 2 */ u8 x2;
     /* 3 */ u8 x3;
-} lbl_803D51A0[CKind_Playable_Count] = {
+};
+KIND_TABLE_STATIC(struct lbl_803D51A0_t, lbl_803D51A0, CKind_Playable_Count) = {
     { 0x06, 0x02, 0x05, 0x04 }, { 0x05, 0x02, 0x03, 0x04 },
     { 0x04, 0x01, 0x02, 0x03 }, { 0x04, 0x01, 0x02, 0x03 },
     { 0x06, 0x03, 0x02, 0x04 }, { 0x04, 0x01, 0x02, 0x00 },
@@ -694,6 +696,9 @@ void gm_801603B0(void)
 u32 fn_80160400(CharacterKind ckind)
 {
     struct VictoryTheme* theme = ckind_victory_themes;
+#ifdef TARGET_PC
+    ckind = CH_CODE(ckind); /* an added character's, until it has its own */
+#endif
 
     while (true) {
         if (theme->ckind == ckind) {
@@ -716,6 +721,9 @@ char* gm_80160438(s32 ckind)
 {
     struct ResultAnimEntry* entry = lbl_803D53A8;
     s32 id;
+#ifdef TARGET_PC
+    ckind = CH_CODE(ckind);
+#endif
 
     while (true) {
         id = entry->ckind;
@@ -960,7 +968,7 @@ const char* gm_80160A60(int arg0)
 
     if (Player_GetPlayerSlotType(arg0) != Gm_PKind_NA) {
         ckind = Player_GetPlayerCharacter(arg0);
-        if (ckind == CKind_Zelda || ckind == CKind_Seak) {
+        if (CH_CODE(ckind) == CKind_Zelda || CH_CODE(ckind) == CKind_Seak) {
             if (FT_CODE(Player_80036394(arg0)) == Ft_Kind_Seak) {
                 if (lbLang_IsSavedLanguageUS()) {
                     return lbl_803D4FDC[CKind_Seak];
@@ -1382,12 +1390,22 @@ void fn_80162068(MatchEnd* match_end)
         if (pdata_i->pkind == 3) {
             continue;
         }
+#ifdef TARGET_PC
+        if (CH_ADDED(pdata_i->ckind)) {
+            continue; /* an added character keeps no records on the card */
+        }
+#endif
         fd = GetPersistentFighterData(gm_CKindToSelKind(pdata_i->ckind));
         for (j = 0; j < PAD_MAX_CONTROLLERS; j++) {
             pdata_j = &match_end->player_standings[j];
             if (i == j || pdata_j->pkind == Gm_PKind_NA) {
                 continue;
             }
+#ifdef TARGET_PC
+            if (CH_ADDED(pdata_j->ckind)) {
+                continue;
+            }
+#endif
             if (pdata_i->kills[j] +
                     fd->fighter_kos[gm_CKindToSelKind(pdata_j->ckind)] >
                 U16_MAX)
@@ -1436,6 +1454,9 @@ void fn_80162170(MatchEnd* arg0)
                     }
                 }
             }
+#ifdef TARGET_PC
+            if (!CH_ADDED(p->ckind))
+#endif
             {
                 u32 sum =
                     nt->play_time_by_fighter[gm_CKindToSelKind(p->ckind)] +
@@ -1537,6 +1558,11 @@ void gm_80162574(u8 arg0, u8 arg1)
 {
     u16* ptr;
     u32 val;
+#ifdef TARGET_PC
+    if (CH_ADDED(arg0)) {
+        return; /* an added character keeps no records on the card */
+    }
+#endif
 
     if (arg1 == 7) {
         return;
@@ -1741,6 +1767,11 @@ bool fn_80162BFC(s8 ckind, int arg1)
 {
     int* temp_r3;
 
+#ifdef TARGET_PC
+    if (CH_ADDED(ckind)) {
+        return false;
+    }
+#endif
     temp_r3 = (int*) gmMainLib_8015D0C0(gm_CKindToSelKind((u8) ckind));
     if ((u32) *temp_r3 < (u32) arg1) {
         *temp_r3 = arg1;
@@ -3309,7 +3340,7 @@ MatchEnd* gm_80166A98(MatchEnd* arg0, u8 arg1, s8 arg2, u8 arg3, s8 arg4,
             arg0->player_standings[i].pkind = 1;
         }
 
-        if (arg0->player_standings[i].ckind == CKind_Seak) {
+        if (CH_CODE(arg0->player_standings[i].ckind) == CKind_Seak) {
             arg0->player_standings[i].ckind = CKind_Zelda;
             arg0->player_standings[i].ftkind = Ft_Kind_Seak;
         }
@@ -4113,6 +4144,9 @@ void fn_80168A6C(void* arg0, void* arg1, s32 idx)
 f32 gm_80168B34(CharacterKind ckind, int arg1, int arg2)
 {
     int base;
+#ifdef TARGET_PC
+    ckind = CH_CODE(ckind); /* an added character's stock icon is its base's, for now */
+#endif
     if (ckind == CKind_GKoops) {
         return 58.0F;
     }
@@ -4385,7 +4419,7 @@ u8 gm_GetNumCostumesForCKind(u8 ckind)
         HSD_Randi(0);
         HSD_Randi(0);
     }
-    if (ckind >= ARRAY_SIZE(lbl_803D51A0)) {
+    if (ckind >= KIND_TABLE_COUNT(lbl_803D51A0)) {
         return 0;
     }
     return lbl_803D51A0[ckind].ncolors;
@@ -4393,7 +4427,7 @@ u8 gm_GetNumCostumesForCKind(u8 ckind)
 
 u8 gm_80169264(u8 ckind)
 {
-    if (ckind >= ARRAY_SIZE(lbl_803D51A0)) {
+    if (ckind >= KIND_TABLE_COUNT(lbl_803D51A0)) {
         return 0;
     }
     return lbl_803D51A0[ckind].x1;
@@ -4401,7 +4435,7 @@ u8 gm_80169264(u8 ckind)
 
 u8 gm_80169290(u8 ckind)
 {
-    if (ckind >= ARRAY_SIZE(lbl_803D51A0)) {
+    if (ckind >= KIND_TABLE_COUNT(lbl_803D51A0)) {
         return 0;
     }
     return lbl_803D51A0[ckind].x3;
@@ -4409,7 +4443,7 @@ u8 gm_80169290(u8 ckind)
 
 u8 gm_801692BC(u8 ckind)
 {
-    if (ckind >= ARRAY_SIZE(lbl_803D51A0)) {
+    if (ckind >= KIND_TABLE_COUNT(lbl_803D51A0)) {
         return 0;
     }
     return lbl_803D51A0[ckind].x2;
@@ -4431,3 +4465,32 @@ void gm_801692E8(u32 secs, datetime* datetime)
         datetime->second = tm.sec;
     }
 }
+
+#ifdef TARGET_PC
+/* The character tables here, for the registries (host/registry.c) */
+static const KindTable gm_char_tables[] = {
+    KIND_TABLE_INFO(lbl_803B75F8, 0),         KIND_TABLE_INFO(lbl_803B767C, 0),
+    KIND_TABLE_INFO(lbl_803B7700, 0),         KIND_TABLE_INFO(lbl_803B7784, 0),
+    KIND_TABLE_INFO(ckind_to_selkind_map, 0), KIND_TABLE_INFO(lbl_803B7978, 0),
+    KIND_TABLE_INFO(lbl_803B79BC, 0),         KIND_TABLE_INFO(lbl_803B7A00, 0),
+    KIND_TABLE_INFO(lbl_803D4D74, 0),         KIND_TABLE_INFO(lbl_803D4FDC, 0),
+    KIND_TABLE_INFO(lbl_803D5060, 0),         KIND_TABLE_INFO(lbl_803D50E4, 0),
+    KIND_TABLE_INFO(lbl_803D51A0, 0),
+};
+
+const KindTable* gm_CharTables(int* n)
+{
+    *n = (int) (sizeof gm_char_tables / sizeof gm_char_tables[0]);
+    return gm_char_tables;
+}
+
+/* An added character's name, in the game's text encoding (both languages:
+ * the port has one name), in place of the base's it was copied from */
+void gm_CharSetName(int ckind, char* sjis)
+{
+    lbl_803D4FDC[ckind] = sjis;
+    lbl_803D4D74[ckind] = sjis;
+    lbl_803D50E4[ckind] = NULL;
+    lbl_803D5060[ckind] = NULL;
+}
+#endif
