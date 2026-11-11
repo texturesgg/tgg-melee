@@ -183,11 +183,10 @@ sqEventInitDataLevelTbl = GmEvent.*; // type:gm_804D6900_t*[51]
 lbRumbleData = LbRb.*; // count:*
 lbBgFlashColAnimData = LbBf.*; // count:*
 
-// The memory-card snapshot icon/banner pointers, as the pointer member of
-// LbMcSnapMemSnapIconData (lbSnap_GetMemSnapIconData and lbSnap_8001BF04
-// read [0].ptr and [1].ptr). The loader casts its destination to void**,
-// so it records no root type.
-MemSnapIconData = LbMcSnap.*; // type:u8*[3]
+// The memory-card snapshot icon/banner pointers: the loader records one u8*
+// (Unk80433380::icon_data), and lbSnap_GetMemSnapIconData and
+// lbSnap_8001BF04 read [0] and [1] of the three
+MemSnapIconData = LbMcSnap.*; // type:u8*[3] count:3
 
 // Tournament bracket seed tables, one BracketSrcEntry per symbol extent
 // (gmtoulib.c steps through them; the count it consumes is per match count).

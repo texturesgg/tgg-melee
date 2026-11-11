@@ -193,7 +193,7 @@ void tgg_match_from_console(StartMeleeData* data, const void* console)
     r->x18 = be32(b + 0x18);
     r->x1C_pad[0] = be32(b + 0x1C);
     r->x20 = (u64) be32(b + 0x20) << 32 | be32(b + 0x24);
-    r->x28 = (int) be32(b + 0x28);
+    r->it_kind = (ItemKind) be32(b + 0x28);
     r->x2C = bef(b + 0x2C);
     r->x30 = bef(b + 0x30);
     r->game_speed = bef(b + 0x34);
@@ -295,7 +295,7 @@ void tgg_match_to_console(const StartMeleeData* data, void* console)
     put32(b + 0x1C, r->x1C_pad[0]);
     put32(b + 0x20, (u32) (r->x20 >> 32));
     put32(b + 0x24, (u32) r->x20);
-    put32(b + 0x28, (u32) r->x28);
+    put32(b + 0x28, (u32) r->it_kind);
     putf(b + 0x2C, r->x2C);
     putf(b + 0x30, r->x30);
     putf(b + 0x34, r->game_speed);

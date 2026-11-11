@@ -324,8 +324,10 @@ ASSERT_SIZE(lbCardNew_SnapshotEntry, 0x8);
 
 /// A rumble pattern in @c lbRumbleData (LbRb.dat), played by #lb_80014574.
 struct lbRumbleEntry {
-    /// A zero-terminated script passed to #HSD_PadRumbleAdd.
-    /* +0 */ union HSD_Rumble* list DAT_TERMINATED(0);
+    /// A script passed to #HSD_PadRumbleAdd: 16-bit commands
+    /// (#HSD_PadRumbleInterpret1) with no count and no terminator in the
+    /// data, so #DAT_EXTENT takes it as far as the data goes.
+    /* +0 */ union HSD_Rumble* list DAT_EXTENT;
     /* +4 */ u8 pri;
     /* +5 */ u8 x5;
 };

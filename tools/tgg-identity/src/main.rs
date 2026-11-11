@@ -251,9 +251,15 @@ fn map(old: &Identity, new: &Identity) -> Map {
                     "{kind} {name} (0x{addr:08X}): the address now has {}",
                     several.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
                 )),
+                // Code that names it still builds, and reaches another symbol
+                // (two names can trade places)
                 None if news.contains_key(name) => out.changed.push(format!(
-                    "{kind} {name}: moved from 0x{addr:08X} to 0x{:08X}",
-                    news[name]
+                    "{kind} {name}: moved from 0x{addr:08X} to 0x{:08X}, where the old build had {}",
+                    news[name],
+                    olds.iter()
+                        .find(|(_, &a)| a == news[name])
+                        .map(|(n, _)| n.as_str())
+                        .unwrap_or("nothing")
                 )),
                 None => out.gone.push(format!("{kind} {name} (0x{addr:08X})")),
             }
@@ -270,6 +276,14 @@ fn map(old: &Identity, new: &Identity) -> Map {
         };
         for (name, field) in fields {
             if let Some(kept) = new_fields.get(name) {
+                // The same name somewhere else in the record: code that names it
+                // still builds, and reads other bytes
+                if kept.offset != field.offset || kept.bits != field.bits {
+                    out.changed.push(format!(
+                        "field {record}.{name}: moved from +0x{:X} to +0x{:X}",
+                        field.offset, kept.offset
+                    ));
+                }
                 if kept.ty != field.ty {
                     out.changed.push(format!(
                         "field {record}.{name} (+0x{:X}): {} is now {}",
@@ -311,7 +325,12 @@ fn map(old: &Identity, new: &Identity) -> Map {
     for (enum_, constants) in &old.enums {
         let Some(new_constants) = new.enums.get(enum_) else { continue };
         for (name, &value) in constants {
-            if new_constants.contains_key(name) {
+            if let Some(&now) = new_constants.get(name) {
+                if now != value {
+                    out.changed.push(format!(
+                        "enum constant {enum_}::{name}: {value} is now {now}"
+                    ));
+                }
                 continue;
             }
             let olds_at: Vec<_> = constants.iter().filter(|(_, &v)| v == value).collect();

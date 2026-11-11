@@ -204,7 +204,7 @@ void fn_8002113C(HSD_JObj* jobj, Vec3* axis, f32 angle)
         rot.z = rot2.z;
         HSD_MkRotationMtx(tmpMtx, &rot);
         PSMTXConcat(tmpMtx, rotMtx, result);
-        HSD_QuatLib_8037EB28(result, &rot);
+        MatToEuler(result, &rot);
         rot2.x = rot.x;
         rot2.y = rot.y;
         rot2.z = rot.z;

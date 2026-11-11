@@ -344,9 +344,12 @@ union ItemSpecialAttributes {
                           Article::kind == It_Kind_CLink_Arrow ||
                           Article::kind == It_Kind_Kirby_LinkArrow ||
                           Article::kind == It_Kind_Kirby_CLinkArrow);
+    /// PK Fire's own block is the first two words of a pillar's; the code
+    /// reads it through #ness_pk_firepillar, but only `x0`.
+    itNessPKFireAttributes ness_pk_fire DAT_IF(Article::kind ==
+                                               It_Kind_Ness_PKFire);
     itNessPKFirepillarAttributes
-        ness_pk_firepillar DAT_IF(Article::kind == It_Kind_Ness_PKFire ||
-                                  Article::kind == It_Kind_Ness_PKFire_Flame);
+        ness_pk_firepillar DAT_IF(Article::kind == It_Kind_Ness_PKFire_Flame);
     itFlashAttributes flash DAT_IF(Article::kind == It_Kind_Ness_PKFlush ||
                                    Article::kind == It_Kind_Kirby_NessPKFlush);
     itPKThunderAttributes pk_thunder DAT_IF(Article::kind ==
@@ -485,13 +488,14 @@ union ItemSpecialAttributes {
                                Article::kind == It_Kind_Lugia_Aeroblast3);
     itLuckyEggAttributes lucky_egg DAT_IF(Article::kind == It_Kind_Lucky_Egg);
 
-    itOldkuriAttributes oldkuri DAT_IF(Article::kind == It_Kind_Old_Kuri);
+    itOldkuriAttributes oldkuri DAT_IF(Article::kind == It_Kind_Kuriboh ||
+                                       Article::kind == It_Kind_Old_Kuri);
     itHeihoAttributes heiho DAT_IF(Article::kind == It_Kind_Heiho);
     itNokoNoko_DatAttrs noko_noko DAT_IF(Article::kind == It_Kind_Nokonoko);
     itPatapataAttributes patapata DAT_IF(Article::kind == It_Kind_Patapata);
     itLikelikeAttributes likelike DAT_IF(Article::kind == It_Kind_Likelike);
-    itOldottoseaAttributes oldottosea DAT_IF(Article::kind ==
-                                             It_Kind_Old_Otto);
+    itOldottoseaAttributes oldottosea DAT_IF(Article::kind == It_Kind_Ottosea ||
+                                             Article::kind == It_Kind_Old_Otto);
     itWhiteBeaAttributes white_bea DAT_IF(Article::kind == It_Kind_Whitebea);
     itZGShell_Attrs zg_shell DAT_IF(Article::kind == It_Kind_ZGShell);
     itTincleAttributes tincle DAT_IF(Article::kind == It_Kind_Tincle);
@@ -522,8 +526,7 @@ union ItemSpecialAttributes {
         Article::kind == It_Kind_Fox_Blaster ||
         Article::kind == It_Kind_Falco_Blaster ||
         Article::kind == It_Kind_Link_Bow ||
-        Article::kind == It_Kind_CLink_Bow || Article::kind == It_Kind_Unk1 ||
-        Article::kind == It_Kind_Ness_PKThunder4 ||
+        Article::kind == It_Kind_CLink_Bow || Article::kind == It_Kind_Ness_PKThunder4 ||
         Article::kind == It_Kind_Ness_Bat ||
         Article::kind == It_Kind_Pikachu_TJolt_Air ||
         Article::kind == It_Kind_Pichu_TJolt_Air ||
@@ -541,9 +544,10 @@ union ItemSpecialAttributes {
         Article::kind == It_Kind_Pokemon_Unk || Article::kind == It_Kind_None);
     // Other layouts and shared views used by item callers.
     struct itChainSegment chain_segment DAT_IF(0);
-    itPokemonSpawn_DatAttrs pokemon_spawn DAT_IF(0);
+    itPokemonSpawn_DatAttrs pokemon_spawn DAT_IF(Article::kind == It_Kind_Misc_End);
     struct TetherAttributes tether DAT_IF(0);
-    itUnkAttributes unk1 DAT_IF(0);
+    /// #it_2ADA spawns #It_Kind_Unk1 and reads these.
+    itUnkAttributes unk1 DAT_IF(Article::kind == It_Kind_Unk1);
     it_2728_DatAttrs unk_2728 DAT_IF(0);
 };
 

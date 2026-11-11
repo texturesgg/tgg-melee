@@ -148,6 +148,9 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/pobj.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/sislib_font.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/sysdolphin/baselib/video.c")
+# HSD_Archive on the port: the decomp's archive.c builds to nothing for
+# TARGET_PC. Part of the game, so mods find these as they would the console's.
+target_sources(melee PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/host/hsd_archive.c")
 # The console's own math (MSL), which the game computes with on PC too, as
 # melee_sinf and the rest (host/compat/melee_math.h): the same functions,
 # and the same bits, on every platform
@@ -286,7 +289,6 @@ add_executable(tgg-melee
     host/disc.c
     host/draw.c
     host/files.c
-    host/hsd_archive.c
     host/input.c
     host/dol.c
     host/input_script.c

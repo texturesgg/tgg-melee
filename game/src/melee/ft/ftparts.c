@@ -515,7 +515,7 @@ HSD_JObj* ftParts_8007482C(HSD_Joint* joint)
 void ftParts_8007487C(FtPartsDesc* desc, FtPartsVis* vis, u32 costume_id,
                       DObjList* arg3, DObjList* arg4)
 {
-    FtPartsVisLookup*(*vis_table)[4];
+    struct FtPartsVisLookupRow* vis_table;
     PAD_STACK(0x8);
 
     vis_table = desc->vis_table;
@@ -527,14 +527,14 @@ void ftParts_8007487C(FtPartsDesc* desc, FtPartsVis* vis, u32 costume_id,
         HSD_ASSERTREPORT(627, 0, "fighter parts model num over!\n");
     }
 
-    vis->xC[0] =
-        vis_table[costume_id][0] ? vis_table[costume_id][0] : vis_table[0][0];
-    vis->xC[1] =
-        vis_table[costume_id][1] ? vis_table[costume_id][1] : vis_table[0][1];
-    vis->xC[2] =
-        vis_table[costume_id][2] ? vis_table[costume_id][2] : vis_table[0][2];
-    vis->xC[3] =
-        vis_table[costume_id][3] ? vis_table[costume_id][3] : vis_table[0][3];
+    vis->xC[0] = vis_table[costume_id].x0 ? vis_table[costume_id].x0
+                                          : vis_table[0].x0;
+    vis->xC[1] = vis_table[costume_id].x1 ? vis_table[costume_id].x1
+                                          : vis_table[0].x1;
+    vis->xC[2] = vis_table[costume_id].x2 ? vis_table[costume_id].x2
+                                          : vis_table[0].x2;
+    vis->xC[3] = vis_table[costume_id].x3 ? vis_table[costume_id].x3
+                                          : vis_table[0].x3;
     vis->xC[4] = 0;
     vis->cleared[0] = true;
     vis->cleared[1] = true;
