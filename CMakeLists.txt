@@ -430,6 +430,7 @@ if(TGG_MODS)
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
+    CONSOLE "${CMAKE_CURRENT_SOURCE_DIR}/game/config/GALE01"
     PRIVATE_INCLUDES ${PORT_INCLUDES}
     EXPORTS tgg_boot_match tgg_boot_mode tgg_match_from_console tgg_match_to_console tgg_pause tgg_paused tgg_step
         tgg_set_speed tgg_speed tgg_save_hold tgg_snapshot_save tgg_snapshot_load tgg_snapshot_free tgg_snapshot_bytes tgg_fast_forward tgg_fast_forwarding tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback

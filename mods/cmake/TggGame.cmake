@@ -36,7 +36,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/TggMod.cmake")
 
 function(tgg_mod_game game exe)
-    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS"
+    cmake_parse_arguments(PARSE_ARGV 2 arg "" "NAME;VERSION;SOURCE;DOCS;CONSOLE"
         "PRIVATE_INCLUDES;EXPORTS")
     tgg_processor(processor)
     if(processor STREQUAL "aarch64")
@@ -149,6 +149,7 @@ set(check_cmake [==[${here}/TggCheck.cmake]==])
 set(imports_cmake [==[${here}/TggImports.cmake]==])
 set(kindcheck_cmake [==[${here}/TggKindCheck.cmake]==])
 set(fnaddr_source [==[${here}/../tools/tgg_fnaddr.c]==])
+set(mods_root [==[${here}/..]==])
 set(macos_as [==[${macos_as}]==])
 set(macos_toolchain [==[${macos_toolchain}]==])
 set(compiler [==[${CMAKE_C_COMPILER_ID}]==])
@@ -257,16 +258,27 @@ set(opts [==[${opts}]==])
             list(APPEND exclude --exclude "${path}")
         endif()
     endforeach()
+    # The console game's symbols and splits (CONSOLE: the decomp's config/GALE01):
+    # each symbol's 1.02 address, its identity across decomp renames
+    set(console)
+    set(console_files)
+    if(arg_CONSOLE)
+        set(console --console "${arg_CONSOLE}")
+        set(console_files "${arg_CONSOLE}/symbols.txt" "${arg_CONSOLE}/splits.txt")
+    endif()
     add_custom_command(
         OUTPUT "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${bin}/hookinfo.c"
-               "${bin}/statics.c"
+               "${bin}/statics.c" "${sdk}/include/tgg/game/aliases.h"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${sdk}/include/tgg/game"
         COMMAND ${symbols_tool} "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --imports "${sdk}/include/tgg/game_imports.h"
             --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
             --statics "${bin}/statics.c" --abi ${abi} ${prefix}
+            ${console}
+            --aliases "${here}/../aliases.txt" --aliases-header "${sdk}/include/tgg/game/aliases.h"
             ${exclude} --export tgg_log_ --export tgg_resim --export tgg_original_
             --export tgg_in_match --export tgg_mod_loaded --export tgg_mod_export ${exports}
-        DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt"
+        DEPENDS ${game} tgg-symbols "${bin}/header-dirs.txt" ${console_files} "${here}/../aliases.txt"
         COMMENT "Listing the ${arg_NAME} symbols"
         VERBATIM)
     add_custom_target(${arg_NAME}-symbols ALL

@@ -1,0 +1,5 @@
+# The game's names the decomp retired, each with the name it has now: "old new"
+# a line. Every decomp sync adds its rename map's functions and variables here
+# (tgg-identity aliases), and the SDK's tgg/game/aliases.h and the loader honor
+# them, so a mod that spells an old name still builds, with a warning, and
+# `tgg mod fix` renames it. Statics are "file.c:name".

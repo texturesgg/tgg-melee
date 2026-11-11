@@ -4,7 +4,7 @@
  *
  *   tgg-symbols <game.a> --symbols <symbols.txt> --imports <game_imports.h>
  *               --headers <dirs.txt> --hookinfo <hookinfo.c> --statics <statics.c>
- *               [--exclude <lib.so>]... [--export <name>]...
+ *               [--exclude <lib.so>]... [--export <name>]... [--console <config/GALE01>]
  *
  * symbols.txt goes in the SDK: every function and variable of the game a
  * mod can name, statics as "file.c:name", and the mod runtime's functions
@@ -1080,6 +1080,216 @@ static void read_excluded(const char* path)
 #endif
 }
 
+/* ---- Console addresses (--console <config/GALE01>) ---------------------------
+ * A function or variable is its address in the console game (1.02): its name
+ * is how the decomp spells it today. The decomp's symbols.txt has each name's
+ * address; splits.txt has each source file's ranges, which tell two statics
+ * of the same name apart. */
+
+typedef struct {
+    char* name;
+    uint32_t addr;
+} console_sym;
+static console_sym* g_console;
+static size_t g_n_console;
+
+typedef struct {
+    char* file; /* "ftcommon.c": the file's base name, as a static's name has it */
+    uint32_t start, end;
+} console_range;
+static console_range* g_ranges;
+static size_t g_n_ranges;
+
+static int by_console_name(const void* a, const void* b)
+{
+    return strcmp(((const console_sym*) a)->name, ((const console_sym*) b)->name);
+}
+
+static void read_console(const char* dir)
+{
+    char path[4096];
+    snprintf(path, sizeof path, "%s/symbols.txt", dir);
+    FILE* f = fopen(path, "r");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't read %s\n", path);
+        exit(1);
+    }
+    char line[1024];
+    while (fgets(line, sizeof line, f)) {
+        /* "name = .text:0x80003100; // type:function size:0x30 scope:global" */
+        char name[512];
+        unsigned addr;
+        if (sscanf(line, "%511s = %*[^:]:0x%x;", name, &addr) != 2) {
+            continue;
+        }
+        g_console = realloc(g_console, (g_n_console + 1) * sizeof *g_console);
+        g_console[g_n_console].name = strdup(name);
+        g_console[g_n_console].addr = addr;
+        g_n_console++;
+    }
+    fclose(f);
+    qsort(g_console, g_n_console, sizeof *g_console, by_console_name);
+
+    snprintf(path, sizeof path, "%s/splits.txt", dir);
+    f = fopen(path, "r");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't read %s\n", path);
+        exit(1);
+    }
+    char file[512] = "";
+    while (fgets(line, sizeof line, f)) {
+        unsigned start, end;
+        if (line[0] != '\t' && line[0] != ' ' && strchr(line, ':') != NULL &&
+            strstr(line, "Sections:") != line) {
+            /* "melee/ft/ftcommon.c:" */
+            *strrchr(line, ':') = '\0';
+            const char* base = strrchr(line, '/');
+            snprintf(file, sizeof file, "%s", base != NULL ? base + 1 : line);
+        } else if (file[0] != '\0' &&
+                   sscanf(line, " %*s start:0x%x end:0x%x", &start, &end) == 2) {
+            g_ranges = realloc(g_ranges, (g_n_ranges + 1) * sizeof *g_ranges);
+            g_ranges[g_n_ranges].file = strdup(file);
+            g_ranges[g_n_ranges].start = start;
+            g_ranges[g_n_ranges].end = end;
+            g_n_ranges++;
+        }
+    }
+    fclose(f);
+}
+
+static bool in_file(const char* file, size_t len, uint32_t addr)
+{
+    for (size_t i = 0; i < g_n_ranges; i++) {
+        if (strlen(g_ranges[i].file) == len && strncmp(g_ranges[i].file, file, len) == 0 &&
+            addr >= g_ranges[i].start && addr < g_ranges[i].end) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The console address of a symbol as symbols.txt names it ("name", or
+ * "file.c:name" for a static), or 0 when the console game has no such
+ * symbol (the port's own, a libc name) or the name is ambiguous */
+static uint32_t console_addr(const char* sym_name)
+{
+    const char* colon = strchr(sym_name, ':');
+    const char* name = colon != NULL ? colon + 1 : sym_name;
+    console_sym key = { (char*) name, 0 };
+    console_sym* hit = bsearch(&key, g_console, g_n_console, sizeof *g_console, by_console_name);
+    if (hit == NULL) {
+        return 0;
+    }
+    console_sym* first = hit;
+    while (first > g_console && strcmp(first[-1].name, name) == 0) {
+        first--;
+    }
+    console_sym* last = hit;
+    while (last + 1 < g_console + g_n_console && strcmp(last[1].name, name) == 0) {
+        last++;
+    }
+    if (first == last) {
+        return first->addr;
+    }
+    /* Several of that name: a static's file picks one */
+    if (colon == NULL) {
+        return 0;
+    }
+    uint32_t found = 0;
+    for (console_sym* c = first; c <= last; c++) {
+        if (in_file(sym_name, (size_t) (colon - sym_name), c->addr)) {
+            if (found != 0) {
+                return 0;
+            }
+            found = c->addr;
+        }
+    }
+    return found;
+}
+
+/* ---- Aliases (--aliases <aliases.txt> --aliases-header <aliases.h>) ----------
+ * The names the decomp retired, each with the name it has now ("old new" a
+ * line), kept by every decomp sync from its rename map. A mod that still
+ * spells the old name builds, with a warning (aliases.h), and the loader
+ * finds its records by it (tgg_alias_table in hookinfo.c). An alias goes when
+ * its new name is no longer the game's, or its old name is one again. */
+
+typedef struct {
+    char* old;
+    char* now;
+} alias;
+static alias* g_aliases;
+static size_t g_n_aliases;
+
+static void read_aliases(const char* path)
+{
+    FILE* f = fopen(path, "r");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't read %s\n", path);
+        exit(1);
+    }
+    char line[1024];
+    while (fgets(line, sizeof line, f)) {
+        char old[512], now[512];
+        if (line[0] == '#' || sscanf(line, "%511s %511s", old, now) != 2) {
+            continue;
+        }
+        g_aliases = realloc(g_aliases, (g_n_aliases + 1) * sizeof *g_aliases);
+        g_aliases[g_n_aliases].old = strdup(old);
+        g_aliases[g_n_aliases].now = strdup(now);
+        g_n_aliases++;
+    }
+    fclose(f);
+}
+
+static int alias_by_old(const void* a, const void* b)
+{
+    return strcmp(((const alias*) a)->old, ((const alias*) b)->old);
+}
+
+static int by_name(const void* a, const void* b);
+
+static bool is_symbol(const char* name)
+{
+    sym key = {(char*) name, false, false, false, false, 0};
+    return bsearch(&key, g_syms, g_n_syms, sizeof *g_syms, by_name) != NULL;
+}
+
+/* Keeps the aliases this build can honor (g_syms sorted by name) */
+static void keep_aliases(void)
+{
+    size_t kept = 0;
+    for (size_t i = 0; i < g_n_aliases; i++) {
+        if (is_symbol(g_aliases[i].now) && !is_symbol(g_aliases[i].old)) {
+            g_aliases[kept++] = g_aliases[i];
+        }
+    }
+    g_n_aliases = kept;
+    qsort(g_aliases, g_n_aliases, sizeof *g_aliases, alias_by_old);
+}
+
+static void write_aliases_header(const char* path)
+{
+    FILE* f = fopen(path, "w");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't write %s\n", path);
+        exit(1);
+    }
+    fprintf(f, "/* Written by tgg-symbols: the game's names the decomp retired, each still\n"
+               " * spelling its new name, with a warning. `tgg mod fix` renames them. */\n"
+               "#ifndef TGG_GAME_ALIASES_H\n#define TGG_GAME_ALIASES_H\n");
+    for (size_t i = 0; i < g_n_aliases; i++) {
+        /* A static's alias is the loader's alone: source names statics in strings */
+        if (strchr(g_aliases[i].old, ':') == NULL && strchr(g_aliases[i].now, ':') == NULL) {
+            fprintf(f,
+                "#define %s _Pragma(\"GCC warning \\\"%s is now %s: tgg mod fix renames it\\\"\") %s\n",
+                g_aliases[i].old, g_aliases[i].old, g_aliases[i].now, g_aliases[i].now);
+        }
+    }
+    fprintf(f, "#endif\n");
+    fclose(f);
+}
+
 static int by_string(const void* a, const void* b)
 {
     return strcmp(*(char* const*) a, *(char* const*) b);
@@ -1236,7 +1446,8 @@ static void scan_dir(const char* dir)
  * file, tgg_fn_<name>, which the mod's own import object defines as a jump
  * through a slot the loader fills. A variable becomes a pointer in a slot the
  * loader fills, tgg_gd_<name>, used where the variable was. */
-static void write_imports(const char* path, const char* dirs_file, char** extra, size_t n_extra)
+static void write_imports(const char* path, const char* dirs_file, char** extra, size_t n_extra,
+    bool aliases)
 {
     size_t n_data = 0;
     for (size_t i = 0; i < g_n_syms; i++) {
@@ -1280,6 +1491,10 @@ static void write_imports(const char* path, const char* dirs_file, char** extra,
         if (g_data[i].declared > 0 && !g_data[i].clashes) {
             fprintf(f, "#define %s (*tgg_gd_%s)\n", g_data[i].name, g_data[i].name);
         }
+    }
+    if (aliases) {
+        /* The names the decomp retired, after the names they now spell */
+        fprintf(f, "#include \"game/aliases.h\"\n");
     }
     fprintf(f, "#endif\n");
     fclose(f);
@@ -1380,6 +1595,7 @@ int main(int argc, char** argv)
     const char* headers = NULL;
     const char* hookinfo = NULL;
     const char* statics = NULL;
+    const char* aliases_header = NULL;
     char** extra = NULL;
     size_t n_extra = 0;
     for (int i = 1; i < argc; i++) {
@@ -1398,6 +1614,12 @@ int main(int argc, char** argv)
             hookinfo = argv[++i];
         } else if (strcmp(argv[i], "--statics") == 0 && i + 1 < argc) {
             statics = argv[++i];
+        } else if (strcmp(argv[i], "--console") == 0 && i + 1 < argc) {
+            read_console(argv[++i]);
+        } else if (strcmp(argv[i], "--aliases") == 0 && i + 1 < argc) {
+            read_aliases(argv[++i]);
+        } else if (strcmp(argv[i], "--aliases-header") == 0 && i + 1 < argc) {
+            aliases_header = argv[++i];
         } else if (strcmp(argv[i], "--exclude") == 0 && i + 1 < argc) {
             read_excluded(argv[++i]);
         } else if (strcmp(argv[i], "--export") == 0 && i + 1 < argc) {
@@ -1419,6 +1641,7 @@ int main(int argc, char** argv)
     }
     read_archive(archive);
     qsort(g_syms, g_n_syms, sizeof *g_syms, by_name);
+    keep_aliases();
     qsort(g_excluded, g_n_excluded, sizeof *g_excluded, by_string);
 
     FILE* f = fopen(symbols, "w");
@@ -1436,7 +1659,9 @@ int main(int argc, char** argv)
         "# mods call and can't hook. \"sret\" marks a function that returns a struct\n"
         "# through a hidden pointer, so a before or after hook sees its arguments\n"
         "# shifted by one. \"inlined\" marks a function the compiler inlined at\n"
-        "# some call sites, which a hook misses, and \"sites=N\" counts them.\n");
+        "# some call sites, which a hook misses, and \"sites=N\" counts them.\n"
+        "# \"addr=\" is its address in the console game (1.02), which stays the\n"
+        "# same when the decomp renames it: what records and the registry compare.\n");
     for (size_t i = 0; i < g_n_syms; i++) {
         const sym* s = &g_syms[i];
         if (i > 0 && strcmp(s->name, g_syms[i - 1].name) == 0) {
@@ -1448,6 +1673,10 @@ int main(int argc, char** argv)
             s->sret ? " sret" : "");
         if (s->sites > 0) {
             fprintf(f, " inlined sites=%u", s->sites);
+        }
+        const uint32_t addr = g_n_console > 0 ? console_addr(s->name) : 0;
+        if (addr != 0) {
+            fprintf(f, " addr=0x%08X", (unsigned) addr);
         }
         fprintf(f, "%s\n", local ? " local" : "");
     }
@@ -1492,10 +1721,20 @@ int main(int argc, char** argv)
         i = j;
     }
     fprintf(f, "    {0, 0, 0},\n};\nconst unsigned long tgg_hookinfo_inlined_count = %zu;\n", n_gone);
+    /* Retired names and their names now, sorted by the old one, for the loader */
+    fprintf(f, "typedef struct {\n    const char* old;\n    const char* now;\n} tgg_alias;\n"
+               "const tgg_alias tgg_alias_table[] = {\n");
+    for (size_t i = 0; i < g_n_aliases; i++) {
+        fprintf(f, "    {\"%s\", \"%s\"},\n", g_aliases[i].old, g_aliases[i].now);
+    }
+    fprintf(f, "    {0, 0},\n};\nconst unsigned long tgg_alias_count = %zu;\n", g_n_aliases);
     write_table(f, extra, n_extra);
     fclose(f);
 
     write_statics(statics);
-    write_imports(imports, headers, extra, n_extra);
+    write_imports(imports, headers, extra, n_extra, aliases_header != NULL);
+    if (aliases_header != NULL) {
+        write_aliases_header(aliases_header);
+    }
     return 0;
 }

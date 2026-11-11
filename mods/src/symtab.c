@@ -25,6 +25,34 @@ typedef struct {
 extern const game_entry tgg_game_table[];
 extern const unsigned long tgg_game_table_count;
 
+/* The names the decomp retired, sorted by the old one (hookinfo.c, from
+ * mods/aliases.txt): a record that still spells one finds the symbol */
+typedef struct {
+    const char* old;
+    const char* now;
+} alias_entry;
+extern const alias_entry tgg_alias_table[];
+extern const unsigned long tgg_alias_count;
+
+/* `symbol`, or the name it has now if the decomp renamed it */
+static const char* current_name(const char* symbol)
+{
+    unsigned long lo = 0, hi = tgg_alias_count;
+    while (lo < hi) {
+        const unsigned long mid = lo + (hi - lo) / 2;
+        const int c = strcmp(symbol, tgg_alias_table[mid].old);
+        if (c == 0) {
+            return tgg_alias_table[mid].now;
+        }
+        if (c < 0) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    return symbol;
+}
+
 static const void* table_find(const char* name)
 {
     unsigned long lo = 0;
@@ -128,6 +156,7 @@ static const char* file_of_function(const char* name)
 
 const char* tgg_game_symbol_clone(const char* symbol)
 {
+    symbol = current_name(symbol);
     static const char* const kinds[] = {"constprop.", "isra.", "part."};
     const char* colon = strchr(symbol, ':');
     if (colon == NULL && table_find(symbol) != NULL) {
@@ -169,6 +198,7 @@ static const char* inlined_everywhere(const char* symbol);
 
 const void* tgg_game_symbol(const char* symbol, const char** why)
 {
+    symbol = current_name(symbol);
     const char* colon = strchr(symbol, ':');
     if (colon == NULL) {
         const void* global = table_find(symbol);
@@ -237,6 +267,7 @@ static const hookinfo* hookinfo_find(const hookinfo* table, unsigned long count,
 
 void tgg_game_hookinfo(const char* symbol, bool* sret, unsigned* sites)
 {
+    symbol = current_name(symbol);
     *sret = false;
     *sites = 0;
     const hookinfo* h = hookinfo_find(tgg_hookinfo_table, tgg_hookinfo_count, symbol);

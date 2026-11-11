@@ -1,0 +1,13 @@
+[package]
+name = "tgg-identity"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "The game's names joined on console identity: identity files and the rename map between two"
+publish = false
+
+[dependencies]
+anyhow = "1"
+melee-dat = { path = "../../game/tools/dat-cli" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
