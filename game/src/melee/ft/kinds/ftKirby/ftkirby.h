@@ -15,7 +15,7 @@
 
 typedef struct ftKirby_CopyName {
     char* filename;
-    char* name;
+    char* name DAT_BIND(fighter_kind, _index);
 } ftKirby_CopyName;
 
 /* 0EE528 */ void ftKb_Init_800EE528(void);
@@ -524,10 +524,7 @@ typedef struct ftKirby_CopyName {
 /* 3CA9D0 */ KIND_TABLE_EXTERN(ftKirby_CopyName, ftKb_Init_803CA9D0, Ft_Kind_Max);
 /* 3CB3E8 */ extern Fighter_CostumeStrings* ftKb_Init_803CB3E8[];
 /* 3CB46C */ KIND_TABLE_EXTERN(u8, ftKb_Init_803CB46C, Ft_Kind_Max);
-/* 3CB510 */ extern char ftKb_Init_803CB510[];
-/* 3CB52C */ extern char ftKb_Init_803CB52C[];
 /* 3CB540 */ extern enum_t ftKb_Init_803CB540[];
-/* 4D3DB0 */ extern char ftKb_Init_804D3DB0[2];
 /* 459B88 */ extern struct ft_80459B88_t ft_80459B88;
 /* 459C10 */ extern UnkCostumeStruct ftKb_CostumeList[6];
 

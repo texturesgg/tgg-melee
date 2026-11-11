@@ -57,7 +57,7 @@ StageData grYt_StageData = {
 };
 
 typedef struct grYt_804D6A20_t {
-    YorsterParams* x0;
+    grYorster_YakumonoParam* x0;
     u8 pad_04[4];
 } grYt_804D6A20_t;
 grYt_804D6A20_t grYt_804D6A20;

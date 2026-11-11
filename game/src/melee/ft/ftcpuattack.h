@@ -5,6 +5,8 @@
 #include <melee/ft/forward.h>
 #include <melee/it/forward.h>
 
+#include <dat_macros.h>
+
 typedef struct ftCo_AttackEntry {
     /* +00 */ s32 cmd;
     /* +04 */ s32 x04;
@@ -17,15 +19,13 @@ typedef struct ftCo_AttackEntry {
     /* +20 */ s32 x20;
 } ftCo_AttackEntry;
 
-/// A per-character CPU attack list: #Fighter_804D64FC_t's x4..x1C tables
-/// hold one per #FighterKind, each ending at a zero #ftCo_AttackEntry.cmd
-/// (the `while (list->cmd)` loops in `ftcpuattack.c`).
-typedef ftCo_AttackEntry* ftCo_AttackEntryList DAT_TERMINATED(0);
+/// A CPU attack list, ended by an entry whose command is 0
+typedef ftCo_AttackEntry* ftCo_AttackList DAT_TERMINATED(0);
 
 /* 0B4AB0 */ int ftCo_800B4AB0(Fighter*, Fighter*, void*);
 /* 0B52AC */ int ftCo_800B52AC(Fighter*, Fighter*, void*, float);
 /* 0B5AB0 */ int ftCo_800B5AB0(Fighter*, void*, void*);
-/* 0B6208 */ int ftCo_800B6208(struct ftCo_AttackEntry*);
+/* 0B6208 */ int ftCo_800B6208(ftCo_AttackEntry*);
 /* 0B630C */ bool ftCo_800B630C(Fighter*);
 /* 0B63D8 */ void ftCo_800B63D8(Fighter*);
 /* 0B658C */ void ftCo_800B658C(Fighter*);

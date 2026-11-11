@@ -25,7 +25,7 @@
 #include "ftcamera.h"
 #include "ftchangeparam.h"
 #include "ftCo_800C7CA0.h"
-#include "ftcolanim.h"
+#include "ftcolanimlist.h"
 #include "ftcoll.h"
 #include "ftcommon.h"
 #include "ftdata.h"
@@ -133,7 +133,7 @@ struct Fighter_804D6520_t* Fighter_804D6520 = NULL;
 struct Fighter_804D6524_t* Fighter_804D6524 = NULL;
 struct Fighter_ShakeTable_t* Fighter_SmashChargeShakeTable = NULL;
 struct Fighter_ShakeTable_t* Fighter_GrabMashShake = NULL;
-struct Fighter_804D6530_t* Fighter_804D6530 = NULL;
+struct ftDamageShifts* Fighter_804D6530 = NULL;
 struct Fighter_804D6534_t* Fighter_804D6534 = NULL;
 struct Fighter_804D653C_t* Fighter_804D6538 = NULL;
 struct Fighter_804D653C_t* Fighter_804D653C = NULL;
@@ -385,7 +385,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
 
     fp->x2223_b5 = 0;
 
-    fp->dmg.x1950 = 0;
+    fp->dmg.x1950 = false;
     fp->dmg.x1948 = 0;
 
     fp->x2223_b4 = 0;
@@ -399,15 +399,15 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->fall_fast = 0;
     fp->x2219_b0 = 0;
 
-    fp->x20A0_accessory = 0;
+    fp->x20A0_accessory = NULL;
     fp->x2210.throw_flags = 0;
     fp->cmd_timer = 0;
-    fp->item_gobj = 0;
-    fp->x1978 = 0;
+    fp->item_gobj = NULL;
+    fp->x1978 = NULL;
 
     fp->x221E_b3 = 1;
 
-    fp->x1984_heldItemSpec = 0;
+    fp->x1984_heldItemSpec = NULL;
     fp->x1988 = 0;
     fp->x198C = 0;
 
@@ -419,13 +419,13 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->x221D_b6 = 0;
     fp->x221B.x221B_b5 = 0;
 
-    fp->victim_gobj = 0;
-    fp->x1A5C = 0;
+    fp->victim_gobj = NULL;
+    fp->x1A5C = NULL;
 
     fp->x221B.x221B_b6 = 0;
 
-    fp->target_item_gobj = 0;
-    fp->x1A64 = 0;
+    fp->target_item_gobj = NULL;
+    fp->x1A64 = NULL;
 
     fp->x221B.x221B_b7 = 0;
     fp->x221C_b0 = 0;
@@ -444,7 +444,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->x2090 = 0;
     fp->x2098 = 0;
     fp->x2092 = 0;
-    fp->x2094 = 0;
+    fp->x2094 = NULL;
     fp->shield_health = p_ftCommonData->x260_startShieldHealth;
 
     fp->x221A_b7 = 0;
@@ -459,7 +459,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->x19A0_shieldDamageTaken = 0;
     fp->x19A4 = 0;
     fp->lightshield_amount = 0;
-    fp->x19A8 = 0;
+    fp->x19A8 = NULL;
     fp->shield_unk0 = 0;
     fp->shield_unk1 = 0;
     fp->x19BC_shieldDamageTaken3 = 6;
@@ -495,7 +495,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->death1_cb = NULL;
     fp->death3_cb = NULL;
     fp->x221E_b4 = true;
-    fp->x197C = 0;
+    fp->x197C = NULL;
 
     fp->is_metal = false;
     fp->metal_timer = 0;
@@ -506,7 +506,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->x2227_b3 = false;
     fp->x2034 = 0;
     fp->x2038 = 0;
-    fp->x1980 = 0;
+    fp->x1980 = NULL;
 
     fp->stamina_dead = fp->x2224_b3 = false;
 
@@ -527,7 +527,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->x2170 = 0;
     fp->x2225_b6 = fp->x2225_b5;
     fp->dmg.x1908 = -1;
-    fp->dmg.x190C = 0;
+    fp->dmg.x190C = NULL;
     fp->x2227_b4 = false;
     fp->smash_attrs.x2138_smashSinceHitbox = -1;
     fp->x213C = -1;
@@ -759,8 +759,8 @@ void Fighter_UnkInitLoad_80068914(Fighter_GObj* gobj,
     fp->gobj = gobj;
     fp->ft_data = gFtDataList[fp->kind];
     ftCo_800D0FA0(gobj);
-    fp->x2CC = 0;
-    fp->x2D0 = 0;
+    fp->x2CC = NULL;
+    fp->x2D0 = NULL;
     fp->x18 = 0x155;
     fp->x1C_actionStateList = ftData_MotionStateList;
     fp->x20_actionStateList = ftData_CharacterStateTables[fp->kind];
@@ -788,7 +788,7 @@ void Fighter_UnkInitLoad_80068914(Fighter_GObj* gobj,
     fp->x209A = 0;
     fp->x221E_b5 = 0;
     fp->x221F_b0 = 0;
-    fp->x21EC = 0;
+    fp->x21EC = NULL;
 
     fp->has_prev_input = 0;
     fp->input_disabled = 0;
@@ -2874,7 +2874,7 @@ void Fighter_8006D10C(Fighter_GObj* gobj)
 void Fighter_procCollResolve(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    bool bool1 = 0;
+    int hitlag_damage = 0;
     s32 motion_state_index = fp->motion_id;
     bool bool2 = 0;
     bool bool3 = 0;
@@ -2920,7 +2920,7 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
         forceAppliedOnHit = fp->dmg.kb_applied;
         if (forceAppliedOnHit) {
             s32 ground_or_air = fp->ground_or_air;
-            bool damage_bool;
+            int damage_taken;
 
             fp->dmg.x189C_unk_num_frames = 0.0f;
             Fighter_UnkTakeDamage_8006CC30(fp, fp->dmg.x1838_percentTemp);
@@ -2950,13 +2950,13 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
                     break;
                 }
 
-                damage_bool = fp->dmg.x183C_applied;
+                damage_taken = fp->dmg.x183C_applied;
                 bool2 = 1;
-                ftCo_80090594(fp, fp->dmg.x1860_element, damage_bool,
+                ftCo_80090594(fp, fp->dmg.x1860_element, damage_taken,
                               motion_state_index, ground_or_air,
                               fp->x1960_vibrateMult);
                 ftCommon_8007ED50(fp, fp->dmg.x1838_percentTemp);
-                bool1 = damage_bool;
+                hitlag_damage = damage_taken;
 
             } else {
                 switch (FT_CODE(fp->kind)) {
@@ -2973,7 +2973,7 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
                 ftCo_8008E9D0(gobj);
             }
         } else if (fp->dmg.x18a0) {
-            bool1 = fp->dmg.x1840;
+            hitlag_damage = fp->dmg.x1840;
             bool4 = 1;
         } else if (fp->x19A4) {
             if (bool3) {
@@ -2984,7 +2984,7 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
                     fp->shield_hit_cb(gobj);
                 }
             }
-            bool1 = fp->x19A4;
+            hitlag_damage = fp->x19A4;
         } else if (fp->dmg.int_value) {
             if ((fp->dmg.x191C) && (!fp->victim_gobj) &&
                 (!fp->target_item_gobj))
@@ -2992,12 +2992,12 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
                 ftCommon_8007DB58(gobj);
                 ftCo_80099D9C(gobj);
             }
-            bool1 = fp->dmg.int_value;
+            hitlag_damage = fp->dmg.int_value;
         } else if (fp->dmg.x1914) {
             if (fp->deal_dmg_cb) {
                 fp->deal_dmg_cb(gobj);
             }
-            bool1 = fp->dmg.x1914;
+            hitlag_damage = fp->dmg.x1914;
             if (fp->x2070.x0.x2073 == 0x46U) {
                 ftCommon_8007EBAC(fp, 0xE, 0);
             } else {
@@ -3005,7 +3005,7 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
             }
         } else {
             if (fp->dmg.x1924) {
-                bool1 = fp->dmg.x1924;
+                hitlag_damage = fp->dmg.x1924;
             } else if (fp->ReflectAttr.x1A3C_damageOver) {
                 ftCo_80098C9C(gobj);
             } else if (fp->ReflectAttr.x1A2C_reflectHitDirection) {
@@ -3030,9 +3030,9 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
         }
         ftCo_800C8D00(gobj);
 
-        if (bool1) {
+        if (hitlag_damage) {
             fp->dmg.x195c_hitlag_frames = ftCommon_CalcHitlag(
-                bool1, motion_state_index, fp->x1960_vibrateMult);
+                hitlag_damage, motion_state_index, fp->x1960_vibrateMult);
             if (fp->dmg.x195c_hitlag_frames < fp->x1964) {
                 fp->dmg.x195c_hitlag_frames = fp->x1964;
             }

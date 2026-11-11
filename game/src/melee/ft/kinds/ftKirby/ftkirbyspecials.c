@@ -23,11 +23,6 @@
 #include <sysdolphin/baselib/debug.h>
 #include <sysdolphin/baselib/gobj.h>
 
-char ftKb_Init_803CB510[] = "Other Dead_Proc Existence";
-char ftKb_Init_803CB52C[] = "ftkirbyspecials.c";
-
-char ftKb_Init_804D3DB0[2] = "0";
-
 void ftKb_SpecialAirLw_800F539C(Fighter_GObj* gobj)
 {
     GET_FIGHTER(gobj)->u.kb.hat.x0 = 0;
@@ -72,8 +67,7 @@ void fn_800F53AC(HSD_GObj* gobj)
         fp->cmd_vars[0] = 0;
         if (fp->u.kb.hat.x0 != NULL) {
             if (fp->death2_cb != NULL && fp->death2_cb != ftKb_Init_800EE74C) {
-                OSReport(ftKb_Init_803CB510);
-                __assert(ftKb_Init_803CB52C, 0x66, ftKb_Init_804D3DB0);
+                HSD_ASSERTREPORT(102, 0, "Other Dead_Proc Existence");
             }
             fp->death2_cb = ftKb_Init_800EE74C;
             fp->take_dmg_cb = ftKb_Init_800EE7B8;
@@ -198,9 +192,9 @@ void ftKb_SpecialN_800F5820(Fighter_GObj* gobj,
 
 void ftKb_SpecialN_800F5874(Vec2* arg0)
 {
-    ftCommonData* cd = (void*) FT_DATA(Ft_Kind_Kirby)->ext_attr;
-    arg0->x = cd->x9C_radians;
-    arg0->y = cd->xA0_radians;
+    ftKb_DatAttrs* ea = &FT_DATA(Ft_Kind_Kirby)->ext_attr->kirby;
+    arg0->x = ea->specialn_opponent_horizontal_velocity;
+    arg0->y = ea->specialn_opponent_vertical_velocity;
 }
 
 HSD_Joint* ftKb_SpecialN_800F5898(Fighter_GObj* gobj)

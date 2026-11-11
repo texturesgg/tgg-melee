@@ -5,6 +5,7 @@
 
 #include <Runtime/platform.h>
 
+#include <melee/ef/forward.h>
 #include <melee/it/forward.h>
 #include <melee/lb/forward.h>
 #include <sysdolphin/baselib/forward.h>
@@ -149,19 +150,17 @@ typedef struct {
                        // 1: when cmd_var3 = 1 (when gun shooting sfx starts)
     /* xC */ bool xDE0; // false when not shot yet; true after shot (in this
                         // spawn instance of the blaster - not put away)
-    /* x10 */ void* xDE4[6]; // group 1; gets set to 0 in func (it_802ADF10)
-                             // that sets item joint locations from
-                             // corresponding fighter joint locations
-    /* x28 */ s32 xDFC[6];   // group 2; gets set to 0 in func (it_802ADF10)
-                             // that sets item joint locations from
-                             // corresponding fighter joint locations
-    /* x40 */ Vec3 xE14[6];  // group 3; gets set as the vector from fighter's
-                             // current position to the joint holding the
-                             // blaster on the frame blaster its shot
-    /* x88 */ f32 angle[6];  // xE5C group 4; angle[0] gets set to an angle
-                             // value in func (it_802ADF10) that sets item
-                             // joint locations from corresponding fighter
-                             // joint locations
+    /* x10 */ EF_Effect* xDE4[6]; // group 1; shot effect history
+    /* x28 */ s32 xDFC[6];  // group 2; gets set to 0 in func (it_802ADF10)
+                            // that sets item joint locations from
+                            // corresponding fighter joint locations
+    /* x40 */ Vec3 xE14[6]; // group 3; gets set as the vector from fighter's
+                            // current position to the joint holding the
+                            // blaster on the frame blaster its shot
+    /* x88 */ f32 angle[6]; // xE5C group 4; angle[0] gets set to an angle
+                            // value in func (it_802ADF10) that sets item
+                            // joint locations from corresponding fighter
+                            // joint locations
     /* x100 */ bool gfx_spawn_var; // xE74 Signals to spawn shoot gfx from
                                    // blaster when set to true, which is done
                                    // from subaction funcs on frame of shot
@@ -269,14 +268,14 @@ typedef struct {
 typedef struct FoxLaserAttr {
     /* +0 */ float lifetime; // [35]
     /* +4 */ float scale;    // [3]
-    /* +8 */ float x8;
-    /* +C */ float xC;
-    /* +10 */ float x10;
-    /* +14 */ float x14;
-    /* +18 */ float x18;
-    /* +1C */ float x1C;
-    /* +20 */ float x20;
-    /* +24 */ float x24; // [1]
+    /* +8 */ float x8;       // [0]
+    /* +C */ float xC;       // [0]
+    /* +10 */ float x10;     // [0]
+    /* +14 */ float x14;     // [0]
+    /* +18 */ float x18;     // [0]
+    /* +1C */ float x1C;     // [0]
+    /* +20 */ float x20;     // [0]
+    /* +24 */ float x24;     // [1]
 } FoxLaserAttr;
 
 typedef struct {

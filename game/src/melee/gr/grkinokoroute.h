@@ -10,14 +10,6 @@
 #include <dolphin/mtx.h>
 #include <melee/gr/types.h>
 
-/// The zako generator's parameters: the spawn description
-/// grKinokoRoute_802074D8 gives grZakoGenerator_801CAE04, and the delay it
-/// picks with HSD_Randi before spawning.
-struct grKinokoRoute_YakumonoParam {
-    int x0;
-    grZakoGenerator_SpawnDesc x4;
-};
-
 /* 20741C */ void grKinokoRoute_8020741C(bool);
 /* 207420 */ void grKinokoRoute_80207420(void);
 /* 207490 */ void grKinokoRoute_80207490(void);

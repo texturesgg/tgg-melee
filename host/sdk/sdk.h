@@ -25,7 +25,7 @@ void GXInitFogAdjTable(GXFogAdjTable* table, u16 width, f32 projmtx[4][4]);
 void GXWaitDrawDone(void);
 
 /* host/sdk/vtxarray.c: aurora's GXSetArray needs an array's byte size, which
- * the archive's HSD_VtxData blobs do not record */
+ * the archive's HSD_VertexArray blobs do not record */
 struct HSD_PObjDesc;
 void pc_vtx_array_scan(const struct HSD_PObjDesc* desc);
 u32 pc_vtx_array_size(const void* data);

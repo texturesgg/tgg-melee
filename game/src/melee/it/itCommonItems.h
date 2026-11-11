@@ -17,13 +17,15 @@
 #include <melee/gm/types.h>
 #include <melee/lb/types.h>
 
-/// The start of an #ItemAttr: what the first word of some items' special
-/// attributes points to, where #itArwinglaser_UnkMotion2_Phys reads the
-/// throw speed multiplier.
-typedef struct ItemAttrHead {
-    /* +0 */ u8 x0[4];
-    /* +4 */ f32 x4_throw_speed_mul;
-} ItemAttrHead;
+/// The record the attributes of monsters and stage items point to first,
+/// stored just before them.
+typedef struct itSpecialAttrsHead {
+    /* 0x00 */ s32 x0; ///< Damage the item takes before it reacts.
+    /* 0x04 */ f32 x4; ///< Walking speed.
+    /* 0x08 */ f32 x8;
+    /* 0x0C */ f32 xC;
+    /* 0x10 */ s32 x10;
+} itSpecialAttrsHead;
 
 typedef struct itCapsule_ItemVars {
     /* ip+DD4 */ bool x0;
@@ -59,9 +61,9 @@ typedef struct itSword_UnkBytes {
 } itSword_UnkBytes;
 
 typedef struct itSwordAttributes {
-    /*  +0 */ s32 x0;
-    /*  +4 */ s32 x4;
-    /*  +8 */ s32 x8;
+    /*  +0 */ int x0;
+    /*  +4 */ int x4;
+    /*  +8 */ int x8;
     /*  +C */ float xC;
     /* +10 */ float x10;
     /* +14 */ float x14;
@@ -174,7 +176,7 @@ typedef struct itWstarAttributes {
     /* +1C */ f32 x1C;
     /* +20 */ f32 x20;
     /* +24 */ s32 x24_count;
-    /* +28 */ itWstarAttrEntry x28_entries[] DAT_EXTENT;
+    /* +28 */ itWstarAttrEntry x28_entries[] DAT_COUNT(x24_count);
 } itWstarAttributes;
 
 typedef struct itKyasarin_ItemVars {
@@ -606,7 +608,7 @@ typedef struct itFoodEntry {
 
 typedef struct itFoodsAttributes {
     /* +0 */ s32 count;
-    /* +4 */ itFoodEntry entries[] DAT_EXTENT;
+    /* +4 */ itFoodEntry entries[] DAT_COUNT(count);
 } itFoodsAttributes;
 
 typedef struct itWhispyApple_ItemVars {
@@ -615,7 +617,7 @@ typedef struct itWhispyApple_ItemVars {
 } itWhispyApple_ItemVars;
 
 typedef struct itWhispyAppleAttributes {
-    ItemAttrHead* x0;
+    itSpecialAttrsHead* x0;
     s32 x4;
     s32 x8;
     u8 xC[0x8];
@@ -657,10 +659,7 @@ typedef struct {
 } itMBallAttributes;
 
 typedef struct {
-    union itLikelikeAttributes_x0 {
-        Vec3* x0_f32;
-        S32Vec3* x0_s32;
-    } x0;
+    /* 0x00 */ itSpecialAttrsHead* x0;
     /* 0x04 */ s32 x4;
     /* 0x08 */ s32 x8;
     /* 0x0C */ s32 xC;
@@ -741,7 +740,7 @@ typedef struct itTincle_ItemVars {
 } itTincle_ItemVars;
 
 typedef struct itTincleAttributes {
-    /* 0x00 */ ItemAttrHead* x0;
+    /* 0x00 */ itSpecialAttrsHead* x0;
     /* 0x04 */ s32 x4;
     /* 0x08 */ s32 x8;
     /* 0x0C */ f32 xC;
@@ -1020,18 +1019,6 @@ typedef struct itFFlowerFlame_ItemVars {
     /* +C */ f32 unk;
 } itFFlowerFlame_ItemVars;
 
-typedef struct itHassamAttributes {
-    f32 x0;
-    f32 x4;
-    f32 x8;
-    f32 xC;
-    f32 x10;
-    f32 x14;
-    s32 x18;
-    s32 x1C;
-    s32 x20;
-} itHassamAttributes;
-
 typedef struct itHassam_ItemVars {
     f32 x0;
     f32 x4;
@@ -1201,13 +1188,8 @@ typedef struct itKlap_ItemVars {
     /* +28 ip+DFC */ f32 x28;
 } itKlap_ItemVars;
 
-typedef struct itLeadeadAttr_x0 {
-    /* 0x00 */ s32 x0;
-    /* 0x04 */ f32 x4;
-} itLeadeadAttr_x0;
-
 typedef struct itLeadeadAttributes {
-    /* 0x00 */ itLeadeadAttr_x0* x0;
+    /* 0x00 */ itSpecialAttrsHead* x0;
     /* 0x04 */ s32 x4;
     /* 0x08 */ f32 x8;
     /* 0x0C */ f32 xC;
@@ -1217,6 +1199,7 @@ typedef struct itLeadeadAttributes {
     /* 0x1A */ s16 x1A;
     /* 0x1C */ s16 x1C;
     /* 0x1E */ s8 x1E;
+    /* 0x1F */ s8 x1F;
 } itLeadeadAttributes;
 
 typedef struct itChicorita_ItemVars {
@@ -1394,7 +1377,7 @@ typedef struct itPokemonSpawn_DatAttrs {
     f32 x1C[6];
     f32 x34;
     s32 x38;
-    s32 pokemon_spawn_weights[It_PKind_Terminate - It_PKind_Start];
+    s32 pokemon_spawn_weights[It_PKind_Items_Size];
     u8 _pad[520];
 } itPokemonSpawn_DatAttrs;
 ASSERT_SIZE(itPokemonSpawn_DatAttrs, 0x2BC);

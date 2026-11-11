@@ -38,8 +38,9 @@ typedef HSD_EnvelopeDesc* HSD_EnvelopeList DAT_TERMINATED(0);
 /// blocks.
 typedef u8 HSD_DisplayList DAT_BLOB;
 
-/// Vertex data, interleaved as its #HSD_VtxDescList describes.
-typedef u8 HSD_VtxData DAT_BLOB;
+/// One attribute's vertex data, as #GXSetArray takes it: elements of
+/// `stride` bytes, which a shape's display lists index.
+typedef u8 HSD_VertexArray DAT_BLOB;
 
 struct HSD_PObjDesc {
     char* class_name;
@@ -66,7 +67,7 @@ struct HSD_VtxDescList {
     u16 stride;
     /// The array the display lists index. Its length is the largest index
     /// they use, so the data decides it.
-    HSD_VtxData* vertex DAT_EXTENT;
+    HSD_VertexArray* vertex DAT_EXTENT;
 };
 
 struct HSD_Envelope {
@@ -85,10 +86,10 @@ struct HSD_ShapeSet {
     u16 nb_shape;
     int nb_vertex_index;
     HSD_VtxDescList* vertex_desc;
-    u8** vertex_idx_list;
+    u8** vertex_idx_list DAT_COUNT(nb_shape);
     s32 nb_normal_index;
     HSD_VtxDescList* normal_desc;
-    u8** normal_idx_list;
+    u8** normal_idx_list DAT_COUNT(nb_shape);
     union HSD_ShapeSet_blend {
         f32* bp;
         f32 bl;

@@ -81,7 +81,7 @@
     0,
 };
 
-static struct grOnett_StageParam* yakumono_param;
+static struct grOnett_YakumonoParam* yakumono_param;
 
 static s32 grOt_804D69C4;
 

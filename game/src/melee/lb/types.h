@@ -215,7 +215,7 @@ struct CollData {
     // position before collision routine started
     /* fp+70C */ Vec3 last_pos;
     /* fp+718 */ Vec3 x28_vec;
-    /* fp+724 */ ECBFlagStruct x34_flags;
+    /* fp+724 */ ECBFlagStruct x34_flags; // Make an enum? (See it_80275E98)
     /* fp+725 */ ECBFlagStruct x35_flags;
     /* fp+726 */ s16 facing_dir;
     /* fp+728 */ int x38;
@@ -321,6 +321,14 @@ struct lbCardNew_SnapshotEntry {
     /* 0x6 */ u16 blocks;
 };
 ASSERT_SIZE(lbCardNew_SnapshotEntry, 0x8);
+
+/// A rumble pattern in @c lbRumbleData (LbRb.dat), played by #lb_80014574.
+struct lbRumbleEntry {
+    /// A zero-terminated script passed to #HSD_PadRumbleAdd.
+    /* +0 */ union HSD_Rumble* list DAT_TERMINATED(0);
+    /* +4 */ u8 pri;
+    /* +5 */ u8 x5;
+};
 
 struct ColorOverlay_UnkInner {
     /*  +0 */ int x0;
@@ -432,14 +440,6 @@ struct lb_80014638_arg1_t {
     /*  +8 */ Vec3 x8;
 };
 ASSERT_SIZE(struct lb_80014638_arg1_t, 0x14);
-
-/// A script of #lb_80014258 that #grMaterial_801C9604 starts: the generic
-/// commands and #lb_803BA248 (lengths as in #Fighter_804D653C_t), ending at
-/// opcode 10. Opcodes 21 and up are the stage's own and none is used.
-#define DAT_OVERLAY_SCRIPT                                                    \
-    DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, \
-                       2, 2, 1)                                           \
-    DAT_SCRIPT_END(0, 10)
 
 struct Fighter_804D653C_t {
     /// Script of #lb_80014258: opcodes below 10 are the generic
@@ -871,14 +871,6 @@ struct it_create_hitbox_4 {
     u32 x40_b3 : 1;
     u32 x40_b2 : 1;
 };
-struct spawn_hitbox_skip {
-    u8 _0[0xF];
-    u32 xF_b0 : 1;
-    u32 xF_b1 : 1;
-    u32 xF_b2 : 1;
-    u32 xF_b3 : 1;
-    u32 xF_b4 : 1;
-};
 struct sound_effect_0 {
     u32 opcode : 6;
     u32 behavior : 8;
@@ -932,8 +924,7 @@ struct unk_fx_0 {
     u32 opcode : 6;
     u32 x0_b6_7 : 2;
     u32 x1_b0_7 : 8;
-    u32 x2_b0_7 : 8;
-    u32 x3_b0_7 : 8;
+    u32 gfx_id : 16;
 };
 struct smash_charge_0 {
     u32 opcode : 6;

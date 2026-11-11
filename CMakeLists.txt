@@ -286,6 +286,7 @@ add_executable(tgg-melee
     host/disc.c
     host/draw.c
     host/files.c
+    host/hsd_archive.c
     host/input.c
     host/dol.c
     host/input_script.c

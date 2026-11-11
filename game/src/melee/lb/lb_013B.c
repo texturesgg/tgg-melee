@@ -1,3 +1,5 @@
+#include "lb_013B.h"
+
 #include <melee/ft/forward.h>
 
 #include "forward.h"
@@ -13,19 +15,7 @@ typedef bool (*lb_803BA248_fn)(ColorOverlay*);
 /* 013FF0 */ static bool lb_80013FF0(ColorOverlay* arg);
 /* 014234 */ static bool lb_80014234(ColorOverlay* arg);
 
-/// @brief One entry of @c LbRb.dat's @c lbRumbleData: a rumble script and its
-/// priority, as #lb_80014574 passes them to #HSD_PadRumbleAdd.
-///
-/// The script is a list of 16-bit commands (#HSD_PadRumbleInterpret1), which
-/// #DAT_SCRIPT cannot describe; it has no count and no terminator, so
-/// #DAT_EXTENT takes it as far as the data does.
-struct lb_804D63C0_t {
-    union HSD_Rumble* unk DAT_EXTENT;
-    u8 unk4;
-    u8 unk5;
-};
-
-static struct lb_804D63C0_t* lb_804D63C0;
+static lbRumbleEntry* lb_804D63C0;
 
 bool lb_80013BB0(ColorOverlay* arg)
 {
@@ -255,8 +245,8 @@ void lb_80014534(void)
 
 void lb_80014574(u8 arg0, int arg1, int arg2, int arg3)
 {
-    HSD_PadRumbleAdd(arg0, arg1, arg3 != 0 ? arg3 : -2, lb_804D63C0[arg2].unk4,
-                     lb_804D63C0[arg2].unk);
+    HSD_PadRumbleAdd(arg0, arg1, arg3 != 0 ? arg3 : -2, lb_804D63C0[arg2].pri,
+                     lb_804D63C0[arg2].list);
 }
 
 void lb_800145C0(u8 slot)

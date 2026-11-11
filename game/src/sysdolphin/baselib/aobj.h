@@ -5,6 +5,8 @@
 
 #include <sysdolphin/baselib/forward.h> // IWYU pragma: export
 
+#include <dat_macros.h>
+
 #include <sysdolphin/baselib/debug.h>
 #include <sysdolphin/baselib/fobj.h>
 #include <sysdolphin/baselib/objalloc.h>
@@ -44,16 +46,18 @@ struct HSD_AObj {
     f32 end_frame;
     f32 framerate;
     HSD_FObj* fobj;
-    struct HSD_Obj* hsd_obj;
+    HSD_JObj* jobj;
 };
 
 struct HSD_AObjDesc {
     u32 flags;
     f32 end_frame;
     HSD_FObjDesc* fobjdesc;
-    /// The joint to animate. Its address is also the key the joint's
-    /// object is registered under once loaded.
-    HSD_Joint* obj_id;
+    /// The descriptor of the object to animate, whose address is the key
+    /// that object is registered under once loaded (#HSD_IDGetDataFromTable):
+    /// a joint, a material, or another kind. Loaded as a joint if nothing is
+    /// registered under it yet.
+    void* obj_id DAT_TYPE(HSD_Joint);
 };
 
 struct HSD_AnimJoint {

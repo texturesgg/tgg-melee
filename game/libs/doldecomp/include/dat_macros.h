@@ -57,6 +57,13 @@
 /// bindings shadow outer ones.
 #define DAT_BIND(name, value) DAT_TAG("bind(" #name ", " #value ")")
 
+/// Upstream's tuple match for a binding and its byte command scripts. The
+/// port's converter doesn't read either yet, so they expand to nothing here;
+/// where they replace an annotation the converter needs, the port keeps its
+/// own.
+#define DAT_MATCH(name, values, ...)
+#define DAT_BYTE_SCRIPT(length)
+
 /// The pointer refers to a command script: commands of whole words, each
 /// with its opcode in the top 6 bits of its first byte, up to one with opcode
 /// 0. Opcode @c n is as many words long as the @c n th of the lengths
@@ -80,6 +87,14 @@
 #define DAT_SCRIPT_SUBLENGTH(opcode, shift, mask, length, ...) \
     DAT_TAG("script_sublength(" #opcode ", " #shift ", " #mask ", " #length \
             ", " #__VA_ARGS__ ")")
+
+/// A script of #lb_80014258 that #grMaterial_801C9604 starts: the generic
+/// commands and #lb_803BA248 (lengths as in #Fighter_804D653C_t), ending at
+/// opcode 10. Opcodes 21 and up are the stage's own and none is used.
+#define DAT_OVERLAY_SCRIPT                                                    \
+    DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, \
+                       2, 2, 1)                                           \
+    DAT_SCRIPT_END(0, 10)
 
 /// On a typedef of @c u8 or @c u16: the bytes are data of one format the
 /// archive doesn't break down further, such as an animation's keyframe

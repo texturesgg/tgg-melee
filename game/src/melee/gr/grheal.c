@@ -129,7 +129,7 @@ StageData grHeal_StageData = {
 
 s16 grHeal_804D49D8[4] = { 7, 8, 9, 0 };
 
-static grHeal_UnkData* grHeal_804D6AF0[2];
+static grHeal_YakumonoParam* grHeal_804D6AF0[2];
 
 void grHeal_8021EF38(bool arg0) {}
 

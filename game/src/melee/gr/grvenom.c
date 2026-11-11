@@ -39,19 +39,6 @@ typedef struct grVe_Data {
     } arwing;
 } grVe_Data;
 
-struct grVenom_YakumonoParam {
-    f32 x0;
-    f32 x4;
-    f32 x8;
-    f32 xC;
-    f32 x10;
-    char x14[0x2C - 0x14];
-    f32 x2C;
-    char x30[0x34 - 0x30];
-    f32 x34;
-    union ColorOverlay_x8_t* x38 DAT_OVERLAY_SCRIPT;
-};
-
 #ifdef TARGET_PC
 /* The code reads Arwing types, grVe_803E5380 and the tables from
  * grVe_803E5530 to grVe_803E56A0 as words at their GameCube offsets from

@@ -8,6 +8,8 @@
 #include <melee/gr/forward.h>
 #include <melee/mp/forward.h> // IWYU pragma: export
 
+#include <dat_macros.h>
+
 #include <dolphin/gx/GXStruct.h>
 #include <dolphin/mtx.h>
 

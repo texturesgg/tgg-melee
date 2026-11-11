@@ -2,6 +2,7 @@
 #define GALE01_2221D8
 
 #include <melee/gr/forward.h>
+#include <melee/lb/forward.h>
 
 /// The stage's two sets of touch lines. inlineA0 returns the floor,
 /// ceiling, right wall or left wall one from x0..xC and inlineA1 from

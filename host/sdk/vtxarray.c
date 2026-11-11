@@ -4,7 +4,7 @@
  *
  * GameCube GX only needs an array base and a stride; aurora uploads the whole
  * array, so it needs the array's byte size. Nothing in the archive records
- * one -- HSD_VtxDescList::vertex is a HSD_VtxData blob whose extent only the
+ * one -- HSD_VtxDescList::vertex is a HSD_VertexArray blob whose extent only the
  * converter's DAT_EXTENT heuristic knows -- so, at HSD_PObjLoadDesc time, walk
  * each PObj's display list (a big-endian GX command stream) and record
  * (max index + 1) * stride per indexed array pointer in a pointer-keyed table.

@@ -191,7 +191,9 @@ typedef struct _HSD_Tlut {
 typedef u16 HSD_TlutData DAT_BLOB;
 
 typedef struct _HSD_TlutDesc {
-    HSD_TlutData* lut DAT_COUNT(n_entries);
+    /// GX loads palettes in blocks of 16 entries, so archives store them
+    /// rounded up to that.
+    HSD_TlutData* lut DAT_COUNT((n_entries + 15) & ~15);
     GXTlutFmt fmt;
     u32 tlut_name;
     u16 n_entries;

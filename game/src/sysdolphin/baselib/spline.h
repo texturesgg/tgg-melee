@@ -1,6 +1,8 @@
 #ifndef SYSDOLPHIN_BASELIB_SPLINE_H
 #define SYSDOLPHIN_BASELIB_SPLINE_H
 
+#include <dat_macros.h>
+
 #include <dolphin/mtx.h>
 
 #include <dat_macros.h>

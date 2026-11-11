@@ -181,6 +181,9 @@ void host_disc_add_counted(void);
 bool host_free_path(const char* disc_path);
 
 /* archives.c */
+/* The archive at `src` (`size` bytes, as on the disc) converted to the native
+ * layout: little-endian, with 8-byte pointers. NULL if no pack has a copy. */
+uint8_t* HSD_ArchiveNative(const uint8_t* src, size_t size, size_t* native_size);
 typedef struct TggConvert TggConvert;
 typedef enum HostPackStatus {
     HOST_PACK_OK,

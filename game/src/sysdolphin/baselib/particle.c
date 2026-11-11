@@ -41,12 +41,12 @@ typedef struct {
 /* 4D78D0 */ static u32 hsd_804D78D0;
 /* 4D78D4 */ static int (**psCallback)(HSD_Particle* part);
 
-/* 4D78D8 */ u16 hsd_804D78D8 = 0;
-/* 4D78DA */ u16 hsd_804D78DA = 0;
+/* 4D78D8 */ u16 numPeakPSAppSRT = 0;
+/* 4D78DA */ u16 numPeakGenerators = 0;
 /* 4D78DC */ static u16 numPeakParticles;
-/* 4D78DE */ u16 hsd_804D78DE = 0;
-/* 4D78E0 */ u16 hsd_804D78E0 = 0;
-/* 4D78E2 */ static u16 hsd_804D78E2;
+/* 4D78DE */ u16 numActivePSAppSRT = 0;
+/* 4D78E0 */ u16 numActiveGenerators = 0;
+/* 4D78E2 */ static u16 numActiveParticles;
 #ifdef MUST_MATCH
 #pragma push
 #pragma force_active on
@@ -60,10 +60,10 @@ typedef struct {
 static HSD_JObj* psPointJObj[8];
 /* 4D0908 */ HSD_Particle* hsd_804D0908[16];
 /* 4D0948 */ u32* hsd_804D0948[65];
-/* 4D0A4C */ HSD_PSFormGroup** psFormGroupArray[65];
+/* 4D0A4C */ int psFormGroupArray[65];
 /* 4D0B50 */ HSD_PSTexGroup** psTexGroupArray[65];
-/* 4D0C54 */ HSD_PSFormGroup** psNumCmdList[65];
-/* 4D0D58 */ int psCmdListArray[65];
+/* 4D0C54 */ HSD_PSFormGroup** psCmdListArray[65];
+/* 4D0D58 */ int psNumCmdList[65];
 /* 4D0E5C */ HSD_PSCmdList** ptclref_804D0E5C[65];
 /* 4D0F60 */ struct hsd_804D0F60_t hsd_804D0F60;
 
@@ -229,7 +229,7 @@ static void psLoadCmdLists(int bank, const u8* cmdBank)
         table[i] = cl;
     }
 
-    psCmdListArray[bank] = first + num;
+    psNumCmdList[bank] = first + num;
     // Command lists are numbered from the first, as the console reads them
     ptclref_804D0E5C[bank] = table - first;
 }
@@ -303,7 +303,7 @@ static void psLoadTexGroups(int bank, const u8* texBank)
         next += offsetof(HSD_PSTexGroup, texTable) + entries * sizeof(u8*);
     }
 
-    psFormGroupArray[bank] = (HSD_PSFormGroup**) (intptr_t) num;
+    psFormGroupArray[bank] = (int) num;
     psTexGroupArray[bank] = table;
 }
 #endif
@@ -319,7 +319,7 @@ void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
     }
     psFreeBank(bank);
     hsd_804D0948[bank] = (u32*) ref;
-    psNumCmdList[bank] = NULL;
+    psCmdListArray[bank] = NULL;
     psLoadTexGroups(bank, (const u8*) texBank);
     psLoadCmdLists(bank, (const u8*) cmdBank);
     return;
@@ -334,19 +334,19 @@ void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
     }
 
     hsd_804D0948[bank] = (u32*) ref;
-    psFormGroupArray[bank] = (HSD_PSFormGroup**) (uintptr_t) *texBank;
+    psFormGroupArray[bank] = *texBank;
     psTexGroupArray[bank] = (HSD_PSTexGroup**) (texBank + 1);
 
     if (formBank != NULL) {
-        psNumCmdList[bank] = (HSD_PSFormGroup**) (formBank + 1);
+        psCmdListArray[bank] = (HSD_PSFormGroup**) (formBank + 1);
     } else {
-        psNumCmdList[bank] = NULL;
+        psCmdListArray[bank] = NULL;
     }
 
     version = *(u16*) cmdBank;
     switch (version) {
     case 0:
-        psCmdListArray[bank] = cmdBank[1];
+        psNumCmdList[bank] = cmdBank[1];
         ptclref_804D0E5C[bank] = (HSD_PSCmdList**) (cmdBank + 2);
         break;
     case 0x40:
@@ -354,7 +354,7 @@ void psInitDataBankLoad(int bank, const int* cmdBank, const int* texBank,
     case 0x42:
     case 0x43: {
         s32 count = cmdBank[1];
-        psCmdListArray[bank] = cmdBank[2] + count;
+        psNumCmdList[bank] = cmdBank[2] + count;
         ptclref_804D0E5C[bank] = (HSD_PSCmdList**) (cmdBank + 3 - count);
         break;
     }
@@ -545,8 +545,8 @@ void hsd_80398A08(u32 unused)
     (void) hsd_804D0948;
     (void) psFormGroupArray;
     (void) psTexGroupArray;
-    (void) psNumCmdList;
     (void) psCmdListArray;
+    (void) psNumCmdList;
     (void) ptclref_804D0E5C;
 
     HSD_ObjAllocInit(&hsd_804D0F60.alloc_data, sizeof(HSD_Particle), 4);
@@ -555,17 +555,17 @@ void hsd_80398A08(u32 unused)
     for (i = 0; i < 16; i++) {
         hsd_804D0908[i] = NULL;
     }
-    hsd_804D78E2 = 0;
+    numActiveParticles = 0;
     numPeakParticles = 0;
     for (i = 0; i < 0x41; i++) {
 #ifdef TARGET_PC
         psFreeBank(i);
 #endif
-        psCmdListArray[i] = 0;
-        psFormGroupArray[i] = NULL;
+        psNumCmdList[i] = 0;
+        psFormGroupArray[i] = 0;
         ptclref_804D0E5C[i] = NULL;
         psTexGroupArray[i] = NULL;
-        psNumCmdList[i] = NULL;
+        psCmdListArray[i] = NULL;
         hsd_804D0948[i] = NULL;
     }
     psCallback = NULL;
@@ -592,15 +592,15 @@ HSD_Particle* psGenerateParticle0(HSD_Particle** head, int linkNo, int bank,
         return NULL;
     }
 
-    hsd_804D78E2 += 1;
-    if (hsd_804D78E2 > numPeakParticles) {
-        numPeakParticles = hsd_804D78E2;
+    numActiveParticles += 1;
+    if (numActiveParticles > numPeakParticles) {
+        numPeakParticles = numActiveParticles;
     }
 
     if (gp != NULL) {
         pp->idnum = gp->idnum;
     } else {
-        pp->idnum = hsd_8039D1EC();
+        pp->idnum = psGetNewIDNum();
     }
 
     pp->appsrt = NULL;
@@ -791,7 +791,7 @@ void hsd_80398F8C(HSD_Particle* pp, f32 angle)
                 (sin_e * (-cos_rand * cos_a) - sin_rand * sin_a);
 }
 
-s32 hsd_803991D8(HSD_Generator* gen, HSD_JObj* jobj, f32 force, f32 range)
+s32 applyForceJObj(HSD_Generator* gen, HSD_JObj* jobj, f32 force, f32 range)
 {
     f32 dx, dy, dz;
     f32 dist_sq;
@@ -859,7 +859,7 @@ static inline HSD_Particle* psSpawnChild(HSD_Particle** head, int linkNo,
         child = NULL;
     } else if (bank >= 65) {
         child = NULL;
-    } else if (idx >= psCmdListArray[bank]) {
+    } else if (idx >= psNumCmdList[bank]) {
         child = NULL;
     } else {
         cl = ptclref_804D0E5C[bank][idx];
@@ -1227,7 +1227,7 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
                             child = NULL;
                         } else if (bank >= 65) {
                             child = NULL;
-                        } else if (idx >= psCmdListArray[bank]) {
+                        } else if (idx >= psNumCmdList[bank]) {
                             child = NULL;
                         } else {
                             cl = ptclref_804D0E5C[bank][idx];
@@ -1550,7 +1550,7 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
                             child = NULL;
                         } else if (bank >= 65) {
                             child = NULL;
-                        } else if (idx >= psCmdListArray[bank]) {
+                        } else if (idx >= psNumCmdList[bank]) {
                             child = NULL;
                         } else {
                             cl = ptclref_804D0E5C[bank][idx];
@@ -1848,8 +1848,8 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
 
                         {
                             HSD_JObj* jobj = psPointJObj[idx];
-                            if (hsd_803991D8((HSD_Generator*) pp, jobj, force,
-                                             range) != 0)
+                            if (applyForceJObj((HSD_Generator*) pp, jobj,
+                                               force, range) != 0)
                             {
                                 pp->life = 1;
                                 goto exit_loop;
@@ -1875,7 +1875,7 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
                             child = NULL;
                         } else if (bank >= 65) {
                             child = NULL;
-                        } else if (idx >= psCmdListArray[bank]) {
+                        } else if (idx >= psNumCmdList[bank]) {
                             child = NULL;
                         } else {
                             cl = ptclref_804D0E5C[bank][idx];
@@ -1941,7 +1941,7 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
                             child = NULL;
                         } else if (bank >= 65) {
                             child = NULL;
-                        } else if (idx >= psCmdListArray[bank]) {
+                        } else if (idx >= psNumCmdList[bank]) {
                             child = NULL;
                         } else {
                             cl = ptclref_804D0E5C[bank][idx];
@@ -3062,9 +3062,9 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
             }
 
             /* Free particle */
-            hsd_8039D048(pp);
+            psClearPointJObj(pp);
             HSD_ObjFree(&hsd_804D0F60.alloc_data, pp);
-            hsd_804D78E2--;
+            numActiveParticles--;
             return next_pp;
         }
     }
@@ -3128,7 +3128,7 @@ void* hsd_8039930C(HSD_Particle* pp, HSD_Particle* prev)
         if (psPointJObj[jobj_idx] == NULL) {
             HSD_JObj* new_jobj = HSD_JObjAlloc();
             if (new_jobj != NULL) {
-                hsd_8039CF4C(jobj_idx + 1, new_jobj);
+                psSetPointJObj(jobj_idx + 1, new_jobj);
                 HSD_JObjUnref(new_jobj);
             }
         }
@@ -3194,7 +3194,7 @@ void hsd_8039CEAC(u32 mask)
     }
 }
 
-void hsd_8039CF4C(s32 index, HSD_JObj* jobj)
+void psSetPointJObj(int index, HSD_JObj* jobj)
 {
     if (index < 0 || index > 8) {
         return;
@@ -3223,9 +3223,9 @@ void hsd_8039CF4C(s32 index, HSD_JObj* jobj)
     }
 }
 
-void hsd_8039D048(void* particle)
+void psClearPointJObj(HSD_Particle* particle)
 {
-    u32 flags = ((HSD_Particle*) particle)->kind;
+    u32 flags = particle->kind;
     if (flags & 0x8000) {
         HSD_JObj** p = &psPointJObj[(flags >> 12) & 7];
         if (*p != NULL) {
@@ -3301,7 +3301,7 @@ void hsd_8039D0A0(HSD_Generator* gen)
 #else
             HSD_ObjFree(&data->alloc_data, prt);
 #endif
-            hsd_804D78E2--;
+            numActiveParticles--;
         } else {
             prev = prt;
         }

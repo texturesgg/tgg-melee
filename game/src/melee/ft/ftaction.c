@@ -15,7 +15,7 @@
 #include "ft_0C88.h"
 #include "ft_0DF0.h"
 #include "ftanim.h"
-#include "ftcolanim.h"
+#include "ftcolanimlist.h"
 #include "ftcoll.h"
 #include "ftcommon.h"
 #include "ftdynamics.h"
@@ -290,14 +290,12 @@ void ftAction_8007121C(Fighter_GObj* gobj, CommandInfo* cmd)
     HitCapsule* hitbox;
     u32 hit_group;
     u32 idx;
-    struct spawn_hitbox_skip* skip;
     PAD_STACK(8);
 
     fp = GET_FIGHTER(gobj);
-    /// @todo this matches but isnt pretty. maybe an inline/macro as
-    // we dont have enough stack in general?
-    skip = (struct spawn_hitbox_skip*) cmd->x8.u;
-    if ((skip->xF_b4) && (fp->x1064_thrownHitbox.x134.owner == NULL)) {
+    if (cmd->x8.u[3].create_hitbox_3.ignore_thrown_fighters &&
+        fp->x1064_thrownHitbox.x134.owner == NULL)
+    {
         ftAction_800715EC(gobj, cmd);
     } else {
         hit_group = cmd->x8.u->create_hitbox_0.hit_group;

@@ -215,7 +215,7 @@ void it_802ADF10(HSD_GObj* item_gobj)
         }
 
         item = GET_ITEM(item_gobj);
-        item->xDD4_itemVar.foxblaster.xDE4[0] = 0;
+        item->xDD4_itemVar.foxblaster.xDE4[0] = NULL;
         item->xDD4_itemVar.foxblaster.xDFC[0] = 0;
         item->xDD4_itemVar.foxblaster.angle[0] =
             item->xDD4_itemVar.foxblaster.xE14[0].x =
@@ -434,7 +434,7 @@ static inline void itFoxBlaster_ClearShot(Item_GObj* item_gobj, int index)
 {
     Item* item = GET_ITEM(item_gobj);
 
-    item->xDD4_itemVar.foxblaster.xDE4[index] = 0;
+    item->xDD4_itemVar.foxblaster.xDE4[index] = NULL;
     item->xDD4_itemVar.foxblaster.xDFC[index] = 0;
     item->xDD4_itemVar.foxblaster.xE14[index].z = 0.0F;
     item->xDD4_itemVar.foxblaster.xE14[index].y = 0.0F;

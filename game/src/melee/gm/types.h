@@ -565,7 +565,7 @@ struct MatchPlayerData {
     u16 self_destructs;
     u16 percent;
     u16 xE;
-    u16 kills[6];
+    u16 kills[GM_MAX_PLAYERS];
     s32 x1C;
     u32 x20;
     int x24;
@@ -992,7 +992,7 @@ typedef struct CssSubStruct {
     /* 0x004 */ u8 pad04[2];
     /* 0x006 */ s16 stage_id;
     /* 0x008 */ u8 pad08[0xC];
-    /* 0x014 */ PlayerInitData saved_players[4];
+    /* 0x014 */ PlayerInitData saved_players[PAD_MAX_CONTROLLERS];
     /* 0x0A4 */ HSD_GObj* gobj;
     /* 0x0A8 */ HSD_JObj* jobjs[39];
     /* 0x144 */ s32 anim_frames[39];
@@ -1004,14 +1004,14 @@ typedef struct CssSubStruct {
 typedef struct TrainingModeState {
     /* 0x000 */ s32 count;
     /* 0x004 */ s32 mode;
-    /* 0x008 */ s32 char_data[27];
-    /* 0x074 */ PlayerInitData players[4];
-    /* 0x104 */ s32 result_cache[4];
+    /* 0x008 */ s32 char_data[CKind_Playable_Count + 1];
+    /* 0x074 */ PlayerInitData players[PAD_MAX_CONTROLLERS];
+    /* 0x104 */ s32 result_cache[PAD_MAX_CONTROLLERS];
 } TrainingModeState;
 
 struct gm_8049E548_t {
-    /* 0x00 */ u8 c_kind[4];
-    /* 0x04 */ u8 x4[4];
+    /* 0x00 */ u8 c_kind[PAD_MAX_CONTROLLERS];
+    /* 0x04 */ u8 x4[PAD_MAX_CONTROLLERS];
     /* 0x08 */ u8 unk_8;
     /* 0x09 */ u8 unk_9;
     /* 0x0A */ u8 unk_A;
@@ -1021,44 +1021,6 @@ struct gm_8049E548_t {
     /* 0x0F */ char pad_F[1];
 }; /* size = 0x10 */
 ASSERT_SIZE(struct gm_8049E548_t, 0x10);
-
-/// One entry of the tournament bracket seed tables (`tournament_box2_array`
-/// .. `box4_array` in TmBox.dat), which gmtoulib.c steps through.
-typedef struct BracketSrcEntry {
-    /* 0x00 */ u8 x0;
-    /* 0x01 */ u8 x1;
-    /* 0x02 */ u8 x2;
-    /* 0x03 */ u8 x3;
-    /* 0x04 */ u8 x4;
-    /* 0x05 */ u8 x5;
-    /* 0x06 */ u8 x6;
-    /* 0x07 */ u8 pad7;
-    /* 0x08 */ s32 x8;
-    /* 0x0C */ s32 xC;
-    /* 0x10 */ s32 x10;
-    /* 0x14 */ s32 x14;
-    /* 0x18 */ u8 x18;
-    /* 0x19 */ u8 x19;
-    /* 0x1A */ u8 x1A;
-    /* 0x1B */ u8 x1B;
-    /* 0x1C */ u8 x1C;
-    /* 0x1D */ u8 x1D;
-    /* 0x1E */ u8 x1E;
-    /* 0x1F */ u8 x1F;
-    /* 0x20 */ u8 x20;
-    /* 0x21 */ u8 x21;
-    /* 0x22 */ u8 x22;
-    /* 0x23 */ u8 x23;
-    /* 0x24 */ u8 x24;
-    /* 0x25 */ u8 pad25[3];
-} BracketSrcEntry;
-
-struct TmBoxArrays {
-    BracketSrcEntry* box2;
-    BracketSrcEntry* box3;
-    BracketSrcEntry* box4;
-};
-ASSERT_SIZE(struct TmBoxArrays, 0xC);
 
 struct Lbl804799B8_t {
     u8 x0;

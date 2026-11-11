@@ -134,7 +134,7 @@ void HSD_AObjInterpretAnim(HSD_AObj* aobj, void* obj,
     }
 
     if (aobj->flags & AOBJ_FIRST_PLAY) {
-        aobj->flags &= 0xF7FFFFFF;
+        aobj->flags &= ~AOBJ_FIRST_PLAY;
         rate = 0.0F;
     } else {
         rate = aobj->framerate;
@@ -152,7 +152,7 @@ void HSD_AObjInterpretAnim(HSD_AObj* aobj, void* obj,
         rate = 0.0F;
         aobj->flags |= AOBJ_REWINDED;
     } else {
-        aobj->flags &= 0xFBFFFFFF;
+        aobj->flags &= ~AOBJ_REWINDED;
     }
 
     if (aobj->flags & AOBJ_NO_UPDATE) {
@@ -186,7 +186,7 @@ HSD_AObj* HSD_AObjLoadDesc(HSD_AObjDesc* aobjdesc)
 
     HSD_FObj* fobj;
     HSD_IDKey id;
-    HSD_Obj* phi_r30;
+    HSD_JObj* phi_r30;
 
     if (aobjdesc != NULL) {
         aobj = HSD_AObjAlloc();
@@ -198,18 +198,18 @@ HSD_AObj* HSD_AObjLoadDesc(HSD_AObjDesc* aobjdesc)
         HSD_AObjSetFObj(aobj, fobj);
         id = (HSD_IDKey) aobjdesc->obj_id;
         if (id != 0U) {
-            HSD_Obj* hsd_obj = HSD_IDGetDataFromTable(0, id, 0);
+            HSD_JObj* hsd_obj = HSD_IDGetDataFromTable(0, id, 0);
             phi_r30 = hsd_obj;
             if (hsd_obj != NULL) {
                 ref_INC(hsd_obj);
             } else {
-                phi_r30 = (HSD_Obj*) HSD_JObjLoadJoint(aobjdesc->obj_id);
+                phi_r30 = HSD_JObjLoadJoint((HSD_Joint*) aobjdesc->obj_id);
             }
             if (aobj != NULL) {
-                if (aobj->hsd_obj != NULL) {
-                    HSD_JObjUnref((HSD_JObj*) aobj->hsd_obj);
+                if (aobj->jobj != NULL) {
+                    HSD_JObjUnref(aobj->jobj);
                 }
-                aobj->hsd_obj = phi_r30;
+                aobj->jobj = phi_r30;
             }
         }
         return aobj;
@@ -231,10 +231,10 @@ void HSD_AObjRemove(HSD_AObj* aobj)
     }
 
     if (aobj) {
-        if (aobj->hsd_obj != NULL) {
-            HSD_JObjUnref((HSD_JObj*) aobj->hsd_obj);
+        if (aobj->jobj != NULL) {
+            HSD_JObjUnref(aobj->jobj);
         }
-        aobj->hsd_obj = NULL;
+        aobj->jobj = NULL;
     }
     HSD_AObjFree(aobj);
 }
@@ -539,7 +539,7 @@ void HSD_AObjSetCurrentFrame(HSD_AObj* aobj, f32 frame)
 
     if (!(aobj->flags & AOBJ_NO_ANIM) && aobj) {
         aobj->curr_frame = frame;
-        aobj->flags = (aobj->flags & 0xBFFFFFFF) | AOBJ_FIRST_PLAY;
+        aobj->flags = (aobj->flags & ~AOBJ_NO_ANIM) | AOBJ_FIRST_PLAY;
         HSD_FObjReqAnimAll(aobj->fobj, frame);
     }
 }

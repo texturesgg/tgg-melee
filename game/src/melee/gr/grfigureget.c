@@ -84,7 +84,7 @@ StageData grFigureGet_StageData = {
     0,
 };
 
-static grFigureGet_Params* yakumono_param;
+static grFigureGet_YakumonoParam* yakumono_param;
 
 void grFigureGet_OnDemoInit(int unused) {}
 

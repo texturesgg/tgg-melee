@@ -151,7 +151,7 @@ StageData grGb_StageData = {
 };
 
 typedef struct grGb_804D69E0_t {
-    grGb_StageAttr* x0;
+    grGreatBay_YakumonoParam* x0;
 } grGb_804D69E0_t;
 grGb_804D69E0_t grGb_804D69E0;
 
@@ -959,7 +959,7 @@ void grGreatBay_801F60C4(void* user_data, int joint_id, CollData* coll,
 s32 grGreatBay_801F62F8(s32 current)
 {
     s32 result;
-    grGb_StageAttr* attr;
+    grGreatBay_YakumonoParam* attr;
     s32 total;
     s32 rand;
     s32 i = 0;
