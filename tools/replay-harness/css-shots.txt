@@ -1,0 +1,57 @@
+# css-shots.txt: the character selects, for screenshots (menu-crawl.sh -x with STEPS set to
+# this file). Classic, Training and VS, the hand over icons in each row, a pick and a costume.
+# With no mods, every screenshot must match the last build's; with added fighters, look.
+mark main 1.0.0
+wait 30
+
+# ---- 1P Classic (the vanilla grid always)
+tap A 50
+tap A 50
+tap A 240
+mark classic.css 3.112.0
+hold SY=60 30 10
+mark classic.hover
+hold B 90 150
+tap B 50
+mark 1p 1.0.1
+
+# ---- Training
+tap DOWN
+tap DOWN
+tap DOWN
+tap A 240
+mark training.css 28.0.0
+hold SY=60 30 10
+mark training.hover
+tap A 30
+mark training.picked
+hold B 90 150
+tap B 50
+mark main.back 1.0.0
+
+# ---- VS
+tap DOWN
+tap A 50
+tap A 240
+mark vs.css 2.0.0
+hold SY=60 46 10
+mark vs.hover.left
+hold SX=60 25 10
+mark vs.hover.middle
+hold SY=60 11 10
+mark vs.hover.top
+hold SX=60 31 10
+mark vs.hover.top.right
+hold SY=-60 22 10
+mark vs.hover.bottom
+hold SY=60 11 10
+mark vs.hover.picking
+tap A 30
+mark vs.picked
+tap Y 20
+mark vs.costume
+tap P2 10
+hold P2 SY=60 46 10
+hold P2 SX=60 30 10
+tap P2 A 60
+mark vs.two.picked 2.0.0

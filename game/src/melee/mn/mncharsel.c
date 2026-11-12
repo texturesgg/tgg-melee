@@ -143,6 +143,11 @@ static CSSIconsData mnCharSel_803F0A48 = {
     },
 };
 
+#ifdef TARGET_PC
+/* `icons` is a pointer on the port: VS and Training point it at a longer
+ * table with the added fighters (below) */
+#define icons icons_vanilla
+#endif
 static CSSIcon icons[25 + 1] = {
     // -------- Icons Top Row --------
 
@@ -253,6 +258,466 @@ static CSSIcon icons[25 + 1] = {
       ICONJOINT_EMBLEM, 0x000000DA, ICONBNDS_COL7_L, 23.6, ICONROWHT_BTM_TOP,
       ICONROWHT_BTM_BTM }
 };
+
+#ifdef TARGET_PC
+#undef icons
+/*
+ * Added fighters on the character select (tgg-melee-goals/registries-plan.md,
+ * step 6). 1P modes keep the vanilla grid. VS and Training show the added
+ * fighters in rows of nine under the vanilla rows, each icon a copy of its
+ * base's with the fighter's own face art, and scale the whole grid down to
+ * fit up to five rows. Past that the grid stays at five rows' size and L and
+ * R turn pages: the first page is the vanilla rows and two added rows, each
+ * later one five added rows. With no added fighters nothing here runs.
+ *
+ * The icon table grows the way the kind tables do (kind_table.h): `icons` is
+ * a pointer, CSS_ICONS is its length, and an index of CSS_ICONS is "no
+ * icon", as 0x19 is on the console. Added icons are numbered from 25, and
+ * since the menu model's joints are found by their place in the tree, the
+ * copies live in a tree of their own drawn just after the menu.
+ */
+#include <melee/kind_table.h>
+#include <string.h>
+
+#define CSS_ADDED_MAX 128
+#define CSS_ROWS_MAX 5
+#define CSS_PAGE0_ADDED 18 /* two rows under the vanilla three */
+#define CSS_PAGE_ADDED 45  /* five rows */
+
+static CSSIcon* icons = icons_vanilla;
+static CSSIcon icons_all[25 + CSS_ADDED_MAX + 1];
+static int css_icon_count = 25;
+#define CSS_ICONS css_icon_count
+
+static struct {
+    int count;       /* added icons, 0 for the vanilla grid */
+    int pages;       /* 1 with no paging */
+    int page;
+    float scale;     /* of the whole grid */
+    float kx, ky;    /* the point it scales about, in cursor space */
+    float ox, oy;    /* cursor space to model space */
+    float mario_x, mario_y; /* the Mario icon's joint, model space */
+    HSD_JObj* parents[2]; /* the vanilla icons' parent joints */
+    HSD_JObj* root;  /* the copies' tree */
+    HSD_JObj* jobj[CSS_ADDED_MAX];
+    u8 base_icon[CSS_ADDED_MAX];
+    short slot[CSS_ADDED_MAX]; /* its place among the shown ones, or -1 */
+    float bounds[25 + CSS_ADDED_MAX][4]; /* l, r, u, d at full size */
+} grid;
+
+/* The copies' joint and animation descriptions, which the loaded objects
+ * point into while the scene runs */
+static HSD_Joint css_root_joint, css_parent_joint, css_icon_joint[CSS_ADDED_MAX];
+static HSD_AnimJoint css_root_anim, css_parent_anim, css_icon_anim[CSS_ADDED_MAX];
+static HSD_MatAnimJoint css_root_mat, css_parent_mat, css_icon_mat[CSS_ADDED_MAX];
+static HSD_ShapeAnimJoint css_root_shape, css_parent_shape,
+    css_icon_shape[CSS_ADDED_MAX];
+
+/* The description at a joint's place in its tree (lb_80011E24's order) */
+#define CSS_DESC_AT(T)                                                         \
+    static T* css_at_##T(T* d, int* n)                                         \
+    {                                                                          \
+        for (; d != NULL; d = d->next) {                                       \
+            T* found;                                                          \
+            if ((*n)-- == 0) {                                                 \
+                return d;                                                      \
+            }                                                                  \
+            if ((found = css_at_##T(d->child, n)) != NULL) {                   \
+                return found;                                                  \
+            }                                                                  \
+        }                                                                      \
+        return NULL;                                                           \
+    }
+CSS_DESC_AT(HSD_Joint)
+CSS_DESC_AT(HSD_AnimJoint)
+CSS_DESC_AT(HSD_MatAnimJoint)
+CSS_DESC_AT(HSD_ShapeAnimJoint)
+#define CSS_AT(T, tree, id) (css_n = (id), css_at_##T((tree), &css_n))
+static int css_n;
+
+static const float css_cols[10] = { ICONBNDS_COL0_L, ICONBNDS_COL1_L,
+                                    ICONBNDS_COL2_L, ICONBNDS_COL3_L,
+                                    ICONBNDS_COL4_L, ICONBNDS_COL5_L,
+                                    ICONBNDS_COL6_L, ICONBNDS_COL7_L,
+                                    ICONBNDS_COL8_L, ICONBNDS_COL8_R };
+
+/* An icon's joint: the menu's for a vanilla icon, its copy for an added one */
+#define CSS_ICON_JOBJ(i, out)                                                  \
+    do {                                                                       \
+        if ((int) (i) >= 25) {                                                 \
+            (out) = grid.jobj[(i) - 25];                                       \
+        }                                                                      \
+    } while (0)
+/* The voice channel an icon's name plays on: its base's */
+#define CSS_SFX_ID(i)                                                          \
+    (((int) (i) < 25 ? (int) (i) : grid.base_icon[(i) - 25]) + 0x8A)
+/* Where a token sits on an icon, from its corner */
+#define CSS_TOK_DX (3.4f * grid.scale)
+#define CSS_TOK_DY (-3.0f * grid.scale)
+
+/* The page and row an added icon is on: the shown ones (a locked base hides
+ * its added fighters, as the game hides a locked character) in order, so
+ * the grid has no holes. A hidden one is on no page. */
+static void css_cell(int k, int* page, int* row, int* col)
+{
+    k = grid.slot[k];
+    if (k < 0) {
+        *page = -1;
+        *row = *col = 0;
+        return;
+    }
+    *col = k % 9;
+    if (grid.pages == 1 || k < CSS_PAGE0_ADDED) {
+        *page = 0;
+        *row = 3 + k / 9;
+    } else {
+        k -= CSS_PAGE0_ADDED;
+        *page = 1 + k / CSS_PAGE_ADDED;
+        *row = (k % CSS_PAGE_ADDED) / 9;
+    }
+}
+
+static void css_show_page(void)
+{
+    const float s = grid.scale;
+    const float off = grid.page == 0 ? 0.0f : 1000.0f;
+    int i, j;
+
+    for (j = 0; j < 2; j++) {
+        HSD_JObjSetScaleX(grid.parents[j], s);
+        HSD_JObjSetScaleY(grid.parents[j], s);
+        HSD_JObjSetTranslateX(grid.parents[j], (grid.kx + grid.ox) * (1.0f - s));
+        HSD_JObjSetTranslateY(grid.parents[j],
+                              (grid.ky + grid.oy) * (1.0f - s) + off);
+    }
+    HSD_JObjSetScaleX(grid.root, s);
+    HSD_JObjSetScaleY(grid.root, s);
+    HSD_JObjSetTranslateX(grid.root, (grid.kx + grid.ox) * (1.0f - s));
+    HSD_JObjSetTranslateY(grid.root, (grid.ky + grid.oy) * (1.0f - s));
+
+    for (i = 0; i < css_icon_count; i++) {
+        float* b = grid.bounds[i];
+        int page = 0, row, col;
+        if (i >= 25) {
+            css_cell(i - 25, &page, &row, &col);
+            HSD_JObjSetTranslateX(grid.jobj[i - 25],
+                                  grid.mario_x + 7.05f * (col - 1));
+            HSD_JObjSetTranslateY(grid.jobj[i - 25], grid.mario_y - 7.2f * row);
+            if (page == grid.page && icons[i].state != 0) {
+                HSD_JObjClearFlagsAll(grid.jobj[i - 25], JOBJ_HIDDEN);
+            } else {
+                HSD_JObjSetFlagsAll(grid.jobj[i - 25], JOBJ_HIDDEN);
+            }
+        }
+        if (page == grid.page) {
+            icons[i].bound_l = grid.kx + s * (b[0] - grid.kx);
+            icons[i].bound_r = grid.kx + s * (b[1] - grid.kx);
+            icons[i].bound_u = grid.ky + s * (b[2] - grid.ky);
+            icons[i].bound_d = grid.ky + s * (b[3] - grid.ky);
+        } else {
+            /* Nothing points here, and a token on it leaves the screen */
+            icons[i].bound_l = icons[i].bound_r = 9999.0f;
+            icons[i].bound_u = icons[i].bound_d = 9999.0f;
+        }
+    }
+}
+
+static int css_index(HSD_JObj* root, HSD_JObj* target);
+static void css_proc(HSD_GObj* gobj)
+{
+    int port, turn = 0;
+
+    HSD_JObjAnimAll(grid.root);
+    if (grid.pages == 1) {
+        return;
+    }
+    for (port = 0; port < 4; port++) {
+        u32 trigger = HSD_PadCopyStatus[port].trigger;
+        if (trigger & HSD_PAD_R) {
+            turn = 1;
+        } else if (trigger & HSD_PAD_L) {
+            turn = -1;
+        }
+    }
+    if (turn != 0) {
+        grid.page = (grid.page + turn + grid.pages) % grid.pages;
+        css_show_page();
+        lbAudioAx_80024030(2);
+    }
+}
+
+/* Whether a token at (x, y) is on a random spot: the ends of the bottom row,
+ * on the first page */
+static bool css_random_spot(float x, float y)
+{
+    if (grid.page != 0) {
+        return false;
+    }
+    x = grid.kx + (x - grid.kx) / grid.scale;
+    y = grid.ky + (y - grid.ky) / grid.scale;
+    return y < 6.0f && y > -1.0f &&
+           ((x > -30.0f && x < -24.4f) || (x > 24.4f && x < 30.2f));
+}
+
+/* Back to the vanilla grid, at the start of every character select */
+static void css_reset(void)
+{
+    icons = icons_vanilla;
+    css_icon_count = 25;
+    grid.count = 0;
+    grid.pages = 1;
+    grid.page = 0;
+    grid.scale = 1.0f;
+}
+
+/* An icon's joint in the menu model of this character select */
+#define CSS_JOINT_ID(i)                                                        \
+    (mnCharSel_804D6CF5 == 1 ? icons[i].joint_id_1p : icons[i].joint_id_vs)
+
+/* A joint's place in its tree, as lb_80011E24 counts */
+static int css_index(HSD_JObj* root, HSD_JObj* target)
+{
+    int n = 0;
+    HSD_JObj* jobj = root;
+    while (jobj != NULL && jobj != target) {
+        if (!(jobj->flags & JOBJ_INSTANCE) && jobj->child != NULL) {
+            jobj = jobj->child;
+        } else {
+            while (jobj != NULL && jobj->next == NULL) {
+                jobj = jobj->parent;
+            }
+            jobj = jobj != NULL ? jobj->next : NULL;
+        }
+        n++;
+    }
+    return n;
+}
+
+/* The added fighters' icons, once the vanilla ones are set up */
+static void css_layout(HSD_JObj* menu)
+{
+    const bool one_p = mnCharSel_804D6CF5 == 1;
+    StaticModelDesc* m = one_p ? &css_models->regend_menu : &css_models->menu;
+    HSD_JObj* starters;
+    HSD_JObj* other;
+    const int first = ChKind_Max + 1;
+    int n = CH_KIND_COUNT - first;
+    int i, k, mario = 1, rows, shown;
+    HSD_JObj* jobj;
+    HSD_GObj* gobj;
+    Vec3 pos;
+
+    if ((mnCharSel_804D6CF5 != 4 && mnCharSel_804D6CB0->match_type != TRAINING_MODE) ||
+        n <= 0)
+    {
+        return;
+    }
+    if (n > CSS_ADDED_MAX) {
+        n = CSS_ADDED_MAX;
+    }
+
+    memcpy(icons_all, icons_vanilla, 25 * sizeof(CSSIcon));
+    for (k = 0; k < n; k++) {
+        const int ckind = first + k;
+        int base = CH_CODE(ckind), b;
+        if (base == CKind_Seak) {
+            base = CKind_Zelda;
+        }
+        for (b = 0; b < 25 && icons_vanilla[b].char_kind != base; b++) {
+        }
+        if (b == 25) {
+            b = 0;
+        }
+        icons_all[25 + k] = icons_vanilla[b];
+        icons_all[25 + k].char_kind = ckind;
+        icons_all[25 + k].state = gm_IsCKindUnlocked(ckind) ? 2 : 0;
+        icons_all[25 + k].anim_timer = 0;
+        grid.base_icon[k] = b;
+    }
+    memset(&icons_all[25 + n], 0, sizeof(CSSIcon));
+    icons = icons_all;
+    css_icon_count = 25 + n;
+    grid.count = n;
+
+    /* Size and pages, from the icons shown */
+    for (k = 0, shown = 0; k < n; k++) {
+        grid.slot[k] = icons_all[25 + k].state != 0 ? shown++ : -1;
+    }
+    if (shown == 0) {
+        css_reset();
+        return;
+    }
+    rows = 3 + (shown + 8) / 9;
+    if (rows <= CSS_ROWS_MAX) {
+        grid.scale = 3.0f / rows;
+        grid.pages = 1;
+    } else {
+        grid.scale = 3.0f / CSS_ROWS_MAX;
+        grid.pages = 2 + (shown - CSS_PAGE0_ADDED - 1) / CSS_PAGE_ADDED;
+    }
+
+    /* Cursor space to model space, from the Mario icon */
+    for (i = 0; i < 25; i++) {
+        if (icons[i].char_kind == CKind_Mario) {
+            mario = i;
+        }
+    }
+    lb_80011E24(menu, &jobj, CSS_JOINT_ID(mario), -1);
+    lb_8000B1CC(jobj, NULL, &pos);
+    grid.mario_x = pos.x;
+    grid.mario_y = pos.y;
+    grid.ox = pos.x - 0.5f * (icons[mario].bound_l + icons[mario].bound_r);
+    grid.oy = pos.y - 0.5f * (icons[mario].bound_u + icons[mario].bound_d);
+    grid.kx = 0.5f * (ICONBNDS_COL0_L + ICONBNDS_COL8_R);
+    grid.ky = ICONROWHT_TOP_TOP;
+
+    /* Full-size bounds */
+    for (i = 0; i < 25; i++) {
+        grid.bounds[i][0] = icons[i].bound_l;
+        grid.bounds[i][1] = icons[i].bound_r;
+        grid.bounds[i][2] = icons[i].bound_u;
+        grid.bounds[i][3] = icons[i].bound_d;
+    }
+    for (k = 0; k < n; k++) {
+        int page, row, col;
+        css_cell(k, &page, &row, &col);
+        grid.bounds[25 + k][0] = css_cols[col];
+        grid.bounds[25 + k][1] = css_cols[col + 1];
+        grid.bounds[25 + k][2] = ICONROWHT_TOP_TOP - 7.0f * row;
+        grid.bounds[25 + k][3] = ICONROWHT_MID_TOP - 7.0f * row;
+    }
+
+    /* The copies: a root and a parent like the menu's, the icons under it */
+    /* The icons' parents: the starters', and the one over the unlockable
+     * icons' own parents */
+    starters = HSD_JObjGetParent(jobj);
+    grid.parents[0] = grid.parents[1] = starters;
+    for (i = 0; i < 25; i++) {
+        lb_80011E24(menu, &other, CSS_JOINT_ID(i), -1);
+        if (HSD_JObjGetParent(other) != starters) {
+            grid.parents[0] = HSD_JObjGetParent(HSD_JObjGetParent(other));
+            break;
+        }
+    }
+    css_root_joint = *m->joint;
+    css_root_joint.next = NULL;
+    css_root_joint.child = &css_parent_joint;
+    css_root_joint.u.dobjdesc = NULL;
+    css_parent_joint = *CSS_AT(HSD_Joint, m->joint, css_index(menu, starters));
+    css_parent_joint.next = NULL;
+    css_parent_joint.child = &css_icon_joint[0];
+    css_parent_joint.u.dobjdesc = NULL;
+    memset(&css_root_anim, 0, sizeof(css_root_anim));
+    memset(&css_parent_anim, 0, sizeof(css_parent_anim));
+    memset(&css_root_mat, 0, sizeof(css_root_mat));
+    memset(&css_parent_mat, 0, sizeof(css_parent_mat));
+    memset(&css_root_shape, 0, sizeof(css_root_shape));
+    memset(&css_parent_shape, 0, sizeof(css_parent_shape));
+    css_root_anim.child = &css_parent_anim;
+    css_parent_anim.child = &css_icon_anim[0];
+    css_root_mat.child = &css_parent_mat;
+    css_parent_mat.child = &css_icon_mat[0];
+    css_root_shape.child = &css_parent_shape;
+    css_parent_shape.child = &css_icon_shape[0];
+    for (k = 0; k < n; k++) {
+        const int id = CSS_JOINT_ID(25 + k);
+        HSD_AnimJoint* a = m->animjoint ? CSS_AT(HSD_AnimJoint, m->animjoint, id) : NULL;
+        HSD_MatAnimJoint* ma = m->matanim_joint
+                                   ? CSS_AT(HSD_MatAnimJoint, m->matanim_joint, id)
+                                   : NULL;
+        HSD_ShapeAnimJoint* sa =
+            m->shapeanim_joint
+                ? CSS_AT(HSD_ShapeAnimJoint, m->shapeanim_joint, id)
+                : NULL;
+        HSD_Joint* j = CSS_AT(HSD_Joint, m->joint, id);
+        HSD_Joint* top = CSS_AT(HSD_Joint, m->joint, CSS_JOINT_ID(mario));
+        const bool last = k == n - 1;
+
+        css_icon_joint[k] = *j;
+        css_icon_joint[k].next = last ? NULL : &css_icon_joint[k + 1];
+        /* A starter icon's size and depth (an unlockable one's joint sits
+         * under a parent of its own) */
+        css_icon_joint[k].scale = top->scale;
+        css_icon_joint[k].rotation = top->rotation;
+        css_icon_joint[k].position = top->position;
+        if (a != NULL) {
+            css_icon_anim[k] = *a;
+            css_icon_anim[k].aobjdesc = NULL; /* its place, not the base's */
+        } else {
+            memset(&css_icon_anim[k], 0, sizeof(css_icon_anim[k]));
+        }
+        css_icon_anim[k].next = last ? NULL : &css_icon_anim[k + 1];
+        if (ma != NULL) {
+            css_icon_mat[k] = *ma;
+        } else {
+            memset(&css_icon_mat[k], 0, sizeof(css_icon_mat[k]));
+        }
+        css_icon_mat[k].next = last ? NULL : &css_icon_mat[k + 1];
+        if (sa != NULL) {
+            css_icon_shape[k] = *sa;
+        } else {
+            memset(&css_icon_shape[k], 0, sizeof(css_icon_shape[k]));
+        }
+        css_icon_shape[k].next = last ? NULL : &css_icon_shape[k + 1];
+    }
+
+    grid.root = HSD_JObjLoadJoint(&css_root_joint);
+    HSD_JObjAddAnimAll(grid.root, m->animjoint ? &css_root_anim : NULL,
+                       m->matanim_joint ? &css_root_mat : NULL,
+                       m->shapeanim_joint ? &css_root_shape : NULL);
+    HSD_JObjReqAnimAll(grid.root, 0.0f);
+    HSD_JObjAnimAll(grid.root);
+    HSD_ForeachAnim(grid.root, JOBJ_TYPE, ALL_TYPE_MASK, HSD_AObjStopAnim,
+                    AOBJ_ARG_AOV, 0, 0);
+
+    jobj = HSD_JObjGetChild(HSD_JObjGetChild(grid.root));
+    for (k = 0; k < n; k++, jobj = HSD_JObjGetNext(jobj)) {
+        HSD_DObj* face;
+        grid.jobj[k] = jobj;
+        /* The second mesh is the face */
+        face = union_type_dobj(jobj) && jobj->u.dobj != NULL
+                   ? jobj->u.dobj->next
+                   : NULL;
+        if (face != NULL && face->mobj != NULL && face->mobj->tobj != NULL) {
+            CH_ART(face->mobj->tobj, CH_ART_ICON, first + k);
+        }
+    }
+
+    gobj = GObj_Create(4, 5, 0x80);
+    HSD_GObjObject_80390A70(gobj, HSD_GObj_JObjKind, grid.root);
+    GObj_SetupGXLink(gobj, HSD_GObj_JObjCallback, 1, 0x80);
+    HSD_GObj_SetupProc(gobj, css_proc, 4);
+
+    css_show_page();
+}
+
+/* A character's portrait in a door shows its art */
+static void css_art_tree(HSD_JObj* jobj, int what, int ckind)
+{
+    if (union_type_dobj(jobj)) {
+        HSD_DObj* dobj;
+        for (dobj = jobj->u.dobj; dobj != NULL; dobj = dobj->next) {
+            HSD_TObj* tobj;
+            for (tobj = dobj->mobj != NULL ? dobj->mobj->tobj : NULL;
+                 tobj != NULL; tobj = tobj->next)
+            {
+                if (tobj->imagetbl != NULL && tobj->aobj != NULL) {
+                    CH_ART(tobj, what, ckind);
+                }
+            }
+        }
+    }
+    for (jobj = jobj->child; jobj != NULL; jobj = jobj->next) {
+        css_art_tree(jobj, what, ckind);
+    }
+}
+#else
+#define CSS_ICONS 0x19
+#define CSS_ICON_JOBJ(i, out) ((void) 0)
+#define CSS_SFX_ID(i) ((i) + 0x8A)
+#define CSS_TOK_DX 3.4f
+#define CSS_TOK_DY (-3.0f)
+#endif
 
 static CSSDoorsData mnCharSel_803F0DFC = {
     { { 0x2E, 0x33, 0x38, 0x85, 0x29,  0xA6,  0x3D,  0x41,
@@ -965,6 +1430,12 @@ void mnCharSel_8025D5AC(int door, int frame, bool hidden)
             sp58 =
                 animateJoint(mnCharSel_804D6CC4, 6, TOBJ_MASK, (float) frame);
             sethidden(sp58, hidden);
+#ifdef TARGET_PC
+            css_art_tree(sp58, CH_ART_PORTRAIT,
+                         hidden ? -1
+                                : icons[mnCharSel_803F0DFC.doors[door].sel_icon]
+                                      .char_kind);
+#endif
             return;
         }
         sp54 =
@@ -974,6 +1445,12 @@ void mnCharSel_8025D5AC(int door, int frame, bool hidden)
         sp50 =
             animateJoint(mnCharSel_804D6CC0, 0x2D, TOBJ_MASK, (float) frame);
         sethidden(sp50, hidden);
+#ifdef TARGET_PC
+        css_art_tree(sp50, CH_ART_PORTRAIT,
+                     hidden ? -1
+                            : icons[mnCharSel_803F0DFC.doors[door].sel_icon]
+                                  .char_kind);
+#endif
         if (hidden) {
             frame = 0xB9;
         }
@@ -989,6 +1466,12 @@ void mnCharSel_8025D5AC(int door, int frame, bool hidden)
                         mnCharSel_803F0DFC.doors[door].costume_joint,
                         TOBJ_MASK, (float) frame);
     sethidden(sp48, hidden);
+#ifdef TARGET_PC
+    css_art_tree(sp48, CH_ART_PORTRAIT,
+                 hidden ? -1
+                        : icons[mnCharSel_803F0DFC.doors[door].sel_icon]
+                              .char_kind);
+#endif
 
     sp44 = animateJoint(mnCharSel_804D6CC0,
                         mnCharSel_803F0DFC.doors[door].emblem_joint, TOBJ_MASK,
@@ -1012,7 +1495,7 @@ static inline bool isDuplicateCostumeWith(int door, CSSData* css,
     for (j = 0; j < num_doors; j++) {
         CSSDoor* other_door = &mnCharSel_803F0DFC.doors[j];
         if (door != j && other_door->p_kind != 3 &&
-            other_door->sel_icon < 0x19 &&
+            other_door->sel_icon < CSS_ICONS &&
             other_door->sel_icon == base_door->sel_icon &&
             base_door->costume == other_door->costume)
         {
@@ -1055,7 +1538,7 @@ static inline bool isDuplicateCostumeCached(int door)
     (void) cost;
     for (j = 0; j < num_doors; j++) {
         if (door != j && mnCharSel_803F0DFC.doors[j].p_kind != 3 &&
-            mnCharSel_803F0DFC.doors[j].sel_icon < 0x19 &&
+            mnCharSel_803F0DFC.doors[j].sel_icon < CSS_ICONS &&
             equalU8(mnCharSel_803F0DFC.doors[j].sel_icon, sel) &&
             cost == mnCharSel_803F0DFC.doors[j].costume)
         {
@@ -1082,7 +1565,7 @@ static inline bool isDuplicateCostumeExact(int door)
     for (j = 0; j < num_doors; j++) {
         CSSDoor* other_door = &mnCharSel_803F0DFC.doors[j];
         if (door != j && other_door->p_kind != 3 &&
-            other_door->sel_icon < 0x19 &&
+            other_door->sel_icon < CSS_ICONS &&
             other_door->sel_icon == base_door->sel_icon &&
             base_door->costume == other_door->costume)
         {
@@ -1107,7 +1590,7 @@ static inline bool isDuplicateCostume(int door)
     for (j = 0; j < num_doors; j++) {
         CSSDoor* other_door = &mnCharSel_803F0DFC.doors[j];
         if (door != j && other_door->p_kind != 3 &&
-            other_door->sel_icon < 0x19 &&
+            other_door->sel_icon < CSS_ICONS &&
             other_door->sel_icon == base_door->sel_icon &&
             base_door->costume == other_door->costume)
         {
@@ -1130,7 +1613,7 @@ bool mnCharSel_8025DAA0(int door)
 
     for (j = 0; j < num_doors; j++) {
         if (door != j && mnCharSel_803F0DFC.doors[j].p_kind != 3 &&
-            mnCharSel_803F0DFC.doors[j].sel_icon < 0x19 &&
+            mnCharSel_803F0DFC.doors[j].sel_icon < CSS_ICONS &&
             mnCharSel_803F0DFC.doors[j].sel_icon ==
                 mnCharSel_803F0DFC.doors[door].sel_icon &&
             mnCharSel_803F0DFC.doors[door].costume ==
@@ -1187,7 +1670,7 @@ void mnCharSel_8025DB34(u8 arg0)
     mnCharSel_8025D5AC((int) arg0, 0, 1);
 
     /* Name display */
-    if (mnCharSel_803F0E8C[arg0].data->use_tag == 0 && (int) sel_icon < 0x19) {
+    if (mnCharSel_803F0E8C[arg0].data->use_tag == 0 && (int) sel_icon < CSS_ICONS) {
         mnCharSel_803F0E8C[arg0].data->text->default_kerning = 1;
         if (lbLang_IsSavedLanguageUS() != 0 && (int) sel_icon == 0x16) {
             HSD_SisLib_803A70A0(mnCharSel_803F0E8C[arg0].data->text, 0,
@@ -1233,7 +1716,7 @@ void mnCharSel_8025DB34(u8 arg0)
             animateJoint(mnCharSel_804D6CC0, 0x2B, MOBJ_MASK, anim_frame);
         }
         if (mnCharSel_803F0E8C[arg0].data->use_tag == 0 &&
-            mnCharSel_803F0DFC.doors[arg0].sel_icon >= 0x19U)
+            mnCharSel_803F0DFC.doors[arg0].sel_icon >= CSS_ICONS)
         {
             mnCharSel_803F0E8C[arg0].data->text->hidden = 1;
         } else {
@@ -1496,7 +1979,7 @@ void mnCharSel_8025DB34(u8 arg0)
         /* Hide/show nametag text */
         if (mnCharSel_803F0DFC.doors[arg0].p_kind == 3 ||
             (mnCharSel_803F0E8C[arg0].data->use_tag == 0 &&
-             mnCharSel_803F0DFC.doors[arg0].sel_icon >= 0x19U))
+             mnCharSel_803F0DFC.doors[arg0].sel_icon >= CSS_ICONS))
         {
             mnCharSel_803F0E8C[arg0].data->text->hidden = 1;
         } else {
@@ -1507,7 +1990,7 @@ void mnCharSel_8025DB34(u8 arg0)
     /* Final: costume color assignment */
     {
         u8 final_icon = mnCharSel_803F0DFC.doors[arg0].sel_icon;
-        if (final_icon < 0x19U) {
+        if (final_icon < CSS_ICONS) {
             if (mnCharSel_804D6CF5 == 1 ||
                 mnCharSel_804D6CB0->vs.start.rules.is_teams == 0)
             {
@@ -1664,7 +2147,7 @@ void fn_8025F0E0(HSD_GObj* gobj)
                         AOBJ_ARG_AF, 0.0f);
     }
 
-    for (i = 0; i < 25; i++) {
+    for (i = 0; i < CSS_ICONS; i++) {
         timer = icons[i].anim_timer;
         if (timer != 0) {
             timer = timer - 1;
@@ -1672,6 +2155,7 @@ void fn_8025F0E0(HSD_GObj* gobj)
             if (timer == 0) {
                 if (mnCharSel_804D6CF5 == 1) {
                     lb_80011E24(jobj, &sp4C, icons[i].joint_id_1p, -1);
+                    CSS_ICON_JOBJ(i, sp4C);
                     HSD_ForeachAnim(sp4C, JOBJ_TYPE, TOBJ_MASK,
                                     HSD_AObjReqAnim, AOBJ_ARG_AF, 0.0f);
                     HSD_JObjAnimAll(sp4C);
@@ -1679,6 +2163,7 @@ void fn_8025F0E0(HSD_GObj* gobj)
                                     HSD_AObjStopAnim, AOBJ_ARG_AOV, 0, 0);
                 } else {
                     lb_80011E24(jobj, &sp48, icons[i].joint_id_vs, -1);
+                    CSS_ICON_JOBJ(i, sp48);
                     HSD_ForeachAnim(sp48, JOBJ_TYPE, TOBJ_MASK,
                                     HSD_AObjReqAnim, AOBJ_ARG_AF, 0.0f);
                     HSD_JObjAnimAll(sp48);
@@ -2009,7 +2494,7 @@ void mnCharSel_8025FB50(u8 door, s32 arg1)
     HSD_JObj* icon_jobj;
 
     do {
-        s32 temp = HSD_Randi(0x19);
+        s32 temp = HSD_Randi(CSS_ICONS);
         icon_idx = temp;
         icon_offset = getIconOffset(icon_idx);
     } while (icons[icon_idx].state == 0);
@@ -2031,8 +2516,8 @@ void mnCharSel_8025FB50(u8 door, s32 arg1)
     }
 
     mnCharSel_804A0BD0[door]->x5 = 0;
-    mnCharSel_804A0BD0[door]->x8 = 3.4f + icons[icon_idx].bound_l;
-    mnCharSel_804A0BD0[door]->xC = -3.0f + icons[icon_idx].bound_u;
+    mnCharSel_804A0BD0[door]->x8 = CSS_TOK_DX + icons[icon_idx].bound_l;
+    mnCharSel_804A0BD0[door]->xC = CSS_TOK_DY + icons[icon_idx].bound_u;
     if (arg1 != 0) {
         mnCharSel_804A0BD0[door]->x10 = mnCharSel_804A0BD0[door]->x8;
         mnCharSel_804A0BD0[door]->x14 = mnCharSel_804A0BD0[door]->xC;
@@ -2043,9 +2528,11 @@ void mnCharSel_8025FB50(u8 door, s32 arg1)
     if (mnCharSel_804D6CF5 == 1) {
         lb_80011E24(mnCharSel_804D6CC0, &icon_jobj,
                     icons[icon_idx].joint_id_1p, -1);
+        CSS_ICON_JOBJ(icon_idx, icon_jobj);
     } else {
         lb_80011E24(mnCharSel_804D6CC0, &icon_jobj,
                     icons[icon_idx].joint_id_vs, -1);
+        CSS_ICON_JOBJ(icon_idx, icon_jobj);
     }
     HSD_ForeachAnim(icon_jobj, JOBJ_TYPE, TOBJ_MASK, HSD_AObjReqAnim,
                     AOBJ_ARG_AF, 10.0);
@@ -2055,7 +2542,7 @@ void mnCharSel_8025FB50(u8 door, s32 arg1)
     {
         u8 sel = mnCharSel_803F0DFC.doors[door].sel_icon;
         u8* char_kinds = &icons[0].char_kind;
-        lbAudioAx_80023870(icons[sel].sfx, 0x7F, 0x40, sel + 0x8A);
+        lbAudioAx_80023870(icons[sel].sfx, 0x7F, 0x40, CSS_SFX_ID(sel));
         gm_80168C5C((u32) char_kinds[sel * sizeof(CSSIcon)]);
     }
 }
@@ -2081,7 +2568,13 @@ s32 mnCharSel_8025FDEC(u8 door)
     css = mnCharSel_804D6CB0;
     c_kind = css->vs.start.players[player].ckind;
 
-    if (c_kind < CKind_Playable_Count) {
+#ifdef TARGET_PC
+    if (c_kind < CKind_Playable_Count ||
+        (CH_ADDED(c_kind) && c_kind < ChKind_Max + 1 + grid.count))
+#else
+    if (c_kind < CKind_Playable_Count)
+#endif
+    {
         if (c_kind != icons[mnCharSel_803F0DFC.doors[door].sel_icon].char_kind)
         {
             mnCharSel_803F0DFC.doors[door].costume = 0;
@@ -2089,7 +2582,7 @@ s32 mnCharSel_8025FDEC(u8 door)
 
         {
             CSSIcon* icon = icons;
-            for (icon_idx = 0; icon_idx < 0x19; icon_idx++) {
+            for (icon_idx = 0; icon_idx < CSS_ICONS; icon_idx++) {
                 if (css->vs.start.players[player].ckind ==
                     icon[icon_idx].char_kind)
                 {
@@ -2098,8 +2591,8 @@ s32 mnCharSel_8025FDEC(u8 door)
             }
         }
 
-        mnCharSel_804A0BD0[door]->x8 = 3.4f + icons[icon_idx].bound_l;
-        mnCharSel_804A0BD0[door]->xC = -3.0f + icons[icon_idx].bound_u;
+        mnCharSel_804A0BD0[door]->x8 = CSS_TOK_DX + icons[icon_idx].bound_l;
+        mnCharSel_804A0BD0[door]->xC = CSS_TOK_DY + icons[icon_idx].bound_u;
 
         mnCharSel_803F0DFC.doors[door].sel_icon_prev = icon_idx;
         mnCharSel_803F0DFC.doors[door].sel_icon = icon_idx;
@@ -2113,9 +2606,11 @@ s32 mnCharSel_8025FDEC(u8 door)
         if (mnCharSel_804D6CF5 == 1) {
             lb_80011E24(mnCharSel_804D6CC0, &sp10, icons[icon_idx].joint_id_1p,
                         -1);
+            CSS_ICON_JOBJ(icon_idx, sp10);
         } else {
             lb_80011E24(mnCharSel_804D6CC0, &sp10, icons[icon_idx].joint_id_vs,
                         -1);
+            CSS_ICON_JOBJ(icon_idx, sp10);
         }
         HSD_ForeachAnim(sp10, JOBJ_TYPE, TOBJ_MASK, HSD_AObjReqAnim,
                         AOBJ_ARG_AF, 10.0);
@@ -2126,7 +2621,7 @@ s32 mnCharSel_8025FDEC(u8 door)
 
         if (mnCharSel_804D6CF6 != 3 && mnCharSel_804D6CF6 != 4) {
             int sel = mnCharSel_803F0DFC.doors[door].sel_icon;
-            lbAudioAx_80023870(icons[sel].sfx, 0x7F, 0x40, sel + 0x8A);
+            lbAudioAx_80023870(icons[sel].sfx, 0x7F, 0x40, CSS_SFX_ID(sel));
             gm_80168C5C(icons[sel].char_kind);
         }
         return 0;
@@ -2138,10 +2633,10 @@ void mnCharSel_CostumeChange(int door, u32 input)
 {
     u8 prev_costume = mnCharSel_803F0DFC.doors[door].costume;
 
-    if (mnCharSel_803F0DFC.doors[door].sel_icon >= 0x19) {
+    if (mnCharSel_803F0DFC.doors[door].sel_icon >= CSS_ICONS) {
         return;
     }
-    if (mnCharSel_803F0DFC.doors[door].sel_icon_prev >= 0x19) {
+    if (mnCharSel_803F0DFC.doors[door].sel_icon_prev >= CSS_ICONS) {
         return;
     }
 
@@ -2454,7 +2949,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                         }
                     } else {
                         if (mnCharSel_803F0DFC.doors[cursor->x4].sel_icon >=
-                                0x19U &&
+                                CSS_ICONS &&
                             mnCharSel_803F0DFC.doors[cursor->x4].p_kind != 3 &&
                             mnCharSel_8025FDEC(cursor->x4) != 0)
                         {
@@ -2558,7 +3053,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                 lbAudioAx_800237A8(0xB8, 0x7F, 0x40);
                             } else {
                                 mnCharSel_804A0BD0[door]->x5 = 0;
-                                mnCharSel_803F0DFC.doors[door].sel_icon = 0x19;
+                                mnCharSel_803F0DFC.doors[door].sel_icon = CSS_ICONS;
                                 {
                                     s32 player_idx;
                                     if (mnCharSel_804D6CF5 == 1) {
@@ -2582,9 +3077,13 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                             if (a_press != 0) {
                                 struct CSSCharModel* m =
                                     mnCharSel_804A0BD0[door];
+#ifdef TARGET_PC
+                                if (css_random_spot(m->x8, m->xC))
+#else
                                 if (m->xC < 6.0f && m->xC > -1.0f &&
                                     ((m->x8 > -30.0f && m->x8 < -24.4f) ||
                                      (m->x8 > 24.4f && m->x8 < 30.2f)))
+#endif
                                 {
                                     s32 icon_count;
                                     for (icon_count = 0; icon_count < 25;
@@ -2622,7 +3121,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                 struct CSSCharModel* m2 =
                                     mnCharSel_804A0BD0[door];
                                 s32 i;
-                                for (i = 0; i < 0x19; i++) {
+                                for (i = 0; i < CSS_ICONS; i++) {
                                     if (m2->x8 > icons[i].bound_l &&
                                         m2->x8 < icons[i].bound_r &&
                                         m2->xC < icons[i].bound_u &&
@@ -2656,10 +3155,12 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                                 lb_80011E24(
                                                     mnCharSel_804D6CC0, &sp98,
                                                     icons[i].joint_id_1p, -1);
+                                                CSS_ICON_JOBJ(i, sp98);
                                             } else {
                                                 lb_80011E24(
                                                     mnCharSel_804D6CC0, &sp98,
                                                     icons[i].joint_id_vs, -1);
+                                                CSS_ICON_JOBJ(i, sp98);
                                             }
                                             HSD_ForeachAnim(sp98, JOBJ_TYPE,
                                                             TOBJ_MASK,
@@ -2681,7 +3182,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                                               .sel_icon;
                                                 lbAudioAx_80023870(
                                                     icons[sel].sfx, 0x7F, 0x40,
-                                                    sel + 0x8A);
+                                                    CSS_SFX_ID(sel));
                                                 gm_80168C5C(
                                                     icons[sel].char_kind);
                                             }
@@ -2702,7 +3203,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                     }
                                 }
                                 mnCharSel_803F0DFC.doors[door].sel_icon_prev =
-                                    0x19;
+                                    CSS_ICONS;
                                 if (trigger & HSD_PAD_A) {
                                     lbAudioAx_80024030(3);
                                 } else {
@@ -3262,7 +3763,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                                     .p_kind;
                                             if (pk2 != 3 &&
                                                 mnCharSel_803F0DFC.doors[ci]
-                                                        .sel_icon < 0x19U &&
+                                                        .sel_icon < CSS_ICONS &&
                                                 (pk2 != 0 ||
                                                  (s32) cursor->x4 == ci))
                                             {
@@ -3317,7 +3818,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                 if (mnCharSel_803F0DFC.doors[cursor->x4]
                                             .p_kind != 3 &&
                                     mnCharSel_803F0DFC.doors[cursor->x4]
-                                            .sel_icon < 0x19U)
+                                            .sel_icon < CSS_ICONS)
                                 {
                                     f32 cy8 = cursor->x10;
                                     if (cy8 > 0.2f && cy8 < 22.0f) {
@@ -3366,7 +3867,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                             u8 cport7 = cursor->x4;
                                             if (mnCharSel_803F0DFC
                                                     .doors[cport7]
-                                                    .sel_icon >= 0x19U)
+                                                    .sel_icon >= CSS_ICONS)
                                             {
                                                 mnCharSel_804A0BD0[cport7]
                                                     ->x5 =
@@ -3468,7 +3969,7 @@ void fn_80262648(HSD_GObj* gobj)
         u8 door = model->x4;
 
         if ((p_kind = mnCharSel_803F0DFC.doors[door].p_kind) == 3 ||
-            mnCharSel_803F0DFC.doors[door].sel_icon >= 0x19U)
+            mnCharSel_803F0DFC.doors[door].sel_icon >= CSS_ICONS)
         {
             HSD_JObjSetFlagsAll(jobj, JOBJ_HIDDEN);
             return;
@@ -3534,7 +4035,7 @@ void fn_80262648(HSD_GObj* gobj)
 
                 for (j = 0; j < (s32) n_doors; j++) {
                     if (j != (s32) model->x4 && (*bdp)->x5 == 0 &&
-                        dp->p_kind != 3 && dp->sel_icon < 0x19U)
+                        dp->p_kind != 3 && dp->sel_icon < CSS_ICONS)
                     {
                         f32 dx;
                         f32 dy;
@@ -3701,7 +4202,7 @@ void fn_80262F44(HSD_GObj* gobj)
 
     if (mnCharSel_804D6CF5 == 1) {
         if (mnCharSel_804A0BC0[0]->x5 == 1 ||
-            mnCharSel_803F0DFC.doors[0].sel_icon >= 0x19)
+            mnCharSel_803F0DFC.doors[0].sel_icon >= CSS_ICONS)
         {
             mnCharSel_804D6CF7 = 0;
         } else {
@@ -3713,7 +4214,7 @@ void fn_80262F44(HSD_GObj* gobj)
 
         for (i = 0; i < (s32) mnCharSel_804D6CF5; i++) {
             if (mnCharSel_803F0DFC.doors[i].p_kind != 3) {
-                if (mnCharSel_803F0DFC.doors[i].sel_icon >= 0x19) {
+                if (mnCharSel_803F0DFC.doors[i].sel_icon >= CSS_ICONS) {
                     goto hide;
                 }
                 valid_count++;
@@ -3911,7 +4412,7 @@ void fn_802633B0(HSD_GObj* gobj)
     switch ((s32) tag->state) {
     case 1:
         mnCharSel_8025D1C4((s32) tag->port, 1);
-        if (mnCharSel_803F0DFC.doors[tag->port].sel_icon < 0x19U) {
+        if (mnCharSel_803F0DFC.doors[tag->port].sel_icon < CSS_ICONS) {
             if (lbLang_IsSavedLanguageUS() != 0 &&
                 mnCharSel_803F0DFC.doors[tag->port].sel_icon == 0x16)
             {
@@ -4081,7 +4582,7 @@ void fn_802633B0(HSD_GObj* gobj)
                                 .char_kind));
                 }
                 tag->text->default_kerning = 1;
-                if (mnCharSel_803F0DFC.doors[tag->port].sel_icon < 0x19U) {
+                if (mnCharSel_803F0DFC.doors[tag->port].sel_icon < CSS_ICONS) {
                     tag->text->hidden = 0;
                 } else {
                     tag->text->hidden = 1;
@@ -4263,6 +4764,9 @@ s32 mnCharSel_802640A0(void)
     s32 slot;
     s32 icon;
     u8 match_type = mnCharSel_804D6CB0->match_type;
+#ifdef TARGET_PC
+    css_reset();
+#endif
 
     if (match_type != 0) {
         lbAudioAx_800237A8(mnCharSel_803F0A48.mode_info[match_type].enter_sfx,
@@ -4449,6 +4953,9 @@ s32 mnCharSel_802640A0(void)
             break;
         }
     }
+#ifdef TARGET_PC
+    css_layout(mnCharSel_804D6CC0);
+#endif
 
     {
         u8 mt = mnCharSel_804D6CB0->match_type;
@@ -4488,7 +4995,7 @@ s32 mnCharSel_802640A0(void)
             u8* char_kinds;
             s32 icon_off;
             do {
-                i = HSD_Randi(0x19);
+                i = HSD_Randi(CSS_ICONS);
             } while (icons[i].state == 0);
             char_kinds = &icons[0].char_kind;
             icon_off = getIconOffset(i);
@@ -4577,7 +5084,7 @@ s32 mnCharSel_802640A0(void)
                 } else {
                     player = i;
                 }
-                for (found = 0; found < 0x19; found++) {
+                for (found = 0; found < CSS_ICONS; found++) {
                     if (mnCharSel_804D6CB0->vs.start.players[player].ckind ==
                             icons[found].char_kind &&
                         gm_IsCKindUnlocked(
@@ -4587,7 +5094,7 @@ s32 mnCharSel_802640A0(void)
                         break;
                     }
                 }
-                if (found >= 0x19) {
+                if (found >= CSS_ICONS) {
                     u8* slot_type;
                     mnCharSel_804D6CB0->vs.start.players[player].ckind =
                         CKind_Playable_Count;
@@ -4598,8 +5105,8 @@ s32 mnCharSel_802640A0(void)
                     }
                 }
                 mnCharSel_803F0DFC.doors[slot].sel_icon = found;
-                model->x8 = model->x10 = 3.4f + icons[found].bound_l;
-                model->xC = model->x14 = -3.0f + icons[found].bound_u;
+                model->x8 = model->x10 = CSS_TOK_DX + icons[found].bound_l;
+                model->xC = model->x14 = CSS_TOK_DY + icons[found].bound_u;
             }
         }
     }

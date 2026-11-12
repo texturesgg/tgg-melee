@@ -4190,6 +4190,10 @@ float gm_80168BF8(int arg0)
 
 void gm_80168C5C(u32 arg0)
 {
+#ifdef TARGET_PC
+    /* An added character's name is called as its base's */
+    arg0 = CH_CODE(arg0);
+#endif
     switch (arg0) {
     case 0:
         lbAudioAx_800243F4(0x7C830);
