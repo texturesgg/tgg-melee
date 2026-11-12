@@ -210,8 +210,8 @@ static inline void inlineD0(Fighter_GObj* gobj)
         float alpha = p_ftCommonData->x2F4;
         float lightshield_amount = fp->lightshield_amount;
         {
-            int alpha_i =
-                alpha + (float) (int) (lightshield_amount * (255 - alpha));
+            int alpha_i = FTOI(
+                alpha + (float) (int) FTOI(lightshield_amount * (255 - alpha)));
             efLib_SetParamAlpha(gobj, (u8) alpha_i);
         }
     }

@@ -261,4 +261,22 @@ static inline u32 tgg_ftou_(double d)
 #define FTOU(x) ((u32) (x))
 #endif
 
+/// @def FTOI
+/// A float converted to a signed int as the console does it (fctiwz): out of
+/// range is 0x7FFFFFFF or 0x80000000, and NaN is 0x80000000. Cast the result
+/// to a smaller type to keep its low bits, as the console's code does; a float
+/// cast straight to char or short is undefined on the PC once out of range.
+/// The console build gets the value unchanged.
+#ifdef TARGET_PC
+static inline s32 tgg_ftoi_(double d)
+{
+    return d >= 2147483647.0 ? 0x7FFFFFFF
+         : d > -2147483649.0 ? (s32) d
+                             : (s32) 0x80000000;
+}
+#define FTOI(x) tgg_ftoi_(x)
+#else
+#define FTOI(x) (x)
+#endif
+
 #endif

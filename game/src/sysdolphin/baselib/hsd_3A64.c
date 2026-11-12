@@ -269,10 +269,10 @@ int HSD_SisLib_803A6B98(HSD_Text* text, float x, float y, const char* fmt, ...)
 
     *alloc->end++ = 7;
     copied_bytes = 0;
-    x_coord = (s16) x;
+    x_coord = (s16) FTOI(x);
     *alloc->end++ = (u8) (x_coord >> 8);
     *alloc->end++ = (u8) x_coord;
-    y_coord = (s16) y;
+    y_coord = (s16) FTOI(y);
     *alloc->end++ = (u8) (y_coord >> 8);
     *alloc->end++ = (u8) y_coord;
     *alloc->end++ = 0xC;
