@@ -14,7 +14,8 @@
  * TGG_BOOT_MATCH=<p1>,<p2>,<stage>[,<p3>[,<p4>]]: a player is a character's
  * name or CharacterKind number, a human on the controller of its number, or
  * a CPU with `:cpu` or `:cpu<level>` (1 to 9, default 9); `:c<n>` (0 to 5)
- * picks costume n (costume 0 past the character's last). The stage is a
+ * picks costume n (costume 0 past the character's last), and `:a<n>` the
+ * character's nth added costume (mods' "costumes", from 0). The stage is a
  * StKind number, as for TGG_FORCE_STAGE. The rules are a new save's, a
  * two-minute time match with items, with the TGG_VS_* rules (host_vs_rules)
  * on top.
@@ -409,7 +410,7 @@ static const struct {
     { "ganon", CKind_Ganon },     { "ganondorf", CKind_Ganon },
 };
 
-static int parse_player(const char* text, PlayerInitData* player)
+static int parse_player(const char* text, PlayerInitData* player, int port)
 {
     char name[200];
     const char* colon = strchr(text, ':');
@@ -456,6 +457,12 @@ static int parse_player(const char* text, PlayerInitData* player)
                    (colon[3] == ':' || colon[3] == '\0'))
         {
             player->color = colon[2] - '0';
+        } else if (colon[1] == 'a' && colon[2] >= '0' && colon[2] <= '9') {
+            const int like = host_costume_pick(port, player->ckind, atoi(colon + 2));
+            if (like < 0) {
+                return 0;
+            }
+            player->color = (u8) like;
         } else {
             return 0;
         }
@@ -484,6 +491,7 @@ void host_boot_match_env(void)
         data.players[i].stocks = 3;
     }
 
+    host_costume_clear();
     char list[128];
     char* save = NULL;
     int n = 0;
@@ -493,7 +501,7 @@ void host_boot_match_env(void)
     {
         if (n == 2) {
             data.rules.stkind = atoi(token);
-        } else if (n < 5 && !parse_player(token, &data.players[n < 2 ? n : n - 1])) {
+        } else if (n < 5 && !parse_player(token, &data.players[n < 2 ? n : n - 1], n < 2 ? n : n - 1)) {
             fprintf(stderr, "TGG_BOOT_MATCH: can't read \"%s\"\n", token);
             fflush(stderr);
             _Exit(1);

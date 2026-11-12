@@ -125,6 +125,20 @@ typedef struct tgg_mods_fighter {
 } tgg_mods_fighter;
 /* The fighters the mod's manifest adds, in its order */
 int tgg_mods_fighters(int mod, const tgg_mods_fighter** fighters);
+/* A costume in a mod's manifest "content": a file on top of one of a fighter's
+ * own costumes (`like`), which is all the simulation sees */
+enum { TGG_COSTUME_ART_PORTRAIT, TGG_COSTUME_ART_STOCK, TGG_COSTUME_ART_COUNT };
+typedef struct tgg_mods_costume {
+    char id[65];       /* the mod's own id for it */
+    char fighter[132]; /* "melee/fox", or "<mod id>/<fighter id>" */
+    char file[96];     /* in the mod's assets/ */
+    char name[64];
+    int like;          /* -1 until read */
+    /* PNG files in the mod's assets/, by TGG_COSTUME_ART_*; "" keeps the like costume's */
+    char art[TGG_COSTUME_ART_COUNT][96];
+} tgg_mods_costume;
+/* The costumes the mod's manifest adds, in its order */
+int tgg_mods_costumes(int mod, const tgg_mods_costume** costumes);
 /* Whether the mod declares a dependency on the mod `id` */
 int tgg_mods_depends_on(int mod, const char* id);
 

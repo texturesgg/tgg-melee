@@ -375,8 +375,9 @@ int host_glyph(int c, float* left, float* advance);
  * and runs their init functions. Must run before the game reads the disc. */
 void host_mods_load(const TggConvert* ctx);
 /* The file the game loads for fighter `kind`'s costume `costume`, whose
- * disc file is `disc_file`: the costume_file event's answer, or the disc's
- * while rollback is on and the answer changes more than looks. */
+ * disc file is `disc_file`: an added costume's for its slot, else the
+ * costume_file event's answer; either is the disc's while rollback is on and
+ * it changes more than looks. */
 const char* host_costume_file(int kind, int costume, const char* disc_file);
 
 /* state.c */
@@ -565,6 +566,33 @@ int host_registry_character(const char* id);
  * texture for an id, NULL for none */
 int host_art_id(int what, int ckind);
 struct HSD_ImageDesc* host_art_image(int id);
+/* registry.c: added costumes (mods' "costumes", tgg_costume_add). Manifests'
+ * are added while mods start, before TGG_INIT; the build after it gives each
+ * fighter with added costumes a longer costume list. */
+void host_costumes_add_manifests(void);
+/* tgg_costume_add: 0, or -1 with a line saying why */
+int host_costume_add(int mod, const char* id, const char* fighter, const char* file, int like,
+                     const char* portrait, const char* stock_icon);
+void host_costumes_build(void);
+/* The character select: how many added costumes a character has; a player's
+ * pick of its `index`th (or none, for -1), which gives the like costume (or -1);
+ * the index a player picked, if it's on this character and like costume, or -1;
+ * forgetting every pick */
+int host_costume_count(int ckind);
+int host_costume_pick(int player, int ckind, int index);
+int host_costume_picked(int player, int ckind, int like);
+void host_costume_clear(void);
+/* The game: the costume list slot a player's fighter loads (its pick's, else
+ * `costume`); the slots past a fighter's own; the like costume of a slot; an
+ * added slot's file on the disc (else NULL) */
+int host_costume_slot(int player, int kind, int costume);
+int host_costume_extra(int kind);
+int host_costume_like(int kind, int slot);
+const char* host_costume_added_file(int kind, int slot);
+/* Art (CH_ART): an added costume's, else its character's; and a player's,
+ * from their pick */
+int host_costume_art(int what, int ckind, int index);
+int host_art_player(int what, int player, int ckind);
 
 /* net.c */
 /* Closes every socket mods opened (tgg/net.h). */

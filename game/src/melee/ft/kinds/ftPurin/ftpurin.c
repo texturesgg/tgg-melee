@@ -477,6 +477,17 @@ void ftPr_Init_8013C360(HSD_GObj* gobj)
 
         fp->u.pr.x2240.data = HSD_ObjAlloc(&fighter_x2040_alloc_data);
         ftPartsPObjSetDefaultClass();
+#ifdef TARGET_PC
+        /* An added costume's hat is in its own file, past the cache */
+        if (FT_COSTUME_SLOT(fp) != fp->costume_id) {
+            fp->u.pr.x223C = HSD_JObjLoadJoint(HSD_ArchiveGetPublicAs(
+                HSD_Joint,
+                CostumeListsForeachCharacter[fp->kind]
+                    .costume_list[FT_COSTUME_SLOT(fp)]
+                    .x14_archive,
+                ftPr_Init_803D05B4[fp->costume_id]));
+        } else
+#endif
         fp->u.pr.x223C = HSD_JObjLoadJoint(joints[fp->costume_id]);
         fp->x2225_b2 = true;
         ftPartsPObjClearDefaultClass();

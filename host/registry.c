@@ -187,13 +187,56 @@ static const char* add_mod_fighters(int mod, char* why, size_t cap)
     return NULL;
 }
 
+const char* ftData_CostumeFile(int kind, int costume);
+int ftData_CostumeCount(int kind);
+static int costume_count(int kind);
+
+/* Why the mod's costumes can't be added, or NULL: each names a fighter there is
+ * (a mod's makes that mod a dependency) and one of its costumes */
+static const char* check_mod_costumes(int mod, char* why, size_t cap)
+{
+    const tgg_mods_costume* recs;
+    const int n = tgg_mods_costumes(mod, &recs);
+    const char* mod_id = tgg_mods_id(mod);
+    for (int r = 0; r < n; r++) {
+        const tgg_mods_costume* c = &recs[r];
+        const char* slash = strchr(c->fighter, '/');
+        const size_t owner = slash != NULL ? (size_t) (slash - c->fighter) : 0;
+        if (slash != NULL && strncmp(c->fighter, "melee/", 6) != 0 &&
+            !(strlen(mod_id) == owner && strncmp(c->fighter, mod_id, owner) == 0))
+        {
+            char owner_id[132];
+            snprintf(owner_id, sizeof owner_id, "%.*s", (int) owner, c->fighter);
+            if (!tgg_mods_depends_on(mod, owner_id)) {
+                snprintf(why, cap, "its costume %s is for %s, in %s, which it doesn't depend on", c->id,
+                         c->fighter, owner_id);
+                return why;
+            }
+        }
+        const int kind = find_fighter(c->fighter);
+        if (kind < 0) {
+            snprintf(why, cap, "its costume %s is for %s, which isn't a fighter (\"melee/fox\", say)",
+                     c->id, c->fighter);
+            return why;
+        }
+        if (c->like >= costume_count(kind)) {
+            snprintf(why, cap, "its costume %s is like %s's costume %d, and it has %d (0 is the first)",
+                     c->id, c->fighter, c->like, costume_count(kind));
+            return why;
+        }
+    }
+    return NULL;
+}
+
 void host_registry_resolve(void)
 {
     const int* order;
     const int n = tgg_mods_order(&order);
     for (int i = 0; i < n; i++) {
         char why[300] = "";
-        if (add_mod_fighters(order[i], why, sizeof why) != NULL) {
+        if (add_mod_fighters(order[i], why, sizeof why) != NULL ||
+            check_mod_costumes(order[i], why, sizeof why) != NULL)
+        {
             tgg_mods_refuse(order[i], why);
         }
     }
@@ -468,11 +511,6 @@ int host_art_id(int what, int ckind)
     return 1 + i * TGG_FIGHTER_ART_COUNT + what;
 }
 
-HSD_ImageDesc* host_art_image(int id)
-{
-    const int i = (id - 1) / TGG_FIGHTER_ART_COUNT, what = (id - 1) % TGG_FIGHTER_ART_COUNT;
-    return id > 0 && i < n_added ? added[i].art[what] : NULL;
-}
 
 /* A fighter's own copy of its attributes, just copied from its data: an added
  * fighter's bases' attributes, then its own */
@@ -559,6 +597,291 @@ int host_registry_character(const char* id)
         }
     }
     return -1;
+}
+
+/* ---- Costumes -----------------------------------------------------------------
+ *
+ * An added costume is a file on top of one of its fighter's own costumes (its
+ * `like`): the simulation only ever sees the like number, so players with
+ * different costume packs play the same match. The character select offers a
+ * character's own costumes, then the added ones in load order; a player who
+ * picks one gets the like number in StartMeleeData and a pick here, and their
+ * fighter loads the costume's file into a costume list slot of its own past the
+ * vanilla ones (host_costume_slot). */
+
+size_t ftData_CostumesGrow(int kind, int total, void* (*alloc)(size_t));
+int tgg_files_add(const char* host_path, const char* like, char* out, int cap); /* tgg/files.h */
+
+typedef struct Costume {
+    char id[200];  /* "<mod id>/<costume id>" */
+    int kind;      /* the fighter */
+    int ckind;     /* the character the select shows it under */
+    int like;
+    int index;     /* among the character's added costumes */
+    int slot;      /* in the fighter's costume list */
+    char file[32]; /* on the disc: "/added/..." */
+    HSD_ImageDesc* art[TGG_COSTUME_ART_COUNT];
+} Costume;
+
+/* A character's costumes are a byte on the select (CSSDoor.costume) */
+#define COSTUMES_PER_CHARACTER (255 - 6)
+
+static Costume* costumes;
+static int n_costumes, costumes_cap;
+static int costumes_built;
+static int picks[6] = { -1, -1, -1, -1, -1, -1 }; /* a costume by player, or -1 */
+static int* extra;   /* added costumes by fighter kind, once built */
+static int n_extra;
+
+static int costume_count(int kind)
+{
+    return ftData_CostumeCount(kind < Ft_Kind_Max ? kind : added[kind - Ft_Kind_Max - 1].code);
+}
+
+/* The character a fighter is on the select */
+static int character_of_kind(int kind)
+{
+    if (kind > Ft_Kind_Max) {
+        return kind;
+    }
+    int n;
+    return character_of(kind, Player_CharTables(&n)[0].vanilla);
+}
+
+/* Adds a costume: 0, or -1 with a line saying why */
+static int costume_add(int mod, const char* id, const char* fighter, const char* host_file, int like,
+                       const char* const art[TGG_COSTUME_ART_COUNT])
+{
+    if (costumes_built) {
+        printf("registry: costume %s: costumes are only added while mods start\n", id);
+        return -1;
+    }
+    const int kind = find_fighter(fighter);
+    if (kind < 0 || like < 0 || like >= costume_count(kind)) {
+        printf("registry: costume %s: %s has no costume %d\n", id, fighter, like);
+        return -1;
+    }
+    Costume c = { 0 };
+    snprintf(c.id, sizeof c.id, "%s/%s", tgg_mods_id(mod), id);
+    for (int i = 0; i < n_costumes; i++) {
+        if (strcmp(costumes[i].id, c.id) == 0) {
+            printf("registry: costume %s is added twice\n", c.id);
+            return -1;
+        }
+    }
+    c.kind = kind;
+    c.ckind = character_of_kind(kind);
+    c.like = like;
+    for (int i = 0; i < n_costumes; i++) {
+        c.index += costumes[i].ckind == c.ckind;
+    }
+    if (c.ckind < 0 || c.index >= COSTUMES_PER_CHARACTER) {
+        printf("registry: costume %s: no room for another costume of %s\n", c.id, fighter);
+        return -1;
+    }
+    /* Checked against the costume it stands on: looks only, or not (host_costume_file) */
+    const char* like_file = ftData_CostumeFile(kind, like);
+    if (tgg_files_add(host_file, like_file, c.file, sizeof c.file) != 0) {
+        return -1;
+    }
+    for (int a = 0; a < TGG_COSTUME_ART_COUNT; a++) {
+        if (art[a] != NULL && art[a][0] != '\0') {
+            c.art[a] = load_art(art[a]);
+        }
+    }
+    if (n_costumes == costumes_cap) {
+        costumes_cap = costumes_cap != 0 ? costumes_cap * 2 : 16;
+        costumes = realloc(costumes, (size_t) costumes_cap * sizeof *costumes);
+        if (costumes == NULL) {
+            abort();
+        }
+    }
+    costumes[n_costumes++] = c;
+    printf("registry: costume %s for %s, like costume %d\n", c.id, fighter, like);
+    return 0;
+}
+
+void host_costumes_add_manifests(void)
+{
+    const int* order;
+    const int n = tgg_mods_order(&order);
+    for (int i = 0; i < n; i++) {
+        const tgg_mods_costume* recs;
+        const int nc = tgg_mods_costumes(order[i], &recs);
+        const char* root = tgg_mods_path(order[i]);
+        for (int r = 0; r < nc; r++) {
+            char file[1024], art[TGG_COSTUME_ART_COUNT][1024];
+            const char* arts[TGG_COSTUME_ART_COUNT];
+            snprintf(file, sizeof file, "%s/assets/%s", root, recs[r].file);
+            for (int a = 0; a < TGG_COSTUME_ART_COUNT; a++) {
+                snprintf(art[a], sizeof art[a], "%s/assets/%s", root, recs[r].art[a]);
+                arts[a] = recs[r].art[a][0] != '\0' ? art[a] : NULL;
+            }
+            costume_add(order[i], recs[r].id, recs[r].fighter, file, recs[r].like, arts);
+        }
+    }
+}
+
+int host_costume_add(int mod, const char* id, const char* fighter, const char* file, int like,
+                     const char* portrait, const char* stock_icon)
+{
+    const char* art[TGG_COSTUME_ART_COUNT] = { portrait, stock_icon };
+    return costume_add(mod, id, fighter, file, like, art);
+}
+
+/* After every mod's TGG_INIT: each fighter with added costumes gets a longer
+ * costume list (simulation state, as the game's own are), one slot each */
+void host_costumes_build(void)
+{
+    costumes_built = 1;
+    if (n_costumes == 0) {
+        return;
+    }
+    n_extra = Ft_Kind_Max + 1 + n_added;
+    extra = calloc((size_t) n_extra, sizeof *extra);
+    for (int i = 0; i < n_costumes; i++) {
+        costumes[i].slot = costume_count(costumes[i].kind) + extra[costumes[i].kind]++;
+    }
+    size_t bytes = 0;
+    for (int k = 0; k < n_extra; k++) {
+        if (extra[k] > 0) {
+            bytes += (ftData_CostumesGrow(k, costume_count(k) + extra[k], NULL) + 15) & ~(size_t) 15;
+        }
+    }
+    /* A block of their own, after the fighters' (host_registry_build) */
+    written_block = alloc_constant(bytes);
+    written_used = 0;
+    written_cap = bytes;
+    for (int k = 0; k < n_extra; k++) {
+        if (extra[k] > 0) {
+            ftData_CostumesGrow(k, costume_count(k) + extra[k], alloc_written);
+        }
+    }
+    host_state_add_extra(written_block, written_cap);
+}
+
+int host_costume_extra(int kind)
+{
+    return kind >= 0 && kind < n_extra ? extra[kind] : 0;
+}
+
+int host_costume_count(int ckind)
+{
+    int n = 0;
+    for (int i = 0; i < n_costumes; i++) {
+        n += costumes[i].ckind == ckind;
+    }
+    return n;
+}
+
+static int costume_of(int ckind, int index)
+{
+    for (int i = 0; i < n_costumes; i++) {
+        if (costumes[i].ckind == ckind && costumes[i].index == index) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int host_costume_pick(int player, int ckind, int index)
+{
+    if (player < 0 || player >= 6) {
+        return -1;
+    }
+    picks[player] = index >= 0 ? costume_of(ckind, index) : -1;
+    return picks[player] >= 0 ? costumes[picks[player]].like : -1;
+}
+
+int host_costume_picked(int player, int ckind, int like)
+{
+    if (player < 0 || player >= 6 || picks[player] < 0) {
+        return -1;
+    }
+    const Costume* c = &costumes[picks[player]];
+    return c->ckind == ckind && c->like == like ? c->index : -1;
+}
+
+void host_costume_clear(void)
+{
+    for (int p = 0; p < 6; p++) {
+        picks[p] = -1;
+    }
+}
+
+int host_costume_slot(int player, int kind, int costume)
+{
+    if (player < 0 || player >= 6 || picks[player] < 0) {
+        return costume;
+    }
+    const Costume* c = &costumes[picks[player]];
+    return c->kind == kind && c->like == costume ? c->slot : costume;
+}
+
+/* The costume in a slot past the fighter's own, or NULL */
+static const Costume* costume_in(int kind, int slot)
+{
+    for (int i = 0; i < n_costumes && slot >= costume_count(kind); i++) {
+        if (costumes[i].kind == kind && costumes[i].slot == slot) {
+            return &costumes[i];
+        }
+    }
+    return NULL;
+}
+
+int host_costume_like(int kind, int slot)
+{
+    const Costume* c = costume_in(kind, slot);
+    return c != NULL ? c->like : slot;
+}
+
+const char* host_costume_added_file(int kind, int slot)
+{
+    const Costume* c = costume_in(kind, slot);
+    return c != NULL ? c->file : NULL;
+}
+
+/* Art ids past the added fighters' (host_art_id) */
+#define COSTUME_ART_FIRST (1 + ADDED_MAX * TGG_FIGHTER_ART_COUNT)
+
+static int costume_art(int what, int i)
+{
+    const int a = what == CH_ART_PORTRAIT ? TGG_COSTUME_ART_PORTRAIT
+                  : what == CH_ART_STOCK  ? TGG_COSTUME_ART_STOCK
+                                          : -1;
+    return i >= 0 && a >= 0 && costumes[i].art[a] != NULL
+               ? COSTUME_ART_FIRST + i * TGG_COSTUME_ART_COUNT + a
+               : 0;
+}
+
+int host_costume_art(int what, int ckind, int index)
+{
+    const int i = costume_of(ckind, index);
+    const int id = costume_art(what, i);
+    return id != 0 ? id : host_art_id(what, ckind);
+}
+
+int host_art_player(int what, int player, int ckind)
+{
+    if (player >= 0 && player < 6 && picks[player] >= 0 && costumes[picks[player]].ckind == ckind) {
+        const int id = costume_art(what, picks[player]);
+        if (id != 0) {
+            return id;
+        }
+    }
+    return host_art_id(what, ckind);
+}
+
+HSD_ImageDesc* host_art_image(int id)
+{
+    if (id >= 1 + ADDED_MAX * TGG_FIGHTER_ART_COUNT) {
+        const int c = (id - 1 - ADDED_MAX * TGG_FIGHTER_ART_COUNT) / TGG_COSTUME_ART_COUNT;
+        return c < n_costumes ? costumes[c].art[(id - 1 - ADDED_MAX * TGG_FIGHTER_ART_COUNT) %
+                                                 TGG_COSTUME_ART_COUNT]
+                              : NULL;
+    }
+    const int i = (id - 1) / TGG_FIGHTER_ART_COUNT, what = (id - 1) % TGG_FIGHTER_ART_COUNT;
+    return id > 0 && i < n_added ? added[i].art[what] : NULL;
 }
 
 /* ---- The self-check --------------------------------------------------------- */

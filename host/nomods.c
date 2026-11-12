@@ -106,6 +106,13 @@ int tgg_mods_fighters(int mod, const tgg_mods_fighter** fighters)
     return 0;
 }
 
+int tgg_mods_costumes(int mod, const tgg_mods_costume** costumes)
+{
+    (void) mod;
+    *costumes = NULL;
+    return 0;
+}
+
 int tgg_mods_depends_on(int mod, const char* id)
 {
     (void) mod;

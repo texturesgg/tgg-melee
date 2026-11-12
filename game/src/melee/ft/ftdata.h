@@ -75,6 +75,16 @@
  * than asking a fighter (ftdata.c: an added fighter that behaves as it, if
  * that fighter isn't loaded) */
 #ifdef TARGET_PC
+/* The costume list slot a fighter's costume loads in: its costume number, or
+ * the slot of the added costume its player picked (host/registry.c) */
+int host_costume_slot(int player, int kind, int costume);
+#define FT_COSTUME_SLOT(fp)                                                    \
+    host_costume_slot((fp)->player_idx, (fp)->kind, (fp)->costume_id)
+#else
+#define FT_COSTUME_SLOT(fp) ((fp)->costume_id)
+#endif
+
+#ifdef TARGET_PC
 ftData* ftData_Loaded(FighterKind kind);
 #define FT_DATA(kind) ftData_Loaded(kind)
 #else

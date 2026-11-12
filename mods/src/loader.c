@@ -62,6 +62,8 @@ typedef struct mod {
     /* The manifest's "content": what the registries add (host/registry.c) */
     tgg_mods_fighter* fighters;
     int n_fighters;
+    tgg_mods_costume* costumes;
+    int n_costumes;
 } mod;
 
 static mod* g_mods;
@@ -295,6 +297,8 @@ typedef struct {
     int n_deps;
     tgg_mods_fighter* fighters;
     int n_fighters;
+    tgg_mods_costume* costumes;
+    int n_costumes;
     char content_error[160]; /* why "content" can't be read, or "" */
 } manifest;
 
@@ -408,6 +412,17 @@ static int attr_field(json* j, const char* key, void* user)
     return json_number(j, &a->value);
 }
 
+/* A file in the mod's assets/: no way out of it */
+static int asset_path(json* j, char* path, size_t cap)
+{
+    if (json_string(j, path, cap) != 0 || path[0] == '\0' || path[0] == '/' || path[0] == '\\' ||
+        strstr(path, "..") != NULL || strchr(path, ':') != NULL)
+    {
+        return -1;
+    }
+    return 0;
+}
+
 static int fighter_field(json* j, const char* key, void* user)
 {
     tgg_mods_fighter* f = user;
@@ -428,14 +443,7 @@ static int fighter_field(json* j, const char* key, void* user)
     };
     for (int a = 0; a < TGG_FIGHTER_ART_COUNT; a++) {
         if (strcmp(key, art_keys[a]) == 0) {
-            char* path = f->art[a];
-            /* A file in assets/: no way out of it */
-            if (json_string(j, path, sizeof f->art[a]) != 0 || path[0] == '\0' || path[0] == '/' ||
-                path[0] == '\\' || strstr(path, "..") != NULL || strchr(path, ':') != NULL)
-            {
-                return -1;
-            }
-            return 0;
+            return asset_path(j, f->art[a], sizeof f->art[a]);
         }
     }
     return 1; /* the rest: read by later steps of the registries */
@@ -456,10 +464,54 @@ static int fighter_element(json* j, void* user)
     return 0;
 }
 
+static int costume_field(json* j, const char* key, void* user)
+{
+    tgg_mods_costume* c = user;
+    if (strcmp(key, "id") == 0) {
+        return json_string(j, c->id, sizeof c->id);
+    } else if (strcmp(key, "fighter") == 0) {
+        return json_string(j, c->fighter, sizeof c->fighter);
+    } else if (strcmp(key, "name") == 0) {
+        return json_string(j, c->name, sizeof c->name);
+    } else if (strcmp(key, "file") == 0) {
+        return asset_path(j, c->file, sizeof c->file);
+    } else if (strcmp(key, "portrait") == 0) {
+        return asset_path(j, c->art[TGG_COSTUME_ART_PORTRAIT], sizeof c->art[0]);
+    } else if (strcmp(key, "stock_icon") == 0) {
+        return asset_path(j, c->art[TGG_COSTUME_ART_STOCK], sizeof c->art[0]);
+    } else if (strcmp(key, "like") == 0) {
+        double like;
+        if (json_number(j, &like) != 0 || like < 0 || like > 255 || like != (int) like) {
+            return -1;
+        }
+        c->like = (int) like;
+        return 0;
+    }
+    return 1;
+}
+
+static int costume_element(json* j, void* user)
+{
+    manifest* m = user;
+    m->costumes = xrealloc(m->costumes, (size_t) (m->n_costumes + 1) * sizeof *m->costumes);
+    tgg_mods_costume* c = &m->costumes[m->n_costumes++];
+    memset(c, 0, sizeof *c);
+    c->like = -1;
+    if (json_object(j, costume_field, c) != 0) {
+        snprintf(m->content_error, sizeof m->content_error,
+                 "costume %d in its \"content\" can't be read (a \"like\" that isn't a costume number, "
+                 "or a file or art that isn't a file in assets/?)", m->n_costumes);
+        return -1;
+    }
+    return 0;
+}
+
 static int content_field(json* j, const char* key, void* user)
 {
     if (strcmp(key, "fighters") == 0) {
         return json_array(j, fighter_element, user);
+    } else if (strcmp(key, "costumes") == 0) {
+        return json_array(j, costume_element, user);
     }
     return 1;
 }
@@ -904,6 +956,8 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     free(text);
     m->fighters = mf.fighters;
     m->n_fighters = mf.n_fighters;
+    m->costumes = mf.costumes;
+    m->n_costumes = mf.n_costumes;
     m->deps = mf.deps;
     m->n_deps = mf.n_deps;
     if (parsed != 0) {
@@ -958,6 +1012,17 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     }
     if (m->n_fighters > 0) {
         count(m, "adds fighters");
+    }
+    /* An added costume is looks unless its file says otherwise, which the game
+     * finds out where it loads it (host_costume_file) */
+    for (int i = 0; i < m->n_costumes; i++) {
+        const tgg_mods_costume* c = &m->costumes[i];
+        if (!valid_id(c->id) || c->fighter[0] == '\0' || c->file[0] == '\0' || c->like < 0) {
+            refuse_at(m, DOC_MANIFEST, "costume %d in its \"content\" needs an \"id\" (a-z, 0-9, '.', "
+                      "'-', '_'), a \"fighter\" (\"melee/fox\", say), a \"file\" in assets/ and a \"like\" "
+                      "(the fighter's own costume it stands on, 0 for the first)", i + 1);
+            return true;
+        }
     }
 
     /* The library: the entry the manifest names, else mod.so (mod.dll on Windows) if there is
@@ -1107,6 +1172,12 @@ int tgg_mods_fighters(int i, const tgg_mods_fighter** fighters)
 {
     *fighters = g_mods[i].fighters;
     return g_mods[i].n_fighters;
+}
+
+int tgg_mods_costumes(int i, const tgg_mods_costume** costumes)
+{
+    *costumes = g_mods[i].costumes;
+    return g_mods[i].n_costumes;
 }
 
 int tgg_mods_depends_on(int i, const char* id)

@@ -3,10 +3,17 @@
 #ifdef TARGET_PC
 #include <host.h>
 #include <string.h>
-// The costume file a mod names in its place (the costume_file event)
+// The costume file a mod names in its place (the costume_file event), or an
+// added costume's (host/registry.c). An added costume's slot is past the
+// fighter's own costumes, and its names are those of the costume it's like.
 #define FT_COSTUME_FILE(kind, costume, name) host_costume_file(kind, costume, name)
+#define FT_COSTUME_ROW(kind, slot) host_costume_like(kind, slot)
+#define FT_COSTUME_SLOTS(kind)                                                 \
+    (CostumeListsForeachCharacter[kind].numCostumes + host_costume_extra(kind))
 #else
 #define FT_COSTUME_FILE(kind, costume, name) name
+#define FT_COSTUME_ROW(kind, slot) (slot)
+#define FT_COSTUME_SLOTS(kind) CostumeListsForeachCharacter[kind].numCostumes
 #endif
 
 #include <Runtime/platform.h>
@@ -213,7 +220,7 @@ void ft_800852B0(void)
         list = gFtDataList;
         list[i] = NULL;
         for (costume_idx = new_var;
-             costume_idx < (s32) CostumeListsForeachCharacter[i].numCostumes;
+             costume_idx < (s32) FT_COSTUME_SLOTS(i);
              ++costume_idx)
         {
             CostumeListsForeachCharacter[i].costume_list[costume_idx].joint =
@@ -1637,19 +1644,19 @@ void ftData_80085820(FighterKind kind, int costume_id)
     UnkCostumeStruct* temp_r5 =
         &CostumeListsForeachCharacter[kind].costume_list[costume_id];
     if (temp_r5->joint == NULL) {
-        if (ftData_803C2360[kind][costume_id].matanim_joint_name != NULL) {
+        if (ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].matanim_joint_name != NULL) {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
-                &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].dat_filename),
+                &temp_r5->joint, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].joint_name,
                 &temp_r5->x4,
-                ftData_803C2360[kind][costume_id].matanim_joint_name, 0);
+                ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].matanim_joint_name, 0);
         } else {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
-                &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
-                0, ftData_803C2360[kind][costume_id].matanim_joint_name);
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].dat_filename),
+                &temp_r5->joint, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].joint_name,
+                0, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].matanim_joint_name);
             CostumeListsForeachCharacter[kind].costume_list[costume_id].x4 =
                 NULL;
         }
@@ -1661,19 +1668,19 @@ void ftData_800858E4(FighterKind kind, int costume_id)
     UnkCostumeStruct* temp_r5 =
         &CostumeListsForeachCharacter[kind].costume_list[costume_id];
     if (temp_r5->joint == NULL) {
-        if (ftData_803C2360[kind][costume_id].matanim_joint_name != NULL) {
+        if (ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].matanim_joint_name != NULL) {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
-                &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].dat_filename),
+                &temp_r5->joint, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].joint_name,
                 &temp_r5->x4,
-                ftData_803C2360[kind][costume_id].matanim_joint_name, 0);
+                ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].matanim_joint_name, 0);
         } else {
             lbArchive_80017040(
                 &temp_r5->x14_archive,
-                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][costume_id].dat_filename),
-                &temp_r5->joint, ftData_803C2360[kind][costume_id].joint_name,
-                0, ftData_803C2360[kind][costume_id].matanim_joint_name);
+                FT_COSTUME_FILE(kind, costume_id, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].dat_filename),
+                &temp_r5->joint, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].joint_name,
+                0, ftData_803C2360[kind][FT_COSTUME_ROW(kind, costume_id)].matanim_joint_name);
             CostumeListsForeachCharacter[kind].costume_list[costume_id].x4 =
                 NULL;
         }
@@ -2023,6 +2030,33 @@ void ftData_KindAdded(int kind, void* (*alloc)(size_t))
     UnkCostumeStruct* own = alloc(bytes);
     memcpy(own, list->costume_list, bytes);
     list->costume_list = own;
+}
+
+/* Added costumes (host/registry.c): a fighter's costume count and costume
+ * files, and its costume list made `total` slots long, the added ones past its
+ * own (`alloc` gives simulation state; NULL asks for the bytes it needs) */
+int ftData_CostumeCount(int kind)
+{
+    return CostumeListsForeachCharacter[kind].numCostumes;
+}
+
+const char* ftData_CostumeFile(int kind, int costume)
+{
+    return ftData_803C2360[kind][costume].dat_filename;
+}
+
+size_t ftData_CostumesGrow(int kind, int total, void* (*alloc)(size_t))
+{
+    struct UnkCostumeList* list = &CostumeListsForeachCharacter[kind];
+    const size_t bytes = total * sizeof(list->costume_list[0]);
+    if (alloc != NULL) {
+        UnkCostumeStruct* own = alloc(bytes);
+        memset(own, 0, bytes);
+        memcpy(own, list->costume_list,
+               list->numCostumes * sizeof(list->costume_list[0]));
+        list->costume_list = own;
+    }
+    return bytes;
 }
 
 /* gFtDataList[kind] for code that names a fighter instead of asking one for

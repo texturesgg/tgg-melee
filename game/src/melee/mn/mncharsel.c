@@ -309,6 +309,7 @@ static struct {
     short slot[CSS_ADDED_MAX]; /* its place among the shown ones, or -1 */
     float bounds[25 + CSS_ADDED_MAX][4]; /* l, r, u, d at full size */
 } grid;
+static bool css_costumes_added; /* the select offers added costumes */
 
 /* The copies' joint and animation descriptions, which the loaded objects
  * point into while the scene runs */
@@ -520,9 +521,12 @@ static void css_layout(HSD_JObj* menu, int ctx)
     HSD_GObj* gobj;
     Vec3 pos;
 
-    if ((mnCharSel_804D6CF5 != 4 && mnCharSel_804D6CB0->match_type != TRAINING_MODE) ||
-        n <= 0)
-    {
+    css_costumes_added = mnCharSel_804D6CF5 == 4 ||
+                         mnCharSel_804D6CB0->match_type == TRAINING_MODE;
+    if (!css_costumes_added) {
+        host_costume_clear(); /* the 1P modes play their own costumes */
+    }
+    if (!css_costumes_added || n <= 0) {
         return;
     }
     if (n > CSS_ADDED_MAX) {
@@ -717,8 +721,32 @@ static void css_layout(HSD_JObj* menu, int ctx)
     css_show_page();
 }
 
-/* A character's portrait in a door shows its art */
-static void css_art_tree(HSD_JObj* jobj, int what, int ckind)
+/* Added costumes (host/registry.c) show on the VS and Training selects
+ * (css_costumes_added): a character's own costumes, then the added ones. A
+ * door's costume counts through both; a player on an added one plays its like
+ * costume, and the pick says which file. */
+static int css_costumes(int ckind)
+{
+    return gm_GetNumCostumesForCKind(ckind) +
+           (css_costumes_added ? host_costume_count(ckind) : 0);
+}
+#define CSS_COSTUMES(ckind) css_costumes(ckind)
+
+/* The door's costume when the select opens again: an added one the player
+ * still has picked, else the like number the match got */
+static u8 css_restored_costume(int port)
+{
+    PlayerInitData* player = &mnCharSel_804D6CB0->vs.start.players[port];
+    const int index = css_costumes_added
+                          ? host_costume_picked(port, player->ckind, player->color)
+                          : -1;
+    return index >= 0 ? gm_GetNumCostumesForCKind(player->ckind) + index
+                      : player->color;
+}
+#define CSS_RESTORED_COSTUME(port) css_restored_costume(port)
+
+/* A character's portrait in a door shows its art (`id`, host_art_id) */
+static void css_art_tree(HSD_JObj* jobj, int id)
 {
     if (union_type_dobj(jobj)) {
         HSD_DObj* dobj;
@@ -728,16 +756,18 @@ static void css_art_tree(HSD_JObj* jobj, int what, int ckind)
                  tobj != NULL; tobj = tobj->next)
             {
                 if (tobj->imagetbl != NULL && tobj->aobj != NULL) {
-                    CH_ART(tobj, what, ckind);
+                    tobj->tgg_art = id;
                 }
             }
         }
     }
     for (jobj = jobj->child; jobj != NULL; jobj = jobj->next) {
-        css_art_tree(jobj, what, ckind);
+        css_art_tree(jobj, id);
     }
 }
 #else
+#define CSS_COSTUMES(ckind) gm_GetNumCostumesForCKind(ckind)
+#define CSS_RESTORED_COSTUME(port) mnCharSel_804D6CB0->vs.start.players[port].color
 #define CSS_ICONS 0x19
 #define CSS_ICON_JOBJ(i, out) ((void) 0)
 #define CSS_SFX_ID(i) ((i) + 0x8A)
@@ -1436,6 +1466,20 @@ static inline HSD_JObj* animateJointLeadingPad(HSD_JObj* root, u8 joint,
     return jobj;
 }
 
+#ifdef TARGET_PC
+/* The portrait art a door shows: its costume's, else its character's */
+static int css_door_art(int door)
+{
+    const int ckind = icons[mnCharSel_803F0DFC.doors[door].sel_icon].char_kind;
+    const int own = gm_GetNumCostumesForCKind(ckind);
+    const int costume = mnCharSel_803F0DFC.doors[door].costume;
+    const bool teams = mnCharSel_804D6CF5 != 1 &&
+                       mnCharSel_804D6CB0->vs.start.rules.is_teams != 0;
+    return costume >= own && !teams ? host_costume_art(CH_ART_PORTRAIT, ckind, costume - own)
+                          : host_art_id(CH_ART_PORTRAIT, ckind);
+}
+#endif
+
 void mnCharSel_8025D5AC(int door, int frame, bool hidden)
 {
     HSD_JObj* sp5C;
@@ -1457,10 +1501,7 @@ void mnCharSel_8025D5AC(int door, int frame, bool hidden)
                 animateJoint(mnCharSel_804D6CC4, 6, TOBJ_MASK, (float) frame);
             sethidden(sp58, hidden);
 #ifdef TARGET_PC
-            css_art_tree(sp58, CH_ART_PORTRAIT,
-                         hidden ? -1
-                                : icons[mnCharSel_803F0DFC.doors[door].sel_icon]
-                                      .char_kind);
+            css_art_tree(sp58, hidden ? 0 : css_door_art(door));
 #endif
             return;
         }
@@ -1472,10 +1513,7 @@ void mnCharSel_8025D5AC(int door, int frame, bool hidden)
             animateJoint(mnCharSel_804D6CC0, 0x2D, TOBJ_MASK, (float) frame);
         sethidden(sp50, hidden);
 #ifdef TARGET_PC
-        css_art_tree(sp50, CH_ART_PORTRAIT,
-                     hidden ? -1
-                            : icons[mnCharSel_803F0DFC.doors[door].sel_icon]
-                                  .char_kind);
+        css_art_tree(sp50, hidden ? 0 : css_door_art(door));
 #endif
         if (hidden) {
             frame = 0xB9;
@@ -1493,10 +1531,7 @@ void mnCharSel_8025D5AC(int door, int frame, bool hidden)
                         TOBJ_MASK, (float) frame);
     sethidden(sp48, hidden);
 #ifdef TARGET_PC
-    css_art_tree(sp48, CH_ART_PORTRAIT,
-                 hidden ? -1
-                        : icons[mnCharSel_803F0DFC.doors[door].sel_icon]
-                              .char_kind);
+    css_art_tree(sp48, hidden ? 0 : css_door_art(door));
 #endif
 
     sp44 = animateJoint(mnCharSel_804D6CC0,
@@ -2046,6 +2081,17 @@ void mnCharSel_8025DB34(u8 arg0)
                 } else {
                     port = arg0;
                 }
+#ifdef TARGET_PC
+                {
+                    const int ckind = icons[final_icon].char_kind;
+                    const int own = gm_GetNumCostumesForCKind(ckind);
+                    const int like = host_costume_pick(
+                        port, ckind, color >= own ? color - own : -1);
+                    if (like >= 0) {
+                        color = like;
+                    }
+                }
+#endif
                 mnCharSel_804D6CB0->vs.start.players[port].color = color;
             }
             hud_idx += color * 0x1E;
@@ -2670,7 +2716,7 @@ void mnCharSel_CostumeChange(int door, u32 input)
         do {
             mnCharSel_803F0DFC.doors[door].costume =
                 (mnCharSel_803F0DFC.doors[door].costume + 1) %
-                gm_GetNumCostumesForCKind(
+                CSS_COSTUMES(
                     icons[mnCharSel_803F0DFC.doors[door].sel_icon].char_kind);
         } while (isDuplicateCostume(door));
     } else if (input & HSD_PAD_Y) {
@@ -2679,7 +2725,7 @@ void mnCharSel_CostumeChange(int door, u32 input)
                 mnCharSel_803F0DFC.doors[door].costume--;
             } else {
                 mnCharSel_803F0DFC.doors[door].costume =
-                    gm_GetNumCostumesForCKind(
+                    CSS_COSTUMES(
                         icons[mnCharSel_803F0DFC.doors[door].sel_icon]
                             .char_kind) -
                     1;
@@ -3125,7 +3171,7 @@ void mnCharSel_CursorThink(HSD_GObj* gobj)
                                             mnCharSel_803F0DFC.doors[door]
                                                 .costume = HSD_Randi(
                                                 (s32)
-                                                    gm_GetNumCostumesForCKind(
+                                                    CSS_COSTUMES(
                                                         icons
                                                             [mnCharSel_803F0DFC
                                                                  .doors[door]
@@ -5776,15 +5822,14 @@ s32 mnCharSel_802640A0(void)
         {
             CSSData* css = mnCharSel_804D6CB0;
             mnCharSel_803F0DFC.doors[0].costume =
-                css->vs.start.players[mnCharSel_804D6CF0].color;
+                CSS_RESTORED_COSTUME(mnCharSel_804D6CF0);
             mnCharSel_803F0DFC.doors[0].sel_icon_prev =
                 mnCharSel_803F0DFC.doors[0].sel_icon;
             if (css->match_type == 0x17) {
                 css->vs.start.players[mnCharSel_804D6CF1].slot_type = 1;
                 mnCharSel_803F0DFC.doors[1].p_kind = 1;
                 mnCharSel_803F0DFC.doors[1].costume =
-                    mnCharSel_804D6CB0->vs.start.players[mnCharSel_804D6CF1]
-                        .color;
+                    CSS_RESTORED_COSTUME(mnCharSel_804D6CF1);
                 mnCharSel_803F0DFC.doors[1].sel_icon_prev =
                     mnCharSel_803F0DFC.doors[1].sel_icon;
             }
@@ -5794,8 +5839,7 @@ s32 mnCharSel_802640A0(void)
             GameRules* rules;
             mnCharSel_803F0DFC.doors[i].p_kind =
                 mnCharSel_804D6CB0->vs.start.players[i].slot_type;
-            mnCharSel_803F0DFC.doors[i].costume =
-                mnCharSel_804D6CB0->vs.start.players[i].color;
+            mnCharSel_803F0DFC.doors[i].costume = CSS_RESTORED_COSTUME(i);
             mnCharSel_803F0DFC.doors[i].p_kind_prev = 3;
             mnCharSel_803F0DFC.doors[i].slideranim_timer = 0;
             mnCharSel_803F0DFC.doors[i].dooranim_timer = 0;

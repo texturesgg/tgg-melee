@@ -615,6 +615,19 @@ int tgg_files_add(const char* host_path, const char* like, char* out, int cap)
     return 0;
 }
 
+int tgg_costume_add_(const void* self, const tgg_costume* costume)
+{
+    const int mod = tgg_mods_of(self);
+    if (!adding("tgg_costume_add") || costume == NULL || costume->id == NULL ||
+        costume->fighter == NULL || costume->file == NULL || mod < 0)
+    {
+        printf("mods: tgg_costume_add needs an id, a fighter and a file\n");
+        return -1;
+    }
+    return host_costume_add(mod, costume->id, costume->fighter, costume->file, costume->like,
+                            costume->portrait, costume->stock_icon);
+}
+
 int tgg_files_replace(const char* disc_path, const char* host_path)
 {
     if (!adding("tgg_files_replace") || disc_path == NULL || host_path == NULL) {
@@ -656,6 +669,16 @@ int tgg_file_looks_only(const char* disc_path)
 
 const char* host_costume_file(int kind, int costume, const char* disc_file)
 {
+    /* An added costume's slot: its own file, checked as an answer would be */
+    const char* added_file = host_costume_added_file(kind, costume);
+    if (added_file != NULL) {
+        if (host_rollback_enabled() && tgg_file_looks_only(added_file) != 1) {
+            printf("mods: %s loads as %s while rollback is on: it changes more than looks\n",
+                   added_file, disc_file);
+            return disc_file;
+        }
+        return added_file;
+    }
     tgg_costume_file c = { kind, costume, disc_file, disc_file };
     tgg_emit_costume_file(&c);
     if (c.file == NULL || strcmp(c.file, disc_file) == 0) {
@@ -910,8 +933,10 @@ void host_mods_load(const TggConvert* ctx)
     tgg_mods_settings_load(host_settings_path());
     host_disc_add_counted();
     added.open = true;
+    host_costumes_add_manifests();
     tgg_mods_init();
     added.open = false;
+    host_costumes_build();
 }
 
 int host_stage_offered(int stkind)

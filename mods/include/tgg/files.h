@@ -78,6 +78,37 @@ const char* tgg_data_dir(void);
 int tgg_files_add(const char* host_path, const char* like, char* out, int cap);
 
 /**
+ * A costume to add on top of one of a fighter's own costumes. A match only
+ * ever sees `like`, the fighter's own costume this one stands on, so players
+ * with different costumes still play together. The file is checked against
+ * that costume's (tgg_file_looks_only); one that changes more than looks loads
+ * as the like costume while rollback is on.
+ */
+typedef struct tgg_costume {
+    /** The mod's own id for it: 1 to 64 of a-z, 0-9, '.', '-' and '_'. */
+    const char* id;
+    /** "melee/fox", or an added fighter's "<mod id>/<fighter id>". */
+    const char* fighter;
+    /** The costume's file (a .dat), anywhere on this machine. */
+    const char* file;
+    /** The fighter's own costume it stands on: 0 for the first. */
+    int like;
+    /** The character select portrait and the stock icon, PNG files, or NULL
+     * for the like costume's. */
+    const char* portrait;
+    const char* stock_icon;
+} tgg_costume;
+
+/**
+ * Add a costume. The character select offers a fighter's own costumes, then
+ * the costumes mods' manifests add, in load order, then these, in the order
+ * added. Only from TGG_INIT. Returns 0, or -1 (the log says why).
+ * See https://textures.gg/docs/mods/latest/files#adding-costumes
+ */
+#define tgg_costume_add(costume) tgg_costume_add_(&tgg_self_, (costume))
+int tgg_costume_add_(const void* self, const tgg_costume* costume);
+
+/**
  * Serve the file at `host_path` in place of the disc's `disc_path`, for the
  * files that never affect a match: the menus and the trophy gallery
  * (`MnSlChr.usd`, `TyMario.dat`). A later call or mod wins, as with

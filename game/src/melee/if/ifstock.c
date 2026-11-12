@@ -183,7 +183,7 @@ void ifStock_802F8298(HSD_GObj* gobj)
                                ifStock_804A157C[user_data->player].anim[i]);
             HSD_TObjReqAnimAll(jobj2->u.dobj->mobj->tobj,
                                ifStock_802F8298_tobj_frame(user_data->player));
-            CH_ART(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(user_data->player));
+            CH_ART_PLAYER(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, user_data->player, Player_GetPlayerCharacter(user_data->player));
             HSD_AObjSetRate(jobj2->u.dobj->mobj->tobj->aobj, 0.0f);
         }
     } else {
@@ -211,7 +211,7 @@ void ifStock_802F8298(HSD_GObj* gobj)
                                ifStock_804A157C[user_data->player].anim[i]);
             HSD_TObjReqAnimAll(jobj2->u.dobj->mobj->tobj,
                                ifStock_802F8298_tobj_frame(user_data->player));
-            CH_ART(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(user_data->player));
+            CH_ART_PLAYER(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, user_data->player, Player_GetPlayerCharacter(user_data->player));
             HSD_AObjSetRate(jobj2->u.dobj->mobj->tobj->aobj, 0.0f);
         }
     }
@@ -255,7 +255,7 @@ void ifStock_802F8298(HSD_GObj* gobj)
         }
         HSD_TObjReqAnimAll(steal_jobj->u.dobj->mobj->tobj,
                            ifStock_802F8298_tobj_frame(user_data->player));
-        CH_ART(steal_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(user_data->player));
+        CH_ART_PLAYER(steal_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, user_data->player, Player_GetPlayerCharacter(user_data->player));
         HSD_AObjSetRate(steal_jobj->u.dobj->mobj->tobj->aobj, 0.0f);
     }
     HSD_JObjAnimAll(jobj_anim);
@@ -347,7 +347,7 @@ void ifStock_802F89F8(HSD_GObj* gobj)
     HSD_JObjReqAnimAll(jobj2, 0.0f);
     HSD_TObjReqAnimAll(jobj2->u.dobj->mobj->tobj,
                        gm_80168BF8(user_data->player));
-    CH_ART(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(user_data->player));
+    CH_ART_PLAYER(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, user_data->player, Player_GetPlayerCharacter(user_data->player));
     HSD_AObjSetRate(jobj2->u.dobj->mobj->tobj->aobj, 0.0f);
     for (i = 0; i < 5; i++) {
         if (i < count) {
@@ -472,7 +472,7 @@ static inline void fn_802F9410_inline(HSD_GObj* gobj)
     HSD_JObj* jobj2 = ifStock_804A1378.player[p->player].x4[1];
     HSD_JObjReqAnimAll(jobj2, 0.0f);
     HSD_TObjReqAnimAll(jobj2->u.dobj->mobj->tobj, gm_80168BF8(p->player));
-    CH_ART(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(p->player));
+    CH_ART_PLAYER(jobj2->u.dobj->mobj->tobj, CH_ART_STOCK, p->player, Player_GetPlayerCharacter(p->player));
     HSD_AObjSetRate(jobj2->u.dobj->mobj->tobj->aobj, 0.0f);
     HSD_JObjAnimAll(jobj);
 }
@@ -638,7 +638,7 @@ void ifStock_802F98E8(u8 player, u8 b)
                                 icon_jobj, ifStock_804A157C[player].anim[i]);
                             HSD_TObjReqAnimAll(icon_jobj->u.dobj->mobj->tobj,
                                                gm_80168BF8(player));
-                            CH_ART(icon_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(player));
+                            CH_ART_PLAYER(icon_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, player, Player_GetPlayerCharacter(player));
                             HSD_AObjSetRate(
                                 icon_jobj->u.dobj->mobj->tobj->aobj, 0.0f);
                         }
@@ -662,7 +662,7 @@ void ifStock_802F98E8(u8 player, u8 b)
                                 icon_jobj, ifStock_804A157C[player].anim[i]);
                             HSD_TObjReqAnimAll(icon_jobj->u.dobj->mobj->tobj,
                                                gm_80168BF8(player));
-                            CH_ART(icon_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(player));
+                            CH_ART_PLAYER(icon_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, player, Player_GetPlayerCharacter(player));
                             HSD_AObjSetRate(
                                 icon_jobj->u.dobj->mobj->tobj->aobj, 0.0f);
                             if (i != 0) {
@@ -697,7 +697,7 @@ void ifStock_802F98E8(u8 player, u8 b)
                                 icon_jobj, ifStock_804A157C[player].anim[i]);
                             HSD_TObjReqAnimAll(icon_jobj->u.dobj->mobj->tobj,
                                                gm_80168BF8(player));
-                            CH_ART(icon_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, Player_GetPlayerCharacter(player));
+                            CH_ART_PLAYER(icon_jobj->u.dobj->mobj->tobj, CH_ART_STOCK, player, Player_GetPlayerCharacter(player));
                             HSD_AObjSetRate(
                                 icon_jobj->u.dobj->mobj->tobj->aobj, 0.0f);
                             if (i != 0) {

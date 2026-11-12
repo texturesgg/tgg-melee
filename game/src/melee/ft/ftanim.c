@@ -1038,7 +1038,7 @@ void ftAnim_80070308(Fighter_GObj* fighter_gobj)
 
     HSD_JObjAddAnimAll(
         jobj, NULL,
-        CostumeListsForeachCharacter[fp->kind].costume_list[fp->costume_id].x4,
+        CostumeListsForeachCharacter[fp->kind].costume_list[FT_COSTUME_SLOT(fp)].x4,
         NULL);
     HSD_JObjReqAnimAll(jobj, 0.0F);
     ftAnim_80070200(fp, &fp->ft_data->x8->x8, &fp->tobj_list, &fp->dobj_list);

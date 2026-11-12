@@ -107,9 +107,15 @@ int chKind_Code(int ckind);
 enum { CH_ART_ICON, CH_ART_PORTRAIT, CH_ART_STOCK, CH_ART_RESULT_NAME };
 #ifdef TARGET_PC
 int host_art_id(int what, int ckind);
+int host_art_player(int what, int player, int ckind);
 #define CH_ART(tobj, what, ckind) ((tobj)->tgg_art = host_art_id((what), (ckind)))
+/* A player's: their added costume's art (a costume pick on the select), else
+ * their character's */
+#define CH_ART_PLAYER(tobj, what, player, ckind)                               \
+    ((tobj)->tgg_art = host_art_player((what), (player), (ckind)))
 #else
 #define CH_ART(tobj, what, ckind) ((void) 0)
+#define CH_ART_PLAYER(tobj, what, player, ckind) ((void) 0)
 #endif
 
 #endif

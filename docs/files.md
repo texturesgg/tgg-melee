@@ -71,6 +71,41 @@ Files added this way aren't part of the mod-set id. What they change is decided 
 game loads them: in a netplay game, the costume_file event only takes a costume that changes
 nothing but looks.
 
+## Adding costumes
+
+A costume can be added next to a fighter's own, instead of in place of one. The character
+select offers the fighter's costumes, then the added ones. Each stands on one of the
+fighter's own costumes, its `like`, and a match only ever sees that number: a player on
+an added costume plays as `like`, with the added file loaded for them. Players with
+different costumes still play together, and replays still read.
+
+In the manifest, with the files in `assets/`:
+
+```json
+"content": {
+  "costumes": [
+    { "id": "gold", "fighter": "melee/mario", "file": "PlMr-gold.dat", "name": "Gold",
+      "like": 0, "portrait": "gold-portrait.png", "stock_icon": "gold-stock.png" }
+  ]
+}
+```
+
+`fighter` is `melee/<name>` or a fighter a mod adds (`<mod id>/<fighter id>`), which the mod
+then has to depend on. `portrait` (the character select) and `stock_icon` are PNG files;
+left out, the `like` costume's show.
+
+From a mod's code, in `TGG_INIT`, with a file anywhere on the machine:
+
+```c
+tgg_costume c = { .id = "gold", .fighter = "melee/mario", .file = "/home/me/skins/gold.dat",
+                  .like = 0, .portrait = NULL, .stock_icon = NULL };
+tgg_costume_add(&c);
+```
+
+Costumes from code come after every manifest's, in the order they're added. A costume is
+checked against its `like` costume; one that changes more than looks loads as the `like`
+costume while rollback is on.
+
 To find out from outside the game whether a costume only changes looks, run
 `tgg-melee --check-costume PlFxOr.dat skin.dat <disc image>`. It prints `looks only`,
 `counts: <what differs>` or `not a costume`.

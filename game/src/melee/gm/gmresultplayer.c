@@ -438,7 +438,7 @@ static inline void inline0(HSD_JObj* jobj, float f)
 #ifdef TARGET_PC
 /* The texture-animated textures in a tree, as inline0 animates them, show
  * the character's art */
-static void art_tree(HSD_JObj* jobj, int what, int ckind)
+static void art_tree(HSD_JObj* jobj, int what, int ckind, int player)
 {
     if (union_type_dobj(jobj)) {
         for (HSD_DObj* dobj = jobj->u.dobj; dobj != NULL; dobj = dobj->next) {
@@ -446,13 +446,13 @@ static void art_tree(HSD_JObj* jobj, int what, int ckind)
                  tobj = tobj->next)
             {
                 if (tobj->imagetbl != NULL && tobj->aobj != NULL) {
-                    CH_ART(tobj, what, ckind);
+                    CH_ART_PLAYER(tobj, what, player, ckind);
                 }
             }
         }
     }
     for (HSD_JObj* child = jobj->child; child != NULL; child = child->next) {
-        art_tree(child, what, ckind);
+        art_tree(child, what, ckind, player);
     }
 }
 #endif
@@ -1140,7 +1140,7 @@ static inline void fn_80178BB4_init_players(ResultsData* data,
                     HSD_JObjAnimAll(taunt_jobj);
 #ifdef TARGET_PC
                     art_tree(taunt_jobj, CH_ART_STOCK,
-                             match_end->player_standings[(*i)].ckind);
+                             match_end->player_standings[(*i)].ckind, *i);
 #endif
                     HSD_AObjSetRate(data->player_data[(*i)].jobjs[7]->aobj,
                                     1.0f);

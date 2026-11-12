@@ -599,7 +599,7 @@ void Fighter_UnkUpdateCostumeJoint_800686E4(Fighter_GObj* gobj)
     HSD_JObj* jobj;
 
     fp->x108_costume_joint = CostumeListsForeachCharacter[fp->kind]
-                                 .costume_list[fp->costume_id]
+                                 .costume_list[FT_COSTUME_SLOT(fp)]
                                  .joint;
     ftPartsPObjSetDefaultClass();
     jobj = HSD_JObjLoadJoint(fp->x108_costume_joint);
@@ -895,7 +895,7 @@ Fighter_GObj* Fighter_Create(struct plAllocInfo* input)
     ftData_8008572C(input->internal_id);
     Fighter_UnkInitLoad_80068914(gobj, input);
     efAsync_LoadSync(ftData_UnkBytePerCharacter[fp->kind]);
-    ftData_80085820(fp->kind, fp->costume_id);
+    ftData_80085820(fp->kind, FT_COSTUME_SLOT(fp));
 
     Fighter_UnkUpdateCostumeJoint_800686E4(gobj);
 
