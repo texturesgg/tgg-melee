@@ -283,6 +283,9 @@ static CSSIcon icons[25 + 1] = {
 #define CSS_ROWS_MAX 5
 #define CSS_PAGE0_ADDED 18 /* two rows under the vanilla three */
 #define CSS_PAGE_ADDED 45  /* five rows */
+/* With pages, five rows a little smaller than full, so the page line fits
+ * under them */
+#define CSS_PAGED_SCALE 0.54f
 
 static CSSIcon* icons = icons_vanilla;
 static CSSIcon icons_all[25 + CSS_ADDED_MAX + 1];
@@ -294,8 +297,10 @@ static struct {
     int pages;       /* 1 with no paging */
     int page;
     float scale;     /* of the whole grid */
-    float kx, ky;    /* the point it scales about, in cursor space */
-    float ox, oy;    /* cursor space to model space */
+    float kx, ky;    /* the point it scales about: the grid's top center (the
+                      * icons' joints are their top left corners, so cursor
+                      * space and model space agree) */
+    HSD_Text* text;  /* the page indicator, with more than one page */
     float mario_x, mario_y; /* the Mario icon's joint, model space */
     HSD_JObj* parents[2]; /* the vanilla icons' parent joints */
     HSD_JObj* root;  /* the copies' tree */
@@ -386,14 +391,14 @@ static void css_show_page(void)
     for (j = 0; j < 2; j++) {
         HSD_JObjSetScaleX(grid.parents[j], s);
         HSD_JObjSetScaleY(grid.parents[j], s);
-        HSD_JObjSetTranslateX(grid.parents[j], (grid.kx + grid.ox) * (1.0f - s));
+        HSD_JObjSetTranslateX(grid.parents[j], grid.kx * (1.0f - s));
         HSD_JObjSetTranslateY(grid.parents[j],
-                              (grid.ky + grid.oy) * (1.0f - s) + off);
+                              grid.ky * (1.0f - s) + off);
     }
     HSD_JObjSetScaleX(grid.root, s);
     HSD_JObjSetScaleY(grid.root, s);
-    HSD_JObjSetTranslateX(grid.root, (grid.kx + grid.ox) * (1.0f - s));
-    HSD_JObjSetTranslateY(grid.root, (grid.ky + grid.oy) * (1.0f - s));
+    HSD_JObjSetTranslateX(grid.root, grid.kx * (1.0f - s));
+    HSD_JObjSetTranslateY(grid.root, grid.ky * (1.0f - s));
 
     for (i = 0; i < css_icon_count; i++) {
         float* b = grid.bounds[i];
@@ -419,6 +424,13 @@ static void css_show_page(void)
             icons[i].bound_l = icons[i].bound_r = 9999.0f;
             icons[i].bound_u = icons[i].bound_d = 9999.0f;
         }
+    }
+    if (grid.text != NULL) {
+        char line[32];
+        /* "L   1/2   R", with the font's own slash (it has no arrows) */
+        snprintf(line, sizeof line, "L   %d\x81\x5E%d   R",
+                 grid.page + 1, grid.pages);
+        HSD_SisLib_803A70A0(grid.text, 0, line);
     }
 }
 
@@ -468,6 +480,7 @@ static void css_reset(void)
     grid.pages = 1;
     grid.page = 0;
     grid.scale = 1.0f;
+    grid.text = NULL;
 }
 
 /* An icon's joint in the menu model of this character select */
@@ -494,7 +507,7 @@ static int css_index(HSD_JObj* root, HSD_JObj* target)
 }
 
 /* The added fighters' icons, once the vanilla ones are set up */
-static void css_layout(HSD_JObj* menu)
+static void css_layout(HSD_JObj* menu, int ctx)
 {
     const bool one_p = mnCharSel_804D6CF5 == 1;
     StaticModelDesc* m = one_p ? &css_models->regend_menu : &css_models->menu;
@@ -552,7 +565,7 @@ static void css_layout(HSD_JObj* menu)
         grid.scale = 3.0f / rows;
         grid.pages = 1;
     } else {
-        grid.scale = 3.0f / CSS_ROWS_MAX;
+        grid.scale = CSS_PAGED_SCALE;
         grid.pages = 2 + (shown - CSS_PAGE0_ADDED - 1) / CSS_PAGE_ADDED;
     }
 
@@ -566,8 +579,6 @@ static void css_layout(HSD_JObj* menu)
     lb_8000B1CC(jobj, NULL, &pos);
     grid.mario_x = pos.x;
     grid.mario_y = pos.y;
-    grid.ox = pos.x - 0.5f * (icons[mario].bound_l + icons[mario].bound_r);
-    grid.oy = pos.y - 0.5f * (icons[mario].bound_u + icons[mario].bound_d);
     grid.kx = 0.5f * (ICONBNDS_COL0_L + ICONBNDS_COL8_R);
     grid.ky = ICONROWHT_TOP_TOP;
 
@@ -688,6 +699,21 @@ static void css_layout(HSD_JObj* menu)
     GObj_SetupGXLink(gobj, HSD_GObj_JObjCallback, 1, 0x80);
     HSD_GObj_SetupProc(gobj, css_proc, 4);
 
+    if (grid.pages > 1) {
+        /* The page line, in the doors' name font, centered under the grid */
+        HSD_Text* t = grid.text = HSD_SisLib_803A6754(0, ctx);
+        t->x4C = 1;
+        t->default_alignment = 1;
+        t->default_kerning = 1;
+        t->font_size.x = 0.058f;
+        t->font_size.y = 0.055f;
+        t->box_size_x = 200.0f;
+        t->box_size_y = 32.0f;
+        t->pos_x = grid.kx - 100.0f * t->font_size.x;
+        t->pos_y = 0.0f; /* between the grid and the doors */
+        t->pos_z = 0.0f;
+        HSD_SisLib_803A6B98(t, 100.0f, 0.0f, "L");
+    }
     css_show_page();
 }
 
@@ -4954,7 +4980,7 @@ s32 mnCharSel_802640A0(void)
         }
     }
 #ifdef TARGET_PC
-    css_layout(mnCharSel_804D6CC0);
+    css_layout(mnCharSel_804D6CC0, ctx);
 #endif
 
     {
