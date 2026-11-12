@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# golden.sh [-j N] OUT: the golden set (golden.txt) on TREE's port, vanilla and then with every
+# player swapped to a null clone (null-clones/), each replay's result compared with
+# golden-baseline.txt. Prints the replays whose result changed and one summary line per run;
+# exits 1 if any changed.
+#   TREE    the tgg-melee tree with a built port (default: this one)
+#   MODS    the rule mods, built against TREE's SDK (default ~/dev/texturesgg/mods)
+#   TGG_CORPUS  the replay corpus, kept out of git (default ~/dev/texturesgg/slp-corpus)
+#   ONLY    vanilla or clones, to run just one
+set -u
+J=4
+[ "${1:-}" = -j ] && { J=$2; shift 2; }
+OUT=${1:?usage: golden.sh [-j N] OUT}
+HERE=$(cd "$(dirname "$0")" && pwd)
+TREE=$(cd "${TREE:-$HERE/../..}" && pwd)
+MODS=${MODS:-$HOME/dev/texturesgg/mods}
+CORPUS=${TGG_CORPUS:-$HOME/dev/texturesgg/slp-corpus}
+mkdir -p "$OUT"
+mapfile -t replays < <(grep -v '^#' "$HERE/golden.txt" | sed "s|^|$CORPUS/|")
+
+status=0
+run() { local name=$1; shift
+  local out=$OUT/$name start=$(date +%s)
+  (cd "$TREE" && env TREE="$TREE" MODS="$MODS" "$@" direnv exec . "$HERE/sweep.sh" -j "$J" -o "$out" "${replays[@]}") \
+    > "$out.log" 2>&1
+  # Each replay's frames run and frames that differ, against the baseline's
+  local changed
+  changed=$(sed -E 's/^(\S+)\s+stage [0-9]+, [0-9]+ frames\s+[0-9]+s (([0-9]+ frames run, [0-9]+ differ)|no result \(exit [0-9]+\)).*/\1 \2/' \
+              "$out/results.txt" | diff <(grep -v '^#' "$HERE/golden-baseline.txt") - | grep '^>' | sed 's/^> /  /')
+  local n
+  n=$(grep -c . <<< "$changed")
+  [ -z "$changed" ] && n=0
+  [ "$n" = 0 ] || { echo "$changed"; status=1; }
+  echo "golden $name: $n of ${#replays[@]} replays changed from the baseline ($(( $(date +%s) - start ))s)"
+}
+[ "${ONLY:-vanilla}" = vanilla ] && run vanilla
+[ "${ONLY:-clones}" = clones ] && run clones ALWAYS="$HERE/null-clones/test.null-clones" EXTRA="TGG_CLONE_SWAP=012345"
+exit $status

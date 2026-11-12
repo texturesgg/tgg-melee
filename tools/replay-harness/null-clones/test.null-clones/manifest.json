@@ -1,0 +1,43 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.null-clones",
+  "name": "Null clones",
+  "version": "0.1.0",
+  "content": {
+    "fighters": [
+      { "id": "null-mario", "name": "Null mario", "base": "melee/mario" },
+      { "id": "null-fox", "name": "Null fox", "base": "melee/fox" },
+      { "id": "null-captain-falcon", "name": "Null captain-falcon", "base": "melee/captain-falcon" },
+      { "id": "null-donkey-kong", "name": "Null donkey-kong", "base": "melee/donkey-kong" },
+      { "id": "null-kirby", "name": "Null kirby", "base": "melee/kirby" },
+      { "id": "null-bowser", "name": "Null bowser", "base": "melee/bowser" },
+      { "id": "null-link", "name": "Null link", "base": "melee/link" },
+      { "id": "null-sheik", "name": "Null sheik", "base": "melee/sheik" },
+      { "id": "null-ness", "name": "Null ness", "base": "melee/ness" },
+      { "id": "null-peach", "name": "Null peach", "base": "melee/peach" },
+      { "id": "null-popo", "name": "Null popo", "base": "melee/popo" },
+      { "id": "null-nana", "name": "Null nana", "base": "melee/nana" },
+      { "id": "null-pikachu", "name": "Null pikachu", "base": "melee/pikachu" },
+      { "id": "null-samus", "name": "Null samus", "base": "melee/samus" },
+      { "id": "null-yoshi", "name": "Null yoshi", "base": "melee/yoshi" },
+      { "id": "null-jigglypuff", "name": "Null jigglypuff", "base": "melee/jigglypuff" },
+      { "id": "null-mewtwo", "name": "Null mewtwo", "base": "melee/mewtwo" },
+      { "id": "null-luigi", "name": "Null luigi", "base": "melee/luigi" },
+      { "id": "null-marth", "name": "Null marth", "base": "melee/marth" },
+      { "id": "null-zelda", "name": "Null zelda", "base": "melee/zelda" },
+      { "id": "null-young-link", "name": "Null young-link", "base": "melee/young-link" },
+      { "id": "null-dr-mario", "name": "Null dr-mario", "base": "melee/dr-mario" },
+      { "id": "null-falco", "name": "Null falco", "base": "melee/falco" },
+      { "id": "null-pichu", "name": "Null pichu", "base": "melee/pichu" },
+      { "id": "null-game-and-watch", "name": "Null game-and-watch", "base": "melee/game-and-watch" },
+      { "id": "null-ganondorf", "name": "Null ganondorf", "base": "melee/ganondorf" },
+      { "id": "null-roy", "name": "Null roy", "base": "melee/roy" },
+      { "id": "null-master-hand", "name": "Null master-hand", "base": "melee/master-hand" },
+      { "id": "null-crazy-hand", "name": "Null crazy-hand", "base": "melee/crazy-hand" },
+      { "id": "null-wireframe-male", "name": "Null wireframe-male", "base": "melee/wireframe-male" },
+      { "id": "null-wireframe-female", "name": "Null wireframe-female", "base": "melee/wireframe-female" },
+      { "id": "null-giga-bowser", "name": "Null giga-bowser", "base": "melee/giga-bowser" },
+      { "id": "null-sandbag", "name": "Null sandbag", "base": "melee/sandbag" }
+    ]
+  }
+}

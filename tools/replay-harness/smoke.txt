@@ -1,0 +1,34 @@
+# Smoke set: one replay per character (older ranked, Slippi 3.14-3.16, shortest >= 2500 frames)
+# plus newer friends games on each legal stage (3.18/3.19.1). ~215k frames, ~6 min at -j 4.
+/home/saavy/dev/texturesgg/slp-corpus/BOWSER/diamond-diamond-9900b5fb82bf2ae2759f362b.slp
+/home/saavy/dev/texturesgg/slp-corpus/CPTFALCON/diamond-diamond-004396b12f4284789c599962.slp
+/home/saavy/dev/texturesgg/slp-corpus/DK/diamond-diamond-bb88a7fa5cce0d02cc4394c6.slp
+/home/saavy/dev/texturesgg/slp-corpus/DOC/master-master-0a07d827a8ccdd4e3233ce44.slp
+/home/saavy/dev/texturesgg/slp-corpus/FALCO/master-master-01ef469fd6998a26e48504ac.slp
+/home/saavy/dev/texturesgg/slp-corpus/FOX/diamond-diamond-008fcbd79410ec0fbd7ed52e.slp
+/home/saavy/dev/texturesgg/slp-corpus/GAMEANDWATCH/diamond-diamond-016e5fb19d79adc618956a2b.slp
+/home/saavy/dev/texturesgg/slp-corpus/GANONDORF/diamond-diamond-1df7d0d2232a396acb7efd3b.slp
+/home/saavy/dev/texturesgg/slp-corpus/ICE_CLIMBERS/diamond-diamond-873383ad36f68561598a8de2.slp
+/home/saavy/dev/texturesgg/slp-corpus/JIGGLYPUFF/diamond-diamond-01d47583efd52bc94d3721f6.slp
+/home/saavy/dev/texturesgg/slp-corpus/KIRBY/diamond-diamond-547fce74d4b16bb97209f4ea.slp
+/home/saavy/dev/texturesgg/slp-corpus/LINK/diamond-diamond-08c659c06329750d696dee9c.slp
+/home/saavy/dev/texturesgg/slp-corpus/LUIGI/master-master-3ec71d791d6f9215bebbd286.slp
+/home/saavy/dev/texturesgg/slp-corpus/MARIO/master-master-3e232b95c46cfe7ec71c9cb4.slp
+/home/saavy/dev/texturesgg/slp-corpus/MARTH/diamond-diamond-021370a574546e4ca14f5ced.slp
+/home/saavy/dev/texturesgg/slp-corpus/MEWTWO/diamond-diamond-e120395e9a8f51c5eea47862.slp
+/home/saavy/dev/texturesgg/slp-corpus/NESS/diamond-diamond-17209e2514b9fc2a89f91c63.slp
+/home/saavy/dev/texturesgg/slp-corpus/PEACH/diamond-diamond-0311530aba85db0544d781ea.slp
+/home/saavy/dev/texturesgg/slp-corpus/PICHU/master-master-645ec226c4386222583756c1.slp
+/home/saavy/dev/texturesgg/slp-corpus/PIKACHU/diamond-diamond-0f888d443a2d43073ac3979f.slp
+/home/saavy/dev/texturesgg/slp-corpus/ROY/master-master-6e1f103c807faad3791a495b.slp
+/home/saavy/dev/texturesgg/slp-corpus/SAMUS/diamond-diamond-01aa065cef62d577d07098f4.slp
+/home/saavy/dev/texturesgg/slp-corpus/SHEIK/diamond-diamond-482dcf217e9101ce7ae8fc5b.slp
+/home/saavy/dev/texturesgg/slp-corpus/YLINK/master-master-099b106f7a7422b41133bc9f.slp
+/home/saavy/dev/texturesgg/slp-corpus/YOSHI/diamond-diamond-07b67909ce0f8d8660047df0.slp
+/home/saavy/dev/texturesgg/slp-corpus/ZELDA/master-master-df9cbdcf70d5886a86fcebf9.slp
+/home/saavy/dev/texturesgg/slp-corpus/friends/Game_20250510T185054.slp
+/home/saavy/dev/texturesgg/slp-corpus/friends2/Game_20260814T231300.slp
+/home/saavy/dev/texturesgg/slp-corpus/friends2/Game_20260815T011035.slp
+/home/saavy/dev/texturesgg/slp-corpus/friends2/Game_20260814T230737.slp
+/home/saavy/dev/texturesgg/slp-corpus/friends/Game_20250507T012912.slp
+/home/saavy/dev/texturesgg/slp-corpus/friends2/Game_20260814T230547.slp

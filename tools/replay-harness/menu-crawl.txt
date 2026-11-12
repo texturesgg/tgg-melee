@@ -1,0 +1,269 @@
+# menu-crawl.txt: every menu screen a player can reach, and back out of each (menu-crawl.sh
+# has the step format). Starts on the main menu with 1P Mode selected. A mark names the screen
+# the crawl is on and where the game must be then (<mode>.<scene>.<menu>: GameModeKind,
+# its scene index, and MenuKind on the main menu; 1.0.13 is Custom Rules). The screens were
+# checked by screenshot (menu-crawl.sh -x); after changing steps, check again and update them.
+mark main 1.0.0
+wait 30
+
+# ---- 1P Mode
+tap A 50
+mark 1p 1.0.1
+tap A 50
+mark 1p.regular 1.0.6
+tap A 240
+mark 1p.classic.css 3.112.0
+hold B 90 150
+mark 1p.regular.back 1.0.6
+tap DOWN
+tap A 240
+mark 1p.adventure.css 4.112.0
+hold B 90 150
+tap DOWN
+tap A 240
+mark 1p.allstar.css 5.112.0
+hold B 90 150
+tap B 50
+mark 1p.back 1.0.1
+tap DOWN
+tap A 150
+mark 1p.event.list 1.0.7
+tap DOWN
+tap DOWN
+tap B 150
+mark 1p.event.back 1.0.1
+tap DOWN
+tap A 50
+mark 1p.stadium 1.0.9
+tap A 240
+mark 1p.target.css 15.0.0
+hold B 90 150
+tap DOWN
+tap A 240
+mark 1p.homerun.css 32.0.0
+hold B 90 150
+tap DOWN
+tap A 50
+mark 1p.multiman.list 1.0.33
+tap RIGHT
+tap RIGHT
+tap LEFT
+tap LEFT
+tap A 240
+mark 1p.multiman.css 33.0.0
+hold B 90 150
+tap B 50
+tap B 50
+mark 1p.stadium.back 1.0.1
+tap DOWN
+tap A 240
+mark 1p.training.css 28.0.0
+hold B 90 150
+tap B 50
+mark main.1p.back 1.0.0
+
+# ---- VS Mode
+tap DOWN
+tap A 50
+mark vs 1.0.2
+tap A 240
+mark vs.css 2.0.0
+# P2 joins; both hands move up onto a fighter (P1 Luigi, P2 Peach) and pick it
+tap P2 10
+hold SY=60 39 10
+tap A 20
+hold P2 SY=60 39 10
+tap P2 A 60
+mark vs.css.picked 2.0.0
+tap START 240
+mark vs.sss 2.1.0
+tap B 150
+mark vs.sss.back 2.0.0
+hold B 90 150
+mark vs.back 1.0.2
+tap DOWN
+tap A 150
+mark vs.tournament 27.0.0
+tap B 150
+mark vs.tournament.back 1.0.2
+tap DOWN
+tap A 50
+mark vs.special.list 1.0.12
+tap DOWN
+tap DOWN
+tap B 50
+mark vs.special.back 1.0.2
+tap DOWN
+tap A 50
+mark vs.rules 1.0.13
+tap DOWN
+tap DOWN
+tap DOWN
+tap DOWN
+tap DOWN
+tap A 50
+mark vs.rules.items 1.0.16
+tap B 50
+mark vs.rules.items.back 1.0.13
+tap DOWN
+tap A 50
+mark vs.rules.extra 1.0.15
+tap DOWN
+tap DOWN
+tap DOWN
+tap DOWN
+tap DOWN
+tap A 50
+mark vs.rules.stages 1.0.17
+tap B 50
+mark vs.rules.stages.back 1.0.15
+tap B 50
+tap B 50
+mark vs.rules.back 1.0.2
+tap DOWN
+tap A 80
+mark vs.name 1.0.18
+tap A 80
+mark vs.name.entry 1.0.18
+tap B 80
+tap B 80
+mark vs.name.back 1.0.2
+tap B 50
+mark main.vs.back 1.0.0
+
+# ---- Trophies
+tap DOWN
+tap A 50
+mark trophy 1.0.3
+tap A 240
+mark trophy.gallery 11.0.0
+tap B 60
+mark trophy.gallery.list 11.0.0
+tap B 150
+mark trophy.gallery.back 1.0.3
+tap DOWN
+tap A 240
+mark trophy.lottery 12.0.0
+tap B 150
+mark trophy.lottery.back 1.0.3
+tap DOWN
+tap A 240
+mark trophy.collection 13.0.0
+tap B 150
+mark trophy.collection.back 1.0.3
+tap B 50
+
+# ---- Options
+tap DOWN
+tap A 50
+mark options 1.0.4
+# rumble: A turns port 1's rumble off and on again (playing the screen's rumble script)
+tap A 50
+mark options.rumble 1.0.19
+tap A 30
+tap A 30
+tap B 50
+mark options.rumble.back 1.0.4
+tap DOWN
+tap A 50
+mark options.sound 1.0.20
+tap RIGHT
+tap LEFT
+tap DOWN
+tap RIGHT 30
+tap LEFT 30
+tap B 50
+mark options.sound.back 1.0.4
+tap DOWN
+tap A 50
+mark options.display 1.0.21
+tap RIGHT 30
+tap LEFT 30
+tap B 50
+mark options.display.back 1.0.4
+tap DOWN
+tap A 50
+mark options.language 1.0.23
+tap B 50
+mark options.language.back 1.0.4
+tap DOWN
+tap A 50
+mark options.erase 1.0.24
+tap DOWN
+tap DOWN
+tap UP
+tap UP
+tap B 50
+mark options.erase.back 1.0.4
+tap B 50
+mark main.options.back 1.0.0
+
+# ---- Data
+tap DOWN
+tap A 50
+mark data 1.0.5
+tap A 150
+mark data.snap 1.0.25
+tap A 150
+mark data.snap.album 1.0.25
+tap B 150
+tap B 150
+mark data.snap.back 1.0.5
+tap DOWN
+tap A 150
+mark data.movies 1.0.26
+tap DOWN
+tap UP
+tap B 150
+mark data.movies.back 1.0.5
+tap DOWN
+tap A 150
+mark data.soundtest 1.0.27
+tap B 150
+mark data.soundtest.back 1.0.5
+tap DOWN
+tap A 50
+mark data.records 1.0.28
+tap A 150
+mark data.records.vs 1.0.30
+tap B 150
+mark data.records.vs.back 1.0.28
+tap DOWN
+tap A 150
+mark data.records.bonus 1.0.31
+tap B 150
+mark data.records.bonus.back 1.0.28
+tap DOWN
+tap A 150
+mark data.records.misc 1.0.32
+tap B 150
+mark data.records.misc.back 1.0.28
+tap B 50
+mark data.records.back 1.0.5
+tap DOWN
+tap A 150
+mark data.special 1.0.29
+hold DOWN 120 30
+hold UP 120 30
+tap B 150
+mark data.special.back 1.0.5
+tap B 50
+mark main.data.back 1.0.0
+
+# ---- Mods page (Y) and, with the replay browser loaded, its screen
+tap Y 80
+mark mods 46.0.0
+# the list wraps: up 6 from the top is the replay browser's row (Replays), above its Order
+# and Replay folder and the replay recorder's three settings
+[tgg.replay-browser] tap UP
+[tgg.replay-browser] tap UP
+[tgg.replay-browser] tap UP
+[tgg.replay-browser] tap UP
+[tgg.replay-browser] tap UP
+[tgg.replay-browser] tap UP
+[tgg.replay-browser] tap A 80
+[tgg.replay-browser] mark mods.replay-browser 46.0.0
+[tgg.replay-browser] tap B 80
+[tgg.replay-browser] mark mods.replay-browser.back 46.0.0
+tap B 80
+mark main.mods.back 1.0.0

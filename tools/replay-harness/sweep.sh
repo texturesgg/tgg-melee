@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# sweep.sh [-j N] [-o OUT] [-s] <file.slp>...: check Slippi replays against the port, N at a time
+# (default 4, at the lowest CPU priority; the owner uses this machine). -s adds the smoke set
+# (smoke.txt): one replay per character plus each legal stage, about 30 s at -j 3. Run the full corpus only
+# when the owner says the machine is free.
+#
+# Environment:
+#   TREE    the tgg-melee tree to run (default the one this script is in)
+#   MODS    a folder of mod folders (each with build/tgg/mods/<id>), default ~/dev/texturesgg/mods
+#   ISO     the disc image
+#   EXTRA   more env for the game, e.g. "TGG_REPLAY_FREE_RNG=1"
+#   ALWAYS  mod folders every replay gets besides its rule mods (the registries' null clones)
+#   WINDOWED=1  run the old way, on an Xvfb display (DISPLAYNUM, default 97), instead of headless
+# Each replay runs with the Slippi-rule mods its console ran (rules.py, from the replay's code
+# list, UCF included; build them first with tgg mod build against TREE's SDK: ucf is tgg.ucf
+# 0.84, ucf-legacy the 0.8 that Slippi 3.9 to 3.16 ran). Writes OUT/results.txt (one
+# line per replay, sorted) and OUT/logs/<name>.log. Run it inside the worktree's dev shell (nix develop --command).
+set -u
+HERE=$(cd "$(dirname "$0")" && pwd)
+J=4
+SMOKE=0
+OUT=$PWD/sweep-out
+while getopts "j:o:s" opt; do
+  case $opt in j) J=$OPTARG ;; o) OUT=$OPTARG ;; s) SMOKE=1 ;; *) exit 2 ;; esac
+done
+shift $((OPTIND - 1))
+TREE=${TREE:-$(cd "$(dirname "$0")/../.." && pwd)}
+MODS=${MODS:-$HOME/dev/texturesgg/mods}
+ISO=${ISO:-"$HOME/Games/Slippi/Super Smash Bros. Melee (USA) (En,Ja) (Rev 2).iso"}
+EXE=$TREE/build/tgg-melee
+mkdir -p "$OUT/logs" "$OUT/home" "$OUT/mods"
+export MODS
+
+# Headless (TGG_HEADLESS=1: no window, no display server, no GPU). WINDOWED=1, or a tree from
+# before headless mode, gets one Xvfb display for every run instead: nothing is drawn
+# (TGG_BACKEND=null), SDL only needs a window.
+if [ -z "${WINDOWED:-}" ] && grep -qa TGG_HEADLESS "$EXE"; then
+  SHOW="-u DISPLAY TGG_HEADLESS=1"
+else
+  DISPLAYNUM=${DISPLAYNUM:-97}
+  if [ ! -e /tmp/.X11-unix/X$DISPLAYNUM ]; then
+    XVFB=$(ls -d /nix/store/*-xvfb-*/bin/Xvfb | head -1); XSET=$(ls -d /nix/store/*-xset-*/bin/xset | head -1)
+    "$XVFB" :$DISPLAYNUM -screen 0 1280x960x24 >/dev/null 2>&1 &
+    sleep 1; DISPLAY=:$DISPLAYNUM "$XSET" s off s reset
+  fi
+  SHOW="DISPLAY=:$DISPLAYNUM TGG_BACKEND=null"
+fi
+export OUT EXE ISO SHOW HERE
+export PACK=$OUT/native.pack
+# The pack, once, before the runs share it
+env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DISPLAY HOME=$OUT/home/pack TGG_NATIVE_PACK=$PACK \
+  bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs /run/user/$(id -u) \
+  "$EXE" --build-pack "$ISO" > "$OUT/logs/_pack.log" 2>&1
+
+run_one() {
+  slp=$1; name=$(basename "$slp" .slp); h=$OUT/home/$name; mkdir -p "$h"
+  # The rule mods this replay's console ran (rules.py)
+  mods=$OUT/mods/$name; rm -rf "$mods"; mkdir -p "$mods"
+  rules=$(python3 -I "$HERE/rules.py" "$slp")
+  for m in $rules; do cp -r "$MODS/$m/build/tgg/mods/"* "$mods/"; done
+  for d in ${ALWAYS:-}; do cp -r "$d" "$mods/"; done
+  start=$(date +%s)
+  env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u TGG_MELEE_ISO $SHOW HOME=$h \
+    XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config TGG_NATIVE_PACK=$PACK \
+    SDL_AUDIODRIVER=dummy TGG_UNPACED=1 TGG_REPLAY="$slp" TGG_REPLAY_STOP=1 \
+    TGG_MODS_DIR=$mods ${EXTRA:-} \
+    timeout -s ABRT ${TMO:-3600} bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
+    --tmpfs /run/udev --tmpfs /run/user/$(id -u) "$EXE" "$ISO" > "$OUT/logs/$name.log" 2>&1
+  rc=$?
+  secs=$(( $(date +%s) - start ))
+  head=$(grep -m1 -oE "stage [0-9]+, [0-9]+ frames" "$OUT/logs/$name.log")
+  res=$(grep -m1 -E "^replay: [0-9]+ frames run" "$OUT/logs/$name.log" | sed 's/^replay: //')
+  first=$(grep -E "<--" "$OUT/logs/$name.log" | head -2 | sed -E 's/ +/ /g; s/^ //' | tr '\n' ';')
+  [ -n "$res" ] || res="no result (exit $rc)"
+  printf '%-28s %-22s %4ss %s %s [%s]\n' "$name" "$head" "$secs" "$res" "$first" "$(echo $rules)"
+}
+export -f run_one
+{ printf "%s\n" "$@"; [ "$SMOKE" = 1 ] && grep -v "^#" "$HERE/smoke.txt"; } | awk -F/ "NF && !seen[\$NF]++" | nice -n 19 xargs -P "$J" -I{} bash -c 'run_one "$@"' _ {} | sort > "$OUT/results.txt"
+cat "$OUT/results.txt"
+matched=$(grep -c " 0 differ" "$OUT/results.txt"); echo "$matched of $(wc -l < "$OUT/results.txt") replays match on every frame"
