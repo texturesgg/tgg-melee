@@ -97,4 +97,19 @@ int chKind_Code(int ckind);
 #define CH_ADDED(ckind) 0
 #endif
 
+/*
+ * Menu art. Where the game picks a character's frame of a menu texture, an
+ * added character with its own art marks the texture object, CH_ART(tobj, what,
+ * ckind), and drawing shows the art instead (host/registry.c). The frame the
+ * game picked, its base's, shows for one without. The mark is a number, so it
+ * rolls back with the object and is the same on every machine.
+ */
+enum { CH_ART_ICON, CH_ART_PORTRAIT, CH_ART_STOCK, CH_ART_RESULT_NAME };
+#ifdef TARGET_PC
+int host_art_id(int what, int ckind);
+#define CH_ART(tobj, what, ckind) ((tobj)->tgg_art = host_art_id((what), (ckind)))
+#else
+#define CH_ART(tobj, what, ckind) ((void) 0)
+#endif
+
 #endif

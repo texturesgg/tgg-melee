@@ -108,6 +108,8 @@ const char* tgg_mods_name(int mod);
 
 /* A fighter in a mod's manifest "content" (the registries, host/registry.c) */
 #define TGG_FIGHTER_ATTRS_MAX 32
+/* Menu art, in the order of the game's CH_ART_* (melee/kind_table.h) */
+enum { TGG_FIGHTER_ART_ICON, TGG_FIGHTER_ART_PORTRAIT, TGG_FIGHTER_ART_STOCK, TGG_FIGHTER_ART_RESULT_NAME, TGG_FIGHTER_ART_COUNT };
 typedef struct tgg_mods_attr {
     char name[64]; /* a field of ftCo_DatAttrs */
     double value;
@@ -118,6 +120,8 @@ typedef struct tgg_mods_fighter {
     char base[132]; /* "melee/mario", or "<mod id>/<fighter id>" */
     tgg_mods_attr attrs[TGG_FIGHTER_ATTRS_MAX];
     int n_attrs;
+    /* Art, PNG files in the mod's assets/, by TGG_FIGHTER_ART_*; "" keeps the base's */
+    char art[TGG_FIGHTER_ART_COUNT][96];
 } tgg_mods_fighter;
 /* The fighters the mod's manifest adds, in its order */
 int tgg_mods_fighters(int mod, const tgg_mods_fighter** fighters);

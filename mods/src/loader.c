@@ -420,7 +420,25 @@ static int fighter_field(json* j, const char* key, void* user)
     } else if (strcmp(key, "attributes") == 0) {
         return json_object(j, attr_field, f);
     }
-    return 1; /* art and the rest: read by later steps of the registries */
+    static const char* const art_keys[TGG_FIGHTER_ART_COUNT] = {
+        [TGG_FIGHTER_ART_ICON] = "icon",
+        [TGG_FIGHTER_ART_PORTRAIT] = "portrait",
+        [TGG_FIGHTER_ART_STOCK] = "stock_icon",
+        [TGG_FIGHTER_ART_RESULT_NAME] = "result_name",
+    };
+    for (int a = 0; a < TGG_FIGHTER_ART_COUNT; a++) {
+        if (strcmp(key, art_keys[a]) == 0) {
+            char* path = f->art[a];
+            /* A file in assets/: no way out of it */
+            if (json_string(j, path, sizeof f->art[a]) != 0 || path[0] == '\0' || path[0] == '/' ||
+                path[0] == '\\' || strstr(path, "..") != NULL || strchr(path, ':') != NULL)
+            {
+                return -1;
+            }
+            return 0;
+        }
+    }
+    return 1; /* the rest: read by later steps of the registries */
 }
 
 static int fighter_element(json* j, void* user)
@@ -431,7 +449,7 @@ static int fighter_element(json* j, void* user)
     memset(f, 0, sizeof *f);
     if (json_object(j, fighter_field, f) != 0) {
         snprintf(m->content_error, sizeof m->content_error,
-                 "fighter %d in its \"content\" can't be read (an attribute that isn't a number, or more than %d?)",
+                 "fighter %d in its \"content\" can't be read (an attribute that isn't a number, more than %d, or art that isn't a file in assets/?)",
                  m->n_fighters, TGG_FIGHTER_ATTRS_MAX);
         return -1;
     }

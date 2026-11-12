@@ -22,7 +22,9 @@
  */
 #include <melee/ft/forward.h>
 #include <melee/kind_table.h>
+#include <sysdolphin/baselib/tobj.h>
 
+#include <png.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -77,11 +79,15 @@ typedef struct Added {
     int ccode;    /* the vanilla character it plays as */
     /* The record's attributes, resolved: ftCo_AttrFields index and value */
     int field[TGG_FIGHTER_ATTRS_MAX];
+    /* Its art as game textures, by CH_ART_*: NULL keeps the base's */
+    HSD_ImageDesc* art[TGG_FIGHTER_ART_COUNT];
 } Added;
 
 static Added added[ADDED_MAX];
 static int n_added;
 static int built;
+
+static void load_all_art(void);
 
 static int kind_of_added(int i)
 {
@@ -364,6 +370,108 @@ void host_registry_build(void)
         printf("registry: fighter %s is %#x, behaving as melee/%s\n", added[i].id, kind_of_added(i),
                vanilla_names[added[i].code]);
     }
+    load_all_art();
+}
+
+/* ---- Menu art --------------------------------------------------------------- */
+
+_Static_assert(CH_ART_ICON == TGG_FIGHTER_ART_ICON && CH_ART_PORTRAIT == TGG_FIGHTER_ART_PORTRAIT &&
+                   CH_ART_STOCK == TGG_FIGHTER_ART_STOCK &&
+                   CH_ART_RESULT_NAME == TGG_FIGHTER_ART_RESULT_NAME,
+               "the game's and the loader's art numbers");
+
+/* A PNG as a game texture, outside the game's heaps, or NULL (and why) */
+static HSD_ImageDesc* load_art(const char* path)
+{
+    png_image png;
+    memset(&png, 0, sizeof png);
+    png.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&png, path)) {
+        fprintf(stderr, "registry: %s: %s\n", path, png.message);
+        return NULL;
+    }
+    if (png.width == 0 || png.height == 0 || png.width > 1024 || png.height > 1024) {
+        fprintf(stderr, "registry: %s is %ux%u; art is at most 1024 on a side\n", path, png.width,
+                png.height);
+        png_image_free(&png);
+        return NULL;
+    }
+    png.format = PNG_FORMAT_RGBA;
+    HSD_ImageDesc* d = calloc(1, sizeof *d);
+    void* pixels = malloc(PNG_IMAGE_SIZE(png));
+    if (d == NULL || pixels == NULL || !png_image_finish_read(&png, NULL, pixels, 0, NULL)) {
+        fprintf(stderr, "registry: %s: %s\n", path, png.message);
+        png_image_free(&png);
+        free(d);
+        free(pixels);
+        return NULL;
+    }
+    png_image_free(&png);
+    /* The console's RGBA8: 4x4 tiles, each 16 alpha-red pairs then 16
+     * green-blue pairs, the edges padded out to whole tiles */
+    const u32 w = png.width, h = png.height, tw = (w + 3) / 4, th = (h + 3) / 4;
+    u8* tiles = calloc((size_t) tw * th, 64);
+    if (tiles == NULL) {
+        free(d);
+        free(pixels);
+        return NULL;
+    }
+    const u8* rgba = pixels;
+    for (u32 ty = 0; ty < th; ty++) {
+        for (u32 tx = 0; tx < tw; tx++) {
+            u8* t = tiles + ((size_t) ty * tw + tx) * 64;
+            for (u32 k = 0; k < 16; k++) {
+                const u32 x = tx * 4 + k % 4, y = ty * 4 + k / 4;
+                if (x < w && y < h) {
+                    const u8* p = rgba + ((size_t) y * w + x) * 4;
+                    t[k * 2] = p[3];
+                    t[k * 2 + 1] = p[0];
+                    t[32 + k * 2] = p[1];
+                    t[32 + k * 2 + 1] = p[2];
+                }
+            }
+        }
+    }
+    free(pixels);
+    d->image_ptr = (HSD_ImageData*) tiles;
+    d->width = (u16) w;
+    d->height = (u16) h;
+    d->format = GX_TF_RGBA8;
+    return d;
+}
+
+/* Every added fighter's art, at the build. Art that won't load is left to the
+ * base's, with a line saying why. */
+static void load_all_art(void)
+{
+    for (int i = 0; i < n_added; i++) {
+        for (int a = 0; a < TGG_FIGHTER_ART_COUNT; a++) {
+            const char* name = added[i].rec->art[a];
+            if (name[0] != '\0') {
+                char path[1024];
+                snprintf(path, sizeof path, "%s/assets/%s", tgg_mods_path(added[i].mod), name);
+                added[i].art[a] = load_art(path);
+            }
+        }
+    }
+}
+
+/* The art id for CH_ART: 0 for none, so the game's frame shows */
+int host_art_id(int what, int ckind)
+{
+    const int i = ckind - kind_of_added(0);
+    if (i < 0 || i >= n_added || what < 0 || what >= TGG_FIGHTER_ART_COUNT ||
+        added[i].art[what] == NULL)
+    {
+        return 0;
+    }
+    return 1 + i * TGG_FIGHTER_ART_COUNT + what;
+}
+
+HSD_ImageDesc* host_art_image(int id)
+{
+    const int i = (id - 1) / TGG_FIGHTER_ART_COUNT, what = (id - 1) % TGG_FIGHTER_ART_COUNT;
+    return id > 0 && i < n_added ? added[i].art[what] : NULL;
 }
 
 /* A fighter's own copy of its attributes, just copied from its data: an added

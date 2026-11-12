@@ -157,6 +157,10 @@ struct HSD_TObj {
     Mtx mtx;
     GXTexCoordID coord;
     struct _HSD_TObjTev* tev;
+#ifdef TARGET_PC
+    /// An added character's menu art drawn instead of imagedesc (CH_ART); 0 for none
+    u16 tgg_art;
+#endif
 };
 
 typedef struct _HSD_TObjDesc {

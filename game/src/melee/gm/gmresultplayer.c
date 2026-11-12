@@ -1,4 +1,5 @@
 #include "gmresultplayer.h"
+#include <melee/kind_table.h>
 
 #include <placeholder.h>
 
@@ -433,6 +434,28 @@ static inline void inline0(HSD_JObj* jobj, float f)
                     AOBJ_ARG_AF, f);
     HSD_JObjAnimAll(jobj);
 }
+
+#ifdef TARGET_PC
+/* The texture-animated textures in a tree, as inline0 animates them, show
+ * the character's art */
+static void art_tree(HSD_JObj* jobj, int what, int ckind)
+{
+    if (union_type_dobj(jobj)) {
+        for (HSD_DObj* dobj = jobj->u.dobj; dobj != NULL; dobj = dobj->next) {
+            for (HSD_TObj* tobj = dobj->mobj != NULL ? dobj->mobj->tobj : NULL; tobj != NULL;
+                 tobj = tobj->next)
+            {
+                if (tobj->imagetbl != NULL && tobj->aobj != NULL) {
+                    CH_ART(tobj, what, ckind);
+                }
+            }
+        }
+    }
+    for (HSD_JObj* child = jobj->child; child != NULL; child = child->next) {
+        art_tree(child, what, ckind);
+    }
+}
+#endif
 
 void fn_80177748(void)
 {
@@ -1070,6 +1093,7 @@ static inline void fn_80178BB4_init_players(ResultsData* data,
                     HSD_TObj* tobj = d2->x30->u.dobj->next->mobj->tobj;
                     HSD_AObj* aobj = tobj->aobj;
                     HSD_TObjReqAnim(tobj, (f32) tex_id);
+                    CH_ART(tobj, CH_ART_RESULT_NAME, ckind);
                     HSD_TObjAnim(d2->x30->u.dobj->next->mobj->tobj);
                     if (tex_id < 0x19) {
                         HSD_AObjSetCurrentFrame(aobj, 0.0f);
@@ -1085,6 +1109,7 @@ static inline void fn_80178BB4_init_players(ResultsData* data,
 
                 fn_80174FD0(data->player_data[(*i)].jobjs[5],
                             (s32) gm_80168B34((CharacterKind) ckind, cid, 0));
+                CH_ART(data->player_data[(*i)].jobjs[5]->u.dobj->mobj->tobj, CH_ART_RESULT_NAME, ckind);
 
                 {
                     u32 rank_val;
@@ -1113,6 +1138,10 @@ static inline void fn_80178BB4_init_players(ResultsData* data,
                                     HSD_AObjSetCurrentFrame, AOBJ_ARG_AF,
                                     taunt_frame);
                     HSD_JObjAnimAll(taunt_jobj);
+#ifdef TARGET_PC
+                    art_tree(taunt_jobj, CH_ART_STOCK,
+                             match_end->player_standings[(*i)].ckind);
+#endif
                     HSD_AObjSetRate(data->player_data[(*i)].jobjs[7]->aobj,
                                     1.0f);
                     HSD_AObjSetCurrentFrame(
@@ -1161,6 +1190,7 @@ void fn_80178BB4(HSD_GObj* gobj)
         HSD_AObj* aobj = tobj->aobj;
         int start;
         HSD_TObjReqAnim(tobj, (f32) anim_n);
+        CH_ART(tobj, CH_ART_RESULT_NAME, -1);
         HSD_TObjAnim(data->x30->u.dobj->next->mobj->tobj);
         start = (int) (30.0f * (f32) (anim_n - 0xB4));
         HSD_AObjSetCurrentFrame(aobj, (f32) start);
@@ -1171,6 +1201,7 @@ void fn_80178BB4(HSD_GObj* gobj)
         HSD_TObj* tobj = data->x30->u.dobj->next->mobj->tobj;
         HSD_AObj* aobj = tobj->aobj;
         HSD_TObjReqAnim(tobj, (f32) tex_id);
+        CH_ART(tobj, CH_ART_RESULT_NAME, -1);
         HSD_TObjAnim(data->x30->u.dobj->next->mobj->tobj);
         if (tex_id < 0x19) {
             HSD_AObjSetCurrentFrame(aobj, 0.0f);

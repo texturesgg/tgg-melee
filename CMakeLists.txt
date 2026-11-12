@@ -346,6 +346,7 @@ target_link_libraries(tgg-melee PRIVATE
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
     tgg_convert
+    PNG::PNG
     ${AURORA_SDL3_TARGET}
     m)
 # On Linux aurora's prebuilt nod is a Rust staticlib too, so two copies of Rust's

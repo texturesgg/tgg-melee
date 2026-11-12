@@ -561,6 +561,10 @@ int host_registry_swap(int slot, int kind);
 int host_registry_swap_character(int slot, int ckind);
 /* The character a content id names, or -1 */
 int host_registry_character(const char* id);
+/* An added character's menu art (CH_ART, melee/kind_table.h): its id, 0 for none, and the
+ * texture for an id, NULL for none */
+int host_art_id(int what, int ckind);
+struct HSD_ImageDesc* host_art_image(int id);
 
 /* net.c */
 /* Closes every socket mods opened (tgg/net.h). */

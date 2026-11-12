@@ -22,6 +22,7 @@
 
 #include <melee/ft/forward.h>
 #include <melee/gm/gm_1601.h>
+#include <melee/kind_table.h>
 #include <melee/mn/mnstagesel.h>
 #include <melee/sc/types.h>
 #include <sysdolphin/baselib/aobj.h>
@@ -550,6 +551,15 @@ const tgg_image* tgg_image_stock_icon(int ckind, int costume)
         if (ifall.stock == NULL) {
             fprintf(stderr, "draw: no stock icons in IfAll\n");
         }
+    }
+    /* An added character: its own art, or its base's icon */
+    if (CH_ADDED(ckind) && ckind < 128) {
+        static tgg_image art[128];
+        art[ckind].image = host_art_image(host_art_id(CH_ART_STOCK, ckind));
+        if (art[ckind].image != NULL) {
+            return &art[ckind];
+        }
+        ckind = CH_CODE(ckind);
     }
     if (ifall.stock == NULL || ckind < 0 || ckind >= CKind_Playable_Count || costume < 0 ||
         costume > 5)

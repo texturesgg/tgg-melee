@@ -1166,6 +1166,15 @@ void HSD_TObjSetup(HSD_TObj* tobj)
         }
 
         TObjSetupMtx(tobj);
+#ifdef TARGET_PC
+        if (tobj->tgg_art != 0) {
+            HSD_ImageDesc* host_art_image(int id);
+            HSD_ImageDesc* art = host_art_image(tobj->tgg_art);
+            if (art != NULL) {
+                imagedesc = art;
+            }
+        }
+#endif
         HSD_ASSERT(1578, imagedesc);
         HSD_ASSERT(1579, imagedesc->image_ptr);
 
