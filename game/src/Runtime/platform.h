@@ -247,4 +247,18 @@ typedef bool (*Predicate)(void);
 #define FADD_MUL(c, a, b) ((c) + (a) * (b))
 #endif
 
+/// @def FTOU
+/// A float converted to unsigned, as the console does it (__cvt_fp2unsigned):
+/// a negative is 0, and 2^32 and over is 0xFFFFFFFF. A cast on the PC wraps
+/// a negative around instead. The console build gets the plain cast.
+#ifdef TARGET_PC
+static inline u32 tgg_ftou_(double d)
+{
+    return d < 0.0 ? 0 : d >= 4294967296.0 ? 0xFFFFFFFF : (u32) d;
+}
+#define FTOU(x) tgg_ftou_(x)
+#else
+#define FTOU(x) ((u32) (x))
+#endif
+
 #endif
