@@ -1,9 +1,14 @@
 //! `melee-dat convert`: write archives in the native layout.
 
-use super::project::{Check, Project};
+use super::{dwarf_path, project::Check};
 use anyhow::Result;
 use globset::{Glob, GlobSetBuilder};
-use melee_dat::{convert::Converter, pack};
+use melee_dat::{
+    config::{gather_files, get_config},
+    convert::Converter,
+    pack,
+    project::{ARCHIVE_FILES, Project},
+};
 use std::{fs, path::PathBuf};
 
 #[derive(clap::Args)]
@@ -23,7 +28,18 @@ pub struct Args {
 }
 
 pub fn run(args: Args) -> Result<()> {
-    let project = Project::load(&args.check)?;
+    let check = &args.check;
+    let config = get_config(check.proj_path.as_ref(), &check.cfg_path)?;
+    let proj = check.proj_path.clone().unwrap_or_default();
+    let symbols = proj.join(config.symbols.as_str());
+    let (project, fingerprint) = match &check.types {
+        Some(types) => Project::open(types, &symbols)?,
+        None => Project::open_dwarf(&dwarf_path(check.dwarf.clone())?, &symbols)?,
+    };
+    let base = check
+        .files
+        .clone()
+        .unwrap_or_else(|| proj.join(config.base.as_str()));
     let mut only = GlobSetBuilder::new();
     for glob in &args.archive {
         only.add(Glob::new(glob)?);
@@ -38,39 +54,44 @@ pub fn run(args: Args) -> Result<()> {
         "archive", "typed", "raw", "untyped", "script", "ptrs", "scrptr", "rawrel",
         "inter", "unrel", "ambig", "ovrlp", "layout"
     );
-    project.walk_all(&only, |w| {
-        if !w.rooted {
-            return Ok(());
+    let patterns: Vec<String> = ARCHIVE_FILES.iter().map(|g| format!("**/{g}")).collect();
+    let mut paths = gather_files(&base, &patterns)?;
+    paths.sort();
+    for path in paths {
+        let file = path.strip_prefix(&base)?.to_string_lossy().into_owned();
+        if !only.is_empty() && !only.is_match(&file) {
+            continue;
         }
-        let converted = Converter::new(
-            &project.graph,
-            &project.canonical,
-            w.archive,
-            &w.result,
-        )
-        .convert();
-        let s = &converted.stats;
-        println!(
-            "{:<20} {:>9} {:>9} {:>9} {:>9} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}",
-            w.name, s.typed_bytes, s.raw_bytes, s.untyped_bytes, s.script_bytes, s.pointers,
-            s.script_pointers, s.raw_relocs, s.interior, s.unrelocated,
-            s.ambiguous_unions, s.overlaps, s.layout_mismatches.len()
-        );
-        for (ty, why) in &s.layout_mismatches {
-            println!("  layout: {ty}: {why}");
-        }
-        let bytes = converted.to_bytes();
-        if let Some(out) = &args.out {
-            let name = w.name.replace('@', "_");
-            fs::write(out.join(format!("{name}.tggn")), &bytes)?;
-        }
-        if args.pack.is_some() {
-            packed.add(&w.name, pack::hash(w.bytes), w.bytes.len() as u32, bytes);
-        }
-        Ok(())
-    })?;
+        let bytes = fs::read(&path)?;
+        project.walk_file(&file, &bytes, |w| {
+            if !w.rooted {
+                return Ok(());
+            }
+            let converted =
+                Converter::new(&project.graph, &project.canonical, w.archive, &w.result)
+                    .convert();
+            let s = &converted.stats;
+            println!(
+                "{:<20} {:>9} {:>9} {:>9} {:>9} {:>7} {:>7} {:>6} {:>6} {:>6} {:>6} {:>6} {:>6}",
+                w.name, s.typed_bytes, s.raw_bytes, s.untyped_bytes, s.script_bytes, s.pointers,
+                s.script_pointers, s.raw_relocs, s.interior, s.unrelocated,
+                s.ambiguous_unions, s.overlaps, s.layout_mismatches.len()
+            );
+            for (ty, why) in &s.layout_mismatches {
+                println!("  layout: {ty}: {why}");
+            }
+            let out_bytes = converted.to_bytes();
+            if let Some(out) = &args.out {
+                let name = w.name.replace('@', "_");
+                fs::write(out.join(format!("{name}.tggn")), &out_bytes)?;
+            }
+            if args.pack.is_some() {
+                packed.add(&w.name, pack::hash(w.bytes), w.bytes.len() as u32, out_bytes);
+            }
+            Ok(())
+        })?;
+    }
     if let Some(path) = &args.pack {
-        let fingerprint = Project::fingerprint(&args.check)?;
         fs::write(path, packed.to_bytes(fingerprint))?;
         eprintln!("packed {} archives into {}", packed.len(), path.display());
     }

@@ -143,8 +143,10 @@ typedef struct ItCollDynamicsDesc {
 } ItCollDynamicsDesc;
 
 struct ItemDynamics {
-    /// @todo Combine with ftDynamics?
+    /// @todo Combine with ftDynamics? Can see in it_8027163C that this struct
+    /// does not work perfectly
     int count;
+
     BoneDynamicsTemplate* dyn_descs DAT_COUNT(count);
     int coll_count;
     ItCollDynamicsDesc* coll_descs DAT_COUNT(coll_count);
@@ -160,15 +162,8 @@ struct ItemStateDesc {
 
     HSD_ShapeAnimJoint* x8_parameters;
 
-    /// Script of #it_802799E4: opcodes below 10 are the generic
-    /// #Command_Execute commands, the rest are #it_803F22A8. The lengths
-    /// are the words each command's handler advances.
-    /// Opcode 16 (#it_8027978C) is 3 words for sub-commands 0, 1, 2, 10 and
-    /// 11 and 2 words for the others.
-    CmdUnion* xC_script DAT_SCRIPT_LENGTHS(1, 1, 1, 1, 1, 2, 1, 2, 1, 1, 5, 6,
-                                           1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1,
-                                           1, 1)
-        DAT_SCRIPT_SUBLENGTH(16, 18, 255, 3, 0, 1, 2, 10, 11);
+    /// Run by #it_802799E4.
+    union CmdUnion* xC_script DAT_SCRIPT(itCommandLength(_command));
 };
 
 struct ItemStateArray {
@@ -197,8 +192,6 @@ typedef struct {
 } ItHurtBoneDesc;
 
 typedef struct {
-    /// @brief How many #descs #it_8027163C (itcoll.c) copies, which asserts
-    /// it is at most 2.
     s32 count;
     ItHurtBoneDesc* descs DAT_COUNT(count);
 } ItHurtBoneList;

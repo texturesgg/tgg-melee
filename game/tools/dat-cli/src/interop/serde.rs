@@ -57,36 +57,6 @@ pub mod unix_path {
     }
 }
 
-/// A map written in key order, so that serializing equal maps gives equal
-/// bytes (a `HashMap` iterates in a different order each run). Reads as a
-/// plain map.
-pub mod sorted_map {
-    use super::*;
-    use std::collections::{BTreeMap, HashMap};
-    use std::hash::Hash;
-
-    pub fn serialize<K, V, S>(
-        map: &HashMap<K, V>,
-        s: S,
-    ) -> Result<S::Ok, S::Error>
-    where
-        K: Ord + Serialize,
-        V: Serialize,
-        S: Serializer,
-    {
-        map.iter().collect::<BTreeMap<_, _>>().serialize(s)
-    }
-
-    pub fn deserialize<'de, K, V, D>(d: D) -> Result<HashMap<K, V>, D::Error>
-    where
-        K: Eq + Hash + Deserialize<'de>,
-        V: Deserialize<'de>,
-        D: Deserializer<'de>,
-    {
-        HashMap::deserialize(d)
-    }
-}
-
 pub mod unix_path_option {
     use super::*;
     use typed_path::Utf8UnixPathBuf;

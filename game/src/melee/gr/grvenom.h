@@ -76,7 +76,7 @@ struct grVenom_YakumonoParam {
     f32 x2C;
     char x30[0x34 - 0x30];
     f32 x34;
-    union ColorOverlay_x8_t* x38 DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x38 DAT_SCRIPT(colAnimCommandLength(_command));
 };
 
 #endif

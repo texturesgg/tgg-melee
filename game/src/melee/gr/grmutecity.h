@@ -110,8 +110,8 @@
 /* 3E33DC */ extern StageData grMc_StageData;
 
 struct grMc_YakumonoParam {
-    union ColorOverlay_x8_t* x0 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* x4 DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x0 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* x4 DAT_SCRIPT(colAnimCommandLength(_command));
     lbColl_80008D30_arg1* x8;
     lbColl_80008D30_arg1* xC;
     u8 pad10[0x1C];

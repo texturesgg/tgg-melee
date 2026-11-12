@@ -3,18 +3,14 @@
 
 #include <dat_macros.h>
 
-/// A NUL-terminated name.
-typedef char* db_Name DAT_TERMINATED(0);
 
 struct db_Setup_commonData {
-    /// One per bonus: `fn_80228E54` loops `bonus < 0xD7`.
-    db_Name* bonus_names DAT_COUNT(0xD7);
-    /// One per motion state shown: `fn_UpdateAnimationInfo` indexes it by
-    /// `Fighter::motion_id` below 0x155.
-    db_Name* motionstate_names DAT_COUNT(0x155);
-    /// One per animation shown: `fn_UpdateAnimationInfo` indexes it by
-    /// `Fighter::anim_id` below 0x127.
-    db_Name* submotion_names DAT_COUNT(0x127);
+    /// Bonus names, bounded by #fn_80228E54.
+    /* +0 */ char** bonus_names DAT_COUNT(0xD7);
+    /// Common motion-state names (#fn_UpdateAnimationInfo).
+    /* +4 */ char** motionstate_names DAT_COUNT(ftCo_MS_Count);
+    /// Common submotion names (#fn_UpdateAnimationInfo).
+    /* +8 */ char** submotion_names DAT_COUNT(ftCo_SM_Count);
 };
 
 #endif

@@ -15,9 +15,8 @@ typedef struct HSD_Spline {
     /*  +0 */ u8 type;
     /*  +2 */ s16 numcv;
     /*  +4 */ f32 tension;
-    /*  +8 */ Vec3* cv DAT_COUNT((type == 0) * numcv +
-                                 (type == 1) * (3 * numcv - 2) +
-                                 (type >= 2) * (numcv + 2));
+    /// Types other than 0 have an extra control point at each end.
+    /*  +8 */ Vec3* cv DAT_COUNT(numcv + 2 * (type != 0));
     /*  +C */ f32 totalLength;
     /* +10 */ f32* segLength DAT_COUNT(numcv);
     /* +14 */ f32 (*segPoly)[5] DAT_COUNT(numcv - 1);

@@ -1,5 +1,5 @@
 use super::dwarf_path;
-use anyhow::{Context, Result};
+use anyhow::Result;
 use melee_dat::dwarf::{TypeGraph, canonical::Canonical, render::Renderer};
 use std::io::{self, Write};
 
@@ -35,10 +35,6 @@ mod args {
         /// ELF or object with DWARF [default: $MELEE_DWARF_ELF]
         #[arg(long)]
         pub dwarf: Option<PathBuf>,
-        /// The symbols file whose attributes' expressions the types file
-        /// must be able to evaluate
-        #[arg(long, default_value = "config/GALE01/dat_symbols.txt")]
-        pub symbols: PathBuf,
         #[arg(short, long)]
         pub output: PathBuf,
     }
@@ -88,9 +84,7 @@ pub fn run(Args { command }: Args) -> Result<()> {
 
 fn export(args: args::Export) -> Result<()> {
     let graph = TypeGraph::load(dwarf_path(args.dwarf)?)?;
-    let symbols = std::fs::read_to_string(&args.symbols)
-        .with_context(|| format!("{}", args.symbols.display()))?;
-    melee_dat::dwarf::cache::TypesFile::build(&graph, &symbols).save(&args.output)
+    melee_dat::dwarf::cache::TypesFile::build(&graph).save(&args.output)
 }
 
 fn dump(args: args::Dump) -> Result<()> {
@@ -155,7 +149,7 @@ fn duplicates(args: args::Duplicates) -> Result<()> {
         }
         None => {
             let graph = TypeGraph::load(dwarf_path(args.dwarf)?)?;
-            let file = melee_dat::dwarf::cache::TypesFile::build(&graph, "");
+            let file = melee_dat::dwarf::cache::TypesFile::build(&graph);
             (graph, file.roots.into_values().collect::<Vec<_>>())
         }
     };

@@ -53,15 +53,10 @@ pub struct TypeGraph {
     pub variables: BTreeMap<DieId, Variable>,
     /// File-scope variables with a static address, by name; the first
     /// definition wins.
-    #[serde(with = "crate::serde::sorted_map")]
     pub globals: HashMap<Str, Global>,
     /// The contents of the file's allocated sections, by start address, so
     /// the initial values of globals can be read.
     pub sections: Vec<(u64, Vec<u8>)>,
-    /// A hash of the file the graph was read from (0 if not from a file),
-    /// which says which build the types are of.
-    #[serde(default)]
-    pub source_hash: u64,
 }
 
 /// A variable at a fixed address.
@@ -312,7 +307,6 @@ impl TypeGraph {
                 .filter_map(|s| Some((s.address(), s.data().ok()?.to_vec())))
                 .filter(|(_, data)| !data.is_empty())
                 .collect(),
-            source_hash: crate::pack::hash(data),
         })
     }
 

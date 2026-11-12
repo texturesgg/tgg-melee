@@ -75,7 +75,7 @@ typedef struct StageCameraInfo {
 
 /// An item script, as #StageInfo::ald_yaku_all lists them.
 typedef struct GroundItemScript {
-    union CmdUnion* script;
+    union CmdUnion* script DAT_SCRIPT(itCommandLength(_command));
 } GroundItemScript;
 
 struct StageInfo {
@@ -874,7 +874,6 @@ typedef struct grInishie1_GroundVars {
     HSD_JObj* x10C;
 } grInishie1_GroundVars;
 
-/// Question mark block.
 struct grInishie1_GroundVars2 {
     /*  +0 gp+C4 */ HSD_JObj* xC4;
     /*  +4 gp+C8 */ s32 xC8;
@@ -1694,7 +1693,7 @@ struct grShrineroute_GroundVars {
     /*  +6 gp+CA */ u16 xCA;
     /*  +8 gp+CC */ u16 xCC;
     /*  +A gp+CE */ u16 xCE;
-    /* +0C gp+D0 */ u16 xD0;
+    /*  +C gp+D0 */ u16 xD0;
     u8 _pad[0xD4 - 0xD2];
     /* +10 gp+D4 */ HSD_GObj* xD4;
     /* +14 gp+D8 */ struct grShrineroute_GroundVars_platforms {
@@ -2090,15 +2089,11 @@ struct UnkStageDat_x8_t {
     /* +14 */ HSD_CameraAnim* camera_anim;
     /* +18 */ LightList** x18 DAT_TERMINATED(0);
     /* +1C */ HSD_FogDesc* x1C;
-    /// One #GrJoint of each map joint Ground_801C1DE4 moves; `unk24` of
-    /// them.
     /* +20 */ GrJoint* unk20 DAT_COUNT(unk24);
     /* +24 */ s32 unk24; // size of unk20 array
     /// Per animation index: nonzero to loop that animation.
     /* +28 */ u8* anim_loops DAT_EXTENT;
-    /// One joint index per element; `x30` of them (#Ground_GetStageGObj
-    /// indices).
-    /* +2C */ s16* x2C DAT_COUNT(x30);
+    /* +2C */ s16* x2C DAT_COUNT(x30); ///< #Ground_GetStageGObj indices.
     /* +30 */ int x30;
 };
 
@@ -2141,10 +2136,9 @@ struct UnkStageDat {
     HSD_Spline** unk10 DAT_COUNT(unk14);
     s32 unk14;
 
-    /// The archives size this array in 32-bit words, so `unk1C / 2` is its
-    /// number of #LightOverrideEntry. `find_light_override` instead loops
-    /// `unk1C` times, reading twice the entries the data holds.
-    LightOverrideEntry* unk18 DAT_COUNT(unk1C / 2);
+    /// The game searches \c unk1C entries, but the archives' counts run
+    /// past the table into the data after it.
+    struct LightOverrideEntry* unk18 DAT_EXTENT;
     s32 unk1C;
 
     struct GroundShadowEntry* unk20 DAT_COUNT(unk24);
@@ -2255,10 +2249,10 @@ struct grKinokoRoute_YakumonoParam {
 
 /// Color animation scripts, played by #grMaterial_801C9604.
 struct grLast_YakumonoParam {
-    union ColorOverlay_x8_t* x0 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* x4 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* x8 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* xC DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x0 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* x4 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* x8 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* xC DAT_SCRIPT(colAnimCommandLength(_command));
 };
 
 struct grOldYoshi_YakumonoParam {

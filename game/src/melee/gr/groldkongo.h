@@ -42,7 +42,7 @@ struct grOldKongo_YakumonoParam {
     s32 rrfix_barrel_attack;
     s32 rradd_barrel_attack;
     s32 x68;
-    union ColorOverlay_x8_t* x6C DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x6C DAT_SCRIPT(colAnimCommandLength(_command));
 };
 
 #endif

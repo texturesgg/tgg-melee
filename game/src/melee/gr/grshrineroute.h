@@ -8,10 +8,10 @@
 /* 3E5988 */ extern StageData grSh_Route_StageData;
 
 struct grShrineRoute_YakumonoParam {
-    union ColorOverlay_x8_t* x0 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* x4 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* x8 DAT_OVERLAY_SCRIPT;
-    union ColorOverlay_x8_t* xC DAT_OVERLAY_SCRIPT;
+    union ColorOverlay_x8_t* x0 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* x4 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* x8 DAT_SCRIPT(colAnimCommandLength(_command));
+    union ColorOverlay_x8_t* xC DAT_SCRIPT(colAnimCommandLength(_command));
     void* x10;
     f32 x14;
     f32 x18;

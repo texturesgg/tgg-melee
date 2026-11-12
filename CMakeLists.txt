@@ -252,8 +252,7 @@ elseif(MELEE_DWARF_ELF)
         USES_TERMINAL)
     add_custom_command(OUTPUT "${CMAKE_BINARY_DIR}/types.bin"
         COMMAND "${MELEE_DAT}" types export
-            --dwarf "${MELEE_DWARF_ELF}" --symbols "${TGG_SYMBOLS_SRC}"
-            -o "${CMAKE_BINARY_DIR}/types.bin"
+            --dwarf "${MELEE_DWARF_ELF}" -o "${CMAKE_BINARY_DIR}/types.bin"
         DEPENDS "${MELEE_DAT}" "${CMAKE_BINARY_DIR}/melee-dwarf.path"
             "${TGG_SYMBOLS_SRC}"
         COMMENT "Exporting the types")

@@ -129,7 +129,7 @@ struct grCastle_YakumonoParam {
     /* 0x05C */ grCastleParams_Entry entries[9];
     /* 0x110 */ f32 x110;
     /* 0x114 */ union ColorOverlay_x8_t*
-        x114 DAT_OVERLAY_SCRIPT;
+        x114 DAT_SCRIPT(colAnimCommandLength(_command));
     /* 0x118 */ f32 x118;
     /* 0x11C */ f32 x11C;
     /* 0x120 */ f32 x120;

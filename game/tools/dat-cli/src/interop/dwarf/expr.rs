@@ -1,4 +1,4 @@
-//! C integer expressions, as found in `dat:if` conditions and macro bodies.
+//! C integer expressions and tuple matches in annotations and macro bodies.
 //!
 //! Parsing produces an [`Expr`]; evaluating it resolves names through the
 //! caller, typically as fields of a record in the data and then as macros
@@ -20,20 +20,11 @@ use winnow::{
 pub enum Expr {
     Int(u64),
     Name(String),
-    /// An element or field of a global of the code, such as
-    /// `table[kind].count`: resolved by name as written, with each index
-    /// evaluated, e.g. `table[3].count`.
-    Element(String, Vec<Access>),
     Call(String, Vec<Expr>),
     Unary(UnaryOp, Box<Expr>),
     Binary(BinaryOp, Box<Expr>, Box<Expr>),
-}
-
-/// One step into a global: an array index or a field.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Access {
-    Index(Box<Expr>),
-    Field(String),
+    /// `a ? b : c`.
+    Cond(Box<Expr>, Box<Expr>, Box<Expr>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,21 +72,6 @@ impl Expr {
         Some(match self {
             Expr::Int(value) => *value,
             Expr::Name(ident) => name(ident)?,
-            Expr::Element(base, accesses) => {
-                let mut path = base.clone();
-                for access in accesses {
-                    match access {
-                        Access::Index(index) => {
-                            path += &format!("[{}]", index.eval(name)?);
-                        }
-                        Access::Field(field) => {
-                            path.push('.');
-                            path += field;
-                        }
-                    }
-                }
-                name(&path)?
-            }
             Expr::Call(function, args) => {
                 let args = args
                     .iter()
@@ -111,6 +87,10 @@ impl Expr {
                     UnaryOp::Neg => a.wrapping_neg(),
                 }
             }
+            Expr::Cond(a, b, c) => match a.eval(name)? {
+                0 => c.eval(name)?,
+                _ => b.eval(name)?,
+            },
             Expr::Binary(op, a, b) => {
                 let a = a.eval(name)?;
                 // Short-circuit like C, so the other side may be unresolved
@@ -182,7 +162,25 @@ fn eval_depth(
 
 /// An expression, with any whitespace around it.
 pub fn expr(input: &mut &str) -> ModalResult<Expr> {
-    delimited(multispace0, parser(0), multispace0).parse_next(input)
+    delimited(multispace0, conditional, multispace0).parse_next(input)
+}
+
+/// `a ? b : c`, right-associative and binding loosest, or an expression of
+/// the other operators.
+fn conditional(input: &mut &str) -> ModalResult<Expr> {
+    let a = parser(0).parse_next(input)?;
+    let branches = opt((
+        preceded((multispace0, '?'), cut_err(expr)),
+        preceded(
+            ':',
+            cut_err(delimited(multispace0, conditional, multispace0)),
+        ),
+    ))
+    .parse_next(input)?;
+    Ok(match branches {
+        Some((b, c)) => Expr::Cond(Box::new(a), Box::new(b), Box::new(c)),
+        None => a,
+    })
 }
 
 /// An operand and the operators around it, binding tighter than
@@ -234,44 +232,118 @@ fn parser<'i>(
     }
 }
 
-/// A parenthesized expression, a name, an element or field of a global, a
-/// call, an integer literal, or
-/// `true` or `false`.
+/// A parenthesized expression, a name, a call, a tuple match, an integer
+/// literal, or `true` or `false`.
 fn operand(input: &mut &str) -> ModalResult<Expr> {
     dispatch! {peek(any);
-        '(' => delimited('(', parser(0), cut_err(preceded(multispace0, ')'))),
+        '(' => delimited('(', expr, cut_err(')')),
         '0'..='9' => integer.map(Expr::Int),
-        _ => (identifier, opt(preceded(multispace0, arguments)), accesses).map(
-            |(name, args, accesses): (&str, _, Vec<Access>)| match (name, args) {
-                (_, Some(args)) => Expr::Call(name.to_owned(), args),
-                (_, None) if !accesses.is_empty() => {
-                    Expr::Element(name.to_owned(), accesses)
-                }
-                // Keywords as of C23
-                ("true", None) => Expr::Int(1),
-                ("false", None) => Expr::Int(0),
-                (_, None) => Expr::Name(name.to_owned()),
-            },
-        ),
+        _ => named_operand,
     }
     .parse_next(input)
 }
 
-/// Indices and fields after a name: `[i]`, `.field`.
-fn accesses(input: &mut &str) -> ModalResult<Vec<Access>> {
-    repeat(
-        0..,
-        preceded(
+fn named_operand(input: &mut &str) -> ModalResult<Expr> {
+    let name = name.parse_next(input)?;
+    if name == "match" {
+        return cut_err(tuple_match).parse_next(input);
+    }
+    let args = opt(preceded(multispace0, arguments)).parse_next(input)?;
+    Ok(match (name, args) {
+        (_, Some(args)) => Expr::Call(name.to_owned(), args),
+        // Keywords as of C23
+        ("true", None) => Expr::Int(1),
+        ("false", None) => Expr::Int(0),
+        (_, None) => Expr::Name(name.to_owned()),
+    })
+}
+
+/// A tuple component: `None` is `_`, otherwise the alternatives to compare.
+type Pattern = Option<Vec<Expr>>;
+
+/// `match (a, b) { (A | B, 0): x, (_, 1): y, _: z }`.
+/// Patterns are integers or names, alternatives (`|`), or a wildcard.
+/// Lower to the existing operators so both walkers use the same semantics:
+/// cases are tried in order and only the selected result is evaluated.
+fn tuple_match(input: &mut &str) -> ModalResult<Expr> {
+    let subjects = preceded(multispace0, arguments).parse_next(input)?;
+    let mut arms: Vec<(Option<Vec<Pattern>>, Expr)> = delimited(
+        (multispace0, '{', multispace0),
+        separated(
+            1..,
+            (
+                preceded(
+                    multispace0,
+                    alt((
+                        '_'.value(None),
+                        delimited(
+                            '(',
+                            separated(1.., pattern, ','),
+                            cut_err((multispace0, ')')),
+                        )
+                        .map(Some),
+                    )),
+                ),
+                preceded((multispace0, ':'), expr),
+            ),
+            ',',
+        ),
+        (opt(','), multispace0, '}'),
+    )
+    .parse_next(input)?;
+    let Some((None, mut result)) = arms.pop() else {
+        return fail.parse_next(input);
+    };
+    if subjects.is_empty() {
+        return fail.parse_next(input);
+    }
+    for (patterns, value) in arms.into_iter().rev() {
+        let Some(patterns) = patterns else {
+            return fail.parse_next(input);
+        };
+        if patterns.len() != subjects.len() {
+            return fail.parse_next(input);
+        }
+        let condition = patterns
+            .into_iter()
+            .zip(&subjects)
+            .filter_map(|(pattern, subject)| {
+                let values = pattern?;
+                values
+                    .into_iter()
+                    .map(|value| binary(BinaryOp::Eq, subject.clone(), value))
+                    .reduce(|a, b| binary(BinaryOp::Or, a, b))
+            })
+            .reduce(|a, b| binary(BinaryOp::And, a, b))
+            .unwrap_or(Expr::Int(1));
+        result =
+            Expr::Cond(Box::new(condition), Box::new(value), Box::new(result));
+    }
+    Ok(result)
+}
+
+fn pattern(input: &mut &str) -> ModalResult<Pattern> {
+    let values: Vec<Expr> = separated(
+        1..,
+        delimited(
             multispace0,
             alt((
-                delimited('[', parser(0), cut_err(preceded(multispace0, ']')))
-                    .map(|i| Access::Index(Box::new(i))),
-                preceded(('.', multispace0), word)
-                    .map(|f: &str| Access::Field(f.to_owned())),
+                integer.map(Expr::Int),
+                name.map(|n: &str| Expr::Name(n.into())),
             )),
+            multispace0,
         ),
+        '|',
     )
-    .parse_next(input)
+    .parse_next(input)?;
+    let wildcard = |v: &Expr| matches!(v, Expr::Name(n) if n == "_");
+    if values.len() == 1 && wildcard(&values[0]) {
+        return Ok(None);
+    }
+    if values.iter().any(wildcard) {
+        return fail.parse_next(input);
+    }
+    Ok(Some(values))
 }
 
 /// A call's parenthesized, comma-separated arguments.
@@ -289,18 +361,72 @@ fn arguments(input: &mut &str) -> ModalResult<Vec<Expr>> {
 /// number of arguments, or an argument the function rejects.
 pub fn call(function: &str, args: &[u64]) -> Option<u64> {
     match (function, args) {
-        (
-            "GXGetTexBufferSize",
-            &[width, height, format, mipmap, max_lod],
-        ) => gx_get_tex_buffer_size(
-            width as u16,
-            height as u16,
-            format as u32,
-            mipmap as u8,
-            max_lod as u8,
-        )
-        .map(u64::from),
+        ("itCommandLength", &[command]) => it_command_length(command),
+        ("colAnimCommandLength", &[command]) => {
+            col_anim_command_length(command)
+        }
+        ("cpuCommandLength", &[command]) => Some(cpu_command_length(command)),
+        ("GXGetTexBufferSize", &[width, height, format, mipmap, max_lod]) => {
+            gx_get_tex_buffer_size(
+                width as u16,
+                height as u16,
+                format as u32,
+                mipmap as u8,
+                max_lod as u8,
+            )
+            .map(u64::from)
+        }
         _ => None,
+    }
+}
+
+/// How many words an item's own script command is (from opcode 10), from
+/// its first word: as far as the handlers `it_802799E4` calls
+/// (`it_803F22A8`) advance. A tool-side helper, not a port: the game has no
+/// such table. Opcode 16 is three words for its sub-commands 0-2, 10 and
+/// 11 (`it_8027978C`), two for the others.
+fn it_command_length(command: u64) -> Option<u64> {
+    let opcode = (command >> 26) & 0x3F;
+    let sub = (command >> 18) & 0xFF;
+    Some(match opcode {
+        10 => 5,
+        11 => 6,
+        16 => match sub {
+            0..=2 | 10 | 11 => 3,
+            _ => 2,
+        },
+        12..=25 => 1,
+        _ => return None,
+    })
+}
+
+/// How many words a color animation's own command is (from opcode 10), from
+/// its first word: as far as `lb_803BA248`'s handlers advance, and for
+/// opcodes 21-23, which `ftCo_803C6AD0` hands to subaction commands, as long
+/// as those are (`ftAction_803C0870`). Opcode 10 stops the animation
+/// (`lb_80013BB0`): 0, the script's end. A tool-side helper, not a port.
+fn col_anim_command_length(command: u64) -> Option<u64> {
+    const OWN: [u64; 11] = [0, 1, 1, 2, 2, 2, 1, 1, 2, 2, 1];
+    let opcode = (command >> 26) & 0x3F;
+    Some(match opcode {
+        10..=20 => OWN[opcode as usize - 10],
+        21 => 5,
+        22 => 3,
+        23 => 1,
+        _ => return None,
+    })
+}
+
+/// Return a CPU command's length in bytes, following `ftCo_800B3E04`.
+/// Commands 0x80-0xBF take one argument byte; 0xC0-0xFF take two.
+/// `CpuCmd_Done` (0x7F) returns 0 to mark the script's end. This helper is
+/// used by the DAT tools.
+fn cpu_command_length(command: u64) -> u64 {
+    match command & 0xFF {
+        0x7F => 0,
+        0xC0.. => 3,
+        0x80.. => 2,
+        _ => 1,
     }
 }
 
@@ -353,6 +479,14 @@ fn gx_get_tex_buffer_size(
 pub fn identifier<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
     separated(1..=2, word, "::")
         .map(|()| ())
+        .take()
+        .parse_next(input)
+}
+
+/// An expression's name: an identifier, or a member of a nested record,
+/// `x0.count`.
+fn name<'i>(input: &mut &'i str) -> ModalResult<&'i str> {
+    (identifier, repeat(0.., ('.', word)).map(|()| ()))
         .take()
         .parse_next(input)
 }
@@ -432,6 +566,145 @@ mod tests {
             ))
         );
         assert!(Expr::parse("A::b::c").is_none());
+        assert_eq!(
+            Expr::parse("x0.dynamicsNum"),
+            Some(Expr::Name("x0.dynamicsNum".into()))
+        );
+    }
+
+    #[test]
+    fn conditional() {
+        let e = |text| Expr::parse(text).unwrap().eval(&mut |_| None);
+        assert_eq!(e("1 ? 2 : 3"), Some(2));
+        assert_eq!(e("0 ? 2 : 3"), Some(3));
+        assert_eq!(e("0 ? 1 : 0 ? 2 : 3"), Some(3));
+        assert_eq!(e("1 ? 0 ? 4 : 5 : 6"), Some(5));
+        assert_eq!(e("1 + 1 == 2 ? 7 : 8"), Some(7));
+        assert_eq!(e("(0 ? 1 : 2) * 3"), Some(6));
+        assert_eq!(e("0 ? UNKNOWN : 9"), Some(9));
+        assert!(Expr::parse("1 ? 2").is_none());
+        assert!(Expr::parse("1 ? : 3").is_none());
+    }
+
+    #[test]
+    fn tuple_matches() {
+        let text = "match (kind, _index) {
+            (A | B, 0): 10,
+            (_, 1 | 2): 20,
+            (B, _): 30,
+            _: 40,
+        }";
+        let expression = Expr::parse(text).unwrap();
+        let e = |kind, index| {
+            expression.eval(&mut |name| match name {
+                "A" => Some(3),
+                "B" => Some(4),
+                "kind" => Some(kind),
+                "_index" => Some(index),
+                _ => None,
+            })
+        };
+        assert_eq!(e(3, 0), Some(10));
+        assert_eq!(e(4, 0), Some(10));
+        assert_eq!(e(4, 2), Some(20));
+        assert_eq!(e(4, 3), Some(30));
+        assert_eq!(e(5, 0), Some(40));
+        // Lowering uses the existing tree, including first-case precedence.
+        assert_eq!(
+            expression,
+            Expr::parse(
+                "(kind == A || kind == B) && _index == 0 ? 10 :
+                (_index == 1 || _index == 2) ? 20 : kind == B ? 30 : 40"
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            Expr::parse("1 + (match (0) { (1): 8, _: 2 }) * 3")
+                .unwrap()
+                .eval(&mut |_| None),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn tuple_matches_short_circuit() {
+        let e = |text| Expr::parse(text).unwrap().eval(&mut |_| None);
+        assert_eq!(
+            e("match (0, UNKNOWN) {
+            (1, 2): UNKNOWN, (0, _): 7, _: UNKNOWN
+        }"),
+            Some(7)
+        );
+        assert_eq!(e("match (0) { (0 | UNKNOWN): 8, _: UNKNOWN }"), Some(8));
+        assert_eq!(e("match (0) { (0): UNKNOWN, _: 8 }"), None);
+        assert_eq!(e("match (UNKNOWN) { (0): 7, _: 8 }"), None);
+        assert_eq!(
+            e("match (0) {
+            (0): match (1) { (1): 9, _: UNKNOWN }, _: UNKNOWN
+        }"),
+            Some(9)
+        );
+    }
+
+    #[test]
+    fn tuple_match_results() {
+        let e = |text| Expr::parse(text).unwrap().eval(&mut |_| None);
+        assert_eq!(
+            e("match (0) {
+                (0): 1 ? 7 : UNKNOWN,
+                _: UNKNOWN
+            }"),
+            Some(7)
+        );
+        assert_eq!(
+            e("match (0) {
+                (0): GXGetTexBufferSize(8, 8, 0, 0, 0),
+                _: 0
+            }"),
+            Some(32)
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_tuple_matches() {
+        for text in [
+            "match () { _: 0 }",
+            "match (0) {}",
+            "match (0) { (0): 1 }",
+            "match (0) { _: 0, (0): 1 }",
+            "match (0) { _: 0, _: 1 }",
+            "match (0, 1) { (0): 1, _: 0 }",
+            "match (0) { (0, 1): 1, _: 0 }",
+            "match (0) { (0 |): 1, _: 0 }",
+            "match (0) { (_ | 1): 1, _: 0 }",
+            "match (0) { (0) => 1, _ => 0 }",
+            "match (0) { (0): 1 _: 0 }",
+            "match (0) { (0): 1; _: 0; }",
+            "match (0) { (0): 1, _: 0",
+            "match (0) { (0): {}, _: 0 }",
+            "match (0) { (0): { 1 }, _: 0 }",
+            "match (0) { (0): { 1; 2; }, _: 0 }",
+            "match (0) { (0): 1; break, _: 0 }",
+            "match (0) { (0): 1, _: 0 } break",
+        ] {
+            assert!(Expr::parse(text).is_none(), "{text}");
+        }
+    }
+
+    #[test]
+    fn item_command_lengths() {
+        let e = |text| Expr::parse(text).unwrap().eval(&mut |_| None);
+        // Opcode 11, a hitbox, and opcode 16 with sub-commands 2 and 3
+        assert_eq!(e("itCommandLength(0x2C000000)"), Some(6));
+        assert_eq!(e("itCommandLength(0x40080000)"), Some(3));
+        assert_eq!(e("colAnimCommandLength(0x28000000)"), Some(0));
+        assert_eq!(e("colAnimCommandLength(0x54020000)"), Some(5));
+        assert_eq!(e("itCommandLength(0x400C0000)"), Some(2));
+        assert_eq!(e("itCommandLength(0x68000000)"), None);
+        assert_eq!(e("cpuCommandLength(0x7F)"), Some(0));
+        assert_eq!(e("cpuCommandLength(0x19)"), Some(1));
+        assert_eq!(e("cpuCommandLength(0x8E)"), Some(2));
+        assert_eq!(e("cpuCommandLength(0xC2)"), Some(3));
     }
 
     #[test]
@@ -478,18 +751,5 @@ mod tests {
         assert!(Expr::parse("1 +").is_none());
         assert!(Expr::parse("(1").is_none());
         assert!(Expr::parse("1 2").is_none());
-        assert!(Expr::parse("1 ? 2 : 3").is_none());
-    }
-
-    #[test]
-    fn elements() {
-        let value = Expr::parse("table[kind + 1].count * 2")
-            .unwrap()
-            .eval(&mut |name| match name {
-                "kind" => Some(2),
-                "table[3].count" => Some(5),
-                _ => None,
-            });
-        assert_eq!(value, Some(10));
     }
 }

@@ -212,7 +212,6 @@ typedef struct ftCo_ItemThrowAttrs {
     float x8;
 } ftCo_ItemThrowAttrs;
 
-/// Per-fighter parts of #Fighter_804D6540: which bones each part uses.
 typedef struct Fighter_804D6540_t {
     Fighter_804D6540_x0_t* x0 DAT_COUNT(x4);
     int x4;

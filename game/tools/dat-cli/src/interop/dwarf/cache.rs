@@ -5,11 +5,11 @@
 //! them takes seconds and gigabytes. The cache keeps one DIE per canonical
 //! type, with every type reference pointing to those, plus what is
 //! otherwise computed from the rest of the DWARF: the macros, the types
-//! the loaders load each root name as, and the globals annotation
-//! expressions read.
+//! the loaders load each root name as, and the tables `DAT_SCRIPT`s read.
 
 use super::{
     DieId, Global, Type, TypeGraph, TypeKind,
+    annotation::{DatTag, Script},
     canonical::Canonical,
     roots::{RootName, roots},
 };
@@ -17,7 +17,7 @@ use crate::walk::macros;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{BTreeMap, BTreeSet, HashMap},
+    collections::{BTreeMap, HashMap},
     fs,
     path::Path,
 };
@@ -25,37 +25,55 @@ use std::{
 #[derive(Serialize, Deserialize)]
 pub struct TypesFile {
     /// Only the canonical types' representatives; no variables, and only the
-    /// globals (with their contents) that annotation expressions read.
+    /// globals (with their contents) that `DAT_SCRIPT`s read.
     pub graph: TypeGraph,
     /// Macros and enum constants, for annotation expressions.
-    #[serde(with = "crate::serde::sorted_map")]
     pub macros: HashMap<String, String>,
     /// The type each root name is loaded as, by the loaders the DWARF
     /// records.
     pub roots: BTreeMap<String, DieId>,
+    /// Values bound while resolving each root's name in the loader table.
+    pub root_bindings: BTreeMap<String, Vec<(String, u64)>>,
 }
 
 impl TypesFile {
-    /// `symbols` is the text of `dat_symbols.txt`, whose attributes are
-    /// expressions too.
-    pub fn build(graph: &TypeGraph, symbols: &str) -> Self {
+    pub fn build(graph: &TypeGraph) -> Self {
         let canonical = Canonical::new(graph);
         let rep = |die: DieId| {
             canonical.of(die).map_or(die, |id| canonical.get(id).rep)
         };
         let mut roots_by_name = BTreeMap::new();
+        let mut root_bindings = BTreeMap::new();
         for root in roots(graph, &canonical) {
-            if let (RootName::Literal(name), Some(ty)) = (root.name, root.ty) {
+            // Untyped roots keep their bindings, for `dat_symbols.txt` types
+            let RootName::Literal(name) = root.name else {
+                continue;
+            };
+            if !root.bindings.is_empty() {
+                root_bindings.entry(name.clone()).or_insert(root.bindings);
+            }
+            if let Some(ty) = root.ty {
                 roots_by_name.entry(name).or_insert(rep(ty));
             }
         }
-        // The globals annotation expressions read from the code: the tables
-        // of command lengths `DAT_SCRIPT`s use, and counts like
-        // `CostumeListsForeachCharacter[ftData::kind].numCostumes`
+        // The tables of command lengths scripts read from the code
         let mut globals = HashMap::new();
-        let mut sections: Vec<(u64, Vec<u8>)> = Vec::new();
-        for name in expression_names(graph, symbols) {
-            let Some(name) = graph.strings.get(&name) else {
+        let mut sections = Vec::new();
+        let tables = graph
+            .types
+            .values()
+            .filter_map(|t| match &t.kind {
+                TypeKind::Record { members, .. } => Some(members),
+                _ => None,
+            })
+            .flatten()
+            .flat_map(|m| &m.annotations)
+            .filter_map(|a| match DatTag::parse(graph.str(a.value?))? {
+                DatTag::Script(Script::Table(table)) => Some(table),
+                _ => None,
+            });
+        for table in tables {
+            let Some(name) = graph.strings.get(&table) else {
                 continue;
             };
             let Some(global) = graph.globals.get(&name) else {
@@ -63,9 +81,7 @@ impl TypesFile {
             };
             let size = global.ty.and_then(|ty| canonical.byte_size(graph, ty));
             let bytes = size.and_then(|size| graph.bytes(global.address, size as usize));
-            if let Some(bytes) = bytes
-                && !sections.iter().any(|(at, _)| *at == global.address)
-            {
+            if let Some(bytes) = bytes {
                 sections.push((global.address, bytes.to_vec()));
             }
             globals.insert(
@@ -98,7 +114,6 @@ impl TypesFile {
                 .collect(),
             types,
             globals,
-            source_hash: graph.source_hash,
             sections,
             ..TypeGraph::default()
         };
@@ -106,6 +121,7 @@ impl TypesFile {
             graph: compact,
             macros: macros(graph),
             roots: roots_by_name,
+            root_bindings,
         }
     }
 
@@ -116,55 +132,10 @@ impl TypesFile {
             .with_context(|| format!("{}", path.display()))
     }
 
-    /// The file's contents. Equal types give equal bytes.
-    pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(postcard::to_stdvec(self)?)
-    }
-
     pub fn save(&self, path: &Path) -> Result<()> {
-        fs::write(path, self.to_bytes()?)
+        fs::write(path, postcard::to_stdvec(self)?)
             .with_context(|| format!("{}", path.display()))
     }
-}
-
-/// Every identifier the annotation expressions mention, directly or through
-/// the macros they use: the candidates for globals of the code.
-fn expression_names(graph: &TypeGraph, symbols: &str) -> BTreeSet<String> {
-    let mut text = Vec::new();
-    for ty in graph.types.values() {
-        let members = match &ty.kind {
-            TypeKind::Record { members, .. } => members.as_slice(),
-            _ => &[],
-        };
-        let annotations = ty
-            .annotations
-            .iter()
-            .chain(members.iter().flat_map(|m| &m.annotations));
-        text.extend(
-            annotations.filter_map(|a| Some(graph.str(a.value?).to_owned())),
-        );
-    }
-    // `dat_symbols.txt` attributes follow `//` on a line
-    text.extend(symbols.lines().filter_map(|l| {
-        l.split_once("//").map(|(_, attrs)| attrs.to_owned())
-    }));
-    let macros = macros(graph);
-    let mut names = BTreeSet::new();
-    while let Some(next) = text.pop() {
-        for name in identifiers(&next) {
-            if names.insert(name.to_owned())
-                && let Some(body) = macros.get(name)
-            {
-                text.push(body.clone());
-            }
-        }
-    }
-    names
-}
-
-fn identifiers(text: &str) -> impl Iterator<Item = &str> {
-    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .filter(|w| w.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_'))
 }
 
 /// Point every type reference of `ty` at its representative.

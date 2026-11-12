@@ -11,9 +11,9 @@
 /// #grMaterial_801C9604.
 struct grBattle_YakumonoParam {
     union ColorOverlay_x8_t*
-        bg_curr_color_overlay DAT_OVERLAY_SCRIPT;
+        bg_curr_color_overlay DAT_SCRIPT(colAnimCommandLength(_command));
     union ColorOverlay_x8_t*
-        bg_prev_color_overlay DAT_OVERLAY_SCRIPT;
+        bg_prev_color_overlay DAT_SCRIPT(colAnimCommandLength(_command));
 };
 
 #endif
