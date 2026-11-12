@@ -27,7 +27,7 @@ build/tgg-melee ~/melee.iso
 ```
 
 The first run converts the disc's archives for the port (a few seconds) and keeps them in
-`~/.local/share/tgg-melee/native.pack`. Saves are in `~/.local/share/tgg-melee/USA/`.
+`~/.local/share/tgg-melee/` (`native-*.pack`). Saves are in `~/.local/share/tgg-melee/USA/`.
 Controllers go through SDL, the official GameCube adapter included. The game's log goes
 to the terminal.
 
@@ -163,7 +163,7 @@ Until there's a settings screen, these are environment variables:
 | `TGG_MELEE_ISO` | the disc image, if not given as an argument |
 | `TGG_MODS_DIR` | the mods folder, default `~/.local/share/tgg-melee/mods` |
 | `TGG_SETTINGS` | the mods' settings file, default `~/.local/share/tgg-melee/settings.json` |
-| `TGG_NATIVE_PACK` | the converted archives, default `~/.local/share/tgg-melee/native.pack` |
+| `TGG_NATIVE_PACK` | the converted archives, default `native-<version>-<fingerprint>.pack` in `~/.local/share/tgg-melee/` |
 | `TGG_CACHE_DIR` | the cache, default `~/.cache/tgg-melee` |
 | `TGG_TYPES`, `TGG_SYMBOLS` | the converter's inputs, default beside the executable |
 | `TGG_THREADS` | threads for conversion, default one per CPU |
@@ -213,9 +213,11 @@ nixpkgs revision `game/flake.lock` pins).
 
 ### The pack
 
-`native.pack` holds every archive of the disc in the native layout. The port makes it
-itself, from the disc, the first time it runs and whenever it was made by another
-converter version or other types (the pack's header records both). It converts the disc's
+The pack holds every archive of the disc in the native layout. The port makes it
+itself, from the disc, the first time it runs and whenever its converter version or types
+change. It is named after both (`native-<version>-<fingerprint>.pack`), so a game with
+another converter makes its own pack beside it and never replaces one a running game has
+mapped; the port deletes the older ones once they aren't open. It converts the disc's
 ~900 archive files on every CPU, printing progress.
 `melee-dat convert --types types.bin --pack native.pack` (from `game/`) writes the same
 bytes.

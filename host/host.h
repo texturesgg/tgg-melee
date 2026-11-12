@@ -132,8 +132,17 @@ void host_audio_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
  * runs from */
 const char* host_types_path(void);
 const char* host_symbols_path(void);
-/* $TGG_NATIVE_PACK, else native.pack in the data directory */
-const char* host_pack_path(void);
+typedef struct TggConvert TggConvert;
+/* $TGG_NATIVE_PACK, else the pack this converter and its types make, in the
+ * data directory: named after them (native-<version>-<fingerprint>.pack), so
+ * a game whose converter or types differ makes its own pack beside it rather
+ * than replacing one another game has mapped */
+const char* host_pack_path(const TggConvert* ctx);
+/* Whether host_pack_path is the data directory's own, not $TGG_NATIVE_PACK */
+bool host_pack_default(void);
+/* Deletes the data directory's other packs, which older converters or types
+ * made. One another game still has open stays (Windows won't delete it). */
+void host_packs_prune(const TggConvert* ctx);
 /* $TGG_MODS_DIR, else mods in the data directory */
 const char* host_mods_dir(void);
 /* $TGG_CACHE_DIR, else tgg-melee in $XDG_CACHE_HOME or ~/.cache */

@@ -5,6 +5,10 @@
 #include <string.h>
 
 #include "host.h"
+#include "convert/tgg_convert.h"
+/* The port's own code: the API's declarations, without a mod's records */
+#define TGG_RUNTIME 1
+#include "tgg/files.h"
 #include "platform.h"
 
 static char* format(const char* fmt, const char* a, const char* b)
@@ -93,13 +97,13 @@ static char* make_symbols(void)
     return path;
 }
 
-static char* make_pack(void)
+/* native-<version>-<fingerprint>.pack */
+static char* pack_name(const TggConvert* ctx)
 {
-    static char* path;
-    if (path == NULL) {
-        path = data_path("native.pack");
-    }
-    return path;
+    char name[64];
+    snprintf(name, sizeof name, "native-%u-%016llx.pack", (unsigned) tgg_convert_version(),
+        (unsigned long long) tgg_convert_fingerprint(ctx));
+    return data_path(name);
 }
 
 static char* make_mods(void)
@@ -143,9 +147,54 @@ const char* host_symbols_path(void)
     return from_env("TGG_SYMBOLS", make_symbols);
 }
 
-const char* host_pack_path(void)
+const char* host_pack_path(const TggConvert* ctx)
 {
-    return from_env("TGG_NATIVE_PACK", make_pack);
+    const char* value = getenv("TGG_NATIVE_PACK");
+    if (value != NULL && value[0] != '\0') {
+        return value;
+    }
+    static char* path;
+    if (path == NULL) {
+        path = pack_name(ctx);
+    }
+    return path;
+}
+
+bool host_pack_default(void)
+{
+    const char* value = getenv("TGG_NATIVE_PACK");
+    return value == NULL || value[0] == '\0';
+}
+
+typedef struct {
+    const char* keep; /* the current pack's file name */
+} PruneCtx;
+
+static void prune_one(const tgg_dir_entry* e, void* user)
+{
+    const PruneCtx* p = user;
+    const size_t n = strlen(e->name);
+    const bool pack = !e->is_dir && n > 5 && strcmp(e->name + n - 5, ".pack") == 0 &&
+                      strncmp(e->name, "native", 6) == 0;
+    if (!pack || strcmp(e->name, p->keep) == 0) {
+        return;
+    }
+    char* path = data_path(e->name);
+    if (remove(path) == 0) {
+        printf("archives: removed %s, made by another converter or types\n", e->name);
+    }
+    free(path);
+}
+
+void host_packs_prune(const TggConvert* ctx)
+{
+    if (!host_pack_default()) {
+        return;
+    }
+    const char* current = host_pack_path(ctx);
+    const char* slash = strrchr(current, '/');
+    PruneCtx p = {slash != NULL ? slash + 1 : current};
+    tgg_dir_list(host_data_dir(), prune_one, &p);
 }
 
 const char* host_mods_dir(void)

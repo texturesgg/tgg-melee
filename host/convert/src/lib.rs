@@ -239,11 +239,25 @@ pub unsafe extern "C" fn tgg_pack_write(
         .unwrap_or_else(|e| e.into_inner())
         .to_bytes(unsafe { &*ctx }.fingerprint);
     let out = unsafe { path(out) };
+    // Written beside the pack and renamed over it, so a game that has the
+    // old one mapped keeps it. The name is this process's own: two games
+    // making the pack at once would otherwise write into one file.
     let mut temporary = out.as_os_str().to_owned();
-    temporary.push(".tmp");
+    temporary.push(format!(".{}.tmp", std::process::id()));
     let temporary = Path::new(&temporary);
-    let written = fs::write(temporary, &bytes)
-        .and_then(|()| fs::rename(temporary, out));
+    let written = fs::write(temporary, &bytes).and_then(|()| {
+        fs::rename(temporary, out).or_else(|e| {
+            // Windows won't replace a pack another game has mapped. The pack
+            // is named after the converter and its types, so one there already
+            // is the same pack another game just made: use that one.
+            if out.exists() {
+                let _ = fs::remove_file(temporary);
+                Ok(())
+            } else {
+                Err(e)
+            }
+        })
+    });
     match written {
         Ok(()) => true,
         Err(e) => {

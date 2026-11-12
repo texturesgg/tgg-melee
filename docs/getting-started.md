@@ -74,7 +74,7 @@ mod is only there for that session. Close the game, or press Ctrl-C, and `tgg mo
 takes it out again.
 
 The first time, the game converts your disc's files for the port, which takes a few
-seconds. It keeps them in `~/.local/share/tgg-melee/native.pack`. A fresh data folder also
+seconds. It keeps them in `~/.local/share/tgg-melee/` (`native-*.pack`). A fresh data folder also
 has no save, and the game asks to create one at the memory card prompt. Press A through it.
 Saves are in `~/.local/share/tgg-melee/USA/`.
 

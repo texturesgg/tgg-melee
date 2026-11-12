@@ -141,7 +141,7 @@ static int check_costume(const char* name, const char* file)
  * this converter, building it from the disc if not */
 static bool vanilla_pack(const TggConvert* ctx, bool rebuild)
 {
-    const char* pack = host_pack_path();
+    const char* pack = host_pack_path(ctx);
     HostPackStatus status =
         rebuild ? HOST_PACK_STALE : host_archives_check(ctx, pack);
     if (status != HOST_PACK_OK) {
@@ -165,6 +165,7 @@ static bool vanilla_pack(const TggConvert* ctx, bool rebuild)
             return false;
         }
     }
+    host_packs_prune(ctx);
     return true;
 }
 
@@ -278,9 +279,9 @@ int main(int argc, char* argv[])
     if (build_only) {
         return 0;
     }
-    if (host_archives_map(convert, host_pack_path()) != HOST_PACK_OK) {
+    if (host_archives_map(convert, host_pack_path(convert)) != HOST_PACK_OK) {
         fprintf(stderr, "tgg-melee: can't read the converted archives at %s\n",
-                host_pack_path());
+                host_pack_path(convert));
         return 1;
     }
     host_mods_load(convert);

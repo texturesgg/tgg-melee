@@ -47,8 +47,8 @@ You get `build/tgg-melee`, the two files it needs beside it (`types.bin` and
 build/tgg-melee ~/melee.iso
 ```
 
-The first run converts the disc's files for the port and keeps them in
-`~/.local/share/tgg-melee/native.pack`, which takes a few seconds. `tgg-melee --build-pack
+The first run converts the disc's files for the port and keeps them in a pack in
+`~/.local/share/tgg-melee/` (`native-*.pack`), which takes a few seconds. `tgg-melee --build-pack
 <disc image>` makes the pack and exits. Saves go in `~/.local/share/tgg-melee/USA/`. Set
 `TGG_MELEE_ISO=~/melee.iso` to leave the path off.
 
