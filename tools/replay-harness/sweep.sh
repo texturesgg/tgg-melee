@@ -27,7 +27,7 @@ shift $((OPTIND - 1))
 TREE=${TREE:-$(cd "$(dirname "$0")/../.." && pwd)}
 MODS=${MODS:-$HOME/dev/texturesgg/mods}
 ISO=${ISO:-"$HOME/Games/Slippi/Super Smash Bros. Melee (USA) (En,Ja) (Rev 2).iso"}
-EXE=$TREE/build/tgg-melee
+EXE=${EXE:-$TREE/build/tgg-melee}
 mkdir -p "$OUT/logs" "$OUT/home" "$OUT/mods"
 export MODS
 

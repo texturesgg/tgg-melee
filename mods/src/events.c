@@ -73,6 +73,16 @@ int tgg_in_match(void)
     return g_in_match;
 }
 
+/* How many matches have started. One can start without a frame between (a
+ * tied match's sudden death enters straight from the match), so a match
+ * ending and another starting can't be told from tgg_in_match alone. */
+static unsigned g_matches;
+
+unsigned host_match_number(void)
+{
+    return g_matches;
+}
+
 /* match_start and match_end also keep tgg_in_match, subscribers or not:
  * subscribers of both see it nonzero. */
 #define TGG_EMIT_DEF_(phase, name, params, args)                               \
@@ -81,6 +91,7 @@ int tgg_in_match(void)
         const int id = TGG_EVENT_##name;                                       \
         if (id == TGG_EVENT_match_start) {                                     \
             g_in_match = 1;                                                    \
+            g_matches++;                                                       \
         }                                                                      \
         if (g_subscribers[id].n != 0 && !(k_events[id].present && tgg_resim())) { \
             for (int i = 0; i < g_subscribers[id].n; i++) {                    \

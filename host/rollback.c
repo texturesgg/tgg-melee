@@ -113,6 +113,7 @@ static struct {
     /* Each frame's save: by what changed (track.c) where the platform can
      * watch writes, else a whole copy */
     int tracked;
+    unsigned match; /* host_match_number() of the match it runs */
     HostTrackSave* ring[TGG_ROLLBACK_MAX + 1];
     HostState* copies[TGG_ROLLBACK_MAX + 1];
     int ring_frame[TGG_ROLLBACK_MAX + 1];
@@ -575,7 +576,10 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     host_snapshots_boundary();
     host_online_frame();
     host_menu_frame();
-    if (rb.window == 0 || !tgg_in_match()) {
+    /* A match that started with no frame out of a match between (sudden death
+     * after a tie) is a new one: nothing before its first frame rolls back */
+    const int new_match = rb.active && rb.match != host_match_number();
+    if (rb.window == 0 || !tgg_in_match() || new_match) {
         if (rb.active) {
             rb.active = 0;
             host_archives_tick(0);
@@ -583,6 +587,8 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
             host_aram_track(false);
             host_track_end();
         }
+    }
+    if (rb.window == 0 || !tgg_in_match()) {
         if (advance()) {
             HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
             return 0;
@@ -602,6 +608,7 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     if (!rb.active) {
         /* The match's first frame */
         rb.active = 1;
+        rb.match = host_match_number();
         rb.frame = 0;
         rb.barrier = 0;
         rb.confirmed = -1;
