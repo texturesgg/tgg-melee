@@ -13,7 +13,8 @@
 #
 # Environment: TREE (tgg-melee tree, default the one this script is in), EXE (default
 # TREE/build/tgg-melee), ISO, MESA (for -x),
-# TMO (seconds before a run counts as hung; default 240, or 1800 with -x), EXTRA (more env).
+# TMO (seconds before a run counts as hung; default 240, or 1800 with -x), EXTRA (more env), PACK and
+# DISC (lib.sh's pack and disc check, instead of making them in OUT), NICE (default 0).
 #
 # menu-crawl.txt is steps, not frames, so a wait can change without renumbering:
 #   tap [P2-P4] <buttons> [frames]   hold the buttons 3 frames, release, then wait (default 20)
@@ -107,12 +108,19 @@ else
 fi
 
 h=$OUT/home
+# The harness's pack and disc check (lib.sh's PACK and DISC) when given; otherwise the first run in
+# an OUT makes them
+if [ -n "${DISC:-}" ] && [ -f "$DISC/disc-check.txt" ]; then
+  mkdir -p "$h/data/tgg-melee"
+  cp "$DISC/disc-check.txt" "$h/data/tgg-melee/"
+  [ -d "$DISC/clean" ] && ln -sfn "$DISC/clean" "$h/data/tgg-melee/clean"
+fi
 start=$(date +%s)
 env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u TGG_MELEE_ISO "${SHOW[@]}" HOME=$h \
-  XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config TGG_NATIVE_PACK=$OUT/native.pack \
+  XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config TGG_NATIVE_PACK=${PACK:-$OUT/native.pack} \
   SDL_AUDIODRIVER=dummy TGG_SYNC_DISC=1 TGG_SKIP_INTRO=1 TGG_MODS_DIR=$OUT/mods ${QS:+"$QS"} \
   TGG_INPUT_SCRIPT=$OUT/input.txt TGG_EXIT_FRAME=$EXIT ${EXTRA:-} \
-  nice -n 19 timeout -s ABRT -k 10 "$TMO" bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
+  nice -n ${NICE:-0} timeout -s ABRT -k 10 "$TMO" bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
   --tmpfs /run/udev --tmpfs /run/user/$(id -u) "$EXE" "$ISO" > "$OUT/log" 2>&1
 rc=$?
 secs=$(( $(date +%s) - start ))
