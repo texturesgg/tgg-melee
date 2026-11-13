@@ -250,6 +250,11 @@ int main(int argc, char* argv[])
         .desiredBackend = host_headless() ? BACKEND_NULL : backend_from_env(),
         .surface = { .type = host_headless() ? AURORA_SURFACE_HEADLESS
                                              : AURORA_SURFACE_SDL_MANAGED },
+        /* Headless, the GX commands are processed on this thread when the
+         * FIFO is drained, not on a worker of their own: the Null backend
+         * draws nothing, so a second thread per game only costs CPU (9%
+         * faster at 16 replay checks at once) */
+        .gxProcessingMode = host_headless() ? GX_PROCESSING_DRAIN : GX_PROCESSING_THREAD,
         .mem1Size = MEM1_DEFAULT_SIZE,
         .mem2Size = ARAM_DEFAULT_SIZE,
 #if defined(__APPLE__) || defined(_WIN32)
