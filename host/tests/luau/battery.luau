@@ -203,6 +203,14 @@ for i = 1, N // 100 do
 	emit(string.format("%q", s))
 end
 
+-- Every byte through the pattern classes and case changes, which use the C
+-- library's character tables
+for c = 0, 255 do
+	local ch = string.char(c)
+	emit(c, ch:find("%a"), ch:find("%d"), ch:find("%l"), ch:find("%s"), ch:find("%u"), ch:find("%w"), ch:find("%x"))
+	emit(ch:find("%p"), ch:find("%c"), ch:find("%g"), ch:upper(), ch:lower(), ch:find("[%a%d]"), ch:find("[^%s]"))
+end
+
 -- What sim states refuse or hide
 try(function()
 	local t = {}

@@ -96,6 +96,10 @@ double tgg_luau_frexp(double x, int* e)
     *e = 0;
     return tgg_libm_frexp(x, e);
 }
+size_t tgg_luau_fmt_fp(char* buf, size_t cap, double y, int width, int precision, unsigned fl, int t)
+{
+    return tgg_libm_fmt_fp(buf, cap, y, width, precision, fl, t);
+}
 }
 
 /* ---- Stats ------------------------------------------------------------------ */

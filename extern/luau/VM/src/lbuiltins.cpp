@@ -625,7 +625,7 @@ static int luauF_extract(lua_State* L, StkId res, TValue* arg0, int nresults, St
         else if (ttisnumber(args + 1))
         {
             double a3 = nvalue(args + 1);
-            int w = int(a3);
+            int w = tgg_num2int(a3); // tgg
 
             if (f >= 0 && w > 0 && f + w <= 32)
             {
@@ -702,7 +702,7 @@ static int luauF_replace(lua_State* L, StkId res, TValue* arg0, int nresults, St
         unsigned n, v;
         luai_num2unsigned(n, a1);
         luai_num2unsigned(v, a2);
-        int f = int(a3);
+        int f = tgg_num2int(a3); // tgg
 
         if (nparams == 3)
         {
@@ -718,7 +718,7 @@ static int luauF_replace(lua_State* L, StkId res, TValue* arg0, int nresults, St
         else if (ttisnumber(args + 2))
         {
             double a4 = nvalue(args + 2);
-            int w = int(a4);
+            int w = tgg_num2int(a4); // tgg
 
             if (f >= 0 && w > 0 && f + w <= 32)
             {

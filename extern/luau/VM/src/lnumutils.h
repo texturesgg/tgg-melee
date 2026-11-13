@@ -110,6 +110,10 @@ inline int64_t luai_tggnum2i64(double d)
 }
 #define luai_num2int(i, d) ((i) = (int)(uint32_t)(uint64_t)luai_tggnum2i64(d))
 
+// tgg: printf's %e, %f and %g, the port's (musl's digits, the same everywhere); fl is the
+// flags "-+ #0" as bits of (c - ' '), precision < 0 for none
+extern "C" size_t tgg_luau_fmt_fp(char* buf, size_t cap, double y, int width, int precision, unsigned fl, int t);
+
 #define luai_num2long(i, d) ((i) = luai_tggnum2i64(d))
 
 #define luai_fabs condvectordouble(fabs, fabsf)

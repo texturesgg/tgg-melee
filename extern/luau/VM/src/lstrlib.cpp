@@ -1147,7 +1147,27 @@ static int str_format(lua_State* L)
                     *e = 0;
                 }
                 else
-                    snprintf(buff, sizeof(buff), form, n);
+                {
+                    // tgg: the port's printf digits (musl's), not the C library's: macOS
+                    // keeps a trailing zero in some %g output
+                    const char* p = form + 1;
+                    unsigned fl = 0;
+                    while (*p != '\0' && strchr(FLAGS, *p) != NULL)
+                        fl |= 1u << (*p++ - ' ');
+                    int width = 0;
+                    while (isdigit(uchar(*p)))
+                        width = width * 10 + (*p++ - '0');
+                    int precision = -1;
+                    if (*p == '.')
+                    {
+                        p++;
+                        precision = 0;
+                        while (isdigit(uchar(*p)))
+                            precision = precision * 10 + (*p++ - '0');
+                    }
+                    size_t len = tgg_luau_fmt_fp(buff, sizeof(buff) - 1, n, width, precision, fl, formatIndicator);
+                    buff[len] = 0;
+                }
                 break;
             }
             case 'q':
