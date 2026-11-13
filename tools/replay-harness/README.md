@@ -16,6 +16,7 @@ with a built port and rule mods built against its SDK (`MODS`).
 | `golden-pick.py` | chooses the golden set from `coverage.py`'s output |
 | `golden-history.py` | the replays that caught each past regression, from agent transcripts, into `golden-history.txt` |
 | `menu-crawl.sh` | drives the menus and captures each screen |
+| `corpus-watch.sh` | the full corpus on each new commit of origin/main, in the background (below) |
 | `sweep-macos.sh` | `sweep.sh` for the macOS builder |
 
 Every run is headless, at nice 0 (`NICE` to change it), and the longest runs start first. The
@@ -62,3 +63,30 @@ When a full-corpus run catches something the golden set missed, add a line for i
 2. Run `golden-pick.py <coverage> <baseline results.txt>... --history golden-history.txt
    --min-gain 10`.
 3. Write `golden.txt` and `golden-baseline.txt` from the pick, keeping the `self/` replays.
+
+## The corpus on every push
+
+`corpus-watch.sh` runs the full corpus (vanilla and null clones, both sets, against
+`tools/registries-test/corpus-results/`) on the newest commit of `origin/main`, once per commit,
+at nice 19. It builds in a worktree of its own (`~/dev/texturesgg/tgg-melee-corpus`) with its own
+copy of `texturesgg/mods`' main, and writes a report per commit to
+`~/.local/share/tgg-melee-harness/corpus/<commit>.txt`, with the newest also in `latest.txt`. A run
+already going, or a commit already run, makes it exit at once, so it can run every few minutes:
+
+```sh
+systemd-run --user --unit=tgg-corpus-watch --on-calendar='*:0/10' \
+  --property=Nice=19 "$PWD/tools/replay-harness/corpus-watch.sh"
+```
+
+That timer lasts until the session ends; `systemctl --user stop tgg-corpus-watch.timer` stops it.
+To keep it, the same in home-manager:
+
+```nix
+systemd.user.services.tgg-corpus-watch = {
+  Service = { ExecStart = "%h/dev/texturesgg/tgg-melee/tools/replay-harness/corpus-watch.sh"; Nice = 19; };
+};
+systemd.user.timers.tgg-corpus-watch = {
+  Timer.OnCalendar = "*:0/10";
+  Install.WantedBy = [ "timers.target" ];
+};
+```
