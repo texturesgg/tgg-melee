@@ -37,6 +37,10 @@
 #include <string.h>
 
 #include "host.h"
+
+void host_luau_flush(void);
+void host_luau_restored(void);
+const uint8_t* host_luau_block(size_t* len);
 #include "tgg_mods.h"
 
 extern char tgg_game_data_begin[], tgg_game_data_end[];
@@ -157,6 +161,7 @@ void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), voi
 
 void host_state_save(HostState* s)
 {
+    host_luau_flush();
     s->count = 0;
     s->bytes = 0;
     void* fixed[2] = { s, NULL };
@@ -218,6 +223,7 @@ void host_state_restore(const HostState* s)
             }
         }
     }
+    host_luau_restored();
 }
 
 /* ---- Snapshots: the state kept for minutes (snapshot.c) -----------------------
@@ -323,6 +329,7 @@ static void snap_region(uint8_t* ptr, size_t len, void* user)
 
 HostSnapshot* host_snapshot_take(const HostSnapshot* like)
 {
+    host_luau_flush();
     HostSnapshot* s = calloc(1, sizeof *s);
     if (s == NULL) {
         abort();
@@ -384,6 +391,7 @@ void host_snapshot_put(const HostSnapshot* s)
             }
         }
     }
+    host_luau_restored();
 }
 
 void host_snapshot_drop(HostSnapshot* s)
@@ -515,4 +523,8 @@ void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
             mix_state(&out[HOST_SUM_MODS], state[i].ptr, state[i].len);
         }
     }
+    /* The Luau spike's script state (luau_spike.cpp), as plain bytes */
+    size_t luau_len;
+    const uint8_t* luau = host_luau_block(&luau_len);
+    mix(&out[HOST_SUM_MODS], luau, luau_len);
 }

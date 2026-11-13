@@ -1,0 +1,16 @@
+/* tgg: musl 1.2.5's double math (extern/musl-math), the same bits on every
+ * target */
+#ifndef TGG_LIBM_H
+#define TGG_LIBM_H
+#ifdef __cplusplus
+extern "C" {
+#endif
+double tgg_libm_sin(double), tgg_libm_cos(double), tgg_libm_tan(double);
+double tgg_libm_asin(double), tgg_libm_acos(double), tgg_libm_atan(double), tgg_libm_atan2(double, double);
+double tgg_libm_exp(double), tgg_libm_log(double), tgg_libm_log2(double), tgg_libm_log10(double);
+double tgg_libm_pow(double, double);
+double tgg_libm_sinh(double), tgg_libm_cosh(double), tgg_libm_tanh(double);
+#ifdef __cplusplus
+}
+#endif
+#endif

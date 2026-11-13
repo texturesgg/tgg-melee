@@ -1,0 +1,12 @@
+# musl 1.2.5's math, for Luau sim scripts
+
+From git.musl-libc.org/git/musl tag v1.2.5 (0784374d561435f7c787a555aeab8ede699ed298),
+`src/math`: the double `sin cos tan asin acos atan atan2 exp log log2 log10 pow sinh cosh tanh`
+and what they use. MIT (COPYRIGHT).
+
+- `prefix.h` (new), forced into every file: `__FP_FAST_FMA` undefined, so `exp`, `log`,
+  `log2` and `pow` take their unfused path on every target (arm64 compilers define it);
+  every symbol renamed `tgg_libm_*`.
+- `internal/libm.h`: no `<endian.h>` or `fp_arch.h` (little-endian targets only); the
+  float, long double and lgamma helpers' declarations removed.
+- Built with `-ffp-contract=off -fno-fast-math` (and `-fno-tree-vectorize` on GCC).

@@ -9,6 +9,9 @@
 #include <string.h>
 
 #include "host.h"
+
+int host_luau_cli(int argc, char** argv);
+void host_luau_init(void);
 #include "platform.h"
 #include "convert/tgg_convert.h"
 #include "tgg/emit.h"
@@ -201,6 +204,11 @@ int main(int argc, char* argv[])
     const char* check_name = NULL;
     const char* check_file = NULL;
     const char* iso = getenv("TGG_MELEE_ISO");
+    /* The Luau spike's checks that need no disc (luau_spike.cpp) */
+    const int luau_rc = host_luau_cli(argc, argv);
+    if (luau_rc >= 0) {
+        return luau_rc;
+    }
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--registry-check") == 0) {
             return host_registry_check();
@@ -294,6 +302,7 @@ int main(int argc, char* argv[])
         return 1;
     }
     host_mods_load(convert);
+    host_luau_init();
 
     if (!host_dol_load()) {
         fprintf(stderr, "tgg-melee: can't read the game's fonts from the disc\n");

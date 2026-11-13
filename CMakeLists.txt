@@ -276,6 +276,13 @@ add_custom_target(dwarf
 
 # The bounds of the game's data and bss: each a one-object library, linked
 # just before and just after the game's objects (host/game_begin.c)
+# Luau, for the scripting spike (host/luau_spike.cpp)
+add_subdirectory(extern/luau)
+add_subdirectory(extern/musl-math)
+add_library(tgg_luau_spike STATIC host/luau_spike.cpp)
+target_link_libraries(tgg_luau_spike PUBLIC tgg_luau tgg_libm)
+target_compile_options(tgg_luau_spike PRIVATE -ffp-contract=off -fno-fast-math)
+
 add_library(tgg_game_begin STATIC host/game_begin.c)
 add_library(tgg_game_end STATIC host/game_end.c)
 
@@ -348,6 +355,7 @@ target_link_libraries(tgg-melee PRIVATE
     aurora::main aurora::core aurora::gx aurora::gd aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
     tgg_convert
+    tgg_luau_spike
     PNG::PNG
     ${AURORA_SDL3_TARGET}
     m)
@@ -506,6 +514,12 @@ add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
 target_link_libraries(sdk-mtx-test PRIVATE aurora::mtx)
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
 add_test(NAME registry-check COMMAND tgg-melee --registry-check)
+# The Luau spike (host/luau_spike.cpp): the battery's hash must be the same on
+# every platform, and UCF's stick math in Luau must equal the C on every stick
+# value
+add_test(NAME luau-battery COMMAND tgg-melee --luau-battery
+    ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau --expect b3fca07413097c1e)
+add_test(NAME luau-ucf COMMAND tgg-melee --luau-ucf ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/ucf.luau)
 
 # tgg/net.h on this system's sockets
 add_executable(net-test host/tests/net.c host/net.c)
