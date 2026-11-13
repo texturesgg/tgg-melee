@@ -359,8 +359,11 @@ impl Project {
     ) -> Option<(DieId, Count)> {
         // SISLib's text tables: glyph images, widths and NUL-ended strings,
         // which `dat_symbols.txt` gives as pointers to bytes, and the text
-        // code reads to each string's end
-        if name.starts_with("SIS_") && name.ends_with("Data") {
+        // code reads to each string's end. The trophy text's are
+        // `SIS_ToyDataExp`, and in English `SIS_ToyData_E` and
+        // `SIS_ToyDataExp_E`.
+        let sis = name.strip_suffix("_E").unwrap_or(name);
+        if sis.starts_with("SIS_") && (sis.ends_with("Data") || sis.ends_with("DataExp")) {
             return Some((self.named_types["SisTable"], Count::One));
         }
         let entry = self.entry(name, file, at, address);

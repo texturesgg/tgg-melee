@@ -16,7 +16,7 @@ pub const FORMAT_VERSION: u32 = 2;
 /// What the conversion does with the types and symbols. Bump it when a
 /// change to the converter changes its output, so packs made before it are
 /// made again.
-pub const CONVERTER_VERSION: u32 = 1;
+pub const CONVERTER_VERSION: u32 = 2;
 
 const HEADER_SIZE: usize = 32;
 const ENTRY_SIZE: usize = 32;
