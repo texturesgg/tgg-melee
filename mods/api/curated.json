@@ -27,6 +27,15 @@
   "save": {
    "file": "tgg/save.h",
    "doc": "The save's settings and unlocks: the VS rules the rules screen starts from, the item switch, the Random Stage Switch list, and unlocking everything. These change what the menus offer, not a match being played. The save comes from the memory card at boot: change it from `save_loaded` ([events](events.md#save_loaded)), and set other default rules from `rules_defaults`."
+  },
+  "events": {
+   "file": "tgg/gen/events.h",
+   "public": "tgg/events.h",
+   "includes": [
+    "tgg/fighter.h",
+    "tgg/match.h"
+   ],
+   "doc": "Named points in the game where it calls into mods ([events](events.md)). A struct argument is passed to read, or to change where its fields say so; each subscriber sees the previous one's change."
   }
  },
  "constants": [
@@ -1669,6 +1678,97 @@
      "3"
     ]
    ]
+  },
+  {
+   "prefix": "TGG_SOURCE_",
+   "header": "events",
+   "doc": "What dealt damage: `tgg_damage`'s `source_kind`.",
+   "values": [
+    [
+     "NONE",
+     "0",
+     "Damage that isn't a hit."
+    ],
+    [
+     "FIGHTER",
+     "1",
+     "A fighter's hit: `source` says who."
+    ],
+    [
+     "ITEM",
+     "2",
+     "An item."
+    ],
+    [
+     "STAGE",
+     "3",
+     "The stage: a hazard."
+    ]
+   ]
+  },
+  {
+   "prefix": "TGG_CHECK_",
+   "header": "events",
+   "doc": "Which of the game's checks a fighter_check event is about: `tgg_check`'s `kind`. Each is a yes or no the game decides; a mod may overrule it by changing `pass`, whose meaning depends on the kind.",
+   "values": [
+    [
+     "SDI",
+     "0",
+     "In hitlag, a stick past the SDI magnitude moves the fighter if it moved within the SDI window. pass is the window test."
+    ],
+    [
+     "SHIELD_SDI",
+     "1",
+     "The same on a shield in hitlag, along the floor, from the x axis alone."
+    ],
+    [
+     "TUMBLE_FALL",
+     "2",
+     "In tumble, a sideways stick past the threshold ends it if it crossed within the window. pass is the window test."
+    ],
+    [
+     "SQUAT_RELEASE",
+     "3",
+     "In the crouch's release, the stick no longer held down enough: pass is the stick above the threshold."
+    ],
+    [
+     "PLATFORM_DROP",
+     "4",
+     "Shield held, a stick down drops through a platform: pass is the stick at or below the threshold."
+    ],
+    [
+     "OFFSCREEN_DAMAGE",
+     "5",
+     "Offscreen damage: the fighter counts as off screen this frame, so it takes offscreen damage when that's due. pass is the game's answer: the fighter shows in a magnifying bubble."
+    ],
+    [
+     "STADIUM_CLOSE_UP",
+     "6",
+     "Pokémon Stadium's big screen keeps its close-up of the fighter. pass is the game's answer: the close-up is still in the camera's view. Leaving it draws from the random numbers."
+    ]
+   ]
+  },
+  {
+   "prefix": "TGG_STAGE_",
+   "header": "events",
+   "doc": "What the stage select does with a stage: `tgg_stage_offered`'s `state`.",
+   "values": [
+    [
+     "ON",
+     "0",
+     "Shown, and the player can pick it: what the game does."
+    ],
+    [
+     "OFF",
+     "1",
+     "Shown dimmed, where the game puts it, and it can't be picked."
+    ],
+    [
+     "HIDDEN",
+     "2",
+     "Not shown."
+    ]
+   ]
   }
  ],
  "functions": [
@@ -1680,7 +1780,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The game mode now, a `TGG_MODE_*`."
+   "doc": "The game mode now, a `TGG_MODE_*`.",
+   "script": "both"
   },
   {
    "name": "tgg_pause_screen",
@@ -1690,7 +1791,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Nonzero while a match is on its pause screen."
+   "doc": "Nonzero while a match is on its pause screen.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_character",
@@ -1705,7 +1807,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The fighter's character as a content id (`\"melee/fox\"`). The follower of a pair has the pair's."
+   "doc": "The fighter's character as a content id (`\"melee/fox\"`). The follower of a pair has the pair's.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_action",
@@ -1720,7 +1823,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The action state, a `TGG_ACTION_*` (`tgg/action.h`)."
+   "doc": "The action state, a `TGG_ACTION_*` (`tgg/action.h`).",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_action_frame",
@@ -1735,7 +1839,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The frame of the action state's animation."
+   "doc": "The frame of the action state's animation.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_x",
@@ -1750,7 +1855,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The position, in stage units."
+   "doc": "The position, in stage units.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_y",
@@ -1765,7 +1871,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The position, in stage units."
+   "doc": "The position, in stage units.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_facing",
@@ -1780,7 +1887,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "1 facing right, -1 facing left."
+   "doc": "1 facing right, -1 facing left.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_grounded",
@@ -1795,7 +1903,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Nonzero on the ground, 0 in the air."
+   "doc": "Nonzero on the ground, 0 in the air.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_speed_x",
@@ -1810,7 +1919,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Its own speed in the air: what it moves by from its own actions."
+   "doc": "Its own speed in the air: what it moves by from its own actions.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_speed_y",
@@ -1825,7 +1935,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Its own vertical speed."
+   "doc": "Its own vertical speed.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_knockback_x",
@@ -1840,7 +1951,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The speed knockback gives it."
+   "doc": "The speed knockback gives it.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_knockback_y",
@@ -1855,7 +1967,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The speed knockback gives it."
+   "doc": "The speed knockback gives it.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_ground_speed",
@@ -1870,7 +1983,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Its speed along the ground."
+   "doc": "Its speed along the ground.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_percent",
@@ -1885,7 +1999,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Its damage percent."
+   "doc": "Its damage percent.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_stocks",
@@ -1900,7 +2015,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Stocks left."
+   "doc": "Stocks left.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_shield",
@@ -1915,7 +2031,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The shield's health."
+   "doc": "The shield's health.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_hitlag",
@@ -1930,7 +2047,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Frames of hitlag left."
+   "doc": "Frames of hitlag left.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_jumps_used",
@@ -1945,7 +2063,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Jumps used since it last touched the ground or a ledge, the first jump included."
+   "doc": "Jumps used since it last touched the ground or a ledge, the first jump included.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_jumps_max",
@@ -1960,7 +2079,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Jumps it has in all, the first included."
+   "doc": "Jumps it has in all, the first included.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_cancel_press_age",
@@ -1975,7 +2095,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Frames since L, R or Z was last pressed (up to 255), as the game counts them for L-canceling: a landing's lag is halved when it's below the window (`tgg_landing` in the fighter_land event)."
+   "doc": "Frames since L, R or Z was last pressed (up to 255), as the game counts them for L-canceling: a landing's lag is halved when it's below the window (`tgg_landing` in the fighter_land event).",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_intangible",
@@ -1990,7 +2111,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Frames left of the intangibility a ledge grab gives."
+   "doc": "Frames left of the intangibility a ledge grab gives.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_cpu",
@@ -2005,7 +2127,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Nonzero while a computer player controls it."
+   "doc": "Nonzero while a computer player controls it.",
+   "script": "both"
   },
   {
    "name": "tgg_fighter_out_of_play",
@@ -2020,7 +2143,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Nonzero while it's out of play: KO'd and not back yet, or still entering the stage."
+   "doc": "Nonzero while it's out of play: KO'd and not back yet, or still entering the stage.",
+   "script": "both"
   },
   {
    "name": "tgg_player_kind",
@@ -2035,7 +2159,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Who plays slot `port` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`)."
+   "doc": "Who plays slot `port` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`).",
+   "script": "both"
   },
   {
    "name": "tgg_player_team",
@@ -2050,7 +2175,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The player's team in a team match: 0 red, 1 blue, 2 green."
+   "doc": "The player's team in a team match: 0 red, 1 blue, 2 green.",
+   "script": "both"
   },
   {
    "name": "tgg_player_stocks",
@@ -2065,7 +2191,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The player's stocks left."
+   "doc": "The player's stocks left.",
+   "script": "both"
   },
   {
    "name": "tgg_player_hud_x",
@@ -2080,7 +2207,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "doc": "The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD."
+   "doc": "The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD.",
+   "script": "view"
   },
   {
    "name": "tgg_player_hud_y",
@@ -2095,7 +2223,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "doc": "The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no HUD."
+   "doc": "The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no HUD.",
+   "script": "view"
   },
   {
    "name": "tgg_mode_single_player",
@@ -2105,7 +2234,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes, Training and the special VS that are played alone."
+   "doc": "Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes, Training and the special VS that are played alone.",
+   "script": "both"
   },
   {
    "name": "tgg_stage",
@@ -2115,7 +2245,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The stage being played, as a content id (\"melee/battlefield\"), or NULL outside a match."
+   "doc": "The stage being played, as a content id (\"melee/battlefield\"), or NULL outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_stage_spawn_x",
@@ -2130,7 +2261,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Where the stage's own starting point `index` (0 to 3) is, across; 0 outside a match."
+   "doc": "Where the stage's own starting point `index` (0 to 3) is, across; 0 outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_stage_spawn_y",
@@ -2145,7 +2277,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Where the stage's own starting point `index` (0 to 3) is, up; 0 outside a match."
+   "doc": "Where the stage's own starting point `index` (0 to 3) is, up; 0 outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_stage_camera_left",
@@ -2155,7 +2288,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "The camera's bounds: how far left it goes, in stage units; 0 outside a match."
+   "doc": "The camera's bounds: how far left it goes, in stage units; 0 outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_stage_camera_right",
@@ -2165,7 +2299,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "How far right the camera goes, in stage units; 0 outside a match."
+   "doc": "How far right the camera goes, in stage units; 0 outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_stage_camera_top",
@@ -2175,7 +2310,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "How high the camera goes, in stage units; 0 outside a match."
+   "doc": "How high the camera goes, in stage units; 0 outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_stage_camera_bottom",
@@ -2185,7 +2321,8 @@
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "How low the camera goes, in stage units; 0 outside a match."
+   "doc": "How low the camera goes, in stage units; 0 outside a match.",
+   "script": "both"
   },
   {
    "name": "tgg_save_rule",
@@ -2200,7 +2337,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "doc": "A rule's value in the save, a `TGG_RULE_*`: `TGG_RULE_STOCKS` is the stock count, `TGG_RULE_DAMAGE_RATIO` tenths (10 is 1.0), `TGG_RULE_ITEM_FREQUENCY` -1 for items off and 0 to 4 from very low to very high. -1 for an unknown rule."
+   "doc": "A rule's value in the save, a `TGG_RULE_*`: `TGG_RULE_STOCKS` is the stock count, `TGG_RULE_DAMAGE_RATIO` tenths (10 is 1.0), `TGG_RULE_ITEM_FREQUENCY` -1 for items off and 0 to 4 from very low to very high. -1 for an unknown rule.",
+   "script": "view"
   },
   {
    "name": "tgg_save_set_rule",
@@ -2219,7 +2357,9 @@
    "access": "write",
    "phase": "present",
    "since": "0.9",
-   "doc": "Sets a rule in the save, as the rules screen would."
+   "doc": "Sets a rule in the save, as the rules screen would.",
+   "script": "view",
+   "gameplay": false
   },
   {
    "name": "tgg_save_rule_default",
@@ -2234,7 +2374,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "doc": "A rule's value in a new save: a save whose value is still this one most likely never had it changed."
+   "doc": "A rule's value in a new save: a save whose value is still this one most likely never had it changed.",
+   "script": "view"
   },
   {
    "name": "tgg_save_random_stage",
@@ -2249,7 +2390,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "doc": "Nonzero when the Random Stage Switch list has the stage on: random picks choose among those."
+   "doc": "Nonzero when the Random Stage Switch list has the stage on: random picks choose among those.",
+   "script": "view"
   },
   {
    "name": "tgg_save_set_random_stage",
@@ -2268,7 +2410,9 @@
    "access": "write",
    "phase": "present",
    "since": "0.9",
-   "doc": "Turns a stage on or off in the Random Stage Switch list."
+   "doc": "Turns a stage on or off in the Random Stage Switch list.",
+   "script": "view",
+   "gameplay": false
   },
   {
    "name": "tgg_save_random_stages_untouched",
@@ -2278,7 +2422,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "doc": "Nonzero while the Random Stage Switch list is a new save's, every stage on."
+   "doc": "Nonzero while the Random Stage Switch list is a new save's, every stage on.",
+   "script": "view"
   },
   {
    "name": "tgg_save_unlock_all",
@@ -2288,11 +2433,554 @@
    "access": "write",
    "phase": "present",
    "since": "0.9",
-   "doc": "Unlocks every character, stage, option and trophy, as the game's debug build does. Nonzero when the save had something still locked."
+   "doc": "Unlocks every character, stage, option and trophy, as the game's debug build does. Nonzero when the save had something still locked.",
+   "script": "view",
+   "gameplay": false
   }
  ],
  "sim_writes_elsewhere": [
   "tgg_snapshot_load",
   "tgg_rollback"
+ ],
+ "structs": {
+  "damage": {
+   "c": "tgg_damage",
+   "doc": "Damage being added to a fighter's percent, as the fighter_damage event passes it (to change) and the fighter_damaged event (to read).\nSee https://textures.gg/docs/mods/latest/events#fighter_damage",
+   "fields": [
+    {
+     "name": "amount",
+     "type": "float",
+     "doc": "The percent to add. In fighter_damage, set it to change the percent added; 0 cancels it. Knockback is not affected.",
+     "change": true
+    },
+    {
+     "name": "source",
+     "type": "fighter",
+     "doc": "The fighter whose hit dealt it, or TGG_NO_FIGHTER for damage from anything else (an item, a stage hazard) or that isn't a hit."
+    },
+    {
+     "name": "source_kind",
+     "type": "int",
+     "doc": "What dealt it: `TGG_SOURCE_FIGHTER` (then `source` says who), `TGG_SOURCE_ITEM`, `TGG_SOURCE_STAGE`, or `TGG_SOURCE_NONE` for damage that isn't a hit."
+    }
+   ]
+  },
+  "landing": {
+   "c": "tgg_landing",
+   "doc": "A landing during an aerial, about to get its landing lag, as the fighter_land event passes it (to read).\nSee https://textures.gg/docs/mods/latest/events#fighter_land",
+   "fields": [
+    {
+     "name": "action",
+     "type": "int",
+     "doc": "The aerial it lands from: `TGG_ACTION_ATTACK_AIR_N` to `_LW` (tgg/action.h), or a fighter's own (Peach's float attacks)."
+    },
+    {
+     "name": "lag_applies",
+     "type": "bool",
+     "doc": "Nonzero when the aerial's landing lag applies: 0 is an auto-cancel, with nothing to L-cancel."
+    },
+    {
+     "name": "press_age",
+     "type": "int",
+     "doc": "Frames since L, R or Z was last pressed."
+    },
+    {
+     "name": "window",
+     "type": "int",
+     "doc": "The L-cancel window: the landing lag is halved when press_age is below it (7 frames)."
+    }
+   ]
+  },
+  "spawn": {
+   "c": "tgg_spawn",
+   "doc": "Where a player starts the match, as the player_spawn event passes it (to change).\nSee https://textures.gg/docs/mods/latest/events#player_spawn",
+   "fields": [
+    {
+     "name": "port",
+     "type": "int",
+     "doc": "The player slot (0 is port 1)."
+    },
+    {
+     "name": "x",
+     "type": "float",
+     "doc": "Where the player appears, in stage units.",
+     "change": true
+    },
+    {
+     "name": "y",
+     "type": "float",
+     "doc": "Where the player appears, in stage units.",
+     "change": true
+    },
+    {
+     "name": "facing",
+     "type": "float",
+     "doc": "1 facing right, -1 facing left.",
+     "change": true
+    },
+    {
+     "name": "teams",
+     "type": "bool",
+     "doc": "Nonzero in a team match."
+    }
+   ]
+  },
+  "results": {
+   "c": "tgg_results",
+   "doc": "The results screen, about to open, as the results_enter event passes it.\nSee https://textures.gg/docs/mods/latest/events#results_enter",
+   "fields": [
+    {
+     "name": "skip",
+     "type": "bool",
+     "doc": "Set it to nonzero to skip the screen: the game goes on to what follows it, as when a player leaves it.",
+     "change": true
+    }
+   ]
+  },
+  "input": {
+   "c": "tgg_input",
+   "doc": "A fighter's control stick and C-stick this frame, as the game read them from the controller (or a computer player), each axis -1 to 1. In fighter_input, change the fields and the fighter acts on your values. UCF's cardinal snapping is done here.\nSee https://textures.gg/docs/mods/latest/events#fighter_input",
+   "fields": [
+    {
+     "name": "stick_x",
+     "type": "float",
+     "doc": "The control stick, -1 to 1 on each axis.",
+     "change": true
+    },
+    {
+     "name": "stick_y",
+     "type": "float",
+     "doc": "The control stick, -1 to 1 on each axis.",
+     "change": true
+    },
+    {
+     "name": "cstick_x",
+     "type": "float",
+     "doc": "The C-stick, -1 to 1 on each axis.",
+     "change": true
+    },
+    {
+     "name": "cstick_y",
+     "type": "float",
+     "doc": "The C-stick, -1 to 1 on each axis.",
+     "change": true
+    }
+   ]
+  },
+  "turn": {
+   "c": "tgg_turn",
+   "doc": "A tilt turn that hasn't turned yet, checked for a dashback, as the fighter_turn event passes it.\nSee https://textures.gg/docs/mods/latest/events#fighter_turn",
+   "fields": [
+    {
+     "name": "smash",
+     "type": "bool",
+     "doc": "Nonzero makes it a smash turn: the fighter turns now and dashes back if its stick still points the new way.",
+     "change": true
+    }
+   ]
+  },
+  "check": {
+   "c": "tgg_check",
+   "doc": "One of the game's checks, about to be decided, as the fighter_check event passes it.\nSee https://textures.gg/docs/mods/latest/events#fighter_check",
+   "fields": [
+    {
+     "name": "kind",
+     "type": "int",
+     "doc": "Which check this is, a `TGG_CHECK_*`."
+    },
+    {
+     "name": "pass",
+     "type": "bool",
+     "doc": "What the game decided; a subscriber may change it to overrule the game. Each subscriber sees the previous one's value.",
+     "change": true
+    }
+   ]
+  },
+  "advance": {
+   "c": "tgg_advance",
+   "doc": "The next logic frame, about to run, as the advance event passes it.\nSee https://textures.gg/docs/mods/latest/events#advance",
+   "fields": [
+    {
+     "name": "frame",
+     "type": "int",
+     "doc": "The frame about to run (tgg_frame(): -1 outside a match, or when rollback is off)."
+    },
+    {
+     "name": "hold",
+     "type": "bool",
+     "doc": "Set it to nonzero to hold the frame: it doesn't run now, the game draws the scene again, and advance comes again for the same frame on the next displayed frame.",
+     "change": true,
+     "gameplay": false
+    }
+   ]
+  },
+  "costume_file": {
+   "c": "tgg_costume_file",
+   "doc": "A fighter costume the game is about to load, as the costume_file event passes it.\nSee https://textures.gg/docs/mods/latest/events#costume_file",
+   "fields": [
+    {
+     "name": "character",
+     "type": "string",
+     "doc": "The character, as a content id (\"melee/fox\"; both Ice Climbers are \"melee/ice-climbers\"), and its costume index (0 is the default)."
+    },
+    {
+     "name": "costume",
+     "type": "int",
+     "doc": "The character, as a content id (\"melee/fox\"; both Ice Climbers are \"melee/ice-climbers\"), and its costume index (0 is the default)."
+    },
+    {
+     "name": "disc_file",
+     "type": "string",
+     "doc": "The disc's file for it: \"PlFxOr.dat\"."
+    },
+    {
+     "name": "file",
+     "type": "string",
+     "doc": "The file the game loads: disc_file, or another disc path a subscriber names (one tgg_files_add gave), which has to hold the same roots. Each subscriber sees the previous one's choice. The string must outlive the load.",
+     "change": true,
+     "gameplay": false
+    }
+   ]
+  },
+  "stage_offered": {
+   "c": "tgg_stage_offered",
+   "doc": "A stage the stage select would show, as the stage_offered event passes it.\nSee https://textures.gg/docs/mods/latest/events#stage_offered",
+   "fields": [
+    {
+     "name": "stage",
+     "type": "string",
+     "doc": "The stage, as a content id (\"melee/battlefield\")."
+    },
+    {
+     "name": "state",
+     "type": "int",
+     "doc": "`TGG_STAGE_ON`, `TGG_STAGE_OFF` or `TGG_STAGE_HIDDEN`. A subscriber may change it; each sees the previous one's.",
+     "change": true,
+     "gameplay": false
+    }
+   ]
+  }
+ },
+ "events": [
+  {
+   "name": "tick",
+   "phase": "sim",
+   "params": [],
+   "summary": "Each logic frame, before the game's objects run, in every scene.",
+   "doc": "Each logic frame, before the game's objects run, in every scene, menus included. Check tgg_in_match() if you only care about matches.",
+   "script": "sim"
+  },
+  {
+   "name": "tick_end",
+   "phase": "sim",
+   "params": [],
+   "summary": "Each logic frame, after the game's objects ran, in every scene.",
+   "doc": "Each logic frame, after the game's objects ran, in every scene: the pair of `tick`. A frame runs pad_read, tick, the game's objects, then tick_end. It runs while the match is on the game's own pause screen (the objects ran paused; gm_GetDbPauseFlag(1) is nonzero), and not while tgg_pause holds the simulation, when no logic frame runs at all. Synctest runs each frame from tick to tick_end twice, from the input pad_read left.",
+   "script": "sim"
+  },
+  {
+   "name": "frame",
+   "phase": "present",
+   "params": [],
+   "summary": "Once per displayed frame, before the next one starts.",
+   "doc": "Once per displayed frame, before the next one starts. It never runs during a re-run, so it's the place for logging, timing and anything that must happen once.",
+   "script": "view"
+  },
+  {
+   "name": "advance",
+   "phase": "present",
+   "params": [
+    [
+     "adv",
+     "struct:advance"
+    ]
+   ],
+   "summary": "Before each logic frame runs, in every scene, outside the simulation: the frame may be held, and earlier frames rolled back.",
+   "doc": "Before each logic frame runs, in every scene, once per frame and never during a re-run. Nothing a subscriber does here is part of the simulation. Set `adv->hold` to keep the frame from running until the next displayed frame; call tgg_rollback (tgg/rollback.h) to run earlier frames again first. Netplay reads the network here. With the game running behind, several logic frames run per displayed frame, each with its own advance.",
+   "script": "no"
+  },
+  {
+   "name": "quit",
+   "phase": "present",
+   "params": [],
+   "summary": "The game is about to exit.",
+   "doc": "The game is about to exit (the window closed, the replay check or TGG_EXIT_FRAME ended the run). The last chance to save or say goodbye; keep it short. Not called on a crash.",
+   "script": "view"
+  },
+  {
+   "name": "hud_draw",
+   "phase": "present",
+   "params": [],
+   "summary": "Each displayed frame, after the scene is drawn: draw over it with tgg/draw.h, in every scene.",
+   "doc": "Each displayed frame, after the scene is drawn and before it is shown, in every scene. The tgg/draw.h calls work here: rectangles, text in the game's font and the game's images, in the 640x480 screen. Subscribers draw in load order, so a later mod draws over an earlier one. Nothing drawn is part of the game's state.\nSee https://textures.gg/docs/mods/latest/drawing",
+   "script": "view"
+  },
+  {
+   "name": "css_panel_draw",
+   "phase": "present",
+   "params": [
+    [
+     "port",
+     "int"
+    ],
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "w",
+     "float"
+    ],
+    [
+     "h",
+     "float"
+    ]
+   ],
+   "summary": "Each displayed frame on a character select, after hud_draw: for each open player panel, its name strip to draw on.",
+   "doc": "Each displayed frame on a character select, after hud_draw, once for each open player panel (`port` 0 to 3): the strip at the bottom of the panel where a name tag shows, at (x, y), `w` by `h`, in the 640x480 screen. Draw there with tgg/draw.h: a player's name, their ping. Nothing drawn is part of the game's state.",
+   "script": "view"
+  },
+  {
+   "name": "state_loaded",
+   "phase": "present",
+   "params": [],
+   "summary": "A snapshot was loaded (tgg/snapshot.h): the simulation jumped.",
+   "doc": "A snapshot was loaded (tgg/snapshot.h), at the boundary before the next logic frame, which runs from it. For presentation code that counts or records things: a trainer's rate, a replay recorder, which should stop recording the match (its replay can't play back past a jump).",
+   "script": "view"
+  },
+  {
+   "name": "match_setup",
+   "phase": "sim",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "summary": "A match's setup starts, before the stage and the players draw from the RNG.",
+   "doc": "A match's setup starts (the matches match_start reports), before the stage and the players draw from the game's RNG: where a replay or netplay sets the seed the match starts from (tgg/game/). `match` is the setup the match is made from, to read: a mod chooses a match with tgg_boot_match. tgg_in_match() is still 0.",
+   "script": "sim"
+  },
+  {
+   "name": "match_start",
+   "phase": "sim",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "summary": "A match (any mode) is set up, before its first frame.",
+   "doc": "A match of any mode is set up, before its first frame. `match` is the match's setup (rules, stage, players). Reset your per-match state here.",
+   "script": "sim"
+  },
+  {
+   "name": "match_end",
+   "phase": "sim",
+   "params": [],
+   "summary": "A match scene is leaving, after GAME! or a quit.",
+   "doc": "A match scene is leaving, after GAME! or a quit. tgg_in_match() is still nonzero while it runs.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_spawn",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "summary": "A fighter appears: at the start of a match, and after each KO.",
+   "doc": "A fighter appears, at the start of a match and after each KO.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_input",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "input",
+     "struct:input"
+    ]
+   ],
+   "summary": "A fighter's input was read this frame and is about to be acted on: its sticks may be changed, and each subscriber sees the previous one's change. The fighter's state and input timers are already set.",
+   "doc": "A fighter's input was read this frame and is about to be acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous one's change. Its state and input timers are already set. This changes how the game plays, so every code mod counts for netplay.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_update",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "summary": "After a fighter's update each frame.",
+   "doc": "After a fighter's update each frame.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_turn",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "turn",
+     "struct:turn"
+    ]
+   ],
+   "summary": "A fighter in a tilt turn that hasn't turned yet checks its input: its facing is already the direction it is turning to, and the turn state and animation are as the game left them this frame.",
+   "doc": "A fighter in a tilt turn that hasn't turned yet checks its input. Its facing is already the direction it is turning to. Set `turn->smash` to nonzero to make it a smash turn.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_check",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "check",
+     "struct:check"
+    ]
+   ],
+   "summary": "The game is about to decide one of its checks (`TGG_CHECK_*`), at the point it does so: its earlier conditions have held, its fighter's input and timers are as the game sees them.",
+   "doc": "The game is about to decide one of its checks (`check->kind`), at the point it does so, after its other conditions held. Change `check->pass` to overrule it.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_damage",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "dmg",
+     "struct:damage"
+    ]
+   ],
+   "summary": "Before damage is added to a fighter's percent. Changing the amount changes the percent added; knockback still comes from the hit. Damage the game ignores (while the fighter can't take it) isn't reported.",
+   "doc": "Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent added, or set it to 0 to cancel it. Knockback still comes from the hit. Damage the fighter can't take isn't reported.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_damaged",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "dmg",
+     "const struct:damage"
+    ]
+   ],
+   "summary": "After that damage was added, with what was added.",
+   "doc": "After that damage was added, with what was added (read only).",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_land",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "land",
+     "const struct:landing"
+    ]
+   ],
+   "summary": "A fighter lands during an aerial, before the game picks its landing lag.",
+   "doc": "A fighter lands during an aerial, before the game picks the landing lag: whether it applies, the frames since the L-cancel press and the window (read only). Only landings during an aerial come.",
+   "script": "sim"
+  },
+  {
+   "name": "player_spawn",
+   "phase": "sim",
+   "params": [
+    [
+     "spawn",
+     "struct:spawn"
+    ]
+   ],
+   "summary": "A player's starting point for the match is set, as the match is set up: it may be moved.",
+   "doc": "As a multiplayer match is set up, each player's starting point is set; change `spawn` to move it, or turn the player.",
+   "script": "sim"
+  },
+  {
+   "name": "results_enter",
+   "phase": "sim",
+   "params": [
+    [
+     "results",
+     "struct:results"
+    ]
+   ],
+   "summary": "The results screen is about to open after a match: it may be skipped.",
+   "doc": "The results screen after a match is about to open; set `results->skip` to go on without it.",
+   "script": "sim"
+  },
+  {
+   "name": "save_loaded",
+   "phase": "present",
+   "params": [],
+   "summary": "The save is ready: loaded from the memory card, or made new.",
+   "doc": "The save's main block is ready, loaded from the memory card or made new: change it with tgg/save.h. It can come more than once at boot.",
+   "script": "view"
+  },
+  {
+   "name": "rules_defaults",
+   "phase": "present",
+   "params": [],
+   "summary": "The game set the rules to its defaults, at boot before the save loads.",
+   "doc": "The game set the rules to its defaults, at boot before the save loads: set other defaults with tgg_save_set_rule.",
+   "script": "view"
+  },
+  {
+   "name": "costume_file",
+   "phase": "present",
+   "params": [
+    [
+     "costume",
+     "struct:costume_file"
+    ]
+   ],
+   "summary": "A fighter costume is about to load from the disc: another file may be named in its place.",
+   "doc": "A fighter costume is about to load, before a match or when a fighter is picked. Name another file in `costume->file` to load it instead, such as a skin added with tgg_files_add. While rollback is on (netplay) the game only takes a file that changes nothing but looks (tgg_file_looks_only); for any other it loads the disc's and logs why, so a skin never changes who a player can play. The game keeps a loaded costume until the scene changes.",
+   "script": "no"
+  },
+  {
+   "name": "stage_offered",
+   "phase": "present",
+   "params": [
+    [
+     "stage",
+     "struct:stage_offered"
+    ]
+   ],
+   "summary": "The stage select opens: each stage is offered, and may be refused.",
+   "doc": "The stage select opens (VS and the other multiplayer modes), and asks about each stage it would show. A subscriber may turn a stage off (shown dimmed in its place, and it can't be picked) or hide it. Stages the player hasn't unlocked aren't asked about. Random picks follow the game's Random Stage Switch, not this.",
+   "script": "view"
+  }
  ]
 }

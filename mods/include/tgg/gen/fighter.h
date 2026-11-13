@@ -8,7 +8,8 @@ extern "C" {
 #endif
 
 /**
- * The fighter's character as a content id (`"melee/fox"`). The follower of a pair has the pair's.
+ * The fighter's character as a content id (`"melee/fox"`). The follower of a
+ * pair has the pair's.
  * (read, sim, since 0.9)
  */
 const char* tgg_fighter_character(tgg_fighter fighter);
@@ -104,7 +105,8 @@ float tgg_fighter_shield(tgg_fighter fighter);
 float tgg_fighter_hitlag(tgg_fighter fighter);
 
 /**
- * Jumps used since it last touched the ground or a ledge, the first jump included.
+ * Jumps used since it last touched the ground or a ledge, the first jump
+ * included.
  * (read, sim, since 0.9)
  */
 int tgg_fighter_jumps_used(tgg_fighter fighter);
@@ -116,7 +118,9 @@ int tgg_fighter_jumps_used(tgg_fighter fighter);
 int tgg_fighter_jumps_max(tgg_fighter fighter);
 
 /**
- * Frames since L, R or Z was last pressed (up to 255), as the game counts them for L-canceling: a landing's lag is halved when it's below the window (`tgg_landing` in the fighter_land event).
+ * Frames since L, R or Z was last pressed (up to 255), as the game counts them
+ * for L-canceling: a landing's lag is halved when it's below the window
+ * (`tgg_landing` in the fighter_land event).
  * (read, sim, since 0.9)
  */
 int tgg_fighter_cancel_press_age(tgg_fighter fighter);
@@ -134,7 +138,8 @@ int tgg_fighter_intangible(tgg_fighter fighter);
 int tgg_fighter_cpu(tgg_fighter fighter);
 
 /**
- * Nonzero while it's out of play: KO'd and not back yet, or still entering the stage.
+ * Nonzero while it's out of play: KO'd and not back yet, or still entering the
+ * stage.
  * (read, sim, since 0.9)
  */
 int tgg_fighter_out_of_play(tgg_fighter fighter);

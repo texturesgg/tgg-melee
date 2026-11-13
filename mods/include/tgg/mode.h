@@ -67,7 +67,8 @@ int tgg_mode(void);
 int tgg_pause_screen(void);
 
 /**
- * Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes, Training and the special VS that are played alone.
+ * Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes,
+ * Training and the special VS that are played alone.
  * (read, sim, since 0.9)
  */
 int tgg_mode_single_player(void);
