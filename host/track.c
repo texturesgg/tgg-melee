@@ -340,8 +340,12 @@ HostTrackSave* host_track_save_new(void)
     return s;
 }
 
+void host_luau_flush(void);
+void host_luau_restored(void);
+
 void host_track_save(HostTrackSave* s)
 {
+    host_luau_flush(); /* luau spike: the script's state into its block first */
     lock();
     for (int i = 0; i < tk.n_dirty; i++) {
         host_pages_protect((void*) tk.dirty[i], PAGE, false);
@@ -416,6 +420,7 @@ void host_track_restore(const HostTrackSave* s)
         at += tk.pieces[i].len;
     }
     unlock();
+    host_luau_restored(); /* luau spike: the script's state from its block */
 }
 
 void host_track_forget(const HostTrackSave* s)

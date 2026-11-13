@@ -133,6 +133,7 @@ typedef unsigned lua_Unsigned;
 LUA_API lua_State* lua_newstate(lua_Alloc allocator, void* ud);
 // tgg: a sim state: no address-ordered table keys, no addresses in text, no weak tables
 LUA_API void lua_tggsetdeterministic(lua_State* L, int on);
+LUA_API void lua_tggresettable(lua_State* L, int idx); // tgg
 LUA_API void lua_close(lua_State* L);
 LUA_API lua_State* lua_newthread(lua_State* L);
 LUA_API lua_State* lua_mainthread(lua_State* L);

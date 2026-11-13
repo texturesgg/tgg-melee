@@ -171,7 +171,7 @@ static bool g_on;
 static bool g_stats;
 
 /* Stats */
-static Stat g_frame, g_frame_resim, g_save, g_restore_same, g_restore_rebuilt, g_checksum;
+static Stat g_frame, g_frame_resim, g_save, g_restore_rebuilt, g_checksum, g_canon;
 static uint64_t g_frame_ns, g_frame_sp, g_worst_frame_sp;
 static bool g_frame_open;
 
@@ -241,6 +241,14 @@ static lua_State* load_script(lua_State* L, const char* path, const std::string&
     char* bytecode = luau_compile(source.data(), source.size(), &opts, &size);
     if (bytecode_hash != nullptr) {
         *bytecode_hash = fnv(0xcbf29ce484222325ull, bytecode, size);
+        const char* dump = getenv("TGG_LUAU_DUMP");
+        if (dump != nullptr) {
+            FILE* f = fopen((std::string(dump) + ".bc").c_str(), "wb");
+            if (f != nullptr) {
+                fwrite(bytecode, 1, size, f);
+                fclose(f);
+            }
+        }
     }
     luaL_sandbox(L);
     lua_State* T = lua_newthread(L);
@@ -564,29 +572,34 @@ void host_luau_flush(void)
 
 static uint8_t g_scratch[BLOCK_MAX];
 
+/* state from the block: always rebuilt, into the same top table (the script
+ * holds it) emptied to a new table's sizes, so its layout, and the order pairs
+ * walks it in, depends only on the bytes */
+static void rebuild(void)
+{
+    lua_State* L = g_sim.L;
+    lua_getref(L, g_sim.state_ref);
+    const int idx = lua_gettop(L);
+    lua_tggresettable(L, idx);
+    Reader r = { g_block + BLOCK_HEAD, 0, block_len() };
+    r.at = 1; /* the top table's '{' */
+    read_table_into(L, idx, &r);
+    lua_pop(L, 1);
+}
+
 void host_luau_restored(void)
 {
-    if (!g_on) {
+    /* TGG_LUAU_SKIP_RESTORE=1: a negative control, the script's state is
+     * never rolled back, so the rollback test must find it */
+    static const bool skip = getenv("TGG_LUAU_SKIP_RESTORE") != nullptr;
+    if (!g_on || skip) {
         return;
     }
     const Clock::time_point t = Clock::now();
     g_sim.faulted = g_block[8] != 0;
-    const uint32_t len = block_len();
-    const char* error = nullptr;
-    const size_t live = g_sim.faulted ? 0 : serialize(g_scratch, sizeof g_scratch, &error);
-    if (g_sim.faulted || (live == len && memcmp(g_scratch, g_block + BLOCK_HEAD, len) == 0)) {
-        g_restore_same.add(ns_since(t));
-        return;
+    if (!g_sim.faulted) {
+        rebuild();
     }
-    /* Rebuilt in place: the script holds the table itself */
-    lua_State* L = g_sim.L;
-    lua_getref(L, g_sim.state_ref);
-    const int idx = lua_gettop(L);
-    lua_cleartable(L, idx);
-    Reader r = { g_block + BLOCK_HEAD, 0, len };
-    r.at = 1; /* the top table's '{' */
-    read_table_into(L, idx, &r);
-    lua_pop(L, 1);
     g_restore_rebuilt.add(ns_since(t));
 }
 
@@ -746,6 +759,17 @@ static void on_tick(void)
     if (g_sim.faulted) {
         return;
     }
+    /* Every frame starts from state as its bytes would rebuild it: a table's
+     * layout, and the order pairs walks it in, depends on its history, and a
+     * restore can't give it back that history. So the frame a rollback re-runs
+     * and the frame as first played start from the same tables, with
+     * rollback on or off */
+    const Clock::time_point c = Clock::now();
+    flush_block();
+    if (!g_sim.faulted) {
+        rebuild();
+    }
+    g_canon.add(ns_since(c));
     const Clock::time_point t = Clock::now();
     for (int ref : g_sim.on[EV_TICK]) {
         if (!call(ref, 0, "tick")) {
@@ -864,8 +888,8 @@ void host_luau_stats(void)
     g_frame_resim.print("re-run frame");
     g_save.print("save (write state)");
     g_checksum.print("checksum (write)");
-    g_restore_same.print("restore, unchanged");
-    g_restore_rebuilt.print("restore, rebuilt");
+    g_restore_rebuilt.print("restore (rebuild)");
+    g_canon.print("frame start (write+rebuild)");
     fflush(stdout);
 }
 
@@ -926,11 +950,60 @@ void host_luau_init(void)
 /* ---- The battery: one hash of everything a script can see --------------------- */
 
 static uint64_t g_values = 0xcbf29ce484222325ull, g_emits;
+/* TGG_LUAU_DUMP=<file>: every emitted value as a line (the battery's source
+ * line, then the value), and the bytecode in <file>.bc, to find where two
+ * platforms part */
+static FILE* g_dump;
+
+static void dump_value(lua_State* L, int i, int line)
+{
+    switch (lua_type(L, i)) {
+    case LUA_TNUMBER: {
+        double d = lua_tonumber(L, i);
+        uint64_t bits;
+        memcpy(&bits, &d, 8);
+        fprintf(g_dump, "%d n %016llx %.17g\n", line, (unsigned long long) (d != d ? 0x7ff8000000000000ull : bits), d);
+        break;
+    }
+    case LUA_TSTRING: {
+        size_t len;
+        const char* s = lua_tolstring(L, i, &len);
+        fprintf(g_dump, "%d s ", line);
+        for (size_t k = 0; k < len; k++) {
+            const unsigned char c = (unsigned char) s[k];
+            if (c >= 33 && c < 127 && c != '\\') {
+                fputc(c, g_dump);
+            } else {
+                fprintf(g_dump, "\\x%02x", c);
+            }
+        }
+        fputc('\n', g_dump);
+        break;
+    }
+    case LUA_TBOOLEAN:
+        fprintf(g_dump, "%d b %d\n", line, lua_toboolean(L, i));
+        break;
+    default:
+        fprintf(g_dump, "%d %s\n", line, lua_typename(L, lua_type(L, i)));
+        break;
+    }
+}
 
 static int battery_emit(lua_State* L)
 {
     const int n = lua_gettop(L);
+    int line = 0;
+    if (g_dump != nullptr) {
+        lua_Debug ar = {};
+        /* emit is called from the battery, or from its try() */
+        if (lua_getinfo(L, 1, "l", &ar)) {
+            line = ar.currentline;
+        }
+    }
     for (int i = 1; i <= n; i++) {
+        if (g_dump != nullptr) {
+            dump_value(L, i, line);
+        }
         const int type = lua_type(L, i);
         g_values = fnv(g_values, &type, 1);
         switch (type) {
@@ -992,6 +1065,10 @@ static int run_battery(const char* path, const char* expect)
     const char* rounds = getenv("TGG_LUAU_ARG");
     lua_pushstring(L, rounds != nullptr ? rounds : "");
     lua_setglobal(L, "ARG");
+    const char* dump = getenv("TGG_LUAU_DUMP");
+    if (dump != nullptr) {
+        g_dump = fopen(dump, "wb");
+    }
     uint64_t bytecode_hash = 0;
     const Clock::time_point t = Clock::now();
     lua_State* T = load_script(L, path, source, &bytecode_hash);
@@ -1003,6 +1080,10 @@ static int run_battery(const char* path, const char* expect)
         return 2;
     }
     const uint64_t ns = ns_since(t);
+    if (g_dump != nullptr) {
+        fclose(g_dump);
+        g_dump = nullptr;
+    }
     /* Everything the port counts must match too: the budget is safepoints and the cap is bytes */
     const uint64_t counts[4] = { g_sim.safepoints, g_sim.mem.now, g_sim.mem.peak, g_sim.mem.allocs };
     const uint64_t total = fnv(fnv(g_values, &bytecode_hash, 8), counts, sizeof counts);

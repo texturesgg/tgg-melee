@@ -74,6 +74,12 @@ jobs:
         run: nix develop --command scripts/release.sh --types types/types.bin
 
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luau-dump-linux
+          path: build-release*/luau-dump.txt*
+
+      - uses: actions/upload-artifact@v4
         with:
           name: sdk-x86_64-linux
           path: dist/tgg-melee-sdk-*.tar.gz
@@ -128,6 +134,12 @@ jobs:
         run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
 
       - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luau-dump-windows
+          path: build-release*/luau-dump.txt*
+
+      - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'
         with:
           name: sdk-x86_64-windows
@@ -155,6 +167,12 @@ jobs:
 
       - name: Build and test
         run: nix develop --command scripts/release.sh --target macos --types types/types.bin
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luau-dump-macos-arm64
+          path: build-release*/luau-dump.txt*
 
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'push'

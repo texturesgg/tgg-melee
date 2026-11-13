@@ -2282,6 +2282,17 @@ void lua_userdatadirectfield_setnil(void* result)
     setnilvalue(slot);
 }
 
+// tgg: emptied to a fresh table's sizes, so what's put in next lays out as in a new table
+void lua_tggresettable(lua_State* L, int idx)
+{
+    StkId t = index2addr(L, idx);
+    api_check(L, ttistable(t));
+    LuaTable* tt = hvalue(t);
+    luaH_clear(tt);
+    luaH_resizearray(L, tt, 0);
+    luaH_resizehash(L, tt, 0);
+}
+
 // tgg
 void lua_tggsetdeterministic(lua_State* L, int on)
 {

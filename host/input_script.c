@@ -34,6 +34,8 @@
 
 #include "host.h"
 
+void host_luau_stats(void);
+
 #define MAX_STEPS 4096
 
 static struct {
@@ -207,6 +209,7 @@ void host_run_controls_frame(unsigned frame)
         host_synctest_report();
         host_rollback_report();
         fprintf(stderr, "exit at frame %u\n", frame);
+        host_luau_stats(); /* the Luau spike's */
         fflush(stderr);
         host_quit();
         fflush(stderr);
