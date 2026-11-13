@@ -48,7 +48,9 @@
  * with the frame's first run. It turns rollback on for n + 1 frames. With
  * ",guess" (TGG_ROLLBACK_TEST=7,guess) a frame's first run plays each port's
  * input of the frame before instead, as netplay guesses, and only the re-runs
- * play the real input: the replay check then shows the corrections are whole.
+ * play the real input: each re-run is compared with the frame's first re-run,
+ * and the replay check shows the corrections are whole. The report says how
+ * many re-runs were compared, so a run that compared none can't pass.
  * With ",hold" every seventh frame is held for a displayed frame first, as
  * netplay holds one; with ",sparse" only every fifth frame rolls back, so
  * frames run once and frames run again mix, as on two machines.
@@ -130,7 +132,7 @@ static struct {
     unsigned io_frames[HOST_IO_KINDS], io_boundaries[HOST_IO_KINDS];
     unsigned aram_undone;
     /* Statistics */
-    unsigned rollbacks, reruns, max_depth, mismatches, display_waits;
+    unsigned rollbacks, reruns, max_depth, mismatches, compared, display_waits;
     unsigned saves;
     uint64_t save_ns, restore_ns, rerun_ns;
     size_t state_bytes;
@@ -472,11 +474,17 @@ static void run(void (*frame_fn)(void), int frame)
 
 static void compare_test(int frame)
 {
-    const Sum* first = &rb.first[(unsigned) frame % SUMS];
+    Sum* first = &rb.first[(unsigned) frame % SUMS];
     const Sum* again = &rb.sums[(unsigned) frame % SUMS];
     if (first->frame != frame) {
+        /* Guessing: the first run played other input, so the first re-run,
+         * with the real input, is what the later ones must match */
+        if (rb.guess) {
+            *first = *again;
+        }
         return;
     }
+    rb.compared++;
     for (int i = 0; i < HOST_SUM_PARTS; i++) {
         if (first->part[i] != again->part[i]) {
             if (rb.mismatches < 20) {
@@ -528,7 +536,7 @@ static int roll_back(int from, void (*frame_fn)(void), void (*draw_fn)(void), in
         draw_fn();
         live_load(&live);
         rb.reruns++;
-        if (rb.test != 0 && !rb.guess) {
+        if (rb.test != 0) {
             compare_test(f);
         }
         if (leaving()) {
@@ -693,6 +701,9 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     host_hold_alarms(false);
     if (rb.test != 0) {
         rb.first[(unsigned) frame % SUMS] = rb.sums[(unsigned) frame % SUMS];
+        if (rb.guess) {
+            rb.first[(unsigned) frame % SUMS].frame = -1;
+        }
     }
     rb.frame = frame + 1;
     /* The match is over: the scene doesn't leave it before the mod has
@@ -808,8 +819,8 @@ void host_rollback_report(void)
             b[HOST_IO_ARAM], b[HOST_IO_DISC], b[HOST_IO_CARD], b[HOST_IO_ALARM_SET],
             b[HOST_IO_ALARM_FIRE], b[HOST_IO_ALARM_PERIODIC]);
     if (rb.test != 0) {
-        fprintf(stderr, "rollback test: %u frames re-run, %u mismatched\n", rb.reruns,
-                rb.mismatches);
+        fprintf(stderr, "rollback test: %u frames re-run, %u mismatched, %u compared\n",
+                rb.reruns, rb.mismatches, rb.compared);
     }
 }
 

@@ -127,8 +127,12 @@ for name in synctest-ics-stadium rollback-kirby-link-ys; do
   rc=$(cat "$OUT/$name.rc" 2>/dev/null)
   last=$(grep -aoE '[0-9]+ frames re-run, [0-9]+ mismatched' "$OUT/$name.log" | tail -1)
   echo "$name exit ${rc:-?}: ${last:-FAILED: no frames re-run line}"
+  # The rollback test also says how many re-runs it compared: none compared proves nothing
+  compared=$(grep -aoE '^rollback test: .* [0-9]+ compared$' "$OUT/$name.log" | tail -1 | grep -oE '[0-9]+ compared$')
+  [ "$name" = rollback-kirby-link-ys ] && echo "  ${compared:-no compared count}"
   # It ran to the end, re-ran frames, and none mismatched; a pass keeps only its log
-  if [ "$rc" = 0 ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last"; then
+  if [ "$rc" = 0 ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last" &&
+    { [ "$name" != rollback-kirby-link-ys ] || grep -qE '^[1-9][0-9]* compared$' <<< "$compared"; }; then
     rm -rf "$OUT/$name" "$OUT/$name.rc"
   else
     fail
