@@ -1391,8 +1391,20 @@ void fn_80162068(MatchEnd* match_end)
             continue;
         }
 #ifdef TARGET_PC
+        /* An added character's records, and KOs involving one, are kept
+         * beside the card (host/saves.c) */
         if (CH_ADDED(pdata_i->ckind)) {
-            continue; /* an added character keeps no records on the card */
+            struct GmStats* stats = host_saves_stats(pdata_i->ckind);
+            for (j = 0; j < PAD_MAX_CONTROLLERS; j++) {
+                pdata_j = &match_end->player_standings[j];
+                if (i != j && pdata_j->pkind != Gm_PKind_NA) {
+                    host_saves_kos(pdata_i->ckind, pdata_j->ckind, pdata_i->kills[j]);
+                }
+            }
+            if (stats != NULL) {
+                fn_80161C90(match_end, i, stats);
+            }
+            continue;
         }
 #endif
         fd = GetPersistentFighterData(gm_CKindToSelKind(pdata_i->ckind));
@@ -1403,6 +1415,7 @@ void fn_80162068(MatchEnd* match_end)
             }
 #ifdef TARGET_PC
             if (CH_ADDED(pdata_j->ckind)) {
+                host_saves_kos(pdata_i->ckind, pdata_j->ckind, pdata_i->kills[j]);
                 continue;
             }
 #endif
@@ -1455,7 +1468,9 @@ void fn_80162170(MatchEnd* arg0)
                 }
             }
 #ifdef TARGET_PC
-            if (!CH_ADDED(p->ckind))
+            if (CH_ADDED(p->ckind)) {
+                host_saves_play_time(p->x4, p->ckind, arg0->frame_count / 60);
+            } else
 #endif
             {
                 u32 sum =
@@ -2568,6 +2583,11 @@ bool gm_IsCKindUnlocked(u8 ckind)
     u8 selkind = ckind_to_selkind_map[ckind];
     u8 unlock_bit = gm_SelKindToUnlockIndex(selkind);
 
+#ifdef TARGET_PC
+    if (CH_ADDED(ckind)) {
+        return true; /* a character a mod adds is always unlocked */
+    }
+#endif
     if (unlock_bit == NUM_UNLOCKABLE_CHARACTERS ||
         (*unlocked_chars_bitmask & (1LL << unlock_bit)))
     {

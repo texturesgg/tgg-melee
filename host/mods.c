@@ -937,6 +937,7 @@ void host_mods_load(const TggConvert* ctx)
     tgg_mods_init();
     added.open = false;
     host_costumes_build();
+    host_saves_build();
 }
 
 int host_stage_offered(int stkind)

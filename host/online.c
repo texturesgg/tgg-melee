@@ -19,7 +19,10 @@
  * The games tell each other these through the provider's post: one letter,
  * then its values.
  *   'v'                                     the host: to VS mode's character select
- *   'p' ckind color team ready              a game's pick on its door
+ *   'p' ckind color team ready [costume]    a game's pick on its door; an
+ *                                           added costume's content id after
+ *                                           (color is its like): a game that
+ *                                           has it shows it, else the like
  */
 #include <dolphin/pad.h>
 #include <melee/gm/gm_1A3F.h>
@@ -157,9 +160,15 @@ void host_online_post_pick(const host_online_pick* pick)
     if (memcmp(pick, &on.posted, sizeof *pick) == 0) {
         return;
     }
-    const uint8_t msg[5] = { 'p', (uint8_t) pick->ckind, (uint8_t) pick->color,
-                             (uint8_t) pick->team, (uint8_t) pick->ready };
-    if (post(msg, (int) sizeof msg) == 0) {
+    uint8_t msg[5 + sizeof pick->costume];
+    msg[0] = 'p';
+    msg[1] = (uint8_t) pick->ckind;
+    msg[2] = (uint8_t) pick->color;
+    msg[3] = (uint8_t) pick->team;
+    msg[4] = (uint8_t) pick->ready;
+    const size_t id = strnlen(pick->costume, sizeof pick->costume - 1);
+    memcpy(msg + 5, pick->costume, id);
+    if (post(msg, (int) (5 + id)) == 0) {
         on.posted = *pick;
     }
 }
@@ -254,13 +263,16 @@ void tgg_session_posted(int from, const void* data, int len)
         const int stage = m[1] << 8 | m[2];
         on.choice = stage == 0xFFFF ? -1 : stage;
         on.have_choice = 1;
-    } else if (m[0] == 'p' && len == 5) {
+    } else if (m[0] == 'p' && len >= 5) {
         host_online_pick* p = &on.picks[from];
         p->known = 1;
         p->ckind = m[1];
         p->color = m[2];
         p->team = m[3];
         p->ready = m[4];
+        const int id = len - 5 < (int) sizeof p->costume - 1 ? len - 5 : (int) sizeof p->costume - 1;
+        memcpy(p->costume, m + 5, (size_t) id);
+        p->costume[id] = '\0';
     }
 }
 

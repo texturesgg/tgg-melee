@@ -102,6 +102,16 @@ Zelda has its own `fp->kind` and plays as Zelda, so `fp->kind == Ft_Kind_Zelda` 
 it. The build warns on that line and names the fix. `fp->kind` is still the fighter's own
 number: keep it to store, and to index the game's per-fighter tables.
 
+A match only holds numbers: each player's character kind and costume. The numbers of
+fighters mods add depend on which mods load, so anything that outlives the run (a
+replay's metadata, a file, a message to another game) keeps the content id too, from
+`tgg/content.h`: `tgg_fighter_id(ckind)` is `"melee/mario"` or
+`"tgg.heavy-mario/heavy-mario"`, and `tgg_fighter_kind(id)` turns it back into this game's
+number, or -1 if it doesn't have that fighter. `tgg_costume_id(player)` is the added
+costume a player picked, `tgg_costume_pick(player, id)` puts a player on one for the next
+match, and two games with the same `tgg_content_hash()` number the same fighters the same
+way.
+
 ## Netplay
 
 Every mod with code counts toward the mod-set id, which players compare before they play

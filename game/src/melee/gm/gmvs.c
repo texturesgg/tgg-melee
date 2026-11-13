@@ -2143,6 +2143,13 @@ void gm_Scene_Vs_OnExit(void* user_data)
         {
             for (i = 0; i < 6; i++) {
                 if (Player_GetPlayerSlotType(i) == Gm_PKind_Human) {
+#ifdef TARGET_PC
+                    /* An added character's is kept beside the card */
+                    if (CH_ADDED(Player_GetPlayerCharacter(i))) {
+                        host_saves_played(Player_GetPlayerCharacter(i));
+                        continue;
+                    }
+#endif
                     gmMainLib_8015D00C(
                         gm_CKindToSelKind(Player_GetPlayerCharacter(i)));
                 }

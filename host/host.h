@@ -264,6 +264,7 @@ int host_session_match_seed(uint32_t* seed);
 /* online.c: playing online through the game's own menus */
 typedef struct host_online_pick {
     int known, ckind, color, team, ready;
+    char costume[88]; /* an added costume's content id, "" for the character's own */
 } host_online_pick;
 int host_online(void);
 int host_online_me(void);
@@ -574,6 +575,10 @@ void host_costumes_add_manifests(void);
 int host_costume_add(int mod, const char* id, const char* fighter, const char* file, int like,
                      const char* portrait, const char* stock_icon);
 void host_costumes_build(void);
+/* saves.c: added fighters' records (content-saves.json), read once mods have
+ * started and written when the game writes the card */
+void host_saves_build(void);
+void host_saves_write(void);
 /* The character select: how many added costumes a character has; a player's
  * pick of its `index`th (or none, for -1), which gives the like costume (or -1);
  * the index a player picked, if it's on this character and like costume, or -1;
@@ -581,6 +586,9 @@ void host_costumes_build(void);
 int host_costume_count(int ckind);
 int host_costume_pick(int player, int ckind, int index);
 int host_costume_picked(int player, int ckind, int like);
+/* The index among a character's added costumes of the one with content id
+ * `id`, or -1 (another game's pick, online) */
+int host_costume_index(int ckind, const char* id);
 void host_costume_clear(void);
 /* The game: the costume list slot a player's fighter loads (its pick's, else
  * `costume`); the slots past a fighter's own; the like costume of a slot; an

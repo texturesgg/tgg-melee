@@ -106,6 +106,10 @@ Costumes from code come after every manifest's, in the order they're added. A co
 checked against its `like` costume; one that changes more than looks loads as the `like`
 costume while rollback is on.
 
+Online, the other games show a player's added costume if they have it, and the `like`
+costume if not. A replay names each player's added costume in its metadata, and plays back
+with the `like` costume on a game without it.
+
 To find out from outside the game whether a costume only changes looks, run
 `tgg-melee --check-costume PlFxOr.dat skin.dat <disc image>`. It prints `looks only`,
 `counts: <what differs>` or `not a costume`.

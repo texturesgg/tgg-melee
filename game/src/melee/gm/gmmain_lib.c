@@ -4,7 +4,9 @@
 
 #include <placeholder.h>
 #ifdef TARGET_PC
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #endif
 
 #include "forward.h"
@@ -170,9 +172,31 @@ GetPersistentFighterDataBase(struct GmCardData* data)
     return data->save_data.x1F2C;
 }
 
+#ifdef TARGET_PC
+/* The card holds the game's own characters only: a record past them is
+ * refused, loudly, instead of written (added characters' are kept beside the
+ * card, host/saves.c) */
+static bool card_refuses(int selkind)
+{
+    if (selkind >= 0 && selkind < SELKIND_COUNT) {
+        return false;
+    }
+    fprintf(stderr, "card: a write to character record %d, past the card's %d, refused\n", selkind,
+            SELKIND_COUNT);
+    return true;
+}
+#endif
+
 struct FighterData* GetPersistentFighterData(SelectableCharacterKind selkind)
 {
     struct FighterData* base = gmMainLib_GetCardData()->save_data.x1F2C;
+#ifdef TARGET_PC
+    if (card_refuses(selkind)) {
+        static struct FighterData scratch;
+        memset(&scratch, 0, sizeof scratch);
+        return &scratch;
+    }
+#endif
     return &base[selkind];
 }
 
@@ -379,6 +403,11 @@ s32 gmMainLib_8015CFCC(u8 arg0)
 
 void gmMainLib_8015D00C(u8 arg0)
 {
+#ifdef TARGET_PC
+    if (card_refuses(arg0)) {
+        return;
+    }
+#endif
     GetPersistentFighterDataBase(gmMainLib_GetCardData())[arg0].x7A.x0.b0 =
         true;
     gmMainLib_8015ED98()->xC |= selkind_mask(arg0);
@@ -411,6 +440,11 @@ s32 gmMainLib_8015D0F4(u8 arg0)
 
 void gmMainLib_8015D134(u8 arg0)
 {
+#ifdef TARGET_PC
+    if (card_refuses(arg0)) {
+        return;
+    }
+#endif
     GetPersistentFighterDataBase(gmMainLib_GetCardData())[arg0].x7C.b4 = true;
     gmMainLib_8015ED98()->x10 |= selkind_mask(arg0);
 }
@@ -447,6 +481,11 @@ s32 gmMainLib_8015D21C(u8 arg0)
 
 void gmMainLib_8015D25C(u8 arg0)
 {
+#ifdef TARGET_PC
+    if (card_refuses(arg0)) {
+        return;
+    }
+#endif
     GetPersistentFighterDataBase(gmMainLib_GetCardData())[arg0].x7C.b5 = true;
     gmMainLib_8015ED98()->x14 |= selkind_mask(arg0);
 }
@@ -483,6 +522,11 @@ s32 gmMainLib_8015D344(u8 arg0)
 
 void gmMainLib_8015D384(u8 arg0)
 {
+#ifdef TARGET_PC
+    if (card_refuses(arg0)) {
+        return;
+    }
+#endif
     GetPersistentFighterDataBase(gmMainLib_GetCardData())[arg0].x7C.b6 = true;
     gmMainLib_8015ED98()->x18 |= selkind_mask(arg0);
 }
@@ -1344,3 +1388,35 @@ void gmMainLib_8015FCC0(void)
     tmp->xC = 0;
     tmp->x10 = lbTime_GetTimeInSeconds();
 }
+
+#ifdef TARGET_PC
+static u64 card_hash(u64 h, const void* p, size_t n)
+{
+    const u8* b = p;
+    for (size_t i = 0; i < n; i++) {
+        h = (h ^ b[i]) * 0x100000001b3ull;
+    }
+    return h;
+}
+
+/* TGG_CARD_REGIONS=1 (host/saves.c): a hash of each character's records on
+ * the card, its record and its play time under every name tag */
+void gmMainLib_LogCardRegions(void)
+{
+    const char* env = getenv("TGG_CARD_REGIONS");
+    if (env == NULL || env[0] != '1') {
+        return;
+    }
+    fprintf(stderr, "card regions:");
+    for (int s = 0; s < SELKIND_COUNT; s++) {
+        u64 h = card_hash(0xcbf29ce484222325ull, &gmMainLib_GetCardData()->save_data.x1F2C[s],
+                          sizeof(struct FighterData));
+        for (int t = 0; t < GM_NAMETAG_COUNT; t++) {
+            const struct NameTagData* nt = GetPersistentNameData(t);
+            h = card_hash(h, &nt->play_time_by_fighter[s], sizeof nt->play_time_by_fighter[s]);
+        }
+        fprintf(stderr, " %016llx", (unsigned long long) h);
+    }
+    fprintf(stderr, "\n");
+}
+#endif

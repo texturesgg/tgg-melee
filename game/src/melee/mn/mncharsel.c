@@ -1,6 +1,7 @@
 #ifdef TARGET_PC
 #include <host.h>
 #include <stdio.h>
+#include "tgg/content.h"
 #include <stdlib.h>
 #endif
 #include <melee/ft/forward.h>
@@ -5996,11 +5997,17 @@ static void online_css_frame(void)
             continue;
         }
         const int held = mnCharSel_804A0BC0[s] != NULL && mnCharSel_804A0BC0[s]->x5 == 1;
-        if (player->ckind != pick->ckind || player->color != pick->color || held) {
+        /* Another game's added costume shows if this game has it, else its like */
+        const int added = css->vs.start.rules.is_teams ? -1
+                                                       : host_costume_index(pick->ckind, pick->costume);
+        const int costume = added >= 0 ? gm_GetNumCostumesForCKind(pick->ckind) + added : pick->color;
+        if (player->ckind != pick->ckind || player->color != pick->color ||
+            door->costume != costume || held)
+        {
             player->ckind = (s8) pick->ckind;
             player->color = (u8) pick->color;
             player->team = (u8) pick->team;
-            door->costume = (u8) pick->color;
+            door->costume = (u8) costume;
             if (mnCharSel_8025FDEC((u8) s) == 0) {
                 mnCharSel_8025DB34((u8) s);
                 if (mnCharSel_804A0BC0[s] != NULL) {
@@ -6012,8 +6019,12 @@ static void online_css_frame(void)
     if (me >= 0 && me < 4) {
         const PlayerInitData* mine = &css->vs.start.players[me];
         host_online_set_tag(mine->nametag != 0x78 ? GetNameText(mine->nametag) : NULL);
-        host_online_pick pick = { 1, mine->ckind, mine->color, mine->team, 0 };
-        pick.ready = mine->ckind < CKind_Playable_Count && mnCharSel_804A0BD0[me]->x5 == 0;
+        host_online_pick pick = { 1, mine->ckind, mine->color, mine->team, 0, "" };
+        pick.ready = (mine->ckind < CKind_Playable_Count || CH_ADDED(mine->ckind)) &&
+                     mnCharSel_804A0BD0[me]->x5 == 0;
+        if (host_costume_picked(me, mine->ckind, mine->color) >= 0) {
+            snprintf(pick.costume, sizeof pick.costume, "%s", tgg_costume_id(me));
+        }
         host_online_post_pick(&pick);
     }
     /* A joiner's select leaves when the host's match comes, or its choice

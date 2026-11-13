@@ -30,6 +30,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "tgg/content.h"
 #include "tgg_mods.h"
 
 /* ftdata.c, ftkirby.c, ftchangeparam.c */
@@ -802,6 +803,16 @@ int host_costume_picked(int player, int ckind, int like)
     return c->ckind == ckind && c->like == like ? c->index : -1;
 }
 
+int host_costume_index(int ckind, const char* id)
+{
+    for (int i = 0; id != NULL && id[0] != '\0' && i < n_costumes; i++) {
+        if (costumes[i].ckind == ckind && strcmp(costumes[i].id, id) == 0) {
+            return costumes[i].index;
+        }
+    }
+    return -1;
+}
+
 void host_costume_clear(void)
 {
     for (int p = 0; p < 6; p++) {
@@ -882,6 +893,81 @@ HSD_ImageDesc* host_art_image(int id)
     }
     const int i = (id - 1) / TGG_FIGHTER_ART_COUNT, what = (id - 1) % TGG_FIGHTER_ART_COUNT;
     return id > 0 && i < n_added ? added[i].art[what] : NULL;
+}
+
+/* ---- Content ids (tgg/content.h) -------------------------------------------- */
+
+int tgg_fighter_count(void)
+{
+    return n_added > 0 ? kind_of_added(n_added) : ChKind_Max;
+}
+
+const char* tgg_fighter_id(int ckind)
+{
+    static char ids[ChKind_Max][32];
+    if (ckind >= 0 && ckind < ChKind_Max) {
+        int n;
+        const ftMapping_row* map = Player_CharTables(&n)[0].vanilla;
+        const int kind = map[ckind].internal_id;
+        if (kind < 0 || kind >= Ft_Kind_Max) {
+            return NULL;
+        }
+        if (ids[ckind][0] == '\0') {
+            snprintf(ids[ckind], sizeof ids[ckind], "melee/%s", vanilla_names[kind]);
+        }
+        return ids[ckind];
+    }
+    const int i = ckind - kind_of_added(0);
+    return i >= 0 && i < n_added ? added[i].id : NULL;
+}
+
+int tgg_fighter_kind(const char* id)
+{
+    if (id == NULL) {
+        return -1;
+    }
+    for (int ck = 0; ck < tgg_fighter_count(); ck++) {
+        const char* own = tgg_fighter_id(ck);
+        if (own != NULL && strcmp(own, id) == 0) {
+            return ck;
+        }
+    }
+    return -1;
+}
+
+const char* tgg_costume_id(int player)
+{
+    return player >= 0 && player < 6 && picks[player] >= 0 ? costumes[picks[player]].id : NULL;
+}
+
+int tgg_costume_pick(int player, const char* id)
+{
+    if (player < 0 || player >= 6) {
+        return -1;
+    }
+    picks[player] = -1;
+    for (int i = 0; id != NULL && i < n_costumes; i++) {
+        if (strcmp(costumes[i].id, id) == 0) {
+            picks[player] = i;
+            return costumes[i].like;
+        }
+    }
+    return -1;
+}
+
+uint64_t tgg_content_hash(void)
+{
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (int ck = 0; ck < tgg_fighter_count(); ck++) {
+        const char* id = tgg_fighter_id(ck);
+        for (const char* c = id != NULL ? id : ""; ; c++) {
+            h = (h ^ (unsigned char) *c) * 0x100000001b3ull;
+            if (*c == '\0') {
+                break;
+            }
+        }
+    }
+    return h;
 }
 
 /* ---- The self-check --------------------------------------------------------- */

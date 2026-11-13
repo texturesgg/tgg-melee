@@ -674,6 +674,15 @@ int taskWrite(LbCardEntry* entries)
     UNUSED volatile int cached_flag;
     PAD_STACK(4);
 
+#ifdef TARGET_PC
+    {
+        /* Added characters' records go beside the card as it's written */
+        void host_saves_write(void);
+        void gmMainLib_LogCardRegions(void);
+        host_saves_write();
+        gmMainLib_LogCardRegions();
+    }
+#endif
     _p(saved_error) = LbCardResult_Ready;
     for (i = 0; i < HSD_CARD_MAX_FILES; i++) {
         UNUSED volatile int cached_data;

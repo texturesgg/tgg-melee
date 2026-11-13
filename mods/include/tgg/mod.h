@@ -66,7 +66,7 @@ extern "C" {
 /** The mod API's minor version, carried in every mod as a record. A mod built
  * against a newer minor than the game has doesn't load.
  * See https://textures.gg/docs/mods/latest/package-format#records */
-#define TGG_API_MINOR 5
+#define TGG_API_MINOR 6
 
 /* "TGG1", little-endian: the first field of every record. */
 #define TGG_DECL_MAGIC 0x31474754u

@@ -89,8 +89,15 @@ int chKind_Count(void);
 int chKind_Code(int ckind);
 #define CH_KIND_COUNT chKind_Count()
 #define CH_CODE(ckind) chKind_Code(ckind)
-/* Whether the character is one a mod added: it has no records on the card */
+/* Whether the character is one a mod added: it has no records on the card.
+ * Its VS records are kept beside the card instead (host/saves.c): its stats
+ * (NULL past the added ones), that it was played, KOs between two characters
+ * when either is added, its play time under a name tag. */
 #define CH_ADDED(ckind) ((int) (ckind) > ChKind_Max)
+struct GmStats* host_saves_stats(int ckind);
+void host_saves_played(int ckind);
+void host_saves_kos(int killer, int victim, int count);
+void host_saves_play_time(int tag, int ckind, unsigned seconds);
 #else
 #define CH_KIND_COUNT ChKind_Max
 #define CH_CODE(ckind) (ckind)

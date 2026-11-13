@@ -437,8 +437,7 @@ HSD_GObj* fn_8017A318(s32 arg0)
 
     vi = ((s32) variant <= 2) ? variant : 3;
 
-    kind_data = disp->state.char_kind[arg0];
-    (void) kind_data;
+    kind_data = CH_CODE(disp->state.char_kind[arg0]);
     eye.y += data->kind[kind_data].y_off[vi];
 
     vi = ((s32) variant <= 2) ? variant : 3;
