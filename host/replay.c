@@ -36,6 +36,13 @@
  * file as the frame counts, one line per frame: the frame and the five
  * hashes. Two runs' files tell where they first part and in what, for
  * everything in the checksum, not only what Slippi recorded.
+ *
+ * TGG_REPLAY_READS=<file> writes the curated layer's golden dump: each frame,
+ * every fighter read of tgg/fighter.h (tgg/gen/reads.h) for each fighter, as
+ * one line per frame: the frame and a hash per fighter handle (0 to 7, 0 for
+ * none). A game change that keeps every read's meaning keeps the file
+ * byte-identical. TGG_REPLAY_READS_FULL=1 writes the values themselves
+ * instead, a line per fighter, to see what differs.
  */
 #include "tgg/content.h"
 #include <melee/ft/fighter.h>
@@ -72,6 +79,8 @@
 #include "tgg/control.h"
 #include "tgg/emit.h"
 #include "tgg/fighter.h"
+#include "tgg/game/bridge.h"
+#include "tgg/gen/reads.h"
 #include "tgg/rollback.h"
 
 /* mods/src/events.c */
@@ -165,6 +174,8 @@ static struct {
     int stop_at_first;
     int check_only; /* TGG_REPLAY_CHECK_ONLY: a mod plays it */
     FILE* sums;     /* TGG_REPLAY_SUMS */
+    FILE* reads;    /* TGG_REPLAY_READS */
+    int reads_full; /* TGG_REPLAY_READS_FULL */
     int free_rng;
     int pauses;
     int first_diff;
@@ -530,6 +541,15 @@ bool host_replay_open(void)
             _exit(3);
         }
     }
+    const char* reads = getenv("TGG_REPLAY_READS");
+    if (reads != NULL && reads[0] != '\0') {
+        rp.reads = fopen(reads, "w");
+        if (rp.reads == NULL) {
+            fprintf(stderr, "replay: can't write %s\n", reads);
+            _exit(3);
+        }
+        rp.reads_full = getenv("TGG_REPLAY_READS_FULL") != NULL;
+    }
 
     const u8* info = rp.info;
     /* A stage from a mod this game doesn't have: the match can't load it */
@@ -778,6 +798,76 @@ static void text_printf(Text* t, const char* fmt, ...)
     t->len += (size_t) n;
 }
 
+/* ---- The golden dump (TGG_REPLAY_READS) ---------------------------------- */
+
+static void mix(uint64_t* h, const void* data, size_t len)
+{
+    const unsigned char* b = data;
+    for (size_t i = 0; i < len; i++) {
+        *h = (*h ^ b[i]) * 0x100000001b3ULL; /* FNV-1a */
+    }
+}
+
+static void mix_int(uint64_t* h, int v)
+{
+    mix(h, &v, sizeof v);
+}
+
+static void mix_float(uint64_t* h, float v)
+{
+    mix(h, &v, sizeof v); /* the bits: -0 and each NaN as they are */
+}
+
+static void mix_string(uint64_t* h, const char* v)
+{
+    mix(h, v != NULL ? v : "", v != NULL ? strlen(v) + 1 : 0);
+}
+
+#define READ_MIX(v)                                                                              \
+    _Generic((v), float: mix_float, const char*: mix_string, default: mix_int)(&h, (v))
+#define READ_PRINT(name, v)                                                                      \
+    _Generic((v), float: print_float, const char*: print_string, default: print_int)(#name, (v))
+
+static void print_int(const char* name, int v)
+{
+    fprintf(rp.reads, " %s=%d", name, v);
+}
+
+static void print_float(const char* name, float v)
+{
+    fprintf(rp.reads, " %s=%a", name, v);
+}
+
+static void print_string(const char* name, const char* v)
+{
+    fprintf(rp.reads, " %s=%s", name, v != NULL ? v : "-");
+}
+
+/* Every fighter read for each fighter handle, hashed into `reads` (or written
+ * out in full) */
+static void dump_reads(int frame, uint64_t reads[8])
+{
+    for (tgg_fighter f = 0; f < 8; f++) {
+        if (tgg_fighter_gobj(f) == NULL) {
+            reads[f] = 0;
+            continue;
+        }
+        if (rp.reads_full) {
+            fprintf(rp.reads, "%d %d", frame, f);
+#define X(name, type) READ_PRINT(name, name(f));
+            TGG_FIGHTER_READS(X)
+#undef X
+            fputc('\n', rp.reads);
+            continue;
+        }
+        uint64_t h = 0xcbf29ce484222325ULL;
+#define X(name, type) READ_MIX(name(f));
+        TGG_FIGHTER_READS(X)
+#undef X
+        reads[f] = h != 0 ? h : 1;
+    }
+}
+
 /* A fighter's state as the replay records it, from the curated reads
  * (tgg/fighter.h): what the checker compares is what mods read */
 static void read_fighter(tgg_fighter fighter, float got[F_COUNT])
@@ -886,6 +976,10 @@ static void finish(void)
                 rp.missing_fighters);
     }
     fprintf(stderr, "replay: %s\n", rp.frames_differing == 0 ? "MATCH" : "DIFFERS");
+    if (rp.reads != NULL) {
+        fclose(rp.reads);
+        rp.reads = NULL;
+    }
     if (rp.sums != NULL) {
         fclose(rp.sums);
         rp.sums = NULL;
@@ -911,6 +1005,7 @@ typedef struct Result {
     char* text; /* the report, if it's the first difference */
     size_t text_len;
     uint64_t sum[HOST_SUM_PARTS]; /* the state's checksum after the frame (TGG_REPLAY_SUMS) */
+    uint64_t reads[8];            /* each fighter handle's reads (TGG_REPLAY_READS) */
 } Result;
 static Result pending[PENDING];
 static int committed = INT32_MIN; /* the newest frame counted */
@@ -939,6 +1034,13 @@ static void count(const Result* r)
         }
     }
     rp.missing_fighters += r->missing;
+    if (rp.reads != NULL && !rp.reads_full) {
+        fprintf(rp.reads, "%d", r->frame);
+        for (int i = 0; i < 8; i++) {
+            fprintf(rp.reads, " %016llx", (unsigned long long) r->reads[i]);
+        }
+        fputc('\n', rp.reads);
+    }
     if (rp.sums != NULL) {
         fprintf(rp.sums, "%d", r->frame);
         for (int i = 0; i < HOST_SUM_PARTS; i++) {
@@ -1077,6 +1179,9 @@ void host_replay_frame_end(void)
     check_stadium(f, r);
     if (rp.sums != NULL) {
         host_state_checksum(r->sum, NULL);
+    }
+    if (rp.reads != NULL) {
+        dump_reads(r->frame, r->reads);
     }
     int seen[4][2] = { { 0 } };
     /* The full report, for what may be the first difference */

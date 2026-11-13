@@ -97,9 +97,11 @@ harness_replay() {
   local name h mods rules m d start rc secs head res first
   name=$(basename "$slp" .slp); h=$out/home/$name; mods=$out/mods/$name
   mkdir -p "$h/data/tgg-melee" "$out/logs"
-  # SUMS=1: each frame's state checksum to OUT/sums/<name>.sums (TGG_REPLAY_SUMS)
-  local sums=
-  [ -n "${SUMS:-}" ] && { mkdir -p "$out/sums"; sums=TGG_REPLAY_SUMS=$out/sums/$name.sums; }
+  # SUMS=1: each frame's state checksum to OUT/sums/<name>.sums (TGG_REPLAY_SUMS), and the
+  # curated layer's golden dump to OUT/reads/<name>.reads (TGG_REPLAY_READS)
+  local sums= reads=
+  [ -n "${SUMS:-}" ] && { mkdir -p "$out/sums" "$out/reads"; sums=TGG_REPLAY_SUMS=$out/sums/$name.sums
+    reads=TGG_REPLAY_READS=$out/reads/$name.reads; }
   [ -f "$DISC/disc-check.txt" ] && cp "$DISC/disc-check.txt" "$h/data/tgg-melee/"
   [ -d "$DISC/clean" ] && ln -sfn "$DISC/clean" "$h/data/tgg-melee/clean"
   # The rule mods this replay's console ran (rules.py)
@@ -111,7 +113,7 @@ harness_replay() {
   env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u TGG_MELEE_ISO -u DISPLAY TGG_HEADLESS=1 HOME=$h \
     XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config TGG_NATIVE_PACK=$PACK \
     SDL_AUDIODRIVER=dummy TGG_UNPACED=1 TGG_REPLAY="$slp" TGG_REPLAY_STOP=1 \
-    TGG_MODS_DIR=$mods $sums $extra \
+    TGG_MODS_DIR=$mods $sums $reads $extra \
     timeout -s ABRT ${TMO:-3600} bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
     --tmpfs /run/udev --tmpfs /run/user/$(id -u) "$EXE" "$ISO" > "$out/logs/$name.log" 2>&1
   rc=$?
@@ -241,10 +243,11 @@ sums_first_difference() {
 # run's becomes it, and says so. Returns 1 if anything differs.
 golden_sums() {
   local out=$1 base=${TGG_SUMS_BASELINE:-$HOME/.local/share/tgg-melee-harness/sums}
-  local status=0 r name frames n made=0 d diffs_v=0 diffs_c=0 total=0
+  local rbase=${TGG_READS_BASELINE:-$HOME/.local/share/tgg-melee-harness/reads}
+  local status=0 r name frames n made=0 d diffs_v=0 diffs_c=0 diffs_r=0 rmade=0 total=0
   local -a replays
   mapfile -t replays < <(golden_replays 2> /dev/null)
-  mkdir -p "$base"
+  mkdir -p "$base" "$rbase"
   for r in "${replays[@]}"; do
     name=$(basename "$r" .slp); total=$((total + 1))
     for run in vanilla clones; do
@@ -263,13 +266,24 @@ golden_sums() {
     fi
     d=$(sums_first_difference "$out/vanilla/sums/$name.sums" "$out/clones/sums/$name.sums" "1 3 4")
     [ -n "$d" ] && { echo "  $name: clones from vanilla at $d"; diffs_c=$((diffs_c + 1)); status=1; }
+    # The golden dump: byte-identical to the baseline's (TGG_REPLAY_READS_FULL=1 shows the values)
+    if [ ! -s "$rbase/$name.reads" ] || [ -n "${SUMS_UPDATE:-}" ]; then
+      [ -s "$out/vanilla/reads/$name.reads" ] && cp "$out/vanilla/reads/$name.reads" "$rbase/$name.reads" &&
+        rmade=$((rmade + 1))
+    elif ! cmp -s "$rbase/$name.reads" "$out/vanilla/reads/$name.reads"; then
+      d=$(cmp "$rbase/$name.reads" "$out/vanilla/reads/$name.reads" 2>&1 | head -1)
+      echo "  $name: curated reads from the baseline: ${d##*: }"; diffs_r=$((diffs_r + 1)); status=1
+    fi
   done
   local note=
   [ $made != 0 ] && note="; $made replays' sums from this run are now the baseline ($base)"
   echo "sums vanilla: $diffs_v of $total replays differ from the baseline$note"
   echo "sums clones: $diffs_c of $total replays differ from the vanilla run"
+  local rnote=
+  [ $rmade != 0 ] && rnote="; $rmade replays' dumps from this run are now the baseline ($rbase)"
+  echo "curated reads: $diffs_r of $total replays differ from the baseline$rnote"
   # A pass keeps no sums; a failure keeps the run's, to look at
-  [ $status = 0 ] && rm -rf "$out/vanilla/sums" "$out/clones/sums"
+  [ $status = 0 ] && rm -rf "$out/vanilla/sums" "$out/clones/sums" "$out/vanilla/reads" "$out/clones/reads"
   return $status
 }
 
