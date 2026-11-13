@@ -192,10 +192,12 @@ int main(int argc, char* argv[])
     host_restart_args(argc, argv);
 
     /* --build-pack: make the pack of converted archives and exit. A pack
-     * that is current is made again. --version: say which build this is.
+     * that is current is made again. --ensure-pack: the same, but a pack that
+     * is current is kept. --version: say which build this is.
      * --check-costume <disc file> <file>: say whether <file>, in place of the
      * disc's costume, changes only looks, and exit. */
     bool build_only = false;
+    bool rebuild = false;
     const char* check_name = NULL;
     const char* check_file = NULL;
     const char* iso = getenv("TGG_MELEE_ISO");
@@ -209,6 +211,8 @@ int main(int argc, char* argv[])
             return 0;
         }
         if (strcmp(argv[i], "--build-pack") == 0) {
+            build_only = rebuild = true;
+        } else if (strcmp(argv[i], "--ensure-pack") == 0) {
             build_only = true;
         } else if (strcmp(argv[i], "--check-costume") == 0 && i + 2 < argc) {
             check_name = argv[++i];
@@ -220,7 +224,7 @@ int main(int argc, char* argv[])
     }
     if (iso == NULL) {
         fprintf(stderr,
-                "usage: tgg-melee [--build-pack] <Melee NTSC 1.02 disc image>\n"
+                "usage: tgg-melee [--build-pack | --ensure-pack] <Melee NTSC 1.02 disc image>\n"
                 "       tgg-melee --check-costume <disc file> <file> <disc image>\n"
                 "       tgg-melee --version\n");
         return 1;
@@ -273,7 +277,7 @@ int main(int argc, char* argv[])
     if (check_name != NULL) {
         return check_costume(check_name, check_file);
     }
-    if (!vanilla_pack(convert, build_only)) {
+    if (!vanilla_pack(convert, rebuild)) {
         return 1;
     }
     if (build_only) {
