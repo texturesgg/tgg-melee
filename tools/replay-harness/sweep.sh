@@ -6,14 +6,17 @@
 #
 # Environment:
 #   TREE    the tgg-melee tree to run (default the one this script is in)
-#   MODS    a folder of mod folders (each with build/tgg/mods/<id>), default ~/dev/texturesgg/mods
+#   MODS    a folder of mod folders, each built with its own CMake into build/mods/<id> (the
+#           SDK's default, as ci/build-all.sh does), default ~/dev/texturesgg/mods
 #   ISO     the disc image
 #   EXTRA   more env for the game, e.g. "TGG_REPLAY_FREE_RNG=1"
 #   ALWAYS  mod folders every replay gets besides its rule mods (the registries' null clones)
 #   WINDOWED=1  run the old way, on an Xvfb display (DISPLAYNUM, default 97), instead of headless
 # Each replay runs with the Slippi-rule mods its console ran (rules.py, from the replay's code
-# list, UCF included; build them first with tgg mod build against TREE's SDK: ucf is tgg.ucf
-# 0.84, ucf-legacy the 0.8 that Slippi 3.9 to 3.16 ran). Writes OUT/results.txt (one
+# list, UCF included: ucf is tgg.ucf 0.84, ucf-legacy the 0.8 that Slippi 3.9 to 3.16 ran).
+# Build them first against TREE's SDK (mods' ci/build-all.sh <TREE>/build/tgg-melee-sdk).
+# Before any replay runs, every rule mod the replays need must be there and built for this
+# port's game layout; otherwise the sweep stops with exit 3 and says which. Writes OUT/results.txt (one
 # line per replay, sorted) and OUT/logs/<name>.log. Run it inside the worktree's dev shell (nix develop --command).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -46,6 +49,31 @@ else
   SHOW="DISPLAY=:$DISPLAYNUM TGG_BACKEND=null"
 fi
 export OUT EXE ISO SHOW HERE
+
+# The rule mods: all there, all built for this port. A mod built for another layout would be
+# refused and the replay would run without it, which looks like a regression or, worse, hides one.
+layout=$("$EXE" --version 2>/dev/null | sed -nE 's/.*game layout ([0-9a-f]+).*/\1/p')
+[ -n "$layout" ] || { echo "sweep: $EXE --version gives no game layout" >&2; exit 3; }
+needed=$({ printf "%s\n" "$@"; [ "$SMOKE" = 1 ] && grep -v "^#" "$HERE/smoke.txt"; } | awk -F/ "NF && !seen[\$NF]++" |
+  while read -r slp; do python3 -I "$HERE/rules.py" "$slp"; done | tr ' ' '\n' | sort -u | grep .)
+bad=()
+for m in $needed; do
+  built=$(ls -d "$MODS/$m/build/mods/"*/ 2>/dev/null)
+  if [ -z "$built" ]; then
+    bad+=("$m: not built ($MODS/$m/build/mods/ is empty or missing)")
+    continue
+  fi
+  for d in $built; do
+    if [ -f "$d/mod.so" ] && ! grep -aq "$layout" "$d/mod.so"; then
+      bad+=("$m: $d was built for another game layout than $layout (stale against TREE's SDK)")
+    fi
+  done
+done
+if [ ${#bad[@]} -gt 0 ]; then
+  echo "sweep: rule mods aren't ready; rebuild them against $TREE/build/tgg-melee-sdk:" >&2
+  printf '  %s\n' "${bad[@]}" >&2
+  exit 3
+fi
 export PACK=$OUT/native.pack
 # The pack, once, before the runs share it
 env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DISPLAY HOME=$OUT/home/pack TGG_NATIVE_PACK=$PACK \
@@ -57,7 +85,7 @@ run_one() {
   # The rule mods this replay's console ran (rules.py)
   mods=$OUT/mods/$name; rm -rf "$mods"; mkdir -p "$mods"
   rules=$(python3 -I "$HERE/rules.py" "$slp")
-  for m in $rules; do cp -r "$MODS/$m/build/tgg/mods/"* "$mods/"; done
+  for m in $rules; do cp -r "$MODS/$m/build/mods/"* "$mods/"; done
   for d in ${ALWAYS:-}; do cp -r "$d" "$mods/"; done
   start=$(date +%s)
   env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u TGG_MELEE_ISO $SHOW HOME=$h \

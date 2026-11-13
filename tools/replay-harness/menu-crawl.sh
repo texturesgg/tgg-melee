@@ -5,7 +5,7 @@
 # (the first run in an OUT builds the pack).
 #
 #   -o OUT   scratch dir (default $PWD/menu-crawl-out): OUT/home, OUT/log, OUT/input.txt, shots
-#   -m MODS  a folder of built mods (each <id>/ as in build/tgg/mods/) to load; default none
+#   -m MODS  a folder of built mods (each <id>/ as in a mod's build/mods/) to load; default none
 #   -x N     draw on Xvfb display :N (lavapipe) and take a screenshot at every MARK, as
 #            OUT/shot-<frame>-<label>.png (just before the mark), to check the script still lands where it says.
 #            Much slower (about 8 minutes). The game takes 64 screenshots at most, so this shoots marks

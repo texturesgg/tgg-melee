@@ -23,6 +23,13 @@ run() { local name=$1; shift
   local out=$OUT/$name start=$(date +%s)
   (cd "$TREE" && env TREE="$TREE" MODS="$MODS" "$@" direnv exec . "$HERE/sweep.sh" -j "$J" -o "$out" "${replays[@]}") \
     > "$out.log" 2>&1
+  local rc=$?
+  if [ $rc != 0 ] || [ ! -s "$out/results.txt" ]; then
+    grep -v '^warning: Git tree' "$out.log" | tail -20 | sed 's/^/  /'
+    echo "golden $name: the sweep failed (exit $rc), so nothing was compared"
+    status=1
+    return
+  fi
   # Each replay's frames run and frames that differ, against the baseline's
   local changed
   changed=$(sed -E 's/^(\S+)\s+stage [0-9]+, [0-9]+ frames\s+[0-9]+s (([0-9]+ frames run, [0-9]+ differ)|no result \(exit [0-9]+\)).*/\1 \2/' \
