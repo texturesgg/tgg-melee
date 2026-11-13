@@ -35,6 +35,17 @@ run() { local name=$1; shift
     status=1
     return
   fi
+  # Every replay has a result line that reads as one: a missing or garbled result fails like a
+  # changed one
+  local missing="" r
+  for r in "${replays[@]}"; do
+    grep -qE "^$(basename "$r" .slp)\s+stage [0-9]+, [0-9]+ frames\s+[0-9]+s ([0-9]+ frames run, [0-9]+ differ|no result \(exit [0-9]+\))" \
+      "$out/results.txt" || missing="$missing $(basename "$r" .slp)"
+  done
+  if [ -n "$missing" ]; then
+    echo "golden $name: FAILED, no result for$missing"
+    status=1
+  fi
   # Each replay's frames run and frames that differ, against the baseline's
   local changed
   changed=$(sed -E 's/^(\S+)\s+stage [0-9]+, [0-9]+ frames\s+[0-9]+s (([0-9]+ frames run, [0-9]+ differ)|no result \(exit [0-9]+\)).*/\1 \2/' \

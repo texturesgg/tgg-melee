@@ -2,7 +2,8 @@
 # gate.sh [-j N] OUT: the per-step gate on TREE (registries-plan.md, "The golden set"): the
 # console build, ctest, the golden set vanilla and with null clones (golden.sh), and with null
 # clones one synctest (Ice Climbers on Stadium) and one rollback test (Kirby and Link on Yoshi's
-# Story). One line per check; exits 1 if any fails. TREE, MODS and TGG_CORPUS as golden.sh.
+# Story). One line per check; exits 1 if any fails. Every check must show its result: a missing
+# or empty one fails like a bad one. TREE, MODS and TGG_CORPUS as golden.sh.
 set -u
 J=4
 [ "${1:-}" = -j ] && { J=$2; shift 2; }
@@ -23,9 +24,16 @@ echo "console:$console"
 grep -q 'Data: \([0-9]*\) / \1 bytes' <<< "$console" && grep -q 'Code: \([0-9]*\) / \1 bytes' <<< "$console" || fail
 
 (cd "$TREE" && direnv exec . ctest --test-dir build) > "$OUT/ctest.log" 2>&1 || fail
-echo "ctest: $(grep 'tests passed' "$OUT/ctest.log")"
+ctest=$(grep 'tests passed' "$OUT/ctest.log")
+echo "ctest: ${ctest:-FAILED: no summary in ctest.log}"
+grep -qE '^100% tests passed(, 0 tests failed)? out of [1-9]' <<< "$ctest" || fail
 
-"$HERE/golden.sh" -j "$J" "$OUT/golden" || fail
+"$HERE/golden.sh" -j "$J" "$OUT/golden" > "$OUT/golden.txt" 2>&1 || fail
+cat "$OUT/golden.txt"
+for run in vanilla clones; do
+  grep -q "^golden $run: 0 of [1-9][0-9]* replays changed" "$OUT/golden.txt" ||
+    { echo "golden $run: FAILED (no clean result line)"; fail; }
+done
 
 # Synctest and the rollback test, with null clones, on the pack the golden run built. A 10-minute
 # match keeps all 9000 frames in one: the rollback test fails once a match ends and the next loads.
@@ -43,8 +51,11 @@ sync() { local name=$1 match=$2; shift 2
     --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") \
     > "$OUT/$name.log" 2>&1
   local rc=$?
-  echo "$name exit $rc: $(grep -aoE '[0-9]+ frames re-run, [0-9]+ mismatched' "$OUT/$name.log" | tail -1)"
-  [ $rc = 0 ] && grep -aq ' 0 mismatched' "$OUT/$name.log"
+  local last
+  last=$(grep -aoE '[0-9]+ frames re-run, [0-9]+ mismatched' "$OUT/$name.log" | tail -1)
+  echo "$name exit $rc: ${last:-FAILED: no frames re-run line}"
+  # It ran to the end, re-ran frames, and none mismatched
+  [ $rc = 0 ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last"
 }
 sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1 > "$OUT/sync1.txt" &
 one=$!
