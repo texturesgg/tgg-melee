@@ -30,6 +30,12 @@
  * frames that differ, and exits when the replay ends: 0 if every frame matched,
  * 1 if not, and 2 straight away for a replay on a stage from a mod this game
  * doesn't have. TGG_REPLAY_STOP=1 exits at the first difference.
+ *
+ * TGG_REPLAY_SUMS=<file> writes each frame's state checksum (state.c's: the
+ * frame counter, RNG, fighters, items and mod state, one hash each) to the
+ * file as the frame counts, one line per frame: the frame and the five
+ * hashes. Two runs' files tell where they first part and in what, for
+ * everything in the checksum, not only what Slippi recorded.
  */
 #include "tgg/content.h"
 #include <melee/ft/fighter.h>
@@ -157,6 +163,7 @@ static struct {
     /* the run */
     int stop_at_first;
     int check_only; /* TGG_REPLAY_CHECK_ONLY: a mod plays it */
+    FILE* sums;     /* TGG_REPLAY_SUMS */
     int free_rng;
     int pauses;
     int first_diff;
@@ -514,6 +521,14 @@ bool host_replay_open(void)
     rp.stop_at_first = getenv("TGG_REPLAY_STOP") != NULL;
     rp.free_rng = getenv("TGG_REPLAY_FREE_RNG") != NULL;
     rp.check_only = getenv("TGG_REPLAY_CHECK_ONLY") != NULL;
+    const char* sums = getenv("TGG_REPLAY_SUMS");
+    if (sums != NULL && sums[0] != '\0') {
+        rp.sums = fopen(sums, "w");
+        if (rp.sums == NULL) {
+            fprintf(stderr, "replay: can't write %s\n", sums);
+            _exit(3);
+        }
+    }
 
     const u8* info = rp.info;
     /* A stage from a mod this game doesn't have: the match can't load it */
@@ -866,6 +881,10 @@ static void finish(void)
                 rp.missing_fighters);
     }
     fprintf(stderr, "replay: %s\n", rp.frames_differing == 0 ? "MATCH" : "DIFFERS");
+    if (rp.sums != NULL) {
+        fclose(rp.sums);
+        rp.sums = NULL;
+    }
     host_rollback_report();
     fflush(stderr);
     host_quit();
@@ -886,6 +905,7 @@ typedef struct Result {
     char fod_text[160], ps_text[200];
     char* text; /* the report, if it's the first difference */
     size_t text_len;
+    uint64_t sum[HOST_SUM_PARTS]; /* the state's checksum after the frame (TGG_REPLAY_SUMS) */
 } Result;
 static Result pending[PENDING];
 static int committed = INT32_MIN; /* the newest frame counted */
@@ -914,6 +934,13 @@ static void count(const Result* r)
         }
     }
     rp.missing_fighters += r->missing;
+    if (rp.sums != NULL) {
+        fprintf(rp.sums, "%d", r->frame);
+        for (int i = 0; i < HOST_SUM_PARTS; i++) {
+            fprintf(rp.sums, " %016llx", (unsigned long long) r->sum[i]);
+        }
+        fputc('\n', rp.sums);
+    }
     if (r->differs) {
         if (rp.first_diff == INT32_MIN) {
             rp.first_diff = r->frame;
@@ -1043,6 +1070,9 @@ void host_replay_frame_end(void)
     r->match_frame = tgg_frame();
     check_fod(f, r);
     check_stadium(f, r);
+    if (rp.sums != NULL) {
+        host_state_checksum(r->sum, NULL);
+    }
     int seen[4][2] = { { 0 } };
     /* The full report, for what may be the first difference */
     Text out = { 0 };

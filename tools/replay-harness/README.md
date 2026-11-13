@@ -44,6 +44,18 @@ There are 83 replays:
 the same on every run. A replay that differs from the console at some frame therefore
 still checks every frame before it.
 
+Every golden run also writes each frame's state checksum (`TGG_REPLAY_SUMS`: the frame counter,
+fighters, items and mod state, one hash each). `golden.sh` compares the vanilla run's with the last
+good build's, kept in `~/.local/share/tgg-melee-harness/sums` (`TGG_SUMS_BASELINE`), and the
+clones run's with the vanilla run's, since null clones play as their bases. Either way it names
+the first frame and the parts that differ, as in "from the baseline at frame 600: items". That
+covers what the result line can't: a change to items, the stage or a mod's state that the
+fighters don't show yet, and the game not doing the same thing twice. A replay with no baseline
+gets this run's, and the summary line says so. When a change is meant to change the game, run
+`golden.sh` once with `SUMS_UPDATE=1` to make its sums the baseline. The RNG seed after a frame
+isn't compared: the replay sets it at the start of every frame, so after a frame it differs only
+by draws outside the simulation, such as effects drawn on screen, which depend on timing.
+
 When a full-corpus run catches something the golden set missed, add a line for it to
 `golden-history.txt` and pick again:
 1. Run `coverage.py --until <baseline results.txt>... <every corpus .slp>`.

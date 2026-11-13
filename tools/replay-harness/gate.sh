@@ -121,6 +121,7 @@ grep -qE '^menu-crawl: OK, [1-9][0-9]* marks, screens checked' <<< "$crawl" && r
 for run in vanilla clones; do
   golden_compare "$OUT/golden" "$run" || fail
 done
+golden_sums "$OUT/golden" || fail
 
 for name in synctest-ics-stadium rollback-kirby-link-ys; do
   rc=$(cat "$OUT/$name.rc" 2>/dev/null)

@@ -9,6 +9,8 @@
 #   TGG_CORPUS  the replay corpus, kept out of git (default ~/dev/texturesgg/slp-corpus)
 #   NICE    the runs' nice level (default 0: the checks use the whole machine)
 #   TGG_HARNESS_CACHE  where packs are kept between runs (default ~/.cache/tgg-melee-harness)
+#   TGG_SUMS_BASELINE  the golden set's per-frame state sums of the last good build (default
+#           ~/.local/share/tgg-melee-harness/sums); SUMS_UPDATE=1 makes this run's the baseline
 
 # The tree, the port and the inputs; exits 3 if the port isn't built
 harness_init() {
@@ -93,6 +95,9 @@ harness_replay() {
   local name h mods rules m d start rc secs head res first
   name=$(basename "$slp" .slp); h=$out/home/$name; mods=$out/mods/$name
   mkdir -p "$h/data/tgg-melee" "$out/logs"
+  # SUMS=1: each frame's state checksum to OUT/sums/<name>.sums (TGG_REPLAY_SUMS)
+  local sums=
+  [ -n "${SUMS:-}" ] && { mkdir -p "$out/sums"; sums=TGG_REPLAY_SUMS=$out/sums/$name.sums; }
   [ -f "$DISC/disc-check.txt" ] && cp "$DISC/disc-check.txt" "$h/data/tgg-melee/"
   [ -d "$DISC/clean" ] && ln -sfn "$DISC/clean" "$h/data/tgg-melee/clean"
   # The rule mods this replay's console ran (rules.py)
@@ -104,7 +109,7 @@ harness_replay() {
   env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u TGG_MELEE_ISO -u DISPLAY TGG_HEADLESS=1 HOME=$h \
     XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config TGG_NATIVE_PACK=$PACK \
     SDL_AUDIODRIVER=dummy TGG_UNPACED=1 TGG_REPLAY="$slp" TGG_REPLAY_STOP=1 \
-    TGG_MODS_DIR=$mods $extra \
+    TGG_MODS_DIR=$mods $sums $extra \
     timeout -s ABRT ${TMO:-3600} bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
     --tmpfs /run/udev --tmpfs /run/user/$(id -u) "$EXE" "$ISO" > "$out/logs/$name.log" 2>&1
   rc=$?
@@ -167,6 +172,7 @@ golden_jobs() {
 
 golden_job() {
   local out=$1 run=$2 slp=$3
+  local SUMS=1
   case $run in
     vanilla) harness_replay "$out/vanilla" "$slp" ;;
     clones) harness_replay "$out/clones" "$slp" "$HERE/null-clones/test.null-clones" "TGG_CLONE_SWAP=012345" ;;
@@ -199,6 +205,69 @@ golden_compare() {
   echo "golden $run: $n of ${#replays[@]} replays changed from the baseline"
   # The run's scratch: what's left is the changed replays' logs and homes, and results.txt
   rm -rf "$out/$run/mods"
+  return $status
+}
+
+# Where two sums files (TGG_REPLAY_SUMS) first part: sums_first_difference A B [PARTS]. Nothing
+# if they're the same in PARTS (numbers from 1: frame counter, rng, fighters, items, mod state;
+# default "1 3 4 5"), otherwise "frame F: <the parts that differ>" or where one ends before the
+# other. The RNG part is left out by default: a replay check sets the seed from the replay at the
+# start of every frame, so the seed after a frame differs only by draws outside the simulation
+# (effects drawn on screen), which depend on timing.
+sums_first_difference() {
+  awk -v a="$1" -v b="$2" -v use="${3:-1 3 4 5}" 'BEGIN {
+    split("frame counter,rng,fighters,items,mod state", part, ",")
+    n = split(use, cols, " ")
+    while (1) {
+      ra = (getline la < a) > 0; rb = (getline lb < b) > 0
+      if (!ra && !rb) exit
+      if (!ra || !rb) { split(ra ? la : lb, f, " "); printf "%s ends before frame %s\n", ra ? "the second" : "the first", f[1]; exit }
+      split(la, x, " "); split(lb, y, " ")
+      if (x[1] != y[1]) { printf "frames out of step (%s and %s)\n", x[1], y[1]; exit }
+      what = ""
+      for (k = 1; k <= n; k++) { i = cols[k] + 1; if (x[i] != y[i]) what = what (what == "" ? "" : ", ") part[i - 1] }
+      if (what != "") { printf "frame %s: %s\n", x[1], what; exit }
+    } }'
+}
+
+# The golden set's per-frame state sums: the vanilla run's against the baseline (the last good
+# build's), and the clones run's against the vanilla run's (null clones play as their bases, so
+# any difference is the clones' or the game not doing the same thing twice). Clones and vanilla
+# are compared without the mod state: a replay with no rule mods has none in vanilla, and the
+# runtime's own with the null clones loaded. A replay with no
+# sums, or sums that stop short of the frames it ran, fails. With no baseline for a replay, this
+# run's becomes it, and says so. Returns 1 if anything differs.
+golden_sums() {
+  local out=$1 base=${TGG_SUMS_BASELINE:-$HOME/.local/share/tgg-melee-harness/sums}
+  local status=0 r name frames n made=0 d diffs_v=0 diffs_c=0 total=0
+  local -a replays
+  mapfile -t replays < <(golden_replays 2> /dev/null)
+  mkdir -p "$base"
+  for r in "${replays[@]}"; do
+    name=$(basename "$r" .slp); total=$((total + 1))
+    for run in vanilla clones; do
+      frames=$(sed -nE "s/^$name\s+stage [0-9]+, [0-9]+ frames\s+[0-9]+s ([0-9]+) frames run.*/\1/p" "$out/$run/results.txt")
+      n=$(wc -l < "$out/$run/sums/$name.sums" 2> /dev/null || echo 0)
+      if [ -z "$frames" ] || [ "$n" != "$frames" ]; then
+        echo "  $name ($run): FAILED, ${n:-no} sums lines for ${frames:-no} frames run"
+        status=1
+      fi
+    done
+    if [ ! -s "$base/$name.sums" ] || [ -n "${SUMS_UPDATE:-}" ]; then
+      [ -s "$out/vanilla/sums/$name.sums" ] && cp "$out/vanilla/sums/$name.sums" "$base/$name.sums" && made=$((made + 1))
+    else
+      d=$(sums_first_difference "$base/$name.sums" "$out/vanilla/sums/$name.sums")
+      [ -n "$d" ] && { echo "  $name: from the baseline at $d"; diffs_v=$((diffs_v + 1)); status=1; }
+    fi
+    d=$(sums_first_difference "$out/vanilla/sums/$name.sums" "$out/clones/sums/$name.sums" "1 3 4")
+    [ -n "$d" ] && { echo "  $name: clones from vanilla at $d"; diffs_c=$((diffs_c + 1)); status=1; }
+  done
+  local note=
+  [ $made != 0 ] && note="; $made replays' sums from this run are now the baseline ($base)"
+  echo "sums vanilla: $diffs_v of $total replays differ from the baseline$note"
+  echo "sums clones: $diffs_c of $total replays differ from the vanilla run"
+  # A pass keeps no sums; a failure keeps the run's, to look at
+  [ $status = 0 ] && rm -rf "$out/vanilla/sums" "$out/clones/sums"
   return $status
 }
 
