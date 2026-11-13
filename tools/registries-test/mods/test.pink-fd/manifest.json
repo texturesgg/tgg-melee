@@ -1,0 +1,12 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.pink-fd",
+  "name": "Pink FD",
+  "version": "0.1.0",
+  "content": {
+    "stages": [
+      { "id": "pink-fd", "name": "Pink FD", "base": "melee/final-destination", "file": "GrPfd.dat", "random": true,
+        "icon": "icon.png", "name_art": "name.png" }
+    ]
+  }
+}

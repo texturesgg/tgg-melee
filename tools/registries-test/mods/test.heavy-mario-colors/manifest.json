@@ -1,0 +1,13 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.heavy-mario-colors",
+  "name": "Heavy Mario Colors",
+  "version": "0.1.0",
+  "depends": { "test.heavy-mario": "^0.1.0" },
+  "content": {
+    "costumes": [
+      { "id": "gold", "fighter": "test.heavy-mario/heavy-mario", "file": "PlMr-gold.dat", "name": "Gold", "like": 0, "portrait": "gold-portrait.png", "stock_icon": "gold-stock.png" },
+      { "id": "shadow", "fighter": "test.heavy-mario/heavy-mario", "file": "PlMr-shadow.dat", "name": "Shadow", "like": 0, "portrait": "shadow-portrait.png", "stock_icon": "shadow-stock.png" }
+    ]
+  }
+}

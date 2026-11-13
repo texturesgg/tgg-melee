@@ -1,0 +1,28 @@
+# pink-pick.txt: the stage select with Pink FD (test.pink-fd), its page, the hand on it, and its
+# match (menu-crawl.sh -x with STEPS set to this file).
+mark main 1.0.0
+wait 30
+tap DOWN
+tap A 50
+mark vs 1.0.2
+tap A 240
+mark vs.css 2.0.0
+hold SY=60 46 10
+tap A 30
+tap P2 10
+hold P2 SY=60 46 10
+hold P2 SX=60 30 10
+tap P2 A 60
+mark vs.css.picked 2.0.0
+tap START 240
+mark sss 2.1.0
+tap R 40
+mark sss.page2
+hold SX=-80 SY=80 50 20
+hold SX=80 8 10
+hold SY=-80 3 40
+mark sss.pink
+tap A 360
+mark pink.match
+wait 300
+mark pink.match.later

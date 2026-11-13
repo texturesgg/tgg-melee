@@ -1,0 +1,11 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.aaa-luigi",
+  "name": "Other Luigi",
+  "version": "0.1.0",
+  "content": {
+    "fighters": [
+      { "id": "other-luigi", "name": "Other Luigi", "base": "melee/luigi" }
+    ]
+  }
+}

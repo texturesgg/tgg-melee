@@ -28,8 +28,10 @@
  *
  * It prints the first frame that differs in full, then per field the number of
  * frames that differ, and exits when the replay ends: 0 if every frame matched,
- * 1 if not. TGG_REPLAY_STOP=1 exits at the first difference.
+ * 1 if not, and 2 straight away for a replay on a stage from a mod this game
+ * doesn't have. TGG_REPLAY_STOP=1 exits at the first difference.
  */
+#include "tgg/content.h"
 #include <melee/ft/fighter.h>
 #include <melee/ft/forward.h>
 #include <melee/ft/types.h>
@@ -514,6 +516,14 @@ bool host_replay_open(void)
     rp.check_only = getenv("TGG_REPLAY_CHECK_ONLY") != NULL;
 
     const u8* info = rp.info;
+    /* A stage from a mod this game doesn't have: the match can't load it */
+    if (be16(info + 0xE) >= 0x149 && tgg_stage_id(be16(info + 0xE)) == NULL) {
+        fprintf(stderr, "replay: %s: stage %u is from a mod this game doesn't have\n", rp.path,
+                be16(info + 0xE));
+        fprintf(stderr, "replay: DIFFERS\n");
+        fflush(stderr);
+        _exit(2);
+    }
     int players = 0;
     for (int i = 0; i < 4; i++) {
         players += info[0x61 + 0x24 * i] != 3;

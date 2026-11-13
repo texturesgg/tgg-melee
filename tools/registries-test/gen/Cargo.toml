@@ -1,0 +1,13 @@
+[package]
+name = "registries-test-gen"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Writes the registries test mods' game-derived files from the disc"
+
+[dependencies]
+anyhow = "1"
+dat-edit = "0.2"
+gc-iso = "0.2"
+
+[workspace]

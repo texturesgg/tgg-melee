@@ -1,0 +1,11 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.heavy-mario",
+  "name": "Heavy Mario",
+  "version": "0.1.0",
+  "content": {
+    "fighters": [
+      { "id": "heavy-mario", "name": "Heavy Mario", "base": "melee/mario", "icon": "icon.png", "portrait": "portrait.png", "stock_icon": "stock.png", "result_name": "name.png" }
+    ]
+  }
+}

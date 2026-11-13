@@ -1,0 +1,59 @@
+# proof-shots.txt: the proof set on the VS menus (menu-crawl.sh -x with STEPS set to this file, test.heavy-mario,
+# test.heavy-mario-colors, test.pink-fd, test.fox-colors and tgg.unlocks loaded): Heavy Mario through his costumes
+# and his pack's, Fox in Teal, Pink FD from page 2 of the stage select, the match and its results
+mark main 1.0.0
+wait 30
+tap DOWN
+tap A 50
+tap A 240
+mark vs.css 2.0.0
+hold SX=60 12 5
+hold SY=60 37 10
+tap A 30
+mark p1.heavy.c0.own
+tap X 20
+mark p1.heavy.c1.own
+tap X 20
+mark p1.heavy.c2.own
+tap X 20
+mark p1.heavy.c3.own
+tap X 20
+mark p1.heavy.c4.own
+tap X 20
+mark p1.heavy.c5.gold
+tap X 20
+mark p1.heavy.c6.shadow
+tap X 20
+mark p1.heavy.wrapped.c0
+tap Y 20
+mark p1.heavy.back.c6.shadow
+tap Y 20
+mark p1.heavy.back.c5.gold
+tap P2 10
+hold P2 SY=60 50 10
+hold P2 SX=-60 2 10
+tap P2 A 30
+mark p2.fox.c0.own
+tap P2 X 20
+tap P2 X 20
+tap P2 X 20
+tap P2 X 20
+mark p2.fox.c4.teal
+tap START 150
+mark vs.stages
+tap R 40
+mark vs.stages.page2
+hold SX=-80 SY=80 50 20
+hold SX=80 8 10
+hold SY=-80 3 40
+mark vs.stages.pink-fd
+tap A 400
+mark vs.match
+wait 300
+mark vs.match.later
+wait 6000
+mark vs.game.end
+wait 400
+mark vs.results
+wait 300
+mark vs.results.later

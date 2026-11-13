@@ -1,0 +1,11 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.stage-code",
+  "name": "Stage code test",
+  "version": "0.1.0",
+  "content": {
+    "stages": [
+      { "id": "code-fd", "name": "Code FD", "base": "melee/final-destination", "music": ["song.hps", "melee/onetto"], "random": false }
+    ]
+  }
+}
