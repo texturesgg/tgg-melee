@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# golden.sh [-j N] OUT: the golden set (golden.txt) on TREE's port, vanilla and then with every
+# golden.sh [-j N] OUT: the golden set (golden.txt, less golden-skip.txt) on TREE's port, vanilla and then with every
 # player swapped to a null clone (null-clones/), each replay's result compared with
 # golden-baseline.txt. Prints the replays whose result changed and one summary line per run;
 # exits 1 if any changed.
@@ -16,7 +16,12 @@ TREE=$(cd "${TREE:-$HERE/../..}" && pwd)
 MODS=${MODS:-$HOME/dev/texturesgg/mods}
 CORPUS=${TGG_CORPUS:-$HOME/dev/texturesgg/slp-corpus}
 mkdir -p "$OUT"
-mapfile -t replays < <(grep -v '^#' "$HERE/golden.txt" | sed "s|^|$CORPUS/|")
+# golden-skip.txt: replays left out until their cause is fixed, each with its reason
+mapfile -t replays < <(grep -v '^#' "$HERE/golden.txt" |
+  grep -vxF -f <(grep -v '^#' "$HERE/golden-skip.txt" | awk '{ print $1 }') | sed "s|^|$CORPUS/|")
+while read -r path why; do
+  echo "golden: skipping $(basename "$path" .slp): $why"
+done < <(grep -v '^#' "$HERE/golden-skip.txt")
 
 status=0
 run() { local name=$1; shift

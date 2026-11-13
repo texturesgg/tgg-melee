@@ -8,7 +8,7 @@ with a built port and rule mods built against its SDK (`MODS`).
 | Script | Does |
 |---|---|
 | `gate.sh [-j N] OUT` | the check for a change: the console build, ctest, the golden set, one synctest and one rollback test with null clones (about 6 minutes at `-j 10`) |
-| `golden.sh [-j N] OUT` | the golden set (`golden.txt`), vanilla and with every player a null clone, each replay's result against `golden-baseline.txt` |
+| `golden.sh [-j N] OUT` | the golden set (`golden.txt`) less the replays in `golden-skip.txt` (each with its reason), vanilla and with every player a null clone, each replay's result against `golden-baseline.txt` |
 | `sweep.sh [-j N] [-o OUT] <file.slp>...` | any replays, one result line each; the full corpus is both corpus sets |
 | `rules.py <file.slp>` | the rule mods (folders under `MODS`) a replay's console ran |
 | `coverage.py [--until RESULTS]... <file.slp>...` | what each replay exercises, read from the replay |
