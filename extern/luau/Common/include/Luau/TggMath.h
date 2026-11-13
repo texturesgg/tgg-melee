@@ -8,6 +8,21 @@
 #pragma once
 
 #include <math.h>
+#include <stdint.h>
+
+// tgg: number to integer, one way everywhere (the VM's conversions, its
+// fastcalls, the compiler's folding). C's cast is undefined out of range, and
+// x86 and arm64 answer differently (INT_MIN against saturation, NaN as
+// INT_MIN against 0): truncate, anything not in int64 range (NaN too) is 0,
+// then wrap to 32 bits
+inline int64_t tgg_num2i64(double d)
+{
+    return (d > -9223372036854775808.0 && d < 9223372036854775808.0) ? (int64_t)d : 0;
+}
+inline int tgg_num2int(double d)
+{
+    return (int)(uint32_t)(uint64_t)tgg_num2i64(d);
+}
 
 extern "C" {
 double tgg_luau_sin(double x);

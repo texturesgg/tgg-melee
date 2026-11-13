@@ -779,7 +779,7 @@ reentry:
                     LuaTable* h = hvalue(rb);
 
                     double indexd = nvalue(rc);
-                    int index = int(indexd);
+                    int index = tgg_num2int(indexd); // tgg
 
                     // index has to be an exact integer and in-bounds for the array portion
                     if (LUAU_LIKELY(unsigned(index) - 1 < unsigned(h->sizearray) && !h->metatable && double(index) == indexd))
@@ -809,7 +809,7 @@ reentry:
                     LuaTable* h = hvalue(rb);
 
                     double indexd = nvalue(rc);
-                    int index = int(indexd);
+                    int index = tgg_num2int(indexd); // tgg
 
                     // index has to be an exact integer and in-bounds for the array portion
                     if (LUAU_LIKELY(unsigned(index) - 1 < unsigned(h->sizearray) && !h->metatable && !h->readonly && double(index) == indexd))

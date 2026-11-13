@@ -521,7 +521,7 @@ add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 # every platform, and UCF's stick math in Luau must equal the C on every stick
 # value
 add_test(NAME luau-battery COMMAND tgg-melee --luau-battery
-    ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau --expect 127993d350203640)
+    ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau --expect cd8bbd994b8ff1e7)
 add_test(NAME luau-ucf COMMAND tgg-melee --luau-ucf ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/ucf.luau)
 # A short battery with every value written out (luau-dump.txt, .bc), to compare platforms by hand
 add_test(NAME luau-battery-dump COMMAND tgg-melee --luau-battery

@@ -340,6 +340,13 @@ int32_t BytecodeBuilder::addConstantBoolean(bool value)
 
 int32_t BytecodeBuilder::addConstantNumber(double value)
 {
+    // tgg: a folded NaN's sign is the CPU's (x86's 0/0 is negative, ARM's
+    // positive); every NaN constant is stored as one, so the bytecode is the same
+    if (value != value)
+    {
+        const uint64_t nan = 0x7ff8000000000000ull;
+        memcpy(&value, &nan, sizeof(value));
+    }
     Constant c = {Constant::Type_Number};
     c.valueNumber = value;
 

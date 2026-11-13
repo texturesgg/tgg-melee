@@ -67,7 +67,13 @@ for i = 1, N do
 	emit(math.min(a, b), math.max(a, b), math.sign(a), math.round(a), math.clamp(a, -1, 1))
 	emit(math.noise(a % 1000, b % 1000, (a * b) % 1000))
 	emit(tgg.f32(a), tgg.f32(a) * tgg.f32(b))
-	-- number to integer, at the edges
+	-- number to integer, at the edges: called directly (the interpreter's
+	-- fastcalls) with arguments that can't raise, and through try (the C
+	-- functions)
+	emit(bit32.band(a, b), bit32.bor(a), bit32.bxor(a, b, 0xffff), bit32.bnot(a), bit32.btest(a, b))
+	emit(bit32.lshift(a, b % 40), bit32.rshift(a, b % 40), bit32.arshift(a, b % 40), bit32.lrotate(a, b), bit32.rrotate(a, b))
+	emit(bit32.extract(a, b % 31, 1), bit32.replace(a, b, b % 31), bit32.countlz(a), bit32.countrz(a), bit32.byteswap(a))
+	emit(string.sub("abcdefghijklmnop", a, b), string.byte("abcdef", a, b), string.char(a % 255), select("#", table.unpack({ 1, 2, 3 }, 1, b % 3)))
 	try(bit32.band, a, b)
 	try(bit32.bor, a)
 	try(bit32.bxor, a, b, 0xffff)
@@ -123,6 +129,11 @@ end
 emit(math.sin(1), math.cos(2), math.exp(1), math.log(10), 2 ^ 0.5, 10 ^ -2, 3 ^ 40, 2 ^ 1000, 0 / 0, -(0 / 0))
 emit(math.atan2(1, 2), math.log(8, 2), math.log(1000, 10), math.pow and math.pow(2, 0.25) or "no pow")
 emit(1e308 * 10, -1e308 * 10, 1 / 0, -1 / 0, 0 * -1, 5 // 0, -5 // 0, 5 % 0, 5 % math.huge, -5 % math.huge)
+-- and out of integer range, which C's casts answer differently on x86 and arm64
+emit(bit32.band(1e20), bit32.band(-1e20), bit32.band(0 / 0), bit32.bor(2 ^ 63), bit32.bnot(-2 ^ 63), bit32.bxor(1e300, 1))
+emit(bit32.lshift(1, 1e10), bit32.rshift(-1, -1e10), bit32.arshift(-1, 0 / 0), bit32.lrotate(1, 1e20), bit32.rrotate(1, -1e20))
+emit(bit32.extract(-1, 0 / 0, 1), bit32.replace(0, 1, 0 / 0), math.ldexp(1, 0 / 0), math.ldexp(1, 1e10), math.ldexp(1, -1e10))
+emit(string.char(2 ^ 32 + 65), string.byte("abc", 0 / 0), string.sub("abcdef", 0 / 0, 1e10), string.sub("abcdef", -1e10, 2 ^ 40))
 
 -- Tables: building, deleting and iterating, with every kind of key a sim
 -- script can use

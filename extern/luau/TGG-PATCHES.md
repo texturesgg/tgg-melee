@@ -14,6 +14,8 @@ marked `tgg` in the source. Each one closes a way two machines could disagree in
 | 6 | `VM/src/laux.cpp` | In a sim state, `tostring` of a table or function prints no address |
 | 8 | `VM/src/lobject.cpp`, `lobject.h`, `lbaselib.cpp` | Strings to integers (`tonumber(s, base)`, hex strings) through one parser of our own, `luaO_tggstrtoull`: Windows' `strtoul` is 32-bit and glibc's takes C23's `0b`. Decimal strings still go to the C library's `strtod`; the battery's hard cases agree on every platform tested |
 | 7 | `VM/src/lgc.cpp` | In a sim state, weak tables are strong. The collector paces itself by bytes, not by the clock (`lua_clock` reads 0), in every state |
+| 9 | `Bytecode/src/BytecodeBuilder.cpp` | A NaN constant is stored as one pattern: x86 folds `0/0` to a negative NaN, arm64 to a positive one, so the bytecode differed |
+| 10 | `Common/include/Luau/TggMath.h` (`tgg_num2i64`, `tgg_num2int`), `VM/src/lbuiltins.cpp`, `VM/src/lvmexecute.cpp`, `Compiler/src/BuiltinFolding.cpp` | Number to integer in the fastcalls (`math.ldexp`, the `bit32` shifts, rotates and fields, `string.sub`, `byte`, `char`, `table.unpack`, `select`), the table index fast path and the compiler's folding uses patch 2's conversion. They used C's cast, which x86 and arm64 answer differently out of range and for NaN |
 
 Not patches, done by the port when it makes a sim state (`host/luau_spike.cpp`): no `os`,
 `debug`, `coroutine`, `buffer`, `vector` or `integer` libraries; no `math.random`,
