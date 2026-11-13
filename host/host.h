@@ -85,6 +85,8 @@ typedef struct HostTrackSave HostTrackSave;
  * rollback saves whole states instead. */
 bool host_track_begin(void);
 void host_track_end(void);
+/* Page tracking is on: a match is being saved by the pages it writes */
+bool host_track_active(void);
 HostTrackSave* host_track_save_new(void);
 void host_track_save(HostTrackSave* save);
 /* Puts every page written since the save back; the saves after it are gone. */

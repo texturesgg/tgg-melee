@@ -87,9 +87,18 @@ typedef struct Extra {
 static Extra extras[16];
 static int n_extras;
 
+/* Both ways of saving read the regions here: host_state_save each time, and
+ * page tracking when it starts, at each match's start (host_track_begin). A
+ * region added while tracking is on would be saved one way and not the
+ * other, so that's refused. */
 void host_state_add_extra(void* ptr, size_t len)
 {
     if (n_extras == (int) (sizeof extras / sizeof extras[0])) {
+        abort();
+    }
+    if (host_track_active()) {
+        fprintf(stderr, "state: a region added during a match, where page tracking can't "
+                        "save it; add it before the match starts\n");
         abort();
     }
     extras[n_extras].ptr = ptr;

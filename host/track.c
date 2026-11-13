@@ -315,6 +315,11 @@ bool host_track_begin(void)
     return true;
 }
 
+bool host_track_active(void)
+{
+    return tk.active != 0;
+}
+
 void host_track_end(void)
 {
     if (!tk.active) {
