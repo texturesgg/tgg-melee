@@ -41,10 +41,12 @@ typedef struct KindTable {
     int* count;
     unsigned row;
     unsigned char written;
+    int vanilla_count; /* its length with nothing added */
 } KindTable;
 #define KIND_TABLE_INFO(name, written)                                         \
     { #name, (void**) &name, (void*) name##_vanilla, &name##_count,                    \
-      (unsigned) sizeof(name##_vanilla[0]), written }
+      (unsigned) sizeof(name##_vanilla[0]), written,                                    \
+      (int) (sizeof(name##_vanilla) / sizeof(name##_vanilla[0])) }
 
 /* A field of a record by its name in the game's headers (a manifest
  * fighter's "attributes"): f float, i int, b byte */
@@ -103,6 +105,32 @@ void host_saves_play_time(int tag, int ckind, unsigned seconds);
 #define CH_CODE(ckind) (ckind)
 #define CH_ADDED(ckind) 0
 #endif
+
+/*
+ * Stage kinds, the same way. GrKind picks a stage's StageData and file; StKind is
+ * what the stage select, a match's rules and Slippi use, and stage_id_map turns
+ * it into a GrKind. GR_KIND_COUNT and ST_KIND_COUNT are how many there are;
+ * GR_CODE(grkind) and ST_CODE(stkind) are the vanilla stage one behaves as, for
+ * every "is this Final Destination?" in the game.
+ */
+#ifdef TARGET_PC
+int grKind_Count(void);
+int grKind_Code(int grkind);
+int stKind_Count(void);
+int stKind_Code(int stkind);
+#define GR_KIND_COUNT grKind_Count()
+#define GR_CODE(grkind) grKind_Code(grkind)
+#define ST_KIND_COUNT stKind_Count()
+#define ST_CODE(stkind) stKind_Code(stkind)
+#else
+#define GR_KIND_COUNT GR_KIND_VANILLA
+#define GR_CODE(grkind) (grkind)
+#define ST_KIND_COUNT ST_KIND_VANILLA
+#define ST_CODE(stkind) (stkind)
+#endif
+/* The vanilla counts: GrKind up to Figure3, and stage_id_map's rows */
+#define GR_KIND_VANILLA 0x47
+#define ST_KIND_VANILLA 286
 
 /*
  * Menu art. Where the game picks a character's frame of a menu texture, an

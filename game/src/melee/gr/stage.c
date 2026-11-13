@@ -337,7 +337,7 @@ StKind Stage_80225194(void)
 }
 
 /// Indexed by #StKind.
-struct StageIdMapEntry stage_id_map[] = {
+KIND_TABLE(struct StageIdMapEntry, stage_id_map, ST_KIND_VANILLA) = {
     { Gr_Kind_Unk00, 0, 0 },        { Gr_Kind_Test, 0, 0 },
     { Gr_Kind_Izumi, 0, 0 },        { Gr_Kind_PStadium, 0, 0 },
     { Gr_Kind_Castle, 0, 0 },       { Gr_Kind_Kongo, 0, 0 },
@@ -482,6 +482,35 @@ struct StageIdMapEntry stage_id_map[] = {
     { Gr_Kind_Battle, 0, 0 },       { Gr_Kind_PStadium, 0, 0 },
     { Gr_Kind_Shrine, 0, 0 },       { Gr_Kind_Battle, 0, 0 },
 };
+
+#ifdef TARGET_PC
+/* Stage kinds (kind_table.h): how many, and the vanilla stage each behaves as.
+ * The registries (host/registry.c) set both before the first scene. */
+const unsigned short* stKind_codes;
+
+int stKind_Count(void)
+{
+    return stage_id_map_count;
+}
+
+int stKind_Code(int stkind)
+{
+    return stKind_codes != NULL && (unsigned) stkind < (unsigned) stage_id_map_count
+               ? stKind_codes[stkind]
+               : stkind;
+}
+
+/* The stage-kind tables here, for the registries */
+static const KindTable st_kind_tables[] = {
+    KIND_TABLE_INFO(stage_id_map, 0),
+};
+
+const KindTable* Stage_KindTables(int* n)
+{
+    *n = (int) (sizeof st_kind_tables / sizeof st_kind_tables[0]);
+    return st_kind_tables;
+}
+#endif
 
 GrKind Stage_8022519C(StKind stkind)
 {

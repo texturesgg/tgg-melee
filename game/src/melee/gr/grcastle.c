@@ -624,7 +624,7 @@ bool grCastle_801CDF54(Vec3* vec)
     int i;
 
     i = 0;
-    if (stage_info.grkind == Gr_Kind_Castle) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Castle) {
         for (i = 0; i < 9; i += 1) {
             gobj = Ground_GetMapGObj(i + 8);
             if (gobj != NULL) {

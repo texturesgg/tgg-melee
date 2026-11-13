@@ -268,7 +268,7 @@ void grLib_801C9E50(s16 val)
 
 bool grLib_801C9E60(Vec3* v)
 {
-    GrKind id = stage_info.grkind;
+    GrKind id = GR_CODE(stage_info.grkind);
 
     if (id == Gr_Kind_RCruise) {
         grRCruise_80201918(v);

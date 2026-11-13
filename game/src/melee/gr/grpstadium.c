@@ -1594,7 +1594,7 @@ void grStadium_801D3B4C(int arg0, int slot_type)
     Ground_GObj* gobj;
     Ground* gp;
 
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         gobj = Ground_GetMapGObj(PsType_Display);
         gp = GET_GROUND(gobj);
         gp->u.display.xEE = arg0;
@@ -1767,35 +1767,35 @@ void grStadium_801D3F40(Ground_GObj* arg0, int arg1)
 
 void grStadium_801D4040(void)
 {
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         grStadium_801D2528(Ground_GetMapGObj(PsType_Display), 0xB, 0);
     }
 }
 
 void grStadium_801D4084(void)
 {
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         grStadium_801D2528(Ground_GetMapGObj(PsType_Display), 0xA, 0);
     }
 }
 
 void grStadium_801D40C8(void)
 {
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         grStadium_801D2528(Ground_GetMapGObj(PsType_Display), 0xC, 0);
     }
 }
 
 void grStadium_801D410C(void)
 {
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         grStadium_801D2528(Ground_GetMapGObj(PsType_Display), 0xD, 0);
     }
 }
 
 void grStadium_801D4150(void)
 {
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         grStadium_801D2528(Ground_GetMapGObj(PsType_Display), 1, 0);
     }
 }
@@ -2000,7 +2000,7 @@ void grStadium_801D4548(Ground_GObj* gobj)
         return;
     }
 
-    if (Stage_80225194() == 0xF0) {
+    if (ST_CODE(Stage_80225194()) == 0xF0) {
         display_gobj = Ground_GetMapGObj(PsType_Display);
         if (display_gobj != NULL) {
             display_gp = GET_GROUND(display_gobj);
@@ -2178,7 +2178,7 @@ void grStadium_801D4548(Ground_GObj* gobj)
  */
 bool grStadium_801D4FF8(int pl_slot)
 {
-    if (stage_info.grkind == Gr_Kind_PStadium) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_PStadium) {
         Ground_GObj* gobj = Ground_GetMapGObj(PsType_Display);
         if (gobj != NULL) {
             Ground* gp = GET_GROUND(gobj);

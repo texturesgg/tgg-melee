@@ -375,7 +375,7 @@ void grIceMt_801F686C(void)
     Ground_801C3260(5);
     Ground_801C3260(6);
 
-    if (Stage_80225194() == 76) {
+    if (ST_CODE(Stage_80225194()) == 76) {
         for (i = 0; i < ICEMT_FIELD_MAX; i++) {
             field_ixs = yakumono_param->field_ixs;
             id = icemt_field[i].gobj_id;
@@ -511,7 +511,7 @@ void grIceMt_801F7080(void)
     if ((gobj = Ground_GetMapGObj(6))) {
         Ground_UpdateMapColl(gobj);
     }
-    if (Stage_80225194() == 76) {
+    if (ST_CODE(Stage_80225194()) == 76) {
         grZakoGenerator_801CAE04(&yakumono_param->xBC);
         if (rand_zero(yakumono_param->xB8)) {
             grZakoGenerator_801CAEB0(Ground_801C5840(), Ground_801C5940());
@@ -1319,7 +1319,7 @@ int fn_801F8E58(Ground_GObj* arg0, int* out)
     arg0 = (Ground_GObj*) (gp = arg0->user_data);
     p = &list[max = 0];
     for (i = 0; i < 12; i++) {
-        if (gp->u.icemt9.x18[0] == 0 && (Stage_80225194() != 212 || i >= 4)) {
+        if (gp->u.icemt9.x18[0] == 0 && (ST_CODE(Stage_80225194()) != 212 || i >= 4)) {
             *p = i;
             p++;
             max++;
@@ -1922,7 +1922,7 @@ void grIceMt_801FA6D8(void)
     HSD_GObj* gobj;
     Ground* gp;
 
-    if (Stage_80225194() == 0x4C) {
+    if (ST_CODE(Stage_80225194()) == 0x4C) {
         gobj = Ground_GetMapGObj(0xA);
         if (gobj != NULL) {
             gp = gobj->user_data;
@@ -1940,7 +1940,7 @@ void grIceMt_801FA728(Vec3* arg0)
     Ground* temp_r3_2;
     Ground* temp_r3_4;
 
-    if (Stage_80225194() == 0x4C) {
+    if (ST_CODE(Stage_80225194()) == 0x4C) {
         temp_r3 = Ground_GetMapGObj(10);
         if (temp_r3 != NULL) {
             temp_r3_2 = temp_r3->user_data;

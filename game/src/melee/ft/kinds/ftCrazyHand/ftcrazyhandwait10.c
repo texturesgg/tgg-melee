@@ -66,7 +66,7 @@ struct ftCh_Init_803D4878_t ftCh_Init_803D4878 = {
 
 void ftCh_Init_80155FCC(HSD_GObj* gobj)
 {
-    if (Stage_80225194() == 0xFB) {
+    if (ST_CODE(Stage_80225194()) == 0xFB) {
         ftCh_Init_80156310(gobj);
     } else {
         ftCh_GrabUnk1_8015B174(gobj);

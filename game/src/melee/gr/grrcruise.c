@@ -1135,7 +1135,7 @@ void grRCruise_80201918(Vec3* vec)
 
 bool grRCruise_80201988(s32 line_id)
 {
-    if (stage_info.grkind == Gr_Kind_RCruise && line_id != -1) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_RCruise && line_id != -1) {
         int joint = mpJointFromLine(line_id);
         bool result;
 

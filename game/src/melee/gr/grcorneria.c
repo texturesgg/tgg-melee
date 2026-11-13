@@ -307,7 +307,7 @@ void grCorneria_801DCE1C(void)
     UNUSED u8 pad[4];
     Vec3 pos2;
 
-    if (Stage_80225194() != 0x46) {
+    if (ST_CODE(Stage_80225194()) != 0x46) {
         if (!grCn_804D69B0) {
             if (arwing_gobjs[0] == NULL) {
                 grCn_804D69A8--;
@@ -2573,7 +2573,7 @@ void grCorneria_801E2A6C(void)
     HSD_GObj* gobj;
     PAD_STACK(20);
 
-    if (stage_info.grkind == Gr_Kind_Corneria) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria) {
         gobj = Ground_GetMapGObj(12);
         if (gobj == NULL) {
             return;
@@ -2584,7 +2584,7 @@ void grCorneria_801E2A6C(void)
             Ground_801C4A08(gobj);
         }
         HSD_SisLib_803A5F50(1);
-    } else if (stage_info.grkind == Gr_Kind_Venom) {
+    } else if (GR_CODE(stage_info.grkind) == Gr_Kind_Venom) {
         grVenom_80206CB0(0);
     }
 }
@@ -2594,7 +2594,7 @@ void grCorneria_801E2AF4(void)
     HSD_GObj* gobj;
     PAD_STACK(20);
 
-    if (stage_info.grkind == Gr_Kind_Corneria) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria) {
         gobj = Ground_GetMapGObj(12);
         if (gobj == NULL) {
             return;
@@ -2606,7 +2606,7 @@ void grCorneria_801E2AF4(void)
             Ground_801C4A08(gobj);
         }
         HSD_SisLib_803A5F50(1);
-    } else if (stage_info.grkind == Gr_Kind_Venom) {
+    } else if (GR_CODE(stage_info.grkind) == Gr_Kind_Venom) {
         grVenom_80206CB0(1);
     }
 }
@@ -2616,7 +2616,7 @@ static inline bool startTalk(int talk, int venom_talk)
     HSD_GObj* wgobj;
     int rand;
 
-    if (stage_info.grkind == Gr_Kind_Corneria) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria) {
         if (Ground_GetMapGObj(12) != NULL) {
             return false;
         }
@@ -2625,7 +2625,7 @@ static inline bool startTalk(int talk, int venom_talk)
         HSD_ASSERT(3598, wgobj);
         grCorneria_801E0F34(wgobj, rand);
         return true;
-    } else if (stage_info.grkind == Gr_Kind_Venom) {
+    } else if (GR_CODE(stage_info.grkind) == Gr_Kind_Venom) {
         return grVenom_80206BF0(venom_talk);
     }
     return true;
@@ -2647,8 +2647,8 @@ bool grCorneria_801E2C34(void)
 
 bool grCorneria_801E2CE8(void)
 {
-    if (stage_info.grkind == Gr_Kind_Corneria ||
-        stage_info.grkind == Gr_Kind_Venom)
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria ||
+        GR_CODE(stage_info.grkind) == Gr_Kind_Venom)
     {
         return true;
     }
@@ -2658,13 +2658,13 @@ bool grCorneria_801E2CE8(void)
 bool grCorneria_801E2D14(void)
 {
     HSD_GObj* gobj;
-    if (stage_info.grkind == Gr_Kind_Corneria) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria) {
         gobj = Ground_GetMapGObj(12);
         if (gobj != NULL) {
             return true;
         }
         return false;
-    } else if (stage_info.grkind == Gr_Kind_Venom) {
+    } else if (GR_CODE(stage_info.grkind) == Gr_Kind_Venom) {
         gobj = Ground_GetMapGObj(8);
         if (gobj != NULL) {
             return true;
@@ -2676,7 +2676,7 @@ bool grCorneria_801E2D14(void)
 
 bool grCorneria_801E2D90(enum_t line_id)
 {
-    if (stage_info.grkind == Gr_Kind_Corneria && line_id != -1) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria && line_id != -1) {
         s32 joint = mpJointFromLine(line_id);
         s32 result;
 
@@ -2692,7 +2692,7 @@ bool grCorneria_801E2D90(enum_t line_id)
 
 bool grCorneria_801E2E50(int line_id)
 {
-    if (stage_info.grkind == Gr_Kind_Corneria && line_id != -1) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Corneria && line_id != -1) {
         if (mpJointFromLine(line_id) == 4) {
             return true;
         }

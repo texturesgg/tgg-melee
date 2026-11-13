@@ -38,7 +38,7 @@ static void ifStage251(HSD_GObj* gobj);
 
 void ftMh_MS_341_8014FE10(HSD_GObj* gobj)
 {
-    if (Stage_80225194() == 251) {
+    if (ST_CODE(Stage_80225194()) == 251) {
         ifStage251(gobj);
     } else {
         ftMh_MS_343_801510B0(gobj);

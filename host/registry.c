@@ -18,7 +18,8 @@
  *
  * The self-check, `tgg-melee --registry-check` (a ctest): with no mods, every
  * table the registries can lengthen still points at the game's own array,
- * every count is the game's, and every FT_CODE is the identity.
+ * every count is the game's, and every FT_CODE, GR_CODE and ST_CODE is the
+ * identity.
  */
 #include <melee/ft/forward.h>
 #include <melee/kind_table.h>
@@ -48,6 +49,11 @@ const KindTable* lbAudioAx_CharTables(int* n);
 void gm_CharSetName(int ckind, char* sjis);
 extern int chKind_count;
 extern const unsigned char* chKind_codes;
+/* ground.c, stage.c, mplib.c, lbaudio_ax.c: the stage tables */
+const KindTable* Ground_KindTables(int* n);
+const KindTable* Stage_KindTables(int* n);
+const KindTable* mpLib_KindTables(int* n);
+const KindTable* lbAudioAx_KindTables(int* n);
 
 /* A row of ftMapping_list (player.c): a character's fighter, its partner or
  * other form, and whether it transforms */
@@ -976,7 +982,7 @@ static int check_tables(const KindTable* t, int n)
 {
     int failed = 0;
     for (int i = 0; i < n; i++) {
-        if (*t[i].table != t[i].vanilla || *t[i].count != Ft_Kind_Max) {
+        if (*t[i].table != t[i].vanilla || *t[i].count != t[i].vanilla_count) {
             printf("registry check: %s isn't the game's own table at its own length\n", t[i].name);
             failed++;
         }
@@ -998,6 +1004,28 @@ int host_registry_check(void)
     for (int k = 0; k < Ft_Kind_Max; k++) {
         if (FT_CODE(k) != k) {
             printf("registry check: FT_CODE(%#x) is %#x\n", k, FT_CODE(k));
+            failed++;
+        }
+    }
+    const KindTable* (*const stage_tables[])(int*) = { Ground_KindTables, Stage_KindTables,
+                                                       mpLib_KindTables, lbAudioAx_KindTables };
+    for (size_t i = 0; i < sizeof stage_tables / sizeof stage_tables[0]; i++) {
+        t = stage_tables[i](&n);
+        failed += check_tables(t, n);
+    }
+    if (GR_KIND_COUNT != GR_KIND_VANILLA || ST_KIND_COUNT != ST_KIND_VANILLA) {
+        printf("registry check: %d ground and %d stage kinds\n", GR_KIND_COUNT, ST_KIND_COUNT);
+        failed++;
+    }
+    for (int k = 0; k < GR_KIND_VANILLA; k++) {
+        if (GR_CODE(k) != k) {
+            printf("registry check: GR_CODE(%#x) is %#x\n", k, GR_CODE(k));
+            failed++;
+        }
+    }
+    for (int k = 0; k < ST_KIND_VANILLA; k++) {
+        if (ST_CODE(k) != k) {
+            printf("registry check: ST_CODE(%#x) is %#x\n", k, ST_CODE(k));
             failed++;
         }
     }

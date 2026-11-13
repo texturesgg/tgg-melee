@@ -1117,7 +1117,7 @@ void fn_801FC9AC(void* user_data, int joint_id, CollData* coll, int coll_x50,
 
 bool grInishie1_801FCAAC(int line_id)
 {
-    if (stage_info.grkind == Gr_Kind_Inishie1 && line_id != -1) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Inishie1 && line_id != -1) {
         int result;
         u32 joint;
 

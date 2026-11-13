@@ -164,7 +164,7 @@ void grKongo_801D523C(void)
     Ground_801C3BB4();
     mpLib_80057BC0(0);
     mpLib_80057BC0(1);
-    if ((Stage_80225194() != 0x3D) && (gm_8016B238() == 0)) {
+    if ((ST_CODE(Stage_80225194()) != 0x3D) && (gm_8016B238() == 0)) {
         Ground_801C53EC(0x5A551U);
     }
 }

@@ -3520,7 +3520,7 @@ void fn_8016719C(s32 slot, s32 subchar)
         offset.z = 0.0f;
         offset.y = 0.0f;
         offset.x = 0.0f;
-        if ((stkind != 0x4C) && (subchar == 0)) {
+        if ((ST_CODE(stkind) != 0x4C) && (subchar == 0)) {
             Ground_801C38BC(respawn_pos.x, respawn_pos.y);
             Camera_8002F3AC();
         }

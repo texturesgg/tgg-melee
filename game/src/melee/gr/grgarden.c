@@ -76,7 +76,7 @@ void grGarden_80202B70(void)
     grGarden_80202C78(2);
     Ground_801C39C0();
     Ground_801C3BB4();
-    if ((Stage_80225194() != 62) && gm_8016B238() == 0) {
+    if ((ST_CODE(Stage_80225194()) != 62) && gm_8016B238() == 0) {
         Ground_801C53EC(0x64194);
     }
 }

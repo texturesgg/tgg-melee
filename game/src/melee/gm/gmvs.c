@@ -1060,7 +1060,7 @@ void fn_8016C7F0(void)
     }
     if (gm_GetCurrentGameMode() == GM_TARGET_TEST ||
         (gm_GetCurrentGameMode() == GM_CLASSIC &&
-         controller.start.stkind >= 0x21 && controller.start.stkind <= 0x3A))
+         ST_CODE(controller.start.stkind) >= 0x21 && ST_CODE(controller.start.stkind) <= 0x3A))
     {
         temp_r29_2 = (u8*) gm_801B6320();
         temp_r30 = gm_GetAllStarData();

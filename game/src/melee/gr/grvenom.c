@@ -489,7 +489,7 @@ void grVenom_80203B18(void)
                 grVe_803E5380[i] = 0;
             }
         }
-        flag = (Stage_80225194() == 0xE9) ? flag : 0;
+        flag = (ST_CODE(Stage_80225194()) == 0xE9) ? flag : 0;
         grVe_804D6A40 = flag;
         if (flag == 1) {
             grVe_804D6A38 = 0x78;
@@ -680,7 +680,7 @@ void grVenom_802040B0(Ground_GObj* arg) {}
 void fn_802040B4(Ground_GObj* gobj)
 {
     Ground* gp = GET_GROUND(gobj);
-    if (Stage_80225194() == 0xE4) {
+    if (ST_CODE(Stage_80225194()) == 0xE4) {
         gp->u.venom_platform.smash_taunt_timer = 1;
     }
 }
@@ -1833,7 +1833,7 @@ s32 grVenom_80206D10(s32 arg0)
     s32 result;
     u32 diff;
 
-    if (stage_info.grkind == Gr_Kind_Venom && arg0 != -1) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Venom && arg0 != -1) {
         result = mpJointFromLine(arg0);
         diff = result - 3;
         in_range = 1;

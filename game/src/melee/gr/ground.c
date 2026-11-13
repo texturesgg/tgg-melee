@@ -161,7 +161,7 @@
     0,
 };
 
-static StageData* stage_datas[111] = {
+KIND_TABLE_STATIC(StageData*, stage_datas, 111) = {
     &Ground_StageData,     &grTe_StageData,       &grCs_StageData,
     &grRc_StageData,       &grKg_StageData,       &grGd_StageData,
     &grGb_StageData,       &grSh_StageData,       &grZe_StageData,
@@ -200,6 +200,36 @@ static StageData* stage_datas[111] = {
     &grTe_StageData,       &grTe_StageData,       &grTe_StageData,
     &grTe_StageData,       &grTe_StageData,       &grTe_StageData,
 };
+
+#ifdef TARGET_PC
+/* Ground kinds (kind_table.h): how many, and the vanilla stage each behaves
+ * as. The registries (host/registry.c) set both before the first scene. */
+int grKind_count = GR_KIND_VANILLA;
+const unsigned char* grKind_codes;
+
+int grKind_Count(void)
+{
+    return grKind_count;
+}
+
+int grKind_Code(int grkind)
+{
+    return grKind_codes != NULL && (unsigned) grkind < (unsigned) grKind_count
+               ? grKind_codes[grkind]
+               : grkind;
+}
+
+/* The ground-kind tables here, for the registries */
+static const KindTable gr_kind_tables[] = {
+    KIND_TABLE_INFO(stage_datas, 0),
+};
+
+const KindTable* Ground_KindTables(int* n)
+{
+    *n = (int) (sizeof gr_kind_tables / sizeof gr_kind_tables[0]);
+    return gr_kind_tables;
+}
+#endif
 
 static u8* Ground_804D6950;
 
@@ -442,7 +472,7 @@ void Ground_801C06B8(GrKind arg0)
     if (stage_datas[arg0]->data1 != NULL) {
         lbDvd_800178E8(4, stage_datas[arg0]->data1, 4, 4, 0, 1, 7, 16, 0);
     }
-    switch (arg0) {
+    switch (GR_CODE(arg0)) {
     case Gr_Kind_Izumi:
         grIzumi_801CD2D4();
         return;
@@ -461,7 +491,7 @@ void Ground_801C0754(StageIdPair* pair)
     Ground_801BFFB0();
     stage_info.grkind = pair->grkind;
     stage = stage_datas[pair->grkind];
-    arg3 = (pair->stkind == St_Kind_Heal) ? false : true;
+    arg3 = (ST_CODE(pair->stkind) == St_Kind_Heal) ? false : true;
     grDatFiles_801C6038(stage->data1, false, arg3);
     Ground_801C28CC(&stage_info.xA0, pair->stkind);
     stage_info.on_touch_line = stage->on_touch_line;
@@ -745,7 +775,7 @@ void Ground_801C1154(void) {}
 
 void Ground_801C1158(void)
 {
-    switch (stage_info.grkind) {
+    switch (GR_CODE(stage_info.grkind)) {
     case Gr_Kind_PStadium:
         grStadium_801D39A0(Ground_GetMapGObj(1));
         break;
@@ -1357,7 +1387,7 @@ static bool Ground_801C24F8(StKind stkind, u32 arg1, s32* arg2)
     int i;
     for (i = 0; i < stage_info.param->stage_param_count; i++) {
         phi_r30 = &phi_r30_0[i];
-        if (phi_r30->stkind == stkind) {
+        if (phi_r30->stkind == ST_CODE(stkind)) {
             if (arg1 & 4) {
                 temp_r25 = arg1 & 0x40;
                 switch (phi_r30->x14) {
@@ -1516,7 +1546,7 @@ void Ground_801C28CC(s32* arg0, StKind stkind)
     ssize_t i;
 
     for (i = 0; i < count; i++) {
-        if (param->stkind == stkind) {
+        if (param->stkind == ST_CODE(stkind)) {
             s32 j;
             for (j = 0; 35 > j; j++) {
                 arg0[j] =
@@ -1540,7 +1570,7 @@ float Ground_801C2AE8(StKind stkind)
     StageParam* phi_r5 = stage_info.param->stage_params;
     int i;
     for (i = 0; i < stage_info.param->stage_param_count; i++) {
-        if (phi_r5->stkind == stkind) {
+        if (phi_r5->stkind == ST_CODE(stkind)) {
             return (0.01f * stage_info.param->x68) * (0.01f * phi_r5->x18);
         }
         phi_r5 += 1;
@@ -2169,7 +2199,7 @@ void Ground_801C39C0(void)
         phi_f2 = sp8.y;
     } else {
         OSReport("use dummy CamRange ...!\n");
-        switch (stage_info.grkind) {
+        switch (GR_CODE(stage_info.grkind)) {
         default:
             phi_f1 = 0;
             phi_f3 = -170;
@@ -2270,7 +2300,7 @@ void Ground_801C3BB4(void)
         }
     } else {
         OSReport("use dummy DeadRange ...\n");
-        switch (stage_info.grkind) {
+        switch (GR_CODE(stage_info.grkind)) {
         default:
             lft = -250;
             rgt = 250;
@@ -2899,7 +2929,7 @@ bool Ground_801C4DA0(Vec3* arg0, f32* arg1)
 
 bool Ground_801C4DD0(void)
 {
-    GrKind stkind = stage_info.grkind;
+    GrKind stkind = GR_CODE(stage_info.grkind);
     if (stkind == Gr_Kind_Kongo) {
         grKongo_801D8270(stage_info.x72C);
     } else if (stkind == Gr_Kind_OldKongo) {
@@ -2910,7 +2940,7 @@ bool Ground_801C4DD0(void)
 
 bool Ground_801C4E20(void)
 {
-    GrKind stkind = stage_info.grkind;
+    GrKind stkind = GR_CODE(stage_info.grkind);
     if (stkind == Gr_Kind_Kongo) {
         grKongo_801D828C(stage_info.x72C);
     } else if (stkind == Gr_Kind_OldKongo) {

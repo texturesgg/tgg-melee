@@ -140,7 +140,7 @@ HSD_GObj* it_802AB58C(Item_GObj* owner, Vec3* pos, f32 facing_dir)
         ip->xDD4_itemVar.pkthunder.xF08 = NULL;
         it_802ABA4C(ball);
         ip->xDCC_flag.b3 = false;
-        if (Stage_80225194() == 0x54) {
+        if (ST_CODE(Stage_80225194()) == 0x54) {
             Item_80267454(ball);
         }
     }

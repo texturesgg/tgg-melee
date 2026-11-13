@@ -1009,7 +1009,7 @@ void Camera_UpdateQuakes(CameraBounds* bounds)
 static inline float get_stage_floor_height(GrKind kind)
 {
     float height = -F32_MAX;
-    switch (kind) {
+    switch (GR_CODE(kind)) {
     case Gr_Kind_Castle:
         height = grCastle_801D0FF0();
         break;
@@ -1362,7 +1362,7 @@ void Camera_8002AF68(HSD_CObj* cobj, CameraTransformState* transform)
     vec.y += game_camera.translation.y;
 
     eye_y_bound = -3.4028235e38f;
-    switch (stage_info.grkind) {
+    switch (GR_CODE(stage_info.grkind)) {
     case Gr_Kind_Castle:
         eye_y_bound = grCastle_801D0FF0();
         break;

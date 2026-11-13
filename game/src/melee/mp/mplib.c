@@ -7,6 +7,7 @@
 
 #include <Runtime/platform.h>
 
+#include <melee/kind_table.h>
 #include <melee/lb/forward.h>
 #include <sysdolphin/baselib/forward.h>
 
@@ -736,7 +737,7 @@ static struct mpLib_803BF248_t_x4* mpLib_803BF1F8[20] = {
     &mpLib_803BDAB8, &mpLib_803BDB10, &mpLib_803BDB68, &mpLib_803BDBC0,
 };
 
-static struct mpLib_803BF248_t mpLib_803BF248[0x47] = {
+KIND_TABLE_STATIC(struct mpLib_803BF248_t, mpLib_803BF248, GR_KIND_VANILLA) = {
     { Gr_Kind_Unk00, &mpLib_803BDC18 },
     { Gr_Kind_Test, &mpLib_803BDC68 },
     { Gr_Kind_Castle, &mpLib_803BDCB8 },
@@ -810,6 +811,19 @@ static struct mpLib_803BF248_t mpLib_803BF248[0x47] = {
     { Gr_Kind_Figure3, &mpLib_803BF1F8 },
 };
 
+#ifdef TARGET_PC
+/* The ground-kind tables here, for the registries */
+static const KindTable mp_kind_tables[] = {
+    KIND_TABLE_INFO(mpLib_803BF248, 0),
+};
+
+const KindTable* mpLib_KindTables(int* n)
+{
+    *n = (int) (sizeof mp_kind_tables / sizeof mp_kind_tables[0]);
+    return mp_kind_tables;
+}
+#endif
+
 extern Vec2 mpLib_803BF718[2];
 extern MapLine mpLib_803BF728;
 extern MapJoint mpLib_803BF738;
@@ -847,7 +861,7 @@ void mpPruneEmptyLines(MapCollData* coll_data)
     Vec2* verts = coll_data->verts;
     int i;
 
-    if (stage_info.grkind == Gr_Kind_Pura) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Pura) {
         return;
     }
 

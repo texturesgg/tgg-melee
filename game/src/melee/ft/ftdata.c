@@ -2007,10 +2007,10 @@ static const KindTable ftData_kind_tables[] = {
     KIND_TABLE_INFO(ftData_UnkBytePerCharacter, 0),
     { "ftData_UnkIntBoolFunc0.model_events", (void**) &ftData_UnkIntBoolFunc0.model_events,
       ftData_UnkIntBoolFunc0_events_vanilla, &ftData_UnkIntBoolFunc0_events_count,
-      (unsigned) sizeof(ftData_UnkIntBoolFunc0_events_vanilla[0]), 0 },
+      (unsigned) sizeof(ftData_UnkIntBoolFunc0_events_vanilla[0]), 0, Ft_Kind_Max },
     { "ftData_UnkIntBoolFunc0.getter", (void**) &ftData_UnkIntBoolFunc0.getter,
       ftData_UnkIntBoolFunc0_getters_vanilla, &ftData_UnkIntBoolFunc0_getters_count,
-      (unsigned) sizeof(ftData_UnkIntBoolFunc0_getters_vanilla[0]), 0 },
+      (unsigned) sizeof(ftData_UnkIntBoolFunc0_getters_vanilla[0]), 0, Ft_Kind_Max },
 };
 
 const KindTable* ftData_KindTables(int* n)

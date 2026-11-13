@@ -172,7 +172,9 @@ static s8 s32_arr_803BB5D0[0x38][4] = {
     { 0x01, 0x05, 0x05, 0x00 },
 };
 
-static u8 s32_arr_803BB6B0[0x6F][3] = {
+/* Per GrKind: the sound bank and two music tracks */
+typedef u8 lbAudioAx_StageRow[3];
+KIND_TABLE_STATIC(lbAudioAx_StageRow, s32_arr_803BB6B0, 0x6F) = {
     { 0x37, 0x01, 0x01 }, { 0x37, 0x01, 0x01 }, { 0x22, 0x01, 0x01 },
     { 0x37, 0x01, 0x01 }, { 0x25, 0x01, 0x01 }, { 0x29, 0x01, 0x01 },
     { 0x24, 0x01, 0x01 }, { 0x37, 0x18, 0x18 }, { 0x28, 0x40, 0x40 },
@@ -211,6 +213,19 @@ static u8 s32_arr_803BB6B0[0x6F][3] = {
     { 0x37, 0x01, 0x01 }, { 0x37, 0x01, 0x01 }, { 0x37, 0x01, 0x01 },
     { 0x37, 0x01, 0x01 }, { 0x37, 0x01, 0x01 }, { 0x00, 0x00, 0x00 },
 };
+
+#ifdef TARGET_PC
+/* The ground-kind tables here, for the registries */
+static const KindTable lbaudio_kind_tables[] = {
+    KIND_TABLE_INFO(s32_arr_803BB6B0, 0),
+};
+
+const KindTable* lbAudioAx_KindTables(int* n)
+{
+    *n = (int) (sizeof lbaudio_kind_tables / sizeof lbaudio_kind_tables[0]);
+    return lbaudio_kind_tables;
+}
+#endif
 
 static s8 flags_arr_803BB800[] = {
     0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
@@ -2013,7 +2028,7 @@ u64 lbAudioAx_80026E84(CharacterKind ckind)
 
 u64 lbAudioAx_80026EBC(StKind stkind)
 {
-    const int imax = ARRAY_SIZE(s32_arr_803BB6B0);
+    const int imax = KIND_TABLE_COUNT(s32_arr_803BB6B0);
     GrKind grkind = Stage_8022519C(stkind);
     int shift;
 
@@ -2198,10 +2213,10 @@ void lbAudioAx_8002785C(void)
     }
 
     stkind = Stage_80225194();
-    if (stkind == 0xD9 || stkind == 0xE5) {
+    if (ST_CODE(stkind) == 0xD9 || ST_CODE(stkind) == 0xE5) {
         result |= 0x200004000;
     }
-    if (stkind == 0x46 || stkind == 0x47) {
+    if (ST_CODE(stkind) == 0x46 || ST_CODE(stkind) == 0x47) {
         result |= 0xC00;
     }
 

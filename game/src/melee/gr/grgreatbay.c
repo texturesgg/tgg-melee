@@ -1099,7 +1099,7 @@ bool grGreatBay_801F66A4(void)
     HSD_GObj* gobj;
     Ground* gp;
 
-    if (stage_info.grkind == Gr_Kind_GreatBay) {
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_GreatBay) {
         gobj = Ground_GetMapGObj(1);
         if (gobj != NULL) {
             gp = GET_GROUND(gobj);

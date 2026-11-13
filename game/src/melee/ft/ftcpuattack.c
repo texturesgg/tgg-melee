@@ -1696,7 +1696,7 @@ bool ftCo_800B89CC(Fighter* fp)
 
     PAD_STACK(8);
 
-    if (stage_info.grkind == Gr_Kind_Kongo &&
+    if (GR_CODE(stage_info.grkind) == Gr_Kind_Kongo &&
         (fp->cur_pos.x > 25.0F || fp->cur_pos.x < -25.0F))
     {
         return false;
