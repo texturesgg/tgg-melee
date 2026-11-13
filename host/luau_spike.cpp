@@ -270,9 +270,16 @@ static lua_State* load_script(lua_State* L, const char* path, const std::string&
     luaL_sandbox(L);
     lua_State* T = lua_newthread(L);
     luaL_sandboxthread(T);
-    /* Named by the file alone: error messages are part of what a script sees */
-    const char* base = strrchr(path, '/');
-    std::string chunk = std::string("=") + (base != nullptr ? base + 1 : path);
+    /* Named by the file alone, after either separator (Windows paths have
+     * backslashes): error messages are part of what a script sees, and the
+     * name's length is in the memory count */
+    const char* base = path;
+    for (const char* c = path; *c != '\0'; c++) {
+        if (*c == '/' || *c == '\\') {
+            base = c + 1;
+        }
+    }
+    std::string chunk = std::string("=") + base;
     const int rc = luau_load(T, chunk.c_str(), bytecode, size, 0);
     free(bytecode);
     if (rc != 0) {
