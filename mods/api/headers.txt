@@ -5,4 +5,8 @@ tgg/player.h
 tgg/stage.h
 tgg/save.h
 tgg/gen/events.h
+tgg/gen/handles.h
+tgg/item.h
+tgg/random.h
+tgg/pad.h
 tgg/gen/reads.h

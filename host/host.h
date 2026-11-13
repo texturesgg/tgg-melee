@@ -613,6 +613,13 @@ int host_registry_character_of(int kind);
 /* Nonzero while the player_spawn event runs: the stage is loaded, the match
  * not started (host/bridge.c) */
 extern int host_spawning_players;
+/* items.c: item handles, numbered as the game makes items, from 1 each match.
+ * The int32_t is a tgg_item. */
+struct HSD_GObj;
+void host_items_match_setup(void);
+void host_item_made(struct HSD_GObj* gobj);
+int32_t host_item_of(struct HSD_GObj* gobj);
+struct HSD_GObj* host_item_gobj(int32_t item);
 /* Art (CH_ART): an added costume's, else its character's; and a player's,
  * from their pick */
 int host_costume_art(int what, int ckind, int index);

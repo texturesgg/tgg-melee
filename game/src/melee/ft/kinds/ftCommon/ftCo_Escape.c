@@ -22,6 +22,12 @@
 #include <melee/ft/kinds/ftYoshi/ftyoshiguard.h>
 #include <melee/ft/types.h>
 
+#ifdef TARGET_PC
+#include <tgg/check.h>
+#else
+#define TGG_CHECK(gobj, kind, vanilla) (vanilla)
+#endif
+
 /* 0992A8 */ static void ftCo_800992A8(Fighter_GObj* gobj, FtMotionId msid,
                                        bool);
 /* 099314 */ static void ftCo_80099314(Fighter_GObj* gobj, FtMotionId msid,
@@ -208,7 +214,9 @@ static inline bool inlineB0(Fighter* fp)
 bool ftCo_80099794(Fighter_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
-    if (fp->input.held_buttons[0] & HSD_PAD_LR && inlineB0(fp)) {
+    if (TGG_CHECK(gobj, TGG_CHECK_SPOT_DODGE,
+                  fp->input.held_buttons[0] & HSD_PAD_LR && inlineB0(fp)))
+    {
         ftCo_80099894(gobj);
         return true;
     }
@@ -218,7 +226,7 @@ bool ftCo_80099794(Fighter_GObj* gobj)
 bool ftCo_8009980C(Fighter_GObj* gobj)
 {
     Fighter* fp = gobj->user_data;
-    if (inlineB0(fp) || ftCo_800DF8E8(fp)) {
+    if (TGG_CHECK(gobj, TGG_CHECK_SPOT_DODGE_SHIELD, inlineB0(fp) || ftCo_800DF8E8(fp))) {
         ftCo_80099894(gobj);
         return true;
     }

@@ -61,6 +61,10 @@ void tgg_emit_player_spawn(int port, float* pos, int teams);
 /* Whether the results screen is skipped */
 int tgg_emit_results_enter(void);
 
+/* The event whose subscribers are running now, by name, or NULL outside one:
+ * what the curated layer's writes check they're called from */
+const char* tgg_event_running(void);
+
 /* The fighter `gobj` is, TGG_NO_FIGHTER for NULL or any other object
  * (host/bridge.c, and tgg/game/bridge.h for mods) */
 tgg_fighter tgg_fighter_of(HSD_GObj* gobj);

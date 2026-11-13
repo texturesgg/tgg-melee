@@ -28,6 +28,19 @@
     X(tgg_fighter_intangible, int) \
     X(tgg_fighter_cpu, bool) \
     X(tgg_fighter_out_of_play, bool) \
+    X(tgg_fighter_behaves_as, string) \
+    X(tgg_fighter_controller, int) \
+    X(tgg_fighter_stick_x, float) \
+    X(tgg_fighter_stick_y, float) \
+    X(tgg_fighter_stick_prev_x, float) \
+    X(tgg_fighter_stick_prev_y, float) \
+    X(tgg_fighter_cstick_x, float) \
+    X(tgg_fighter_cstick_y, float) \
+    X(tgg_fighter_stick_x_age, int) \
+    X(tgg_fighter_stick_y_age, int) \
+    X(tgg_fighter_stick_x_age_kept, int) \
+    X(tgg_fighter_stick_y_age_kept, int) \
+    X(tgg_fighter_on_platform, bool) \
 
 
 #endif

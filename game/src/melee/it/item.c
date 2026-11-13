@@ -1,5 +1,9 @@
 #include "item.h"
 
+#ifdef TARGET_PC
+#include <host.h>
+#endif
+
 #include <melee/lb/forward.h>
 
 #include "inlines.h"
@@ -991,6 +995,9 @@ static HSD_GObj* Item_8026862C(SpawnItem* spawnItem)
         HSD_GObjFree(gobj);
         return NULL;
     }
+#ifdef TARGET_PC
+    host_item_made(gobj);
+#endif
     return gobj;
 }
 

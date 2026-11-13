@@ -83,6 +83,14 @@ unsigned host_match_number(void)
     return g_matches;
 }
 
+/* The event whose subscribers are running, or NULL (tgg_event_running) */
+static const char* g_running;
+
+const char* tgg_event_running(void)
+{
+    return g_running;
+}
+
 /* match_start and match_end also keep tgg_in_match, subscribers or not:
  * subscribers of both see it nonzero. */
 #define TGG_EMIT_DEF_(phase, name, params, args)                               \
@@ -94,11 +102,14 @@ unsigned host_match_number(void)
             g_matches++;                                                       \
         }                                                                      \
         if (g_subscribers[id].n != 0 && !(k_events[id].present && tgg_resim())) { \
+            const char* outer = g_running;                                     \
+            g_running = #name;                                                 \
             for (int i = 0; i < g_subscribers[id].n; i++) {                    \
                 if (!tgg_mod_skipped(g_subscribers[id].mods[i])) {             \
                     ((tgg_event_##name##_fn*) g_subscribers[id].fns[i]) args;  \
                 }                                                              \
             }                                                                  \
+            g_running = outer;                                                 \
         }                                                                      \
         if (id == TGG_EVENT_match_end) {                                       \
             g_in_match = 0;                                                    \

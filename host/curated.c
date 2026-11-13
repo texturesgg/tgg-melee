@@ -7,7 +7,15 @@
 #include <melee/ft/forward.h>
 #include <melee/ft/inlines.h>
 #include <melee/ft/kinds/ftCommon/ftCo_0A01.h>
+#include <melee/ft/fighter.h>
+#include <melee/ft/ft_0892.h>
+#include <melee/ft/ftcoll.h>
+#include <melee/ft/ftcommon.h>
+#include <melee/ft/kinds/ftCommon/ftCo_Fall.h>
 #include <melee/ft/types.h>
+#include <melee/it/types.h>
+#include <melee/kind_table.h>
+#include <melee/mp/forward.h>
 #include <melee/gm/gm_1A3F.h>
 #include <melee/gm/gmmain_lib.h>
 #include <melee/gm/gm_1601.h>
@@ -21,19 +29,27 @@
 #include <melee/pl/forward.h>
 #include <melee/pl/player.h>
 #include <sysdolphin/baselib/gobj.h>
+#include <sysdolphin/baselib/controller.h>
 #include <sysdolphin/baselib/jobj.h>
+#include <sysdolphin/baselib/random.h>
 
 #include "host.h"
 #define TGG_RUNTIME 1
 #include "tgg/action.h"
 #include "tgg/content.h"
 #include "tgg/fighter.h"
+#include "tgg/emit.h"
 #include "tgg/game/bridge.h"
+#include "tgg/gen/write-events.h"
+#include "tgg/item.h"
 #include "tgg/mode.h"
+#include "tgg/pad.h"
 #include "tgg/player.h"
 #include "tgg/save.h"
+#include "tgg/random.h"
 #include "tgg/stage.h"
 
+#include <stdio.h>
 #include <string.h>
 
 int tgg_in_match(void);
@@ -54,6 +70,40 @@ static int is_port(int port)
 {
     return port >= 0 && port < Gm_Player_NumMax;
 }
+
+/*
+ * A sim write runs only from the events the table lists for it
+ * (tgg/gen/write-events.h): anywhere else it changes nothing and the log says
+ * so, once per call.
+ */
+static int may_write(const char* name, const char* const* events, int* told)
+{
+    const char* running = tgg_event_running();
+    for (int i = 0; running != NULL && events[i] != NULL; i++) {
+        if (strcmp(events[i], running) == 0) {
+            return 1;
+        }
+    }
+    if (!*told) {
+        *told = 1;
+        char list[256] = "";
+        for (int i = 0; events[i] != NULL; i++) {
+            if (strlen(list) + strlen(events[i]) + 3 < sizeof list) {
+                strcat(list, i == 0 ? "" : ", ");
+                strcat(list, events[i]);
+            }
+        }
+        fprintf(stderr, "mods: %s changes nothing called from %s: only from %s\n", name,
+                running != NULL ? running : "outside an event", list);
+    }
+    return 0;
+}
+
+#define MAY_WRITE(name)                                                                          \
+    static int told_;                                                                            \
+    if (!may_write(#name, tgg_events_for_##name, &told_)) {                                      \
+        return;                                                                                  \
+    }
 
 /* ---- tgg/mode.h ---------------------------------------------------------- */
 
@@ -155,21 +205,246 @@ READ(intangible, int, fp->x1990)
 READ(cpu, int, ftCo_IsCpuControlled((Fighter*) fp))
 READ(out_of_play, int, fp->x221F_b1)
 
+READ(controller, int, fp->pad_port < 4 ? fp->pad_port : -1)
+READ(stick_x, float, fp->input.lstick[0].x)
+READ(stick_y, float, fp->input.lstick[0].y)
+READ(stick_prev_x, float, fp->input.lstick[1].x)
+READ(stick_prev_y, float, fp->input.lstick[1].y)
+READ(cstick_x, float, fp->input.cstick[0].x)
+READ(cstick_y, float, fp->input.cstick[0].y)
+READ(stick_x_age, int, fp->active_timer.lstick.x)
+READ(stick_y_age, int, fp->active_timer.lstick.y)
+READ(stick_x_age_kept, int, fp->active_sticky.lstick.x)
+READ(stick_y_age_kept, int, fp->active_sticky.lstick.y)
+READ(on_platform, int, fp->coll_data.floor.index != -1 && (fp->coll_data.floor.flags & LINE_FLAG_PLATFORM))
+
 #undef READ
+
+const char* tgg_fighter_behaves_as(tgg_fighter fighter)
+{
+    const Fighter* fp = fighter_of(fighter);
+    return fp != NULL ? tgg_character_id(host_registry_character_of(FT_CODE(fp->kind))) : NULL;
+}
+
+/* ---- Fighter writes ------------------------------------------------------ */
+
+static Fighter_GObj* writable(tgg_fighter fighter)
+{
+    return tgg_fighter_gobj(fighter);
+}
+
+void tgg_fighter_set_x(tgg_fighter fighter, float x)
+{
+    MAY_WRITE(tgg_fighter_set_x);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL) {
+        GET_FIGHTER(gobj)->cur_pos.x = x;
+    }
+}
+
+void tgg_fighter_set_y(tgg_fighter fighter, float y)
+{
+    MAY_WRITE(tgg_fighter_set_y);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL) {
+        GET_FIGHTER(gobj)->cur_pos.y = y;
+    }
+}
+
+void tgg_fighter_set_speed_x(tgg_fighter fighter, float speed)
+{
+    MAY_WRITE(tgg_fighter_set_speed_x);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL) {
+        GET_FIGHTER(gobj)->self_vel.x = speed;
+    }
+}
+
+void tgg_fighter_set_speed_y(tgg_fighter fighter, float speed)
+{
+    MAY_WRITE(tgg_fighter_set_speed_y);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL) {
+        GET_FIGHTER(gobj)->self_vel.y = speed;
+    }
+}
+
+void tgg_fighter_set_percent(tgg_fighter fighter, float percent)
+{
+    MAY_WRITE(tgg_fighter_set_percent);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj == NULL || percent != percent) {
+        return;
+    }
+    Fighter* fp = GET_FIGHTER(gobj);
+    fp->dmg.x1830_percent = percent < 0 ? 0 : percent > 999 ? 999 : percent;
+    Player_SetHPByIndex(fp->player_idx, fp->is_sub_fighter, fp->dmg.x1830_percent);
+}
+
+void tgg_fighter_set_facing(tgg_fighter fighter, float facing)
+{
+    MAY_WRITE(tgg_fighter_set_facing);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL && facing != 0) {
+        GET_FIGHTER(gobj)->facing_dir = facing < 0 ? -1.0f : 1.0f;
+    }
+}
+
+void tgg_fighter_set_stocks(tgg_fighter fighter, int stocks)
+{
+    MAY_WRITE(tgg_fighter_set_stocks);
+    if (writable(fighter) != NULL) {
+        Player_SetStocks(tgg_fighter_port(fighter), stocks < 0 ? 0 : stocks > 99 ? 99 : stocks);
+    }
+}
+
+int tgg_fighter_enter_action(tgg_fighter fighter, int action)
+{
+    static int told;
+    if (!may_write("tgg_fighter_enter_action", tgg_events_for_tgg_fighter_enter_action, &told)) {
+        return 0;
+    }
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj == NULL) {
+        return 0;
+    }
+    const int grounded = GET_FIGHTER(gobj)->ground_or_air == GA_Ground;
+    if (action == TGG_ACTION_WAIT && grounded) {
+        ft_8008A2BC(gobj);
+        return 1;
+    }
+    if (action == TGG_ACTION_FALL && !grounded) {
+        ftCo_Fall_Enter(gobj);
+        return 1;
+    }
+    return 0;
+}
+
+void tgg_fighter_set_intangible(tgg_fighter fighter, int frames)
+{
+    MAY_WRITE(tgg_fighter_set_intangible);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL && frames > 0) {
+        ftColl_8007B760(gobj, frames);
+    }
+}
+
+/* ---- tgg/random.h -------------------------------------------------------- */
+
+int tgg_random(int n)
+{
+    static int told;
+    if (n < 1 || !may_write("tgg_random", tgg_events_for_tgg_random, &told)) {
+        return 0;
+    }
+    return HSD_Randi(n);
+}
+
+float tgg_random_float(void)
+{
+    static int told;
+    if (!may_write("tgg_random_float", tgg_events_for_tgg_random_float, &told)) {
+        return 0;
+    }
+    return HSD_Randf();
+}
+
+/* ---- tgg/item.h ---------------------------------------------------------- */
+
+static Item* item_of(tgg_item item)
+{
+    HSD_GObj* gobj = host_item_gobj(item);
+    return gobj != NULL ? gobj->user_data : NULL;
+}
+
+int tgg_item_kind(tgg_item item)
+{
+    const Item* ip = item_of(item);
+    return ip != NULL ? (int) ip->kind : -1;
+}
+
+float tgg_item_x(tgg_item item)
+{
+    const Item* ip = item_of(item);
+    return ip != NULL ? ip->pos.x : 0.0f;
+}
+
+float tgg_item_y(tgg_item item)
+{
+    const Item* ip = item_of(item);
+    return ip != NULL ? ip->pos.y : 0.0f;
+}
+
+tgg_fighter tgg_item_owner(tgg_item item)
+{
+    const Item* ip = item_of(item);
+    return ip != NULL ? tgg_fighter_of(ip->owner) : TGG_NO_FIGHTER;
+}
+
+/* ---- tgg/pad.h ----------------------------------------------------------- */
+
+/* The newest entry of the controller queue: this frame's input */
+static const PADStatus* pad_now(int port)
+{
+    if (port < 0 || port >= 4) {
+        return NULL;
+    }
+    const PadLibData* lib = &HSD_PadLibData;
+    return &lib->queue[lib->qread == 0 ? lib->qnum - 1 : lib->qread - 1].stat[port];
+}
+
+#define PAD(name, field)                                                                         \
+    int tgg_pad_##name(int port)                                                                 \
+    {                                                                                            \
+        const PADStatus* pad = pad_now(port);                                                    \
+        return pad != NULL ? pad->field : 0;                                                     \
+    }
+
+PAD(stick_x, stickX)
+PAD(stick_y, stickY)
+PAD(cstick_x, substickX)
+PAD(cstick_y, substickY)
+
+#undef PAD
+
+float tgg_pad_dash_threshold(void)
+{
+    return p_ftCommonData->dash_smash_stick_threshold;
+}
+
+float tgg_pad_sdi_threshold(void)
+{
+    return p_ftCommonData->sdi_min_stick_mag;
+}
+
+float tgg_pad_tumble_threshold(void)
+{
+    return p_ftCommonData->x210;
+}
+
+float tgg_pad_spot_dodge_threshold(void)
+{
+    return p_ftCommonData->x314;
+}
+
+int tgg_pad_roll_frames(void)
+{
+    return p_ftCommonData->x320;
+}
 
 /* ---- tgg/player.h -------------------------------------------------------- */
 
-int tgg_player_kind(int port)
+int tgg_player_kind(tgg_player port)
 {
     return is_port(port) ? (int) Player_GetPlayerSlotType(port) : TGG_PLAYER_NONE;
 }
 
-int tgg_player_team(int port)
+int tgg_player_team(tgg_player port)
 {
     return is_port(port) ? Player_GetTeam(port) : 0;
 }
 
-int tgg_player_stocks(int port)
+int tgg_player_stocks(tgg_player port)
 {
     return is_port(port) ? Player_GetStocks(port) : 0;
 }
@@ -188,13 +463,13 @@ static HSD_JObj* hud_of(int port)
     return hud->HUD_parent_entity != NULL ? HSD_GObjGetHSDObj(hud->HUD_parent_entity) : NULL;
 }
 
-float tgg_player_hud_x(int port)
+float tgg_player_hud_x(tgg_player port)
 {
     HSD_JObj* jobj = hud_of(port);
     return jobj != NULL ? HUD_CENTER_X + HSD_JObjGetTranslationX(jobj) * HUD_SCALE_X : -1.0f;
 }
 
-float tgg_player_hud_y(int port)
+float tgg_player_hud_y(tgg_player port)
 {
     HSD_JObj* jobj = hud_of(port);
     return jobj != NULL ? 240.0f - HSD_JObjGetTranslationY(jobj) * HUD_SCALE_Y : -1.0f;

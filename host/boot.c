@@ -340,6 +340,7 @@ void host_match_setup(StartMeleeData* data)
 {
     host_snapshots_match_setup();
     host_replay_match_setup();
+    host_items_match_setup();
     for (int i = 0; i < Gm_Player_NumMax; i++) {
         data->players[i].ckind = (u8) host_registry_swap_character(i, data->players[i].ckind);
     }

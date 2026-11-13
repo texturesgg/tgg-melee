@@ -3,6 +3,7 @@
 #ifndef TGG_TGG_GEN_EVENTS_H
 #define TGG_TGG_GEN_EVENTS_H
 
+#include "tgg/gen/handles.h"
 #include "tgg/fighter.h"
 #include "tgg/match.h"
 
@@ -25,38 +26,45 @@
  * In hitlag, a stick past the SDI magnitude moves the fighter if it moved
  * within the SDI window. pass is the window test.
  */
-#define TGG_CHECK_SDI              0
+#define TGG_CHECK_SDI               0
 /**
  * The same on a shield in hitlag, along the floor, from the x axis alone.
  */
-#define TGG_CHECK_SHIELD_SDI       1
+#define TGG_CHECK_SHIELD_SDI        1
 /**
  * In tumble, a sideways stick past the threshold ends it if it crossed within
  * the window. pass is the window test.
  */
-#define TGG_CHECK_TUMBLE_FALL      2
+#define TGG_CHECK_TUMBLE_FALL       2
 /**
  * In the crouch's release, the stick no longer held down enough: pass is the
  * stick above the threshold.
  */
-#define TGG_CHECK_SQUAT_RELEASE    3
+#define TGG_CHECK_SQUAT_RELEASE     3
 /**
  * Shield held, a stick down drops through a platform: pass is the stick at or
  * below the threshold.
  */
-#define TGG_CHECK_PLATFORM_DROP    4
+#define TGG_CHECK_PLATFORM_DROP     4
 /**
  * Offscreen damage: the fighter counts as off screen this frame, so it takes
  * offscreen damage when that's due. pass is the game's answer: the fighter
  * shows in a magnifying bubble.
  */
-#define TGG_CHECK_OFFSCREEN_DAMAGE 5
+#define TGG_CHECK_OFFSCREEN_DAMAGE  5
 /**
  * Pokémon Stadium's big screen keeps its close-up of the fighter. pass is the
  * game's answer: the close-up is still in the camera's view. Leaving it draws
  * from the random numbers.
  */
-#define TGG_CHECK_STADIUM_CLOSE_UP 6
+#define TGG_CHECK_STADIUM_CLOSE_UP  6
+/**
+ * A spot dodge from a standing state, with the shield button held and the
+ * stick down.
+ */
+#define TGG_CHECK_SPOT_DODGE        7
+/** A spot dodge from the shield, with the stick or C-stick down. */
+#define TGG_CHECK_SPOT_DODGE_SHIELD 8
 
 /*
  * What the stage select does with a stage: `tgg_stage_offered`'s `state`.
@@ -90,6 +98,10 @@ typedef struct tgg_damage {
      * that isn't a hit.
      */
     int source_kind;
+    /**
+     * With `TGG_SOURCE_ITEM`: the item that dealt it. TGG_NO_ITEM otherwise.
+     */
+    tgg_item item;
 } tgg_damage;
 
 /**
@@ -170,6 +182,11 @@ typedef struct tgg_turn {
      * its stick still points the new way.
      */
     int smash;
+    /**
+     * With `smash`: nonzero makes the follower of the pair (Nana) dash back
+     * with it, as it would have had it read the same stick.
+     */
+    int follower_too;
 } tgg_turn;
 
 /**

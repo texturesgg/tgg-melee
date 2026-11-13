@@ -308,6 +308,7 @@ add_executable(tgg-melee
     host/snapshot.c
     host/registry.c
     host/saves.c
+    host/items.c
     host/session.c
     host/sdk/audio.c
     host/sdk/clock.cpp
@@ -448,27 +449,22 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     CONSOLE "${CMAKE_CURRENT_SOURCE_DIR}/game/config/GALE01"
     PRIVATE_INCLUDES ${PORT_INCLUDES}
     EXPORTS ${TGG_CURATED_EXPORTS}
-        tgg_boot_match tgg_boot_mode tgg_pause tgg_paused tgg_step
-        tgg_set_speed tgg_speed tgg_save_hold tgg_snapshot_save tgg_snapshot_load tgg_snapshot_free tgg_snapshot_bytes tgg_fast_forward tgg_fast_forwarding tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
-        tgg_rollback_confirm tgg_frame_final tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions tgg_mod_set_all tgg_mod_set_display tgg_mod_set_profile
-        tgg_restart_with tgg_restart_poll tgg_restart_trust tgg_restart_cancel tgg_restarted
-        tgg_restart_back
-        tgg_game_build tgg_draw_bounds tgg_draw_rect tgg_draw_text tgg_text_width
-        tgg_text_fit tgg_text_fit_end tgg_draw_clip tgg_image_stock_icon tgg_image_stage tgg_image_stage_name
-        tgg_image_size tgg_draw_image tgg_viewer_pad_read tgg_menu_input tgg_key_down
-        tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown tgg_screen_at tgg_menu_back tgg_menu_keyboard
-        tgg_screen_play_match tgg_choose_match tgg_play_match tgg_session_players tgg_session_me tgg_session_menu_input tgg_session_name tgg_session_set_name tgg_session_rand tgg_session_provide tgg_session_posted tgg_session_match_offered tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix
-        tgg_slippi_folders tgg_data_dir tgg_files_add tgg_files_replace tgg_file_looks_only tgg_costume_add_
-        tgg_match_defaults tgg_match_player tgg_match_set_player tgg_match_character
-        tgg_match_set_character tgg_match_character_kind tgg_match_costume tgg_match_set_costume
-        tgg_match_stage tgg_match_set_stage tgg_match_stage_kind tgg_match_to_game tgg_match_from_game
-        tgg_fighter_at tgg_fighter_port tgg_fighter_follower tgg_fighter_gobj tgg_fighter_of
-        tgg_character_count tgg_character_id tgg_character_kind tgg_costume_id tgg_costume_pick tgg_stage_count tgg_stage_id tgg_stage_kind tgg_stage_name tgg_content_hash
-        tgg_setting_store_ tgg_net_open_ tgg_net_close
-        tgg_net_local_port tgg_net_send tgg_net_send_to tgg_net_recv tgg_net_wait tgg_net_resolve
-        tgg_net_addr_format tgg_net_addr_equal tgg_net_interfaces tgg_net_host_name
-        tgg_net_time_ms tgg_net_error tgg_net_connect_ tgg_net_connected tgg_net_write
-        tgg_net_read tgg_net_random tgg_net_trust_roots
+        tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback tgg_rollback_confirm
+        tgg_frame_final tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions
+        tgg_mod_set_all tgg_mod_set_display tgg_mod_set_profile tgg_restart_with tgg_restart_poll
+        tgg_restart_trust tgg_restart_cancel tgg_restarted tgg_restart_back tgg_game_build
+        tgg_play_match tgg_session_players tgg_session_me tgg_session_menu_input tgg_session_name
+        tgg_session_set_name tgg_session_rand tgg_session_provide tgg_session_posted
+        tgg_session_match_offered tgg_match_defaults tgg_match_player tgg_match_set_player
+        tgg_match_character tgg_match_set_character tgg_match_character_kind tgg_match_costume
+        tgg_match_set_costume tgg_match_stage tgg_match_set_stage tgg_match_stage_kind
+        tgg_match_to_game tgg_match_from_game tgg_fighter_at tgg_fighter_port tgg_fighter_follower
+        tgg_fighter_gobj tgg_fighter_of tgg_character_count tgg_character_id tgg_character_kind
+        tgg_costume_id tgg_costume_pick tgg_stage_count tgg_stage_id tgg_stage_kind tgg_stage_name
+        tgg_content_hash tgg_net_open_ tgg_net_close tgg_net_local_port tgg_net_send tgg_net_send_to
+        tgg_net_recv tgg_net_wait tgg_net_resolve tgg_net_addr_format tgg_net_addr_equal
+        tgg_net_interfaces tgg_net_host_name tgg_net_time_ms tgg_net_error tgg_net_connect_
+        tgg_net_connected tgg_net_write tgg_net_read tgg_net_random tgg_net_trust_roots
         tgg_account_ticket tgg_account_poll tgg_account_cancel)
 else()
     # The game still emits events and reads the version strings; the stand-in

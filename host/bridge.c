@@ -107,6 +107,22 @@ void tgg_emit_fighter_update(Fighter_GObj* gobj)
 void tgg_emit_fighter_turn(Fighter_GObj* gobj, tgg_turn* turn)
 {
     tgg_run_fighter_turn(tgg_fighter_of(gobj), turn);
+    if (!turn->smash || !turn->follower_too) {
+        return;
+    }
+    /* The follower (Nana) replays the leader's input a few frames late, from
+     * a queue: the input it will read for this frame turns it the same way,
+     * with the stick all the way over */
+    const Fighter* fp = GET_FIGHTER(gobj);
+    if (fp->is_sub_fighter) {
+        return;
+    }
+    Fighter_GObj* follower = Player_GetEntityAtIndex(fp->player_idx, 1);
+    struct Fighter_x1A88_xFC_t* pending = follower != NULL ? GET_FIGHTER(follower)->cpu.x444 : NULL;
+    if (pending != NULL) {
+        pending->facing_dir = fp->facing_dir;
+        pending->lstick.x = fp->facing_dir < 0 ? -128 : 127;
+    }
 }
 
 void tgg_emit_fighter_check(Fighter_GObj* gobj, tgg_check* check)
@@ -128,7 +144,7 @@ int host_spawning_players;
 
 tgg_damage tgg_damage_from(HSD_GObj* source, float amount)
 {
-    tgg_damage dmg = { amount, tgg_fighter_of(source), TGG_SOURCE_NONE };
+    tgg_damage dmg = { amount, tgg_fighter_of(source), TGG_SOURCE_NONE, TGG_NO_ITEM };
     if (source != NULL) {
         switch (source->classifier) {
         case HSD_GOBJ_CLASS_FIGHTER:
@@ -136,6 +152,7 @@ tgg_damage tgg_damage_from(HSD_GObj* source, float amount)
             break;
         case HSD_GOBJ_CLASS_ITEM:
             dmg.source_kind = TGG_SOURCE_ITEM;
+            dmg.item = host_item_of(source);
             break;
         case HSD_GOBJ_CLASS_STAGE:
             dmg.source_kind = TGG_SOURCE_STAGE;

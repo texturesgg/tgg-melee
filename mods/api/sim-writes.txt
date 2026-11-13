@@ -1,4 +1,16 @@
+call tgg_fighter_set_x
+call tgg_fighter_set_y
+call tgg_fighter_set_speed_x
+call tgg_fighter_set_speed_y
+call tgg_fighter_set_percent
+call tgg_fighter_set_facing
+call tgg_fighter_set_stocks
+call tgg_fighter_enter_action
+call tgg_fighter_set_intangible
+call tgg_random
+call tgg_random_float
 call tgg_snapshot_load
+call tgg_files_replace
 call tgg_rollback
 event fighter_input
 event fighter_turn

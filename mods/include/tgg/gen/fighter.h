@@ -3,6 +3,8 @@
 #ifndef TGG_TGG_GEN_FIGHTER_H
 #define TGG_TGG_GEN_FIGHTER_H
 
+#include "tgg/gen/handles.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -143,6 +145,163 @@ int tgg_fighter_cpu(tgg_fighter fighter);
  * (read, sim, since 0.9)
  */
 int tgg_fighter_out_of_play(tgg_fighter fighter);
+
+/**
+ * Moves the fighter to `x`, as if it had moved there itself this frame.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_x(tgg_fighter fighter, float x);
+
+/**
+ * Moves the fighter to `y`, as if it had moved there itself this frame.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_y(tgg_fighter fighter, float y);
+
+/**
+ * Sets the fighter's own horizontal speed (not knockback), in units a frame.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_speed_x(tgg_fighter fighter, float speed);
+
+/**
+ * Sets the fighter's own vertical speed (not knockback), in units a frame, up
+ * positive.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_speed_y(tgg_fighter fighter, float speed);
+
+/**
+ * Sets the fighter's percent, 0 to 999, and the HUD's with it.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_percent(tgg_fighter fighter, float percent);
+
+/**
+ * Turns the fighter: 1 faces right, -1 left (the sign is what counts).
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_facing(tgg_fighter fighter, float facing);
+
+/**
+ * Sets the stocks left of the fighter's player, 0 to 99.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_stocks(tgg_fighter fighter, int stocks);
+
+/**
+ * Puts the fighter in an action state the way the game itself enters it:
+ * `TGG_ACTION_WAIT` on the ground, `TGG_ACTION_FALL` in the air. Returns 0,
+ * changing nothing, for any other state, or one that doesn't fit where the
+ * fighter is.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+int tgg_fighter_enter_action(tgg_fighter fighter, int action);
+
+/**
+ * Makes the fighter intangible (hits pass through it) for at least `frames`
+ * more frames, as respawning does. A longer timer it already has stays.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_intangible(tgg_fighter fighter, int frames);
+
+/**
+ * The content id of the fighter it behaves as: the same as
+ * `tgg_fighter_character` for the game's own fighters, the one an added
+ * fighter is built on for the others. Compare this, not the character, to
+ * check what a fighter can do.
+ * (read, sim, since 0.9)
+ */
+const char* tgg_fighter_behaves_as(tgg_fighter fighter);
+
+/**
+ * The controller port (0 to 3) the fighter is on, or -1 for none. A fighter
+ * the computer plays has one too: `tgg_fighter_cpu` says whether the
+ * controller is read.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_controller(tgg_fighter fighter);
+
+/**
+ * The control stick the fighter acts on this frame, -1 to 1, after
+ * `fighter_input`.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_stick_x(tgg_fighter fighter);
+
+/**
+ * The control stick the fighter acts on this frame, -1 to 1 (up positive),
+ * after `fighter_input`.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_stick_y(tgg_fighter fighter);
+
+/**
+ * The control stick the fighter acted on the frame before, -1 to 1.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_stick_prev_x(tgg_fighter fighter);
+
+/**
+ * The control stick the fighter acted on the frame before, -1 to 1 (up
+ * positive).
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_stick_prev_y(tgg_fighter fighter);
+
+/**
+ * The C-stick the fighter acts on this frame, -1 to 1, after `fighter_input`.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_cstick_x(tgg_fighter fighter);
+
+/**
+ * The C-stick the fighter acts on this frame, -1 to 1 (up positive), after
+ * `fighter_input`.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_cstick_y(tgg_fighter fighter);
+
+/**
+ * Frames since the control stick's x last crossed the smash threshold (0 on
+ * the frame it crossed). A move that uses the press sets it to 254.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_stick_x_age(tgg_fighter fighter);
+
+/**
+ * Frames since the control stick's y last crossed the smash threshold (0 on
+ * the frame it crossed). A move that uses the press sets it to 254.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_stick_y_age(tgg_fighter fighter);
+
+/**
+ * Like `tgg_fighter_stick_x_age`, but no move resets it.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_stick_x_age_kept(tgg_fighter fighter);
+
+/**
+ * Like `tgg_fighter_stick_y_age`, but no move resets it.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_stick_y_age_kept(tgg_fighter fighter);
+
+/**
+ * Nonzero while the fighter stands on a platform it can drop through.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_on_platform(tgg_fighter fighter);
 
 #ifdef __cplusplus
 }

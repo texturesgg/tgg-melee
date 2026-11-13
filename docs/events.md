@@ -270,7 +270,8 @@ After the game updates a fighter each frame (`Fighter_procUpdate`, in
 
 A fighter in a tilt turn that hasn't turned yet checks its input. Its facing is already the
 direction it's turning to. Set `turn->smash` to nonzero to make it a smash turn: the fighter
-turns now and dashes back if its stick still points the new way. UCF's dashback fix is this.
+turns now and dashes back if its stick still points the new way. Set `turn->follower_too` as
+well and the follower (Nana) dashes back with it on the same frame. UCF's dashback fix is this.
 
 ### fighter_check
 
@@ -285,6 +286,8 @@ check's other conditions have already passed. `check->kind` says which check, an
 | `TGG_CHECK_TUMBLE_FALL` | a sideways stick ending tumble | the stick crossed within the window |
 | `TGG_CHECK_SQUAT_RELEASE` | the crouch's release | the stick is no longer held down enough |
 | `TGG_CHECK_PLATFORM_DROP` | shield held, stick down, dropping through a platform | the stick is at or below the threshold |
+| `TGG_CHECK_SPOT_DODGE` | a spot dodge from standing, with the shield button down | the stick is down far enough |
+| `TGG_CHECK_SPOT_DODGE_SHIELD` | a spot dodge from the shield | the stick or C-stick is down far enough |
 | `TGG_CHECK_OFFSCREEN_DAMAGE` | the fighter counts as off screen for offscreen damage | it shows in a magnifying bubble |
 | `TGG_CHECK_STADIUM_CLOSE_UP` | Pokémon Stadium's screen keeps its close-up of the fighter | the close-up is still in the camera's view |
 
@@ -299,11 +302,12 @@ typedef struct tgg_damage {
     float amount;       /* the percent to add */
     tgg_fighter source; /* the fighter whose hit dealt it, or TGG_NO_FIGHTER */
     int source_kind;    /* TGG_SOURCE_FIGHTER, _ITEM, _STAGE or _NONE */
+    tgg_item item;      /* the item that dealt it, or TGG_NO_ITEM */
 } tgg_damage;
 ```
 
-`source_kind` says what dealt it: a fighter (then `source` says who), an item, the stage (a
-hazard), or nothing (damage that isn't a hit).
+`source_kind` says what dealt it: a fighter (then `source` says who), an item (then `item` says
+which, as `tgg/item.h` reads it), the stage (a hazard), or nothing (damage that isn't a hit).
 
 ### fighter_damaged
 

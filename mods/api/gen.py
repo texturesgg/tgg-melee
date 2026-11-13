@@ -8,6 +8,9 @@ Writes, each only when it changes:
   include/<file>               each header's declarations and constants: tgg/<name>.h, or
                                tgg/gen/<name>.h where a hand-written header includes it
   include/tgg/gen/reads.h      TGG_FIGHTER_READS(X): every fighter read, for the dump
+  include/tgg/gen/write-events.h
+                               the events each sim write may be called from, which the
+                               port checks (the SDK doesn't ship it)
   api/exports.txt              the functions the port exports for the table
   api/headers.txt              the headers it writes, which the SDK ships
   api/sim-writes.txt           what changes the simulation, which the SDK ships and a mod's
@@ -19,6 +22,12 @@ Writes, each only when it changes:
 
 The implementation is host/curated.c in the port, against the game's own
 fields. Run by the port's CMake whenever the table or this script changes.
+
+A header marked hand_written (tgg/draw.h, tgg/screen.h, ...) is written by hand and isn't
+generated: the table describes its calls, structs, records and constants in the same
+terms, with each call's C declaration made from its types required to be in the header,
+and each declaration in the header required to be in the table. Their docs are the
+header's own comments.
 """
 import json
 import os
@@ -26,15 +35,72 @@ import re
 import sys
 import textwrap
 
-TYPES = {"int", "float", "bool", "string", "fighter", "void"}
+TYPES = {"int", "float", "bool", "string", "fighter", "player", "item", "void"}
+HANDLES = ("fighter", "player", "item")
 C_TYPE = {
     "int": "int",
     "float": "float",
     "bool": "int",
     "string": "const char*",
     "fighter": "tgg_fighter",
+    "player": "tgg_player",
+    "item": "tgg_item",
     "void": "void",
 }
+
+
+# The other types a call or field can have, for the hand-written headers' shapes
+EXTRA_C = {
+    "u8": "uint8_t",
+    "u32": "uint32_t",
+    "u64": "uint64_t",
+    "i64": "int64_t",
+    "size": "size_t",
+    "color": "tgg_color",
+    "rect": "tgg_rect",
+    "image": "const tgg_image*",
+    "snapshot": "tgg_snapshot*",
+    "const snapshot": "const tgg_snapshot*",
+    "match": "const tgg_match*",
+    "user": "void*",
+    "out int": "int*",
+    "out string": "const char**",
+    "out strings": "const char**",
+    "text out": "char*",
+}
+
+
+def ctype(kind, table, name=None):
+    """A type's C spelling; with `name`, as a declarator (a callback is a pointer to a
+    function)"""
+    def named(c):
+        return c if name is None else f"{c} {name}"
+
+    if kind in C_TYPE:
+        return named(C_TYPE[kind])
+    if kind in EXTRA_C:
+        return named(EXTRA_C[kind])
+    if kind.startswith("c:"):
+        return named(kind[2:])
+    base = kind.removeprefix("const ")
+    if base.startswith("struct:"):
+        key = base.split(":", 1)[1]
+        if key not in table["structs"]:
+            die(f"no struct {key}")
+        c = table["structs"][key]["c"]
+        return named(f"const {c}*" if kind.startswith("const ") else f"{c}*")
+    if kind.startswith("callback:"):
+        key = kind.split(":", 1)[1]
+        cb = table.get("callbacks", {}).get(key)
+        if cb is None:
+            die(f"no callback {key}")
+        params = ", ".join(ctype(k, table, n) for n, k in cb["params"]) or "void"
+        return f"{ctype(cb['returns'], table)} (*{name or ''})({params})"
+    die(f"unknown type {kind}")
+
+
+def hand_written(table, header):
+    return table["headers"][header].get("hand_written", False)
 
 
 def die(message):
@@ -84,7 +150,9 @@ def check_events(table):
     structs = table.get("structs", {})
     for key, struct in structs.items():
         for field in struct["fields"]:
-            if field["type"] not in TYPES - {"void"}:
+            if struct.get("hand_written"):
+                ctype(field["type"], table)
+            elif field["type"] not in TYPES - {"void"}:
                 die(f"{struct['c']}.{field['name']}: unknown type {field['type']}")
             if "gameplay" in field and not field.get("change"):
                 die(f"{struct['c']}.{field['name']}: gameplay is for a field a subscriber changes")
@@ -128,20 +196,30 @@ def check(table):
             die(f"{entry.get('name', '?')}: script is one of {', '.join(SCRIPT)}")
         if "gameplay" in entry and entry.get("access") != "write":
             die(f"{entry['name']}: gameplay is for a write")
-        for key in ("name", "header", "returns", "params", "access", "phase", "since", "doc"):
+        for key in ("name", "header", "returns", "params", "access", "phase", "since"):
             if key not in entry:
                 die(f"{entry.get('name', '?')} has no {key}")
         if entry["header"] not in headers:
             die(f"{entry['name']}: no header {entry['header']}")
+        if "doc" not in entry and not hand_written(table, entry["header"]):
+            die(f"{entry['name']} has no doc")
         if entry["access"] not in ("read", "write"):
             die(f"{entry['name']}: access is read or write")
         if entry["phase"] not in ("sim", "present"):
             die(f"{entry['name']}: phase is sim or present")
-        if entry["returns"] not in TYPES:
-            die(f"{entry['name']}: unknown type {entry['returns']}")
-        for _, kind in entry["params"]:
-            if kind not in TYPES - {"void"}:
-                die(f"{entry['name']}: unknown parameter type {kind}")
+        kinds = [entry["returns"]] + [k for _, k in entry["params"]]
+        if hand_written(table, entry["header"]):
+            for kind in kinds:
+                ctype(kind, table)
+                if kind.startswith("c:") and entry["script"] != "no":
+                    die(f"{entry['name']}: a raw C type (c:) is for a call scripts don't get")
+        else:
+            if entry["returns"] not in TYPES:
+                die(f"{entry['name']}: unknown type {entry['returns']}")
+            for _, kind in entry["params"]:
+                if kind not in TYPES - {"void"}:
+                    die(f"{entry['name']}: unknown parameter type {kind}")
+        check_write_events(table, entry)
         if entry["name"] in names:
             die(f"{entry['name']} twice")
         names.add(entry["name"])
@@ -150,9 +228,115 @@ def check(table):
             die(f"{group['prefix']}: no header {group['header']}")
 
 
-def signature(entry):
-    params = ", ".join(f"{C_TYPE[kind]} {name}" for name, kind in entry["params"]) or "void"
-    return f"{C_TYPE[entry['returns']]} {entry['name']}({params})"
+def sim_event_names(table):
+    return [e["name"] for e in table["events"] if e["phase"] == "sim"]
+
+
+def check_write_events(table, entry):
+    """A sim write says which events it may be called from: event names, or "sim" for any
+    sim event"""
+    events = entry.get("events")
+    if entry["access"] == "write" and entry["phase"] == "sim":
+        if not events:
+            die(f"{entry['name']}: a sim write lists the events it may be called from")
+    elif events is not None:
+        die(f"{entry['name']}: events are for a sim write")
+    sim = sim_event_names(table)
+    for name in events or []:
+        if name != "sim" and name not in sim:
+            die(f"{entry['name']}: {name} isn't a sim event")
+
+
+def write_events(table, entry):
+    """The events a sim write may be called from, as names"""
+    events = entry.get("events", [])
+    return sim_event_names(table) if "sim" in events else events
+
+
+def marks_text(entry):
+    marks = f"{entry['access']}, {entry['phase']}"
+    if entry["access"] == "write" and not entry.get("gameplay", True):
+        marks += ", never reaches a match"
+    if entry.get("events"):
+        marks += ", from " + (
+            "any sim event" if "sim" in entry["events"] else ", ".join(entry["events"])
+        )
+    return marks
+
+
+def signature(entry, table=None):
+    if table is None:
+        params = ", ".join(f"{C_TYPE[kind]} {name}" for name, kind in entry["params"]) or "void"
+        return f"{C_TYPE[entry['returns']]} {entry['name']}({params})"
+    params = ", ".join(ctype(kind, table, name) for name, kind in entry["params"]) or "void"
+    return f"{ctype(entry['returns'], table)} {entry['name']}({params})"
+
+
+def strip_c(text):
+    return re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+
+
+def declarations(text):
+    """A header's function declarations, whitespace normalized, without the ;"""
+    body = strip_c(text)
+    body = re.sub(r"#define[^\n]*(\\\n[^\n]*)*", "", body)
+    body = re.sub(r"typedef struct \w+ \{.*?\} \w+;", "", body, flags=re.S)
+    body = re.sub(r"enum \{.*?\};", "", body, flags=re.S)
+    found = re.findall(r"^[a-zA-Z][^;{}#]*?\([^;{}]*\)\s*;", body, flags=re.M)
+    return {" ".join(d.split())[:-1].rstrip().replace("( ", "(").replace(" )", ")") for d in found}
+
+
+def header_docs(text):
+    """Each declared function's comment in a hand-written header: its first paragraph"""
+    docs = {}
+    for comment_text, decl in re.findall(r"/\*\*(.*?)\*/\s*\n([^;/]*?\()", text, flags=re.S):
+        name = re.search(r"(\w+)\s*\($", decl.strip())
+        if name:
+            lines = [l.strip().lstrip("*").strip() for l in comment_text.strip().splitlines()]
+            para = " ".join(l for l in lines if l and not l.startswith("See http"))
+            docs[name.group(1)] = para
+    return docs
+
+
+def check_hand_written(table, mods):
+    """Each hand-written header against the table: the calls, both ways; the structs' fields,
+    the records and the constant groups are there"""
+    for name, info in table["headers"].items():
+        if not info.get("hand_written"):
+            continue
+        path = os.path.join(mods, "include", info["file"])
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        declared = declarations(text)
+        described = {
+            signature(e, table) for e in table["functions"] if e["header"] == name
+        }
+        for missing in sorted(described - declared):
+            die(f"{info['file']} doesn't declare {missing}")
+        for extra in sorted(declared - described):
+            die(f"{info['file']} declares {extra}, which the table doesn't describe")
+        plain = strip_c(text)
+        for key, struct in table["structs"].items():
+            match = re.search(rf"typedef struct {struct['c']} \{{(.*?)\}} {struct['c']};", plain, re.S)
+            if not struct.get("hand_written") or match is None:
+                continue
+            for field in struct["fields"]:
+                if not re.search(rf"\b{field['name']}\b", match.group(1)):
+                    die(f"{struct['c']} in {info['file']} has no {field['name']}")
+        for record in table.get("records", []):
+            if record["header"] == name and not re.search(rf"#define {record['name']}\(", text):
+                die(f"{info['file']} doesn't define {record['name']}")
+        for group in table["constants"]:
+            if group["header"] == name and group.get("hand_written"):
+                if not re.search(rf"\b{group['prefix']}\w+\s*=", plain):
+                    die(f"{info['file']} has no {group['prefix']}* constants")
+
+
+def hand_written_constants(table, mods, group):
+    info = table["headers"][group["header"]]
+    with open(os.path.join(mods, "include", info["file"]), encoding="utf-8") as f:
+        plain = strip_c(f.read())
+    return re.findall(rf"\b({group['prefix']}\w+)\s*=\s*(\w+)", plain)
 
 
 def header_text(name, table):
@@ -162,20 +346,25 @@ def header_text(name, table):
         "/* Written by mods/api/gen.py from mods/api/curated.json: edit the table. */\n"
         f"#ifndef {guard}\n#define {guard}\n\n"
     )
-    uses_fighter = any(
-        e["header"] == name
-        and (e["returns"] == "fighter" or any(k == "fighter" for _, k in e["params"]))
+    def handle_in(kinds):
+        return any(k in HANDLES or k.endswith(tuple(HANDLES)) for k in kinds)
+
+    uses_handle = any(
+        e["header"] == name and handle_in([e["returns"]] + [k for _, k in e["params"]])
         for e in table["functions"]
-    )
+    ) or (name == "events" and any(
+        f["type"] in HANDLES for s in table["structs"].values() for f in s["fields"]))
     includes = list(table["headers"][name].get("includes", []))
-    if uses_fighter and name != "fighter":
-        includes.insert(0, "tgg/fighter.h")
+    if uses_handle and name != "handles" and "tgg/gen/handles.h" not in includes:
+        includes.insert(0, "tgg/gen/handles.h")
+    if name == "handles":
+        includes.insert(0, "<stdint.h>")
     for include in includes:
-        out += f"#include \"{include}\"\n"
+        out += f"#include {include}\n" if include.startswith("<") else f"#include \"{include}\"\n"
     if includes:
         out += "\n"
     for group in table["constants"]:
-        if group["header"] != name:
+        if group["header"] != name or group.get("hand_written"):
             continue
         if any(len(v) > 2 for v in group["values"]):
             # The group's doc for people; each value carries its own
@@ -190,13 +379,15 @@ def header_text(name, table):
         out += "\n"
     if name == "events":
         out += events_text(table)
+    if name == "handles":
+        for kind, handle in table["handles"].items():
+            out += comment(handle["doc"]) + f"typedef int32_t {handle['c']};\n"
+            out += f"#define {handle['none']} (({handle['c']}) -1)\n\n"
     functions = [e for e in table["functions"] if e["header"] == name]
     if functions:
         out += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"
         for entry in functions:
-            marks = f"{entry['access']}, {entry['phase']}, since {entry['since']}"
-            if entry["access"] == "write" and not entry.get("gameplay", True):
-                marks += ", never reaches a match"
+            marks = f"{marks_text(entry)}, since {entry['since']}"
             out += comment(f"{entry['doc'].strip()}\n({marks})")
             out += signature(entry) + ";\n\n"
         out += "#ifdef __cplusplus\n}\n#endif\n\n"
@@ -211,6 +402,8 @@ def events_text(table):
     structs = table["structs"]
     out = ""
     for key, struct in structs.items():
+        if struct.get("hand_written"):
+            continue
         out += comment(struct["doc"]) + f"typedef struct {struct['c']} {{\n"
         fields = struct["fields"]
         i = 0
@@ -288,7 +481,7 @@ def reads_text(table):
     return out + "\n\n#endif\n"
 
 
-def doc_text(table):
+def doc_text(table, mods):
     out = (
         "# The curated layer\n\n"
         "The game's state under the API's own names: what a fighter is doing, the mode and\n"
@@ -303,16 +496,22 @@ def doc_text(table):
     for name, info in table["headers"].items():
         public = info.get("public", info["file"])
         out += f"\n## `{public}`\n\n{info['doc'].strip()}\n"
+        if info.get("hand_written"):
+            out += "\nWritten by hand; the table describes it, and its comments are the docs.\n"
+            with open(os.path.join(mods, "include", info["file"]), encoding="utf-8") as f:
+                docs = header_docs(f.read())
         functions = [e for e in table["functions"] if e["header"] == name]
         if functions:
             out += "\n| Call | | Script | Since | |\n|---|---|---|---|---|\n"
             for e in functions:
                 params = ", ".join(n for n, _ in e["params"])
-                doc = " ".join(e["doc"].split())
-                marks = f"{e['access']}, {e['phase']}"
-                if e["access"] == "write" and not e.get("gameplay", True):
-                    marks += ", never reaches a match"
+                doc = " ".join((e.get("doc") or docs.get(e["name"], "")).split())
+                marks = marks_text(e)
                 out += f"| `{e['name']}({params})` | {marks} | {e['script']} | {e['since']} | {doc} |\n"
+        if name == "handles":
+            for kind, handle in table["handles"].items():
+                out += f"\n- `{handle['c']}` ({kind}; `{handle['none']}` is none): {' '.join(handle['doc'].split())}"
+            out += "\n"
         if name == "events":
             out += "\n| Event | | Script | What a subscriber may change |\n|---|---|---|---|\n"
             for e in table["events"]:
@@ -321,14 +520,36 @@ def doc_text(table):
                     for _, f in changeable(e, table["structs"])
                 )
                 out += f"| `{e['name']}` | {e['phase']} | {e['script']} | {fields or '-'} |\n"
+        for record in table.get("records", []):
+            if record["header"] == name:
+                out += f"\n`{record['name']}(...)`: a declaration (script: {record['script']}).\n"
         for group in table["constants"]:
             if group["header"] != name:
+                continue
+            if group.get("hand_written"):
+                values = hand_written_constants(table, mods, group)
+                sample = ", ".join(f"`{n}`" for n, _ in values[:6])
+                out += f"\n`{group['prefix']}*`: {len(values)} names, from {sample} (script: {group['script']}).\n"
                 continue
             doc = " ".join(group["doc"].split())
             out += f"\n`{group['prefix']}*`: {doc} {len(group['values'])} names"
             sample = ", ".join(f"`{group['prefix'] + v[0]}`" for v in group["values"][:6])
             out += f", from {sample}.\n"
     return out
+
+
+def write_events_text(table):
+    out = (
+        "/* SPDX-License-Identifier: GPL-3.0-or-later */\n"
+        "/* Written by mods/api/gen.py from mods/api/curated.json: edit the table. */\n"
+        "#ifndef TGG_GEN_WRITE_EVENTS_H\n#define TGG_GEN_WRITE_EVENTS_H\n\n"
+        "/* The events each sim write may be called from (host/curated.c checks) */\n"
+    )
+    for e in table["functions"]:
+        if e.get("events"):
+            names = ", ".join(f'"{n}"' for n in write_events(table, e))
+            out += f"static const char* const tgg_events_for_{e['name']}[] = {{ {names}, 0 }};\n"
+    return out + "\n#endif\n"
 
 
 def sim_events(mods):
@@ -370,18 +591,23 @@ def main():
     with open(os.path.join(mods, "api", "curated.json"), encoding="utf-8") as f:
         table = json.load(f)
     check(table)
+    check_hand_written(table, mods)
     for name in table["headers"]:
+        if hand_written(table, name):
+            continue
         path = table["headers"][name]["file"]
         write(os.path.join(mods, "include", path), header_text(name, table))
     write(os.path.join(mods, "include", "tgg", "gen", "reads.h"), reads_text(table))
-    files = [info["file"] for info in table["headers"].values()] + ["tgg/gen/reads.h"]
+    write(os.path.join(mods, "include", "tgg", "gen", "write-events.h"), write_events_text(table))
+    files = [info["file"] for info in table["headers"].values() if not info.get("hand_written")]
+    files += ["tgg/gen/reads.h"]
     write(os.path.join(mods, "api", "headers.txt"), "".join(f + "\n" for f in files))
     write(
         os.path.join(mods, "api", "exports.txt"),
         "".join(e["name"] + "\n" for e in table["functions"]),
     )
     write(os.path.join(mods, "api", "sim-writes.txt"), sim_writes_text(table, mods))
-    write(os.path.join(mods, "..", "docs", "curated.md"), doc_text(table))
+    write(os.path.join(mods, "..", "docs", "curated.md"), doc_text(table, mods))
 
 
 main()

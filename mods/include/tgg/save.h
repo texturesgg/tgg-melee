@@ -41,7 +41,7 @@ int tgg_save_rule(int rule);
 
 /**
  * Sets a rule in the save, as the rules screen would.
- * (write, present, since 0.9, never reaches a match)
+ * (write, present, never reaches a match, since 0.9)
  */
 void tgg_save_set_rule(int rule, int value);
 
@@ -61,7 +61,7 @@ int tgg_save_random_stage(const char* stage);
 
 /**
  * Turns a stage on or off in the Random Stage Switch list.
- * (write, present, since 0.9, never reaches a match)
+ * (write, present, never reaches a match, since 0.9)
  */
 void tgg_save_set_random_stage(const char* stage, int on);
 
@@ -74,7 +74,7 @@ int tgg_save_random_stages_untouched(void);
 /**
  * Unlocks every character, stage, option and trophy, as the game's debug build
  * does. Nonzero when the save had something still locked.
- * (write, present, since 0.9, never reaches a match)
+ * (write, present, never reaches a match, since 0.9)
  */
 int tgg_save_unlock_all(void);
 

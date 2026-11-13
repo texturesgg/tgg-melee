@@ -17,16 +17,12 @@
 #ifndef TGG_FIGHTER_H
 #define TGG_FIGHTER_H
 
-#include <stdint.h>
+/* tgg_fighter, tgg_player and tgg_item */
+#include "tgg/gen/handles.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/** A fighter: player slot * 2 + 1 for the follower. TGG_NO_FIGHTER is none. */
-typedef int32_t tgg_fighter;
-
-#define TGG_NO_FIGHTER ((tgg_fighter) -1)
 
 /**
  * The fighter in player slot `port` (0 to 5), the follower of the pair when

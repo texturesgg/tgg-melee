@@ -36,6 +36,63 @@
     "tgg/match.h"
    ],
    "doc": "Named points in the game where it calls into mods ([events](events.md)). A struct argument is passed to read, or to change where its fields say so; each subscriber sees the previous one's change."
+  },
+  "handles": {
+   "file": "tgg/gen/handles.h",
+   "public": "tgg/fighter.h",
+   "doc": "The handles the API names fighters, players and items by. Each is a small number, compared and stored as it is."
+  },
+  "item": {
+   "file": "tgg/item.h",
+   "doc": "Items in a match, by handle: where they are and whose they are. A handle comes from an event (`tgg_damage.item`)."
+  },
+  "random": {
+   "file": "tgg/random.h",
+   "doc": "The game's own random numbers. A roll changes the game (the next roll, and so the match), so it is a sim write: call it from a sim event, the same way on every machine."
+  },
+  "pad": {
+   "file": "tgg/pad.h",
+   "doc": "The controllers as the simulation reads them, and the game's own thresholds for the stick. For the controllers outside the simulation (menus, screens) see `tgg/input.h`."
+  },
+  "draw": {
+   "file": "tgg/draw.h",
+   "hand_written": true,
+   "doc": "Drawing over the game: rectangles, text in the game's own font, and images from the game's files, in `hud_draw` and a screen's draw function. Drawing never touches the game's state."
+  },
+  "snapshot": {
+   "file": "tgg/snapshot.h",
+   "hand_written": true,
+   "doc": "The whole simulation saved and loaded on demand, offline: save states, taking over from a replay, rewinding one."
+  },
+  "control": {
+   "file": "tgg/control.h",
+   "hand_written": true,
+   "doc": "Running the game: a match or mode at boot, pause, single steps, speed and fast forward, offline."
+  },
+  "input": {
+   "file": "tgg/input.h",
+   "hand_written": true,
+   "doc": "The controllers and keyboard of the person at this machine, outside the simulation: for menus and screens."
+  },
+  "menu": {
+   "file": "tgg/menu.h",
+   "hand_written": true,
+   "doc": "Entries in the game's own menus (`TGG_MENU_ADD`, `TGG_MENU_CHANGE`), and the on-screen keyboard."
+  },
+  "screen": {
+   "file": "tgg/screen.h",
+   "hand_written": true,
+   "doc": "A mod's own screens (`TGG_SCREEN`): opened from the Mods page or a menu entry, drawn and driven each displayed frame, and matches chosen and started from them."
+  },
+  "settings": {
+   "file": "tgg/settings.h",
+   "hand_written": true,
+   "doc": "A mod's settings (`TGG_SETTING_*`), shown on its settings page and saved. Scripts declare theirs in `manifest.json` instead."
+  },
+  "files": {
+   "file": "tgg/files.h",
+   "hand_written": true,
+   "doc": "Files outside the game: folders on this machine, the mod's data folder, and adding or replacing the game's own files."
   }
  },
  "constants": [
@@ -1745,6 +1802,16 @@
      "STADIUM_CLOSE_UP",
      "6",
      "Pokémon Stadium's big screen keeps its close-up of the fighter. pass is the game's answer: the close-up is still in the camera's view. Leaving it draws from the random numbers."
+    ],
+    [
+     "SPOT_DODGE",
+     7,
+     "A spot dodge from a standing state, with the shield button held and the stick down."
+    ],
+    [
+     "SPOT_DODGE_SHIELD",
+     8,
+     "A spot dodge from the shield, with the stick or C-stick down."
     ]
    ]
   },
@@ -1769,6 +1836,42 @@
      "Not shown."
     ]
    ]
+  },
+  {
+   "header": "draw",
+   "prefix": "TGG_ALIGN_",
+   "hand_written": true,
+   "script": "view"
+  },
+  {
+   "header": "snapshot",
+   "prefix": "TGG_SNAPSHOT_",
+   "hand_written": true,
+   "script": "view"
+  },
+  {
+   "header": "input",
+   "prefix": "TGG_BUTTON_",
+   "hand_written": true,
+   "script": "view"
+  },
+  {
+   "header": "input",
+   "prefix": "TGG_MENU_",
+   "hand_written": true,
+   "script": "view"
+  },
+  {
+   "header": "input",
+   "prefix": "TGG_KEY_",
+   "hand_written": true,
+   "script": "view"
+  },
+  {
+   "header": "screen",
+   "prefix": "TGG_SOUND_",
+   "hand_written": true,
+   "script": "view"
   }
  ],
  "functions": [
@@ -2152,14 +2255,14 @@
    "returns": "int",
    "params": [
     [
-     "port",
-     "int"
+     "player",
+     "player"
     ]
    ],
    "access": "read",
    "phase": "sim",
    "since": "0.9",
-   "doc": "Who plays slot `port` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`).",
+   "doc": "Who plays player `player` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`).",
    "script": "both"
   },
   {
@@ -2168,8 +2271,8 @@
    "returns": "int",
    "params": [
     [
-     "port",
-     "int"
+     "player",
+     "player"
     ]
    ],
    "access": "read",
@@ -2184,8 +2287,8 @@
    "returns": "int",
    "params": [
     [
-     "port",
-     "int"
+     "player",
+     "player"
     ]
    ],
    "access": "read",
@@ -2200,8 +2303,8 @@
    "returns": "float",
    "params": [
     [
-     "port",
-     "int"
+     "player",
+     "player"
     ]
    ],
    "access": "read",
@@ -2216,8 +2319,8 @@
    "returns": "float",
    "params": [
     [
-     "port",
-     "int"
+     "player",
+     "player"
     ]
    ],
    "access": "read",
@@ -2436,10 +2539,1523 @@
    "doc": "Unlocks every character, stage, option and trophy, as the game's debug build does. Nonzero when the save had something still locked.",
    "script": "view",
    "gameplay": false
+  },
+  {
+   "name": "tgg_fighter_set_x",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "x",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Moves the fighter to `x`, as if it had moved there itself this frame.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_y",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "y",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Moves the fighter to `y`, as if it had moved there itself this frame.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_speed_x",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "speed",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Sets the fighter's own horizontal speed (not knockback), in units a frame.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_speed_y",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "speed",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Sets the fighter's own vertical speed (not knockback), in units a frame, up positive.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_percent",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "percent",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Sets the fighter's percent, 0 to 999, and the HUD's with it.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_facing",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "facing",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Turns the fighter: 1 faces right, -1 left (the sign is what counts).",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_stocks",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "stocks",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Sets the stocks left of the fighter's player, 0 to 99.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_enter_action",
+   "header": "fighter",
+   "returns": "bool",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "action",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Puts the fighter in an action state the way the game itself enters it: `TGG_ACTION_WAIT` on the ground, `TGG_ACTION_FALL` in the air. Returns 0, changing nothing, for any other state, or one that doesn't fit where the fighter is.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_fighter_set_intangible",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "frames",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Makes the fighter intangible (hits pass through it) for at least `frames` more frames, as respawning does. A longer timer it already has stays.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
+   "name": "tgg_random",
+   "header": "random",
+   "returns": "int",
+   "params": [
+    [
+     "n",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "A roll of the game's random numbers: 0 to `n` - 1 (`n` from 1). Rolls back with the match.",
+   "script": "sim",
+   "events": [
+    "sim"
+   ]
+  },
+  {
+   "name": "tgg_random_float",
+   "header": "random",
+   "returns": "float",
+   "params": [],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "A roll of the game's random numbers: at least 0 and below 1. Rolls back with the match.",
+   "script": "sim",
+   "events": [
+    "sim"
+   ]
+  },
+  {
+   "name": "tgg_item_kind",
+   "header": "item",
+   "returns": "int",
+   "params": [
+    [
+     "item",
+     "item"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The item's kind, the game's own number for it, or -1 for TGG_NO_ITEM.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_item_x",
+   "header": "item",
+   "returns": "float",
+   "params": [
+    [
+     "item",
+     "item"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The item's position, x.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_item_y",
+   "header": "item",
+   "returns": "float",
+   "params": [
+    [
+     "item",
+     "item"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The item's position, y.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_item_owner",
+   "header": "item",
+   "returns": "fighter",
+   "params": [
+    [
+     "item",
+     "item"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The fighter holding or that last threw the item, or TGG_NO_FIGHTER.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_behaves_as",
+   "header": "fighter",
+   "returns": "string",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The content id of the fighter it behaves as: the same as `tgg_fighter_character` for the game's own fighters, the one an added fighter is built on for the others. Compare this, not the character, to check what a fighter can do.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_controller",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The controller port (0 to 3) the fighter is on, or -1 for none. A fighter the computer plays has one too: `tgg_fighter_cpu` says whether the controller is read.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_x",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The control stick the fighter acts on this frame, -1 to 1, after `fighter_input`.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_y",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The control stick the fighter acts on this frame, -1 to 1 (up positive), after `fighter_input`.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_prev_x",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The control stick the fighter acted on the frame before, -1 to 1.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_prev_y",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The control stick the fighter acted on the frame before, -1 to 1 (up positive).",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_cstick_x",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The C-stick the fighter acts on this frame, -1 to 1, after `fighter_input`.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_cstick_y",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The C-stick the fighter acts on this frame, -1 to 1 (up positive), after `fighter_input`.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_x_age",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Frames since the control stick's x last crossed the smash threshold (0 on the frame it crossed). A move that uses the press sets it to 254.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_y_age",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Frames since the control stick's y last crossed the smash threshold (0 on the frame it crossed). A move that uses the press sets it to 254.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_x_age_kept",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Like `tgg_fighter_stick_x_age`, but no move resets it.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_stick_y_age_kept",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Like `tgg_fighter_stick_y_age`, but no move resets it.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_on_platform",
+   "header": "fighter",
+   "returns": "bool",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero while the fighter stands on a platform it can drop through.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_stick_x",
+   "header": "pad",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The control stick of controller `port` (0 to 3) in this frame's input, raw: -128 to 127, as the controller reports it. 0 with no controller.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_stick_y",
+   "header": "pad",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The control stick of controller `port` in this frame's input, raw, up positive.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_cstick_x",
+   "header": "pad",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The C-stick of controller `port` in this frame's input, raw.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_cstick_y",
+   "header": "pad",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The C-stick of controller `port` in this frame's input, raw, up positive.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_dash_threshold",
+   "header": "pad",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How far the stick must point, -1 to 1, for a turn to become a dash back.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_sdi_threshold",
+   "header": "pad",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How far the stick must point for smash DI.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_tumble_threshold",
+   "header": "pad",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How far the stick must point sideways to get out of tumble.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_spot_dodge_threshold",
+   "header": "pad",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How far down the stick (or C-stick) must point for a spot dodge (a negative number).",
+   "script": "both"
+  },
+  {
+   "name": "tgg_pad_roll_frames",
+   "header": "pad",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Frames within which a sideways stick counts as a roll rather than a hold.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_draw_bounds",
+   "header": "draw",
+   "returns": "rect",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_draw_rect",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "w",
+     "float"
+    ],
+    [
+     "h",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_draw_text",
+   "header": "draw",
+   "returns": "float",
+   "params": [
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "size",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ],
+    [
+     "align",
+     "int"
+    ],
+    [
+     "text",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_text_width",
+   "header": "draw",
+   "returns": "float",
+   "params": [
+    [
+     "size",
+     "float"
+    ],
+    [
+     "text",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_text_fit_end",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "out",
+     "text out"
+    ],
+    [
+     "cap",
+     "int"
+    ],
+    [
+     "size",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "text",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_text_fit",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "out",
+     "text out"
+    ],
+    [
+     "cap",
+     "int"
+    ],
+    [
+     "size",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "text",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_draw_clip",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "rect",
+     "const struct:rect"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_image_stock_icon",
+   "header": "draw",
+   "returns": "image",
+   "params": [
+    [
+     "character",
+     "string"
+    ],
+    [
+     "costume",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_image_stage",
+   "header": "draw",
+   "returns": "image",
+   "params": [
+    [
+     "stage",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_image_stage_name",
+   "header": "draw",
+   "returns": "image",
+   "params": [
+    [
+     "stage",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_image_size",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "image",
+     "image"
+    ],
+    [
+     "width",
+     "out int"
+    ],
+    [
+     "height",
+     "out int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_draw_image",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "image",
+     "image"
+    ],
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "w",
+     "float"
+    ],
+    [
+     "h",
+     "float"
+    ],
+    [
+     "tint",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_snapshot_save",
+   "header": "snapshot",
+   "returns": "snapshot",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_snapshot_load",
+   "header": "snapshot",
+   "returns": "int",
+   "params": [
+    [
+     "s",
+     "const snapshot"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": true
+  },
+  {
+   "name": "tgg_snapshot_free",
+   "header": "snapshot",
+   "returns": "void",
+   "params": [
+    [
+     "s",
+     "snapshot"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_snapshot_bytes",
+   "header": "snapshot",
+   "returns": "size",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_boot_match",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_boot_mode",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "mode",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_pause",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "paused",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_paused",
+   "header": "control",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_step",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "frames",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_set_speed",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "speed",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_speed",
+   "header": "control",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_fast_forward",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "frames",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_fast_forwarding",
+   "header": "control",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_save_hold",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "hold",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_viewer_pad_read",
+   "header": "input",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ],
+    [
+     "out",
+     "struct:viewer_pad"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_menu_input",
+   "header": "input",
+   "returns": "u32",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_key_down",
+   "header": "input",
+   "returns": "int",
+   "params": [
+    [
+     "key",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_key_pressed",
+   "header": "input",
+   "returns": "int",
+   "params": [
+    [
+     "key",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_menu_back",
+   "header": "menu",
+   "returns": "void",
+   "params": [],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_menu_keyboard",
+   "header": "menu",
+   "returns": "int",
+   "params": [
+    [
+     "done",
+     "callback:text_done"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_screen_open",
+   "header": "screen",
+   "returns": "int",
+   "params": [
+    [
+     "screen",
+     "const struct:screen"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_screen_close",
+   "header": "screen",
+   "returns": "void",
+   "params": [],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_screen_shown",
+   "header": "screen",
+   "returns": "const struct:screen",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_screen_at",
+   "header": "screen",
+   "returns": "const struct:screen",
+   "params": [
+    [
+     "index",
+     "int"
+    ],
+    [
+     "id",
+     "out string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_screen_play_match",
+   "header": "screen",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_choose_match",
+   "header": "screen",
+   "returns": "int",
+   "params": [
+    [
+     "how",
+     "const struct:choose_how"
+    ],
+    [
+     "done",
+     "callback:match_done"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_end_match",
+   "header": "screen",
+   "returns": "int",
+   "params": [],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_menu_sound",
+   "header": "screen",
+   "returns": "void",
+   "params": [
+    [
+     "sound",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_setting_store_",
+   "header": "settings",
+   "returns": "int",
+   "params": [
+    [
+     "self",
+     "c:const void*"
+    ],
+    [
+     "var",
+     "c:const void*"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_dir_list",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "path",
+     "string"
+    ],
+    [
+     "fn",
+     "callback:dir_entry"
+    ],
+    [
+     "user",
+     "user"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_has_suffix",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "name",
+     "string"
+    ],
+    [
+     "suffix",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_slippi_folders",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "out",
+     "out strings"
+    ],
+    [
+     "max",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_data_dir",
+   "header": "files",
+   "returns": "string",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_files_add",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "host_path",
+     "string"
+    ],
+    [
+     "like",
+     "string"
+    ],
+    [
+     "out",
+     "text out"
+    ],
+    [
+     "cap",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_costume_add_",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "self",
+     "c:const void*"
+    ],
+    [
+     "costume",
+     "const struct:costume"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_files_replace",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "disc_path",
+     "string"
+    ],
+    [
+     "host_path",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": true
+  },
+  {
+   "name": "tgg_file_looks_only",
+   "header": "files",
+   "returns": "int",
+   "params": [
+    [
+     "disc_path",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
   }
  ],
  "sim_writes_elsewhere": [
-  "tgg_snapshot_load",
   "tgg_rollback"
  ],
  "structs": {
@@ -2462,6 +4078,11 @@
      "name": "source_kind",
      "type": "int",
      "doc": "What dealt it: `TGG_SOURCE_FIGHTER` (then `source` says who), `TGG_SOURCE_ITEM`, `TGG_SOURCE_STAGE`, or `TGG_SOURCE_NONE` for damage that isn't a hit."
+    },
+    {
+     "name": "item",
+     "type": "item",
+     "doc": "With `TGG_SOURCE_ITEM`: the item that dealt it. TGG_NO_ITEM otherwise."
     }
    ]
   },
@@ -2576,6 +4197,12 @@
      "type": "bool",
      "doc": "Nonzero makes it a smash turn: the fighter turns now and dashes back if its stick still points the new way.",
      "change": true
+    },
+    {
+     "name": "follower_too",
+     "type": "bool",
+     "change": true,
+     "doc": "With `smash`: nonzero makes the follower of the pair (Nana) dash back with it, as it would have had it read the same stick."
     }
    ]
   },
@@ -2657,6 +4284,254 @@
      "doc": "`TGG_STAGE_ON`, `TGG_STAGE_OFF` or `TGG_STAGE_HIDDEN`. A subscriber may change it; each sees the previous one's.",
      "change": true,
      "gameplay": false
+    }
+   ]
+  },
+  "color": {
+   "c": "tgg_color",
+   "hand_written": true,
+   "script": "view",
+   "fields": [
+    {
+     "name": "r",
+     "type": "u8"
+    },
+    {
+     "name": "g",
+     "type": "u8"
+    },
+    {
+     "name": "b",
+     "type": "u8"
+    },
+    {
+     "name": "a",
+     "type": "u8"
+    }
+   ]
+  },
+  "rect": {
+   "c": "tgg_rect",
+   "hand_written": true,
+   "script": "view",
+   "fields": [
+    {
+     "name": "x",
+     "type": "float"
+    },
+    {
+     "name": "y",
+     "type": "float"
+    },
+    {
+     "name": "w",
+     "type": "float"
+    },
+    {
+     "name": "h",
+     "type": "float"
+    }
+   ]
+  },
+  "viewer_pad": {
+   "c": "tgg_viewer_pad",
+   "hand_written": true,
+   "script": "view",
+   "fields": [
+    {
+     "name": "connected",
+     "type": "bool"
+    },
+    {
+     "name": "held",
+     "type": "u32"
+    },
+    {
+     "name": "pressed",
+     "type": "u32"
+    },
+    {
+     "name": "released",
+     "type": "u32"
+    },
+    {
+     "name": "stick_x",
+     "type": "float"
+    },
+    {
+     "name": "stick_y",
+     "type": "float"
+    },
+    {
+     "name": "cstick_x",
+     "type": "float"
+    },
+    {
+     "name": "cstick_y",
+     "type": "float"
+    },
+    {
+     "name": "trigger_l",
+     "type": "float"
+    },
+    {
+     "name": "trigger_r",
+     "type": "float"
+    }
+   ]
+  },
+  "screen": {
+   "c": "tgg_screen",
+   "hand_written": true,
+   "script": "view",
+   "fields": [
+    {
+     "name": "title",
+     "type": "string"
+    },
+    {
+     "name": "enter",
+     "type": "callback:enter"
+    },
+    {
+     "name": "frame",
+     "type": "callback:action"
+    },
+    {
+     "name": "draw",
+     "type": "callback:action"
+    },
+    {
+     "name": "leave",
+     "type": "callback:action"
+    },
+    {
+     "name": "shared",
+     "type": "bool"
+    }
+   ]
+  },
+  "choose_how": {
+   "c": "tgg_choose_how",
+   "hand_written": true,
+   "script": "view",
+   "fields": [
+    {
+     "name": "start",
+     "type": "match"
+    },
+    {
+     "name": "stage",
+     "type": "string"
+    }
+   ]
+  },
+  "menu_entry": {
+   "c": "tgg_menu_entry",
+   "hand_written": true,
+   "script": "view",
+   "fields": [
+    {
+     "name": "label",
+     "type": "string"
+    },
+    {
+     "name": "description",
+     "type": "string"
+    },
+    {
+     "name": "after",
+     "type": "string"
+    },
+    {
+     "name": "hidden",
+     "type": "bool"
+    },
+    {
+     "name": "screen",
+     "type": "const struct:screen"
+    },
+    {
+     "name": "action",
+     "type": "callback:action"
+    },
+    {
+     "name": "submenu",
+     "type": "string"
+    },
+    {
+     "name": "describe",
+     "type": "callback:describe"
+    },
+    {
+     "name": "leave",
+     "type": "callback:action"
+    },
+    {
+     "name": "picture",
+     "type": "string"
+    },
+    {
+     "name": "shared",
+     "type": "bool"
+    },
+    {
+     "name": "online",
+     "type": "bool"
+    }
+   ]
+  },
+  "dir_entry": {
+   "c": "tgg_dir_entry",
+   "hand_written": true,
+   "script": "no",
+   "fields": [
+    {
+     "name": "name",
+     "type": "string"
+    },
+    {
+     "name": "is_dir",
+     "type": "bool"
+    },
+    {
+     "name": "size",
+     "type": "u64"
+    },
+    {
+     "name": "mtime",
+     "type": "i64"
+    }
+   ]
+  },
+  "costume": {
+   "c": "tgg_costume",
+   "hand_written": true,
+   "script": "no",
+   "fields": [
+    {
+     "name": "id",
+     "type": "string"
+    },
+    {
+     "name": "fighter",
+     "type": "string"
+    },
+    {
+     "name": "file",
+     "type": "string"
+    },
+    {
+     "name": "like",
+     "type": "int"
+    },
+    {
+     "name": "portrait",
+     "type": "string"
+    },
+    {
+     "name": "stock_icon",
+     "type": "string"
     }
    ]
   }
@@ -2981,6 +4856,144 @@
    "summary": "The stage select opens: each stage is offered, and may be refused.",
    "doc": "The stage select opens (VS and the other multiplayer modes), and asks about each stage it would show. A subscriber may turn a stage off (shown dimmed in its place, and it can't be picked) or hide it. Stages the player hasn't unlocked aren't asked about. Random picks follow the game's Random Stage Switch, not this.",
    "script": "view"
+  }
+ ],
+ "handles": {
+  "fighter": {
+   "c": "tgg_fighter",
+   "none": "TGG_NO_FIGHTER",
+   "doc": "A fighter: player slot * 2 + 1 for the follower of a pair (Nana). The same number on every machine, and safe to keep in TGG_STATE. A handle whose fighter is gone is no fighter: the calls that take one check it."
+  },
+  "player": {
+   "c": "tgg_player",
+   "none": "TGG_NO_PLAYER",
+   "doc": "A player: its slot, 0 to 5. The same number on every machine, and safe to keep in TGG_STATE."
+  },
+  "item": {
+   "c": "tgg_item",
+   "none": "TGG_NO_ITEM",
+   "doc": "An item: a number the port gives each item when it appears in a match, counting up from 1 in the order the game makes them. The same on every machine, and safe to keep in TGG_STATE. A handle whose item is gone is no item: the calls that take one check it."
+  }
+ },
+ "callbacks": {
+  "text_done": {
+   "returns": "void",
+   "params": [
+    [
+     "text",
+     "string"
+    ]
+   ]
+  },
+  "match_done": {
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ]
+  },
+  "dir_entry": {
+   "returns": "void",
+   "params": [
+    [
+     "entry",
+     "const struct:dir_entry"
+    ],
+    [
+     "user",
+     "user"
+    ]
+   ]
+  },
+  "action": {
+   "returns": "void",
+   "params": []
+  },
+  "enter": {
+   "returns": "void",
+   "params": [
+    [
+     "from_match",
+     "int"
+    ]
+   ]
+  },
+  "describe": {
+   "returns": "string",
+   "params": []
+  }
+ },
+ "records": [
+  {
+   "name": "TGG_SCREEN",
+   "header": "screen",
+   "args": [
+    [
+     "id",
+     "string"
+    ],
+    [
+     "var",
+     "struct:screen"
+    ]
+   ],
+   "script": "view"
+  },
+  {
+   "name": "TGG_MENU_ADD",
+   "header": "menu",
+   "args": [
+    [
+     "id",
+     "string"
+    ],
+    [
+     "var",
+     "struct:menu_entry"
+    ]
+   ],
+   "script": "view"
+  },
+  {
+   "name": "TGG_MENU_CHANGE",
+   "header": "menu",
+   "args": [
+    [
+     "id",
+     "string"
+    ],
+    [
+     "var",
+     "struct:menu_entry"
+    ]
+   ],
+   "script": "view"
+  },
+  {
+   "name": "TGG_SETTING_BOOL",
+   "header": "settings",
+   "args": [],
+   "script": "no"
+  },
+  {
+   "name": "TGG_SETTING_INT",
+   "header": "settings",
+   "args": [],
+   "script": "no"
+  },
+  {
+   "name": "TGG_SETTING_CHOICE",
+   "header": "settings",
+   "args": [],
+   "script": "no"
+  },
+  {
+   "name": "TGG_SETTING_TEXT",
+   "header": "settings",
+   "args": [],
+   "script": "no"
   }
  ]
 }

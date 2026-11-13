@@ -225,8 +225,12 @@ TGG_REPLAY=game.slp TGG_ROLLBACK_TEST=7 TGG_UNPACED=1 TGG_HEADLESS=1 "$(tgg port
 ```text
 replay: MATCH
 rollback: 11819 rollbacks, 82733 frames re-run, deepest 7; 196 pages written per frame and 24 KB copied, save 0.155 ms, restore 0.683 ms on average; 0 frames waited for the display
-rollback test: 72569 frames re-run, 0 mismatched
+rollback test: 72569 frames re-run, 0 mismatched, 72569 compared
 ```
+
+`compared` counts the re-runs checked against a first run. With `guess`, a frame's first run
+played guessed input, so the first re-run with the real input becomes the frame's reference and
+later re-runs are compared with it; a test that compared nothing proved nothing.
 
 Two more letters test what netplay does: `TGG_ROLLBACK_TEST=4,guess` plays each port's input of
 the frame before on a frame's first run, as netplay guesses a remote player's, so the re-runs
