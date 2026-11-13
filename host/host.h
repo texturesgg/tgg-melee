@@ -461,6 +461,12 @@ void host_vs_rules(struct StartMeleeData* start);
 /* As a match's setup (fn_8016E730) starts, before the stage and the players
  * draw from the RNG: the replay check's seed, then the match_setup event. */
 void host_match_setup(struct StartMeleeData* data);
+/* A match's setup from the bytes the console holds it as (0x138, big-endian,
+ * bitfields most significant bit first: a Slippi replay's Game Info block),
+ * every field they hold; the rest as gm_SetupRulesDefaults sets them. */
+void host_match_from_console(struct StartMeleeData* data, const void* console);
+/* The reverse: the setup as the console's bytes, callbacks and pointers zero. */
+void host_match_to_console(const struct StartMeleeData* data, void* console);
 
 /* control.c */
 /* The scene loop asks before it waits for the pad queue: -1 to run as

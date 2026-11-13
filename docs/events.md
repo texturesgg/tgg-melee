@@ -6,7 +6,7 @@ the compiler checks your function against the event's signature:
 ```c
 #include "tgg/events.h"
 
-static void on_damage(Fighter_GObj* gobj, tgg_damage* dmg)
+static void on_damage(tgg_fighter fighter, tgg_damage* dmg)
 {
     dmg->amount *= 1.5f;
 }
@@ -43,21 +43,25 @@ parameters, and the `tgg_*` structs.
 | [`hud_draw`](#hud_draw) | present | none | |
 | [`css_panel_draw`](#css_panel_draw) | present | `int port, float x, float y, float w, float h` | |
 | [`state_loaded`](#state_loaded) | present | none | |
-| [`match_setup`](#match_setup) | sim | `const StartMeleeData* data` | |
-| [`match_start`](#match_start) | sim | `const StartMeleeData* data` | |
+| [`match_setup`](#match_setup) | sim | `const tgg_match* match` | |
+| [`match_start`](#match_start) | sim | `const tgg_match* match` | |
 | [`match_end`](#match_end) | sim | none | |
-| [`pad_read`](#pad_read) | sim | `tgg_pads* pads` | every port's input |
-| [`fighter_spawn`](#fighter_spawn) | sim | `Fighter_GObj* gobj` | |
-| [`fighter_input`](#fighter_input) | sim | `Fighter_GObj* gobj, tgg_input* input` | sticks |
-| [`fighter_update`](#fighter_update) | sim | `Fighter_GObj* gobj` | |
-| [`fighter_turn`](#fighter_turn) | sim | `Fighter_GObj* gobj, tgg_turn* turn` | smash turn |
-| [`fighter_check`](#fighter_check) | sim | `Fighter_GObj* gobj, tgg_check* check` | pass or fail |
-| [`fighter_damage`](#fighter_damage) | sim | `Fighter_GObj* gobj, tgg_damage* dmg` | damage |
-| [`fighter_damaged`](#fighter_damaged) | sim | `Fighter_GObj* gobj, const tgg_damage* dmg` | |
+| [`pad_read`](#pad_read) | sim | `tgg_pads* pads` (game tier) | every port's input |
+| [`fighter_spawn`](#fighter_spawn) | sim | `tgg_fighter fighter` | |
+| [`fighter_input`](#fighter_input) | sim | `tgg_fighter fighter, tgg_input* input` | sticks |
+| [`fighter_update`](#fighter_update) | sim | `tgg_fighter fighter` | |
+| [`fighter_turn`](#fighter_turn) | sim | `tgg_fighter fighter, tgg_turn* turn` | smash turn |
+| [`fighter_check`](#fighter_check) | sim | `tgg_fighter fighter, tgg_check* check` | pass or fail |
+| [`fighter_damage`](#fighter_damage) | sim | `tgg_fighter fighter, tgg_damage* dmg` | damage |
+| [`fighter_damaged`](#fighter_damaged) | sim | `tgg_fighter fighter, const tgg_damage* dmg` | |
 | [`costume_file`](#costume_file) | present | `tgg_costume_file* costume` | the file a costume loads from |
 
-The `Fighter_GObj*` is the fighter's game object. `GET_FIGHTER(gobj)` (from
-`melee/ft/inlines.h`) gets its `Fighter` struct (`melee/ft/types.h`).
+A `tgg_fighter` ([`tgg/fighter.h`](../mods/include/tgg/fighter.h)) is a handle: the fighter's port
+and whether it's the follower (Nana), with `tgg_fighter_port` and `tgg_fighter_follower`. A
+game-tier mod gets the fighter's game object with `tgg_fighter_gobj(fighter)`
+([`tgg/game/bridge.h`](../mods/include/tgg/game/bridge.h)), and `GET_FIGHTER` on that its
+`Fighter` struct. A `tgg_match` is the match's setup; see
+[Starting a match](game-control.md#starting-a-match).
 
 ### tick
 
@@ -151,22 +155,22 @@ a replay or netplay must:
 ```c
 #include <sysdolphin/baselib/random.h>
 
-static void on_setup(const StartMeleeData* data)
+static void on_setup(const tgg_match* match)
 {
     *HSD_RandSeedPtr = recorded_seed;
 }
 TGG_ON(match_setup, on_setup);
 ```
 
-`data` is the setup the match is made from, to read. It belongs to whoever started the match
+`match` is the setup the match is made from, to read. It belongs to whoever started the match
 (the menus keep it for the next match, sudden death reuses it), so a mod doesn't change it
 here; a mod picks a match with [`tgg_boot_match`](game-control.md#starting-a-match).
 `tgg_in_match()` is still 0.
 
 ### match_start
 
-A match of any mode is set up, before its first frame. `data` is the match's setup
-(`StartMeleeData`, `melee/mn/types.h`): rules, stage and players. Reset your
+A match of any mode is set up, before its first frame. `match` is the match's setup (a
+`tgg_match`): rules, stage and players. Reset your
 per-match state here.
 
 ### match_end
@@ -175,6 +179,9 @@ A match scene is leaving, after GAME! or a quit. `tgg_in_match()` is still nonze
 it runs.
 
 ### pad_read
+
+A game-tier event: it hands over the game's own pad structs, so it's declared in
+[`tgg/game/events.h`](../mods/include/tgg/game/events.h), with `tgg_pads` and `tgg_pad_process`.
 
 Each logic frame, in every scene, right after the game reads its controllers and before
 anything acts on them. Change what `pads` points at and the frame runs on your input: a
@@ -279,12 +286,12 @@ fighter can't take at the moment isn't reported.
 ```c
 typedef struct tgg_damage {
     float amount;       /* the percent to add */
-    HSD_GObj* source;   /* the object whose hit dealt it, or NULL */
+    tgg_fighter source;  /* the fighter whose hit dealt it, or TGG_NO_FIGHTER */
 } tgg_damage;
 ```
 
-`source` is the fighter, item or stage hazard whose hit it was, or `NULL` for damage that
-isn't from a hit.
+`source` is the fighter whose hit it was, or `TGG_NO_FIGHTER` for damage from an item, a
+stage hazard, or no hit at all.
 
 ### fighter_damaged
 

@@ -6,7 +6,7 @@
  *
  * It only reads fighter state.
  */
-#include "tgg/mod.h"
+#include "tgg/game/hooks.h"
 
 #include <melee/ft/fighter.h>
 #include <melee/ft/kinds/ftCommon/ftCo_LandingAir.h>

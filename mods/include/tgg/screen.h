@@ -34,14 +34,12 @@
 #ifndef TGG_SCREEN_H
 #define TGG_SCREEN_H
 
+#include "tgg/match.h"
 #include "tgg/mod.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-/* As the game declares it (melee/mn/forward.h). */
-typedef struct StartMeleeData StartMeleeData;
 
 /** A screen: what TGG_SCREEN declares. Every function may be NULL. */
 typedef struct tgg_screen {
@@ -102,22 +100,22 @@ const tgg_screen* tgg_screen_shown(void);
 const tgg_screen* tgg_screen_at(int index, const char** id);
 
 /**
- * From a screen: leaves it for a VS match set up as `data` says (as
+ * From a screen: leaves it for a VS match set up as `match` says (as
  * tgg_boot_match takes one: rules, stage, players), loading its fighters and
  * stage as the character and stage selects would. After the match ends
  * (GAME!, a quit, or tgg_end_match) the screen is shown again, with no
  * results screen in between, and its `enter` gets from_match nonzero. The
- * port copies `data`. Returns 0, or -1 when no screen is shown.
+ * port copies `match`. Returns 0, or -1 when no screen is shown.
  * See https://textures.gg/docs/mods/latest/screens#playing-a-match
  */
-int tgg_screen_play_match(const StartMeleeData* data);
+int tgg_screen_play_match(const tgg_match* match);
 
 /** How tgg_choose_match chooses. */
 typedef struct tgg_choose_how {
     /** The rules, and the picks the character select starts from; NULL for
      * VS mode's own (the saved rules and the last picks). */
-    const StartMeleeData* start;
-    /** A stage kind (StKind) every match plays on, with no stage select; -1
+    const tgg_match* start;
+    /** A stage number (tgg_stage_kind) every match plays on, with no stage select; -1
      * for the players to pick one on the stage select. */
     int stage;
 } tgg_choose_how;
@@ -133,7 +131,7 @@ typedef struct tgg_choose_how {
  * screen is shown.
  * See https://textures.gg/docs/mods/latest/screens#choosing-a-match
  */
-int tgg_choose_match(const tgg_choose_how* how, void (*done)(const StartMeleeData* match));
+int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* match));
 
 /**
  * Ends the match that's running, as if it had reached its end: the game

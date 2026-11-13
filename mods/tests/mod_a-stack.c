@@ -1,6 +1,7 @@
 /* Hooks add_many before and after, and replaces mix. Counts add_many calls
  * in declared state. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static long calls;

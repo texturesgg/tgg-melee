@@ -104,9 +104,9 @@ through the messages.
 Open `src/mod.c` and make it log each hit. Add this at the end:
 
 ```c
-static void on_damaged(Fighter_GObj* gobj, const tgg_damage* dmg)
+static void on_damaged(tgg_fighter fighter, const tgg_damage* dmg)
 {
-    tgg_log("P%d took %.1f%%", GET_FIGHTER(gobj)->player_idx + 1, (double) dmg->amount);
+    tgg_log("P%d took %.1f%%", tgg_fighter_port(fighter) + 1, (double) dmg->amount);
 }
 TGG_ON(fighter_damaged, on_damaged);
 ```

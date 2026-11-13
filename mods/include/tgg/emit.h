@@ -1,9 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Emitting events, for the port's own code (the SDK doesn't ship this): one
- * tgg_emit_<event>(...) per event in tgg/events.h, which calls its
- * subscribers in load order. An event nobody subscribes to costs a check of
- * a count; PRESENT events don't run while frames are re-run.
+ * Emitting events, for the port's own code (the SDK doesn't ship this).
+ *
+ * The core runs each event's subscribers in load order with
+ * tgg_run_<event>(...), the event's own parameters (src/events.c). An event
+ * nobody subscribes to costs a check of a count; PRESENT events don't run
+ * while frames are re-run.
+ *
+ * The game calls tgg_emit_<event>(...). For most events that's the same
+ * call. The events that hand mods a fighter or a match take the game's own
+ * types here, and the port turns them into a tgg_fighter or a tgg_match
+ * (host/bridge.c), so the game's call sites stay one line each.
  */
 #ifndef TGG_EMIT_H
 #define TGG_EMIT_H
@@ -13,14 +20,53 @@
 #define TGG_RUNTIME 1
 #endif
 #include "tgg/events.h"
+#include "tgg/game/events.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define TGG_EMIT_DECL_(phase, name, params, args) void tgg_emit_##name params;
-TGG_EVENT_LIST(TGG_EMIT_DECL_)
-#undef TGG_EMIT_DECL_
+/* Every event, the stable ones and the game tier's */
+#define TGG_ALL_EVENTS(X) TGG_EVENT_LIST(X) TGG_GAME_EVENT_LIST(X)
+
+#define TGG_RUN_DECL_(phase, name, params, args) void tgg_run_##name params;
+TGG_ALL_EVENTS(TGG_RUN_DECL_)
+#undef TGG_RUN_DECL_
+
+/* As the game declares them (sysdolphin/baselib/forward.h, melee/ft/forward.h,
+ * melee/mn/forward.h). */
+typedef struct HSD_GObj HSD_GObj;
+typedef struct HSD_GObj Fighter_GObj;
+typedef struct StartMeleeData StartMeleeData;
+
+/* The events with a fighter or a match, from the game's types (host/bridge.c) */
+void tgg_emit_match_setup(const StartMeleeData* data);
+void tgg_emit_match_start(const StartMeleeData* data);
+void tgg_emit_fighter_spawn(Fighter_GObj* gobj);
+void tgg_emit_fighter_input(Fighter_GObj* gobj, tgg_input* input);
+void tgg_emit_fighter_update(Fighter_GObj* gobj);
+void tgg_emit_fighter_turn(Fighter_GObj* gobj, tgg_turn* turn);
+void tgg_emit_fighter_check(Fighter_GObj* gobj, tgg_check* check);
+void tgg_emit_fighter_damage(Fighter_GObj* gobj, tgg_damage* dmg);
+void tgg_emit_fighter_damaged(Fighter_GObj* gobj, const tgg_damage* dmg);
+
+/* The fighter `gobj` is, TGG_NO_FIGHTER for NULL or any other object
+ * (host/bridge.c, and tgg/game/bridge.h for mods) */
+tgg_fighter tgg_fighter_of(HSD_GObj* gobj);
+
+/* The rest take what their subscribers take */
+#define tgg_emit_tick tgg_run_tick
+#define tgg_emit_tick_end tgg_run_tick_end
+#define tgg_emit_frame tgg_run_frame
+#define tgg_emit_advance tgg_run_advance
+#define tgg_emit_quit tgg_run_quit
+#define tgg_emit_hud_draw tgg_run_hud_draw
+#define tgg_emit_css_panel_draw tgg_run_css_panel_draw
+#define tgg_emit_state_loaded tgg_run_state_loaded
+#define tgg_emit_match_end tgg_run_match_end
+#define tgg_emit_costume_file tgg_run_costume_file
+#define tgg_emit_stage_offered tgg_run_stage_offered
+#define tgg_emit_pad_read tgg_run_pad_read
 
 #ifdef __cplusplus
 }

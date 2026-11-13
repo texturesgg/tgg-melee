@@ -8,10 +8,14 @@ function's own code is left alone.
 
 Use an [event](events.md) when there is one. Hooks are for everything else.
 
+Hooks are the game tier ([tiers](tiers.md)): the macros are in
+[`tgg/game/hooks.h`](../mods/include/tgg/game/hooks.h), and a mod with a hook is built for
+one game layout.
+
 ## Before, after, replace
 
 ```c
-#include "tgg/mod.h"
+#include "tgg/game/hooks.h"
 
 #include <melee/ft/fighter.h>
 #include <melee/ft/kinds/ftCommon/ftCo_Landing.h>

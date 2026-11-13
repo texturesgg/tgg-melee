@@ -1,6 +1,7 @@
 /* Provides core_api.h's API. */
 #include "core_api.h"
 #include "host.h"
+#include "tgg/game/hooks.h"
 
 long triple(long x)
 {

@@ -1279,12 +1279,12 @@ const char* host_song_file(int song)
 
 /* ---- Content ids (tgg/content.h) -------------------------------------------- */
 
-int tgg_fighter_count(void)
+int tgg_character_count(void)
 {
     return n_added > 0 ? kind_of_added(n_added) : ChKind_Max;
 }
 
-const char* tgg_fighter_id(int ckind)
+const char* tgg_character_id(int ckind)
 {
     static char ids[ChKind_Max][32];
     if (ckind >= 0 && ckind < ChKind_Max) {
@@ -1303,13 +1303,13 @@ const char* tgg_fighter_id(int ckind)
     return i >= 0 && i < n_added ? added[i].id : NULL;
 }
 
-int tgg_fighter_kind(const char* id)
+int tgg_character_kind(const char* id)
 {
     if (id == NULL) {
         return -1;
     }
-    for (int ck = 0; ck < tgg_fighter_count(); ck++) {
-        const char* own = tgg_fighter_id(ck);
+    for (int ck = 0; ck < tgg_character_count(); ck++) {
+        const char* own = tgg_character_id(ck);
         if (own != NULL && strcmp(own, id) == 0) {
             return ck;
         }
@@ -1372,8 +1372,8 @@ const char* tgg_stage_name(int stkind)
 uint64_t tgg_content_hash(void)
 {
     uint64_t h = 0xcbf29ce484222325ull;
-    for (int ck = 0; ck < tgg_fighter_count(); ck++) {
-        const char* id = tgg_fighter_id(ck);
+    for (int ck = 0; ck < tgg_character_count(); ck++) {
+        const char* id = tgg_character_id(ck);
         for (const char* c = id != NULL ? id : ""; ; c++) {
             h = (h ^ (unsigned char) *c) * 0x100000001b3ull;
             if (*c == '\0') {

@@ -12,7 +12,7 @@
  *             }
  *         }
  *         if (all_picked()) {
- *             StartMeleeData match = make_match(tgg_session_rand() % 6);
+ *             tgg_match match = make_match(tgg_session_rand() % 6);
  *             tgg_play_match(&match);
  *         }
  *     }
@@ -31,14 +31,13 @@
 #ifndef TGG_SESSION_H
 #define TGG_SESSION_H
 
+#include "tgg/match.h"
 #include "tgg/mod.h"
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-typedef struct StartMeleeData StartMeleeData;
 
 /** The most games a session holds. */
 #define TGG_SESSION_MAX 4
@@ -77,14 +76,14 @@ void tgg_session_set_name(const char* name);
 uint32_t tgg_session_rand(void);
 
 /**
- * Starts a VS match set up as `data` says, on every game in the session: the
+ * Starts a VS match set up as `match` says, on every game in the session: the
  * one call a mod makes to start a match, offline or online. From a screen;
  * in a session, from a shared screen's frame, where every game calls it with
- * the same `data`. The screen's `frame` doesn't run again until it comes
+ * the same `match`. The screen's `frame` doesn't run again until it comes
  * back when the match ends, as with tgg_screen_play_match. Returns 0, or -1
  * when no screen is shown or the session can't start one.
  */
-int tgg_play_match(const StartMeleeData* data);
+int tgg_play_match(const tgg_match* match);
 
 /* ---- For netplay mods ---------------------------------------------------- */
 
@@ -106,18 +105,18 @@ typedef struct tgg_session_provider {
     /** Every player's input for `tick` into `out` (players() of them), this
      * game's own included: 1 when all are in, else 0. */
     int (*inputs)(uint32_t tick, uint32_t* out);
-    /** Starts `data`'s match on every game; every game calls it with the
-     * same data. 0, or -1. */
-    int (*play_match)(const StartMeleeData* data);
+    /** Starts `match` on every game; every game calls it with the same
+     * match. 0, or -1. */
+    int (*play_match)(const tgg_match* match);
     /** Sends `len` bytes (up to 400) of the port's own to every other game,
      * which get them, in order, through tgg_session_posted. 0, or -1. */
     int (*post)(const void* data, int len);
     /** The host: the game's own menus (VS mode's character and stage selects)
-     * set up `data`'s match, which loads next; every game plays it, the
+     * set up `match`, which loads next; every game plays it, the
      * others through tgg_session_match_offered. It's called from the game's
      * VS mode, in simulation code: send what it queues on the next displayed
      * frame. 0, or -1. */
-    int (*offer_match)(const StartMeleeData* data);
+    int (*offer_match)(const tgg_match* match);
     /** The seed of the match offer_match or tgg_session_match_offered started:
      * every game sets the game's random numbers to it as it enters the match,
      * at the same point in the game's flow, before the stage draws any. */
@@ -134,8 +133,8 @@ int tgg_session_provide(const tgg_session_provider* provider);
 void tgg_session_posted(int from, const void* data, int len);
 
 /** A netplay mod passes on the host's offer_match on every other game: the
- * game plays `data`'s match next, through its own menus. */
-void tgg_session_match_offered(const StartMeleeData* data);
+ * game plays `match` next, through its own menus. */
+void tgg_session_match_offered(const tgg_match* match);
 
 #ifdef __cplusplus
 }

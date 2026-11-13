@@ -2709,7 +2709,7 @@ void Fighter_TakeDamage_8006CC7C(Fighter* fp, float damage_amount)
 {
     if (!fp->x2226_b4 || fp->x2226_b3) {
 #ifdef TARGET_PC
-        tgg_damage dmg = { damage_amount, pc_damage_source };
+        tgg_damage dmg = { damage_amount, tgg_fighter_of(pc_damage_source) };
         tgg_emit_fighter_damage(fp->gobj, &dmg);
         damage_amount = dmg.amount;
 #endif

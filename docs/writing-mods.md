@@ -35,16 +35,13 @@ no code at all.
 ```c
 #include "tgg/events.h"           /* events; it includes tgg/mod.h, which has everything else */
 
-#include <melee/ft/inlines.h>      /* then the game headers you need */
-#include <melee/ft/types.h>
-
 static int g_hits;                 /* read across frames by simulation code */
 TGG_STATE(g_hits);
 
-static void on_damaged(Fighter_GObj* gobj, const tgg_damage* dmg)
+static void on_damaged(tgg_fighter fighter, const tgg_damage* dmg)
 {
     g_hits++;
-    tgg_log("P%d took %.1f%%", GET_FIGHTER(gobj)->player_idx + 1, (double) dmg->amount);
+    tgg_log("P%d took %.1f%%", tgg_fighter_port(fighter) + 1, (double) dmg->amount);
 }
 TGG_ON(fighter_damaged, on_damaged);
 
@@ -70,19 +67,27 @@ no header declares doesn't compile.
   place and before the game starts. At most one per mod.
 - `tgg_in_match()` is nonzero from `match_start` to `match_end`.
 
+That example uses only `tgg/`, the stable tier: built once, it keeps loading as the game is
+updated. Including the game's own headers or `tgg/game/` (hooks, the game's structs) makes it
+a game-tier mod, built for one game layout. The build says which and why. See
+[tiers](tiers.md).
+
 ## Finding your way around the game
 
-The decomp is the documentation, and the SDK's `game/` folder is where to read it. A few
-places to start:
+The decomp is the documentation, and the SDK's `game/` folder is where to read it. All of
+it is the game tier ([tiers](tiers.md)). A few places to start:
 
 - `game/melee/ft/types.h`: `Fighter`, the struct behind every fighter. `GET_FIGHTER(gobj)`
-  (from `melee/ft/inlines.h`) gets it from the `Fighter_GObj*` events and hooks hand you.
+  (from `melee/ft/inlines.h`) gets it from the `Fighter_GObj*` hooks hand you; for an event's
+  `tgg_fighter`, `tgg_fighter_gobj(fighter)` (`tgg/game/bridge.h`) gives the `Fighter_GObj*`.
 - `game/melee/ft/kinds/ftCommon/`: the states every fighter shares, one file each
   (`ftCo_Landing.c`, `ftCo_Damage.c`, `ftCo_Guard.c`, ...). Each state has `_Anim`,
   `_IASA` (what can interrupt it), `_Phys` and `_Coll` functions, all hookable.
 - `game/melee/ft/kinds/ftFox/`, `ftMario/` and so on: each character's own code.
 - `game/melee/gm/`: scenes and game modes. `mn/`: menus. `gr/`: stages. `it/`: items.
-- Matches: `game/melee/mn/types.h` has `StartMeleeData`, a match's rules and players.
+- Matches: `game/melee/mn/types.h` has `StartMeleeData`, a match's rules and players, which
+  `tgg_match_to_game` and `tgg_match_from_game` (`tgg/game/bridge.h`) convert a `tgg_match` to
+  and from.
   `gm_SetupRulesDefaults` and `gm_SetupAllPlayerDefaults` (`melee/gm/gm_1601.h`) fill one in
   as the game starts from. `game/melee/gm/gmvs.c` sets a match up (`fn_8016E730`, where the
   `match_setup` and `match_start` events are) and runs it; `gmscene.c` is the scene loop that
@@ -97,16 +102,17 @@ Many functions still have address names like `ftCo_80099794`. They work the same
 ones.
 
 To ask which fighter a fighter is, use `tgg_fighter_is(fp, Ft_Kind_Zelda)` from
-`tgg/fighters.h`, or `switch (FT_CODE(fp->kind))`. Mods can add fighters, and a clone of
+`tgg/game/fighters.h`, or `switch (FT_CODE(fp->kind))`. Mods can add fighters, and a clone of
 Zelda has its own `fp->kind` and plays as Zelda, so `fp->kind == Ft_Kind_Zelda` is false for
 it. The build warns on that line and names the fix. `fp->kind` is still the fighter's own
 number: keep it to store, and to index the game's per-fighter tables.
 
-A match only holds numbers: each player's character kind and costume. The numbers of
+A match holds numbers: each player's character kind and costume. The numbers of
 fighters mods add depend on which mods load, so anything that outlives the run (a
-replay's metadata, a file, a message to another game) keeps the content id too, from
-`tgg/content.h`: `tgg_fighter_id(ckind)` is `"melee/mario"` or
-`"tgg.heavy-mario/heavy-mario"`, and `tgg_fighter_kind(id)` turns it back into this game's
+replay's metadata, a file, a message to another game) keeps the content id instead.
+`tgg_match_character` and `tgg_match_stage` read a `tgg_match`'s as content ids, and the rest is in
+`tgg/content.h`: `tgg_character_id(ckind)` is `"melee/mario"` or
+`"tgg.heavy-mario/heavy-mario"`, and `tgg_character_kind(id)` turns it back into this game's
 number, or -1 if it doesn't have that fighter. `tgg_costume_id(player)` is the added
 costume a player picked, `tgg_costume_pick(player, id)` puts a player on one for the next
 match, and two games with the same `tgg_content_hash()` number the same fighters the same
@@ -116,7 +122,7 @@ Stages work the same way: `tgg_stage_id(stkind)` is `"melee/final-destination"` 
 `"tgg.pink-fd/pink-fd"`, and `tgg_stage_kind(id)` turns it back. A stage a mod adds plays
 as its base, so to ask which stage a match is on, use `ST_CODE(stkind)` (or
 `GR_CODE(grkind)` for a ground kind) from `melee/kind_table.h`, which is the base's number
-for an added stage. To give an added stage code of its own, see `tgg/stages.h`.
+for an added stage. To give an added stage code of its own, see `tgg/game/stages.h`.
 
 ## Netplay
 

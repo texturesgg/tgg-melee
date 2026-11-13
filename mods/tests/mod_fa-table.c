@@ -1,5 +1,6 @@
 /* Takes game functions' addresses in a static table: two sites. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static int (*volatile table[])(int) = {answer, plain};

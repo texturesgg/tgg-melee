@@ -6,9 +6,8 @@
  *
  *     static void init(void)
  *     {
- *         static StartMeleeData match;
- *         gm_SetupRulesDefaults(&match.rules);
- *         gm_SetupAllPlayerDefaults(match.players);
+ *         static tgg_match match;
+ *         tgg_match_defaults(&match);
  *         ...
  *         tgg_boot_match(&match);
  *     }
@@ -23,20 +22,17 @@
 #ifndef TGG_CONTROL_H
 #define TGG_CONTROL_H
 
+#include "tgg/match.h"
 #include "tgg/mod.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* As the game declares it (melee/mn/forward.h). */
-typedef struct StartMeleeData StartMeleeData;
-
 /**
- * Starts the game straight into a VS match set up as `data` says: its rules
- * and all four players (StartMeleeData, melee/mn/types.h, as the match_start
- * event hands it). No opening, title or menus; a home with no save makes one
- * without a button press. The game copies `data`, and uses it as given, in
+ * Starts the game straight into a VS match set up as `match` says: its rules
+ * and its players (tgg/match.h, as the match_start event hands it). No opening, title or menus; a home with no save makes one
+ * without a button press. The game copies `match`, and uses it as given, in
  * place of what the character and stage selects and the saved rules would
  * set. After the match the game goes on to its results and menus as usual.
  *
@@ -46,7 +42,7 @@ typedef struct StartMeleeData StartMeleeData;
  *
  * See https://textures.gg/docs/mods/latest/game-control#starting-a-match
  */
-void tgg_boot_match(const StartMeleeData* data);
+void tgg_boot_match(const tgg_match* match);
 
 /**
  * Starts the game in game mode `mode` (a GameModeKind, melee/gm/forward.h)
@@ -63,32 +59,6 @@ void tgg_boot_match(const StartMeleeData* data);
  * See https://textures.gg/docs/mods/latest/game-control#starting-in-a-game-mode
  */
 void tgg_boot_mode(int mode);
-
-/** The size of a StartMeleeData as the console holds it: the bytes
- * tgg_match_from_console reads. */
-#define TGG_CONSOLE_MATCH_SIZE 0x138
-
-/**
- * Fills `data` from a match's setup as the console holds it in memory
- * (TGG_CONSOLE_MATCH_SIZE bytes, big-endian, bitfields most significant bit
- * first), such as the Game Info block of a Slippi replay's Game Start event.
- * The port lays StartMeleeData out differently, so its fields can't be
- * copied as bytes. Every field the bytes hold is set, the rules and all six
- * players; the rules' callbacks and pointers (console offsets 0x38 to 0x5F)
- * are left as gm_SetupRulesDefaults sets them.
- * See https://textures.gg/docs/mods/latest/game-control#a-match-from-console-bytes
- */
-void tgg_match_from_console(StartMeleeData* data, const void* console);
-
-/**
- * The reverse of tgg_match_from_console: writes `data` as the console holds
- * it in memory, TGG_CONSOLE_MATCH_SIZE bytes to `console`, such as the Game
- * Info block a Slippi replay records. Every field tgg_match_from_console
- * reads is written; the rules' callbacks and pointers (console offsets 0x38
- * to 0x5F) and the padding between fields are written as zero.
- * See https://textures.gg/docs/mods/latest/game-control#a-match-from-console-bytes
- */
-void tgg_match_to_console(const StartMeleeData* data, void* console);
 
 /**
  * Pauses the simulation (nonzero) or lets it go on (0). While paused, no

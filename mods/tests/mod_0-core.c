@@ -1,6 +1,7 @@
 /* A mod whose id sorts first: it replaces answer(), keeps state and has an
  * init, and loads before every other mod. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static long calls;

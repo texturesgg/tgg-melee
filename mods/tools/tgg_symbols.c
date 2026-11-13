@@ -3,6 +3,7 @@
  * tgg-symbols: the game's symbols, from the archive of its objects.
  *
  *   tgg-symbols <game.a> --symbols <symbols.txt> --imports <game_imports.h>
+ *               [--stable-imports <imports.h>]
  *               --headers <dirs.txt> --hookinfo <hookinfo.c> --statics <statics.c>
  *               [--exclude <lib.so>]... [--export <name>]... [--console <config/GALE01>]
  *
@@ -12,6 +13,8 @@
  * the symbols it links against. game_imports.h is what every mod source is
  * compiled with (tgg/import.h says how it is used): it sends the game's
  * functions and header-declared variables through slots the loader fills.
+ * imports.h does the same for a stable-tier mod, for the runtime's functions
+ * alone, which every layout has.
  * hookinfo.c is linked into the executable and holds the table of the
  * game's global functions and variables, by name, that the loader fills
  * them from. Both cover the game's globals and each --export name, less the
@@ -1500,6 +1503,26 @@ static void write_imports(const char* path, const char* dirs_file, char** extra,
     fclose(f);
 }
 
+/* imports.h: the same for a stable-tier mod, which reaches nothing of the game
+ * but the runtime's own functions (--export), the same in every layout. */
+static void write_stable_imports(const char* path, char** extra, size_t n_extra)
+{
+    FILE* f = fopen(path, "w");
+    if (f == NULL) {
+        fprintf(stderr, "tgg-symbols: can't write %s\n", path);
+        exit(1);
+    }
+    fprintf(f, "/* Written by tgg-symbols: how a stable-tier mod reaches the runtime's\n"
+               " * functions (tgg/import.h). Every stable-tier mod source is compiled with this\n"
+               " * first. */\n"
+               "#ifndef TGG_IMPORTS_H\n#define TGG_IMPORTS_H\n");
+    for (size_t i = 0; i < n_extra; i++) {
+        fprintf(f, "#pragma redefine_extname %s %stgg_fn_%s\n", extra[i], g_prefix, extra[i]);
+    }
+    fprintf(f, "#endif\n");
+    fclose(f);
+}
+
 typedef struct {
     const char* name;
 } table_name;
@@ -1592,6 +1615,7 @@ int main(int argc, char** argv)
     const char* archive = NULL;
     const char* symbols = NULL;
     const char* imports = NULL;
+    const char* stable_imports = NULL;
     const char* headers = NULL;
     const char* hookinfo = NULL;
     const char* statics = NULL;
@@ -1603,6 +1627,8 @@ int main(int argc, char** argv)
             symbols = argv[++i];
         } else if (strcmp(argv[i], "--imports") == 0 && i + 1 < argc) {
             imports = argv[++i];
+        } else if (strcmp(argv[i], "--stable-imports") == 0 && i + 1 < argc) {
+            stable_imports = argv[++i];
         } else if (strcmp(argv[i], "--headers") == 0 && i + 1 < argc) {
             headers = argv[++i];
         } else if (strcmp(argv[i], "--abi") == 0 && i + 1 < argc) {
@@ -1628,7 +1654,7 @@ int main(int argc, char** argv)
         } else if (archive == NULL && argv[i][0] != '-') {
             archive = argv[i];
         } else {
-            fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --imports <out> --headers <dirs.txt> "
+            fprintf(stderr, "usage: tgg-symbols <game.a> --symbols <out> --imports <out> [--stable-imports <out>] --headers <dirs.txt> "
                             "--hookinfo <out> --statics <out> [--abi sysv|win64|aapcs64] [--prefix _] [--exclude <lib>]... "
                             "[--export <name>]...\n");
             return 2;
@@ -1733,6 +1759,9 @@ int main(int argc, char** argv)
 
     write_statics(statics);
     write_imports(imports, headers, extra, n_extra, aliases_header != NULL);
+    if (stable_imports != NULL) {
+        write_stable_imports(stable_imports, extra, n_extra);
+    }
     if (aliases_header != NULL) {
         write_aliases_header(aliases_header);
     }

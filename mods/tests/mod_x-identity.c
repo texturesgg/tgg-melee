@@ -3,6 +3,7 @@
  * passed to the game and a game function in a static initializer work either
  * way. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static int (*const static_fn)(int) = plain;

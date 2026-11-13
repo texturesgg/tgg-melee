@@ -9,7 +9,8 @@ trusting a manifest.
 
 A mod's library carries one record per declaration in a section named
 `tggdecls`. The macros in `tgg/mod.h` emit them; every source file also emits
-the layout id, target and API version. Records are 136 bytes, little-endian
+the target and API version, and a game-tier one the layout id ([tiers](tiers.md)): a
+library without a layout record is stable-tier. Records are 136 bytes, little-endian
 and 8-byte aligned. An entry whose magic is 0 is padding a linker may insert;
 readers skip it. The section's bounds come from the file's section headers (an
 ELF section's size; a PE section's virtual size, since the file pads it), which is
@@ -53,11 +54,13 @@ also copied for some callers (a local `name.constprop.N`, `name.isra.N` or
 records don't appear in the manifest, and two mods naming one symbol never
 conflict.
 
-The loader refuses a library without a layout id, target and API version, one
-whose layout id or target differs from the game's, one built against another
-API major or a newer minor, one with more than one init function, one
-subscribing to an event the game doesn't have, and one with a record kind it
-doesn't know.
+The loader refuses a library without a target and API version, one whose target
+differs from the game's, one whose layout id (a game-tier library) differs from the
+game's, one built against another API major or a newer minor (while the major is 0,
+any other minor), one with more than one init function, one subscribing to an event
+the game doesn't have, and one with a record kind it doesn't know. A library
+without a layout id is stable-tier, and is refused if it has a hook, names a game
+symbol, or adds a stage.
 
 ## Game layout id
 
@@ -72,12 +75,13 @@ The build derives the id: the first 16 hex digits of a SHA-256 over
   it) and pointer size;
 - the target triple: the C compiler's `-dumpmachine`, without a vendor field
   of `unknown` or `pc`, e.g. `x86_64-linux-gnu`. MinGW's `x86_64-w64-mingw32` is
-  `x86_64-windows-gnu`, and macOS's `aarch64-apple-darwin24` is `aarch64-apple-darwin`;
-- the mod API version (`TGG_API_MAJOR.TGG_API_MINOR`).
+  `x86_64-windows-gnu`, and macOS's `aarch64-apple-darwin24` is `aarch64-apple-darwin`.
 
-A change to a game header's code gives a new id, and mods must be rebuilt; a comment
-doesn't. The API's own headers and the mod build scripts count through the API version:
-`mods/api.lock` pins a hash of each for that version, and a build whose API differs
+A change to a game header's code gives a new id, and game-tier mods must be rebuilt; a
+comment doesn't. A stable-tier mod carries no layout id and keeps loading. The API version
+isn't in the id: the loader checks it on its own, against every mod. The API's own headers
+(`tgg/` and `tgg/game/`) and the mod build scripts are pinned by `mods/api.lock`, a hash of
+each for the API version, and a build whose API differs
 stops until the change is a new minor (an addition), a new major (anything a built mod
 would trip on), or relocked as one built mods still fit (`TGG_API_RELOCK=1` for one
 build).
@@ -102,7 +106,8 @@ docs/                 these docs
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
-include/tgg/          the mod API (mod.h, events.h, control.h), import.h, game_imports.h, layout.h and glibc.h
+include/tgg/          the mod API (mod.h, events.h, control.h), target.h, import.h, imports.h, game_imports.h and glibc.h
+include/tgg/game/     the game tier's API (hooks.h, bridge.h), and layout.h
 ```
 
 The docs in `docs/` are the repository's `docs/`, copied on every build, so the SDK archive
@@ -126,10 +131,16 @@ A build tool reads `tgg-game-sdk.json`:
   "include_dirs": ["include/game/0", "include/game/1", "game", "include/game/3", "include"],
   "definitions": ["TARGET_PC", "bool=int"],
   "options": ["-std=gnu17", "-Wno-error=incompatible-pointer-types", "-fno-strict-aliasing", "-fwrapv", "-ftrivial-auto-var-init=zero", "-ffp-contract=off", "-fno-fast-math"],
-  "force_includes": ["include/tgg/game_imports.h", "include/tgg/glibc.h"],
+  "force_includes": ["include/tgg/game_imports.h", "include/tgg/glibc.h", "include/tgg/game/tier.h"],
   "libraries": ["m"],
   "glibc": "2.34",
-  "symbols": "symbols.txt"
+  "symbols": "symbols.txt",
+  "stable": {
+    "include_dirs": ["include"],
+    "definitions": [],
+    "options": ["-std=gnu17", "..."],
+    "force_includes": ["include/tgg/imports.h", "include/tgg/glibc.h"]
+  }
 }
 ```
 
@@ -137,7 +148,7 @@ A build tool reads `tgg-game-sdk.json`:
 |---|---|
 | `api`, `api_version` | the manifest API and the mod API's `major.minor` |
 | `version` | the game's version (`dev` for a build that isn't a release) |
-| `game_abi` | the layout id; `include/tgg/layout.h` defines it for mods |
+| `game_abi` | the layout id; `include/tgg/game/layout.h` defines it for game-tier mods |
 | `compiler`, `processor`, `target` | build with the same |
 | `compiler_version` | the GCC the game was built with. Any GCC from 12 on builds mods that fit: the x86-64 ABI fixes the layout |
 | `include_dirs` | in order: the game's include directories (the first holds the port's `stdbool.h`; `game` is the game's source), then `include`, which holds `tgg/` |
@@ -147,6 +158,7 @@ A build tool reads `tgg-game-sdk.json`:
 | `libraries` | libraries every mod links (`-l`) |
 | `glibc` | the oldest glibc the game runs on: no mod may need a newer symbol version (empty on Windows) |
 | `symbols` | the symbol list, below |
+| `stable` | how a stable-tier mod is built: only `include`, no game definitions, the runtime's imports alone (`imports.h`) and the same code options ([tiers](tiers.md)). The fields above are for game-tier mods |
 
 A mod is every `src/**/*.c` of its repository, in sorted order, compiled with
 those fields plus `-shared -fPIC -fvisibility=hidden -O2` into one library,
@@ -262,7 +274,8 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `entry` | author | the library's file name; default `mod.so` (`mod.dll` on Windows) when that file exists. A mod without a library ships files alone |
 | `depends` | author | `{ "mod-id": "range" }` for every mod this one needs, imports included |
 | `description`, `license` | author | optional |
-| `game_abi`, `target` | packer | the library's layout id and target triple |
+| `tier` | author or packer | `stable` or `game`, the library's [tier](tiers.md). The packer writes it from the library (`game` when it carries a layout record); an author who writes it first pins it, and the build and packer refuse a library that doesn't match |
+| `game_abi`, `target` | packer | the library's layout id (game tier only) and target triple |
 | `hooks` | packer | `before`, `after`, `replaces`: game symbol lists read from the library |
 | `exports`, `imports` | packer | read from the library |
 | `state` | packer | total bytes of the library's kind 9 records; absent when 0 |

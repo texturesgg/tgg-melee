@@ -26,8 +26,9 @@
  * card scene make a save without a button press. A boot match wins over it.
  *
  * Also here: the start of every match's setup (host_match_setup, the
- * match_setup event), and tgg_match_from_console and tgg_match_to_console,
- * which read and write a match's setup as the console holds it in memory.
+ * match_setup event), and host_match_from_console and host_match_to_console,
+ * which read and write a match's setup as the console holds it in memory
+ * (a tgg_match holds those bytes).
  */
 #include <melee/ft/forward.h>
 #include <melee/gm/gm_1601.h>
@@ -44,6 +45,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
 #include "tgg/emit.h"
+#include "tgg/game/bridge.h"
 
 static struct {
     int pending;
@@ -75,9 +77,11 @@ void host_boot_match_set(const StartMeleeData* data, const char* by)
     fprintf(stderr, " (%s)\n", by);
 }
 
-void tgg_boot_match(const StartMeleeData* data)
+void tgg_boot_match(const tgg_match* match)
 {
-    host_boot_match_set(data, "a mod");
+    StartMeleeData data;
+    tgg_match_to_game(match, &data);
+    host_boot_match_set(&data, "a mod");
 }
 
 /* The game mode tgg_boot_mode asked for, or -1. It applies to every boot,
@@ -129,7 +133,7 @@ static float bef(const u8* p)
 /* Bit k of a byte, most significant first, as the console lays out bitfields */
 #define BIT(byte, k) (((byte) >> (7 - (k))) & 1)
 
-void tgg_match_from_console(StartMeleeData* data, const void* console)
+void host_match_from_console(StartMeleeData* data, const void* console)
 {
     const u8* b = console;
     StartMeleeRules* r = &data->rules;
@@ -267,7 +271,7 @@ static void putf(u8* p, float f)
 #define BITS8(a, b, c, d, e, f, g, h)                                          \
     (u8) ((a) << 7 | (b) << 6 | (c) << 5 | (d) << 4 | (e) << 3 | (f) << 2 | (g) << 1 | (h))
 
-void tgg_match_to_console(const StartMeleeData* data, void* console)
+void host_match_to_console(const StartMeleeData* data, void* console)
 {
     u8* b = console;
     const StartMeleeRules* r = &data->rules;

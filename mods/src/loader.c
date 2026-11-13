@@ -40,6 +40,7 @@ typedef struct mod {
     char* lib; /* the library's path, or NULL for a mod of files alone */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
     bool counted;
+    bool stable; /* built against the stable tier alone: no game layout */
     const char* why_counted; /* a literal, or why_buf, or NULL while free */
     char why_buf[200];       /* the host's reason for a counted file */
     char free_note[64];      /* what the host found that kept a mod free, or "" */
@@ -871,7 +872,8 @@ static void check_records(mod* m)
         const char* why = NULL;
         switch (d->kind) {
         case TGG_KIND_GAME_ABI:
-            /* Every source file carries the layout, target and API. */
+            /* Every source file carries the target and API, and every one
+             * a game-tier mod compiles with tgg/game/ its layout. */
             if (strcmp(d->symbol, tgg_game_abi) != 0) {
                 refuse(m, "built for game layout %s, this game is %s; rebuild it", d->symbol,
                     tgg_game_abi);
@@ -886,8 +888,9 @@ static void check_records(mod* m)
             break;
         case TGG_KIND_API_VERSION: {
             int major = -1, minor = -1;
+            /* Before 1.0 every minor may break what an older one built */
             if (sscanf(d->symbol, "%d.%d", &major, &minor) != 2 || major != TGG_API_MAJOR ||
-                minor > TGG_API_MINOR) {
+                minor > TGG_API_MINOR || (TGG_API_MAJOR == 0 && minor != TGG_API_MINOR)) {
                 refuse(m, "built against mod API %s, this game has %s", d->symbol, api);
             }
             api_version = true;
@@ -1013,8 +1016,24 @@ static void check_records(mod* m)
             break;
         }
     }
-    if (m->refused == NULL && (!abi || !target || !api_version)) {
+    if (m->refused == NULL && (!target || !api_version)) {
         refuse(m, "its library wasn't built against this game's SDK");
+    }
+    /* A mod with no layout is stable tier: it names nothing of the game's
+     * but the runtime (tgg_*), so it loads on any layout. One that names
+     * the game anyway was built without the SDK's game tier. */
+    m->stable = !abi;
+    for (int i = 0; i < m->n_records && m->stable && m->refused == NULL; i++) {
+        const tgg_decl* d = &m->records[i];
+        if (d->magic != TGG_DECL_MAGIC) {
+            continue;
+        }
+        if (d->kind == TGG_KIND_BEFORE || d->kind == TGG_KIND_AFTER || d->kind == TGG_KIND_REPLACE ||
+            (d->kind == TGG_KIND_SYMBOL && strncmp(d->symbol, "tgg_", 4) != 0) ||
+            (d->kind == TGG_KIND_CONTENT && strncmp(d->symbol, "stage:", 6) == 0)) {
+            refuse(m, "names the game's %s, but its library has no game layout; build it with "
+                "the SDK's game tier (tgg/game/)", d->symbol);
+        }
     }
 }
 
@@ -1598,10 +1617,10 @@ void tgg_mods_load(void)
         }
         if (m->counted) {
             tgg_mods_log("%s %s (%scounted: %s%s)", m->id, m->version,
-                "", m->why_counted, m->needed_by);
+                m->stable ? "stable tier, " : "", m->why_counted, m->needed_by);
         } else {
-            tgg_mods_log("%s %s (free: %s)", m->id, m->version,
-                m->free_note[0] != '\0' ? m->free_note : "data only");
+            tgg_mods_log("%s %s (%sfree: %s)", m->id, m->version,
+                m->stable && m->n_records > 0 ? "stable tier, " : "", m->free_note[0] != '\0' ? m->free_note : "data only");
         }
     }
     tgg_hooks_apply(g_skippable);

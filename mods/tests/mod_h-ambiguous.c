@@ -1,6 +1,7 @@
 /* Names a static that two files have without saying which, so none of it
  * may load. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static int* level;

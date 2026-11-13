@@ -41,6 +41,7 @@
 #include "tgg/control.h"
 #include "tgg/events.h"
 #include "tgg/screen.h"
+#include "tgg/game/bridge.h"
 #include "tgg/session.h"
 
 /* Posts wait here for the next displayed frame: the menus that make them run
@@ -306,10 +307,10 @@ int host_online_choice(void)
     return on.have_choice ? on.choice : -1;
 }
 
-void tgg_session_match_offered(const StartMeleeData* data)
+void tgg_session_match_offered(const tgg_match* match)
 {
-    printf("online: the host's match, stage %d\n", (int) data->rules.stkind);
-    on.offer = *data;
+    tgg_match_to_game(match, &on.offer);
+    printf("online: the host's match, stage %d\n", (int) on.offer.rules.stkind);
     on.have_offer = 1;
 }
 

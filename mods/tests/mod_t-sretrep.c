@@ -1,6 +1,7 @@
 /* Replaces the same function: a replacement has the real signature, so it
  * loads. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static big make_big_zero(long x)

@@ -1,6 +1,7 @@
 /* Depends on test.e-core and imports something it doesn't export, so none
  * of it may load. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static long (*missing)(long);

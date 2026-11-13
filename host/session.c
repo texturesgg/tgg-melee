@@ -18,6 +18,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/input.h"
 #include "tgg/screen.h"
+#include "tgg/game/bridge.h"
 #include "tgg/session.h"
 
 #define DELAY 4
@@ -91,19 +92,19 @@ int tgg_session_provide(const tgg_session_provider* provider)
     return 0;
 }
 
-int tgg_play_match(const StartMeleeData* data)
+int tgg_play_match(const tgg_match* match)
 {
-    if (tgg_screen_shown() == NULL || data == NULL) {
+    if (tgg_screen_shown() == NULL || match == NULL) {
         return -1;
     }
     if (in_session()) {
         /* The games may take a while to agree on it; meanwhile the screen's
          * frames stop on every game at the same tick */
-        const int r = ses.provider->play_match(data);
+        const int r = ses.provider->play_match(match);
         ses.matched = r == 0;
         return r;
     }
-    return tgg_screen_play_match(data);
+    return tgg_screen_play_match(match);
 }
 
 void host_session_screen_entered(void)
@@ -149,7 +150,9 @@ int host_session_offer_match(const StartMeleeData* data)
     if (!in_session() || ses.provider->offer_match == NULL) {
         return -1;
     }
-    return ses.provider->offer_match(data);
+    tgg_match match;
+    tgg_match_from_game(&match, data);
+    return ses.provider->offer_match(&match);
 }
 
 int host_session_match_seed(uint32_t* seed)

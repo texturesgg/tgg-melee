@@ -1,5 +1,6 @@
 /* Hooks a static function and writes static data, both by "file.c:name". */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static void after_scaled(int x)

@@ -99,6 +99,8 @@ int main(int argc, char** argv)
         "conflicting mods, mods built for another layout, mods with a missing import or an "
         "unknown event, and mods depending on a refused mod are refused");
     expect(loaded("test.j-skin") >= 0, "a mod of files alone loads, with no library");
+    expect(loaded("test.y-stable") >= 0,
+        "a stable-tier mod, with no game layout, loads into a game with any layout");
     expect(counted("test.0-core") && counted("test.a-stack") && counted("test.k-events") &&
                counted("test.e-core"),
         "every mod with code is counted, whatever it does");
@@ -191,8 +193,8 @@ int main(int argc, char** argv)
         "the profile names the game and the counted mods");
 
     g_trace[0] = '\0';
-    tgg_damage dmg = {5.0f, NULL};
-    tgg_emit_fighter_damage(NULL, &dmg);
+    tgg_damage dmg = {5.0f, TGG_NO_FIGHTER};
+    tgg_run_fighter_damage(TGG_NO_FIGHTER, &dmg);
     expect(dmg.amount == 10.0f && strcmp(g_trace, "k.damage:5;") == 0,
         "an event reaches its subscriber, which can change what it's given");
     g_trace[0] = '\0';
@@ -201,18 +203,19 @@ int main(int argc, char** argv)
     tgg_mods_set_resim(false);
     tgg_emit_frame();
     expect(strcmp(g_trace, "k.frame;") == 0, "a PRESENT event doesn't run while frames are re-run");
-    tgg_emit_match_start(NULL);
+    tgg_run_match_start(NULL);
     const int during = tgg_in_match();
     tgg_emit_match_end();
     expect(during && !tgg_in_match(), "tgg_in_match is set from match_start to match_end");
 
     const tgg_state_region* state;
     const int n_state = tgg_mods_state(&state);
-    expect(n_state == 3 && strcmp(state[0].name, "tgg:in_match") == 0 &&
+    expect(n_state == 4 && strcmp(state[0].name, "tgg:in_match") == 0 &&
                strcmp(state[1].name, "test.0-core:calls") == 0 &&
                *(const long*) state[1].ptr == 2 &&
                strcmp(state[2].name, "test.a-stack:calls") == 0 &&
-               state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2,
+               state[2].len == sizeof(long) && *(const long*) state[2].ptr == 2 &&
+               strcmp(state[3].name, "test.y-stable:frames") == 0,
         "an accepted mod's declared state is listed, a refused mod's is not");
 
     /* The synctest's per-mod check: one mod's hooks and handlers are skipped */
@@ -227,8 +230,8 @@ int main(int argc, char** argv)
     tgg_mods_set_skip(index_of("test.0-core"));
     expect(answer(5) == 6, "a skipped mod's replacement of another function is not called either");
     tgg_mods_set_skip(index_of("test.k-events"));
-    tgg_damage skipped = {5.0f, NULL};
-    tgg_emit_fighter_damage(NULL, &skipped);
+    tgg_damage skipped = {5.0f, TGG_NO_FIGHTER};
+    tgg_run_fighter_damage(TGG_NO_FIGHTER, &skipped);
     expect(skipped.amount == 5.0f, "a skipped mod's event handler is not called");
     tgg_mods_set_skip(-1);
     expect(answer(5) == 16 && mix(1.5f, 2.25, 3, 4.5f) == 1759.75,

@@ -7,7 +7,8 @@
 #
 # tgg_use_sdk(<dir>)
 #   Loads the SDK in <dir>: the include path, definitions and options every
-#   mod is compiled with, so its view of each game struct matches the game's.
+#   mod is compiled with, so a game-tier mod's view of each game struct
+#   matches the game's, and a stable-tier mod sees none of the game.
 #
 # tgg_add_mod(<name> [SOURCES <files>...] [MANIFEST <manifest.json>])
 #   Builds a mod into ${TGG_MODS_DIR}/<id>/, ready to copy into the game's
@@ -16,7 +17,12 @@
 #   layout: every src/**/*.c, sorted, and manifest.json. The sources are
 #   compiled to objects, TggImports.cmake writes the import object that gives
 #   the game functions and variables they use their addresses (tgg/import.h),
-#   and both are linked. After each build it checks the library
+#   and both are linked. A mod is built for the game tier when its sources
+#   include a game header (melee/, sysdolphin/, dolphin/) or tgg/game/, and
+#   for the stable tier otherwise, with no game on its include path: the
+#   build says which and why, and writes it to tier.txt beside the library.
+#   A manifest with "tier": "stable" makes a game include an error instead.
+#   After each build it checks the library
 #   (TggCheck.cmake): a mod using something the game doesn't have, or needing
 #   a newer glibc than the game runs on, fails to build.
 #
@@ -117,6 +123,21 @@ function(tgg_use_sdk dir)
     endforeach()
     list(TRANSFORM include_dirs PREPEND "${dir}/")
     list(TRANSFORM force_includes PREPEND "${dir}/")
+    foreach(field include_dirs definitions options force_includes)
+        set(stable_${field})
+        string(JSON n ERROR_VARIABLE no_stable LENGTH "${json}" stable ${field})
+        if(NOT no_stable AND n GREATER 0)
+            math(EXPR last "${n} - 1")
+            foreach(i RANGE ${last})
+                string(JSON value GET "${json}" stable ${field} ${i})
+                list(APPEND stable_${field} "${value}")
+            endforeach()
+        endif()
+    endforeach()
+    list(TRANSFORM stable_include_dirs PREPEND "${dir}/")
+    list(TRANSFORM stable_force_includes PREPEND "${dir}/")
+    set(TGG_SDK_STABLE_INCLUDES "${stable_include_dirs}" PARENT_SCOPE)
+    set(TGG_SDK_STABLE_FORCE_INCLUDES "${stable_force_includes}" PARENT_SCOPE)
     string(JSON glibc GET "${json}" glibc)
     string(JSON symbols GET "${json}" symbols)
     set(TGG_SDK_INCLUDES "${include_dirs}" PARENT_SCOPE)
@@ -178,6 +199,69 @@ function(tgg_add_mod name)
     get_filename_component(source "${manifest}" DIRECTORY)
     set(out "${TGG_MODS_DIR}/${id}")
 
+    # The tier: game when a source or a header of the mod's own includes the
+    # game (melee/, sysdolphin/, dolphin/) or the game tier's API (tgg/game/),
+    # stable otherwise. A stable build has no game on its include path, so a
+    # game include it missed can't compile into a stable mod.
+    string(JSON pinned ERROR_VARIABLE no_pin GET "${json}" tier)
+    if(no_pin)
+        set(pinned "")
+    elseif(NOT pinned MATCHES "^(stable|game)$")
+        message(FATAL_ERROR "tgg_add_mod(${name}): ${manifest}'s \"tier\" is \"${pinned}\"; "
+            "it's \"stable\" or \"game\"")
+    endif()
+    set(scanned ${arg_SOURCES})
+    file(GLOB_RECURSE own_headers "${source}/src/*.h" "${source}/include/*.h")
+    list(SORT own_headers)
+    list(APPEND scanned ${own_headers})
+    set(tier_reasons)
+    foreach(file IN LISTS scanned)
+        get_filename_component(file "${file}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        file(STRINGS "${file}" includes
+            REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"](melee|sysdolphin|dolphin|tgg/game)/")
+        file(RELATIVE_PATH shown "${source}" "${file}")
+        foreach(line IN LISTS includes)
+            string(REGEX REPLACE "^[^<\"]*[<\"]([^>\"]+).*" "\\1" header "${line}")
+            list(APPEND tier_reasons "includes ${header} (${shown})")
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES tier_reasons)
+    if(pinned STREQUAL "stable" AND tier_reasons)
+        list(JOIN tier_reasons "\n  " shown)
+        message(FATAL_ERROR "${id}: its manifest says \"tier\": \"stable\", and it includes the "
+            "game:\n  ${shown}\n(see https://textures.gg/docs/mods/latest/tiers)")
+    endif()
+    if(tier_reasons OR pinned STREQUAL "game")
+        set(tier game)
+        if(NOT tier_reasons)
+            set(tier_reasons "its manifest says \"tier\": \"game\"")
+        endif()
+        set(mod_includes ${TGG_SDK_INCLUDES})
+        set(mod_definitions ${TGG_SDK_DEFINITIONS})
+        set(mod_force_includes ${TGG_SDK_FORCE_INCLUDES})
+    else()
+        set(tier stable)
+        set(mod_includes ${TGG_SDK_STABLE_INCLUDES})
+        set(mod_definitions TGG_STABLE_BUILD=1)
+        set(mod_force_includes ${TGG_SDK_STABLE_FORCE_INCLUDES})
+    endif()
+    list(LENGTH tier_reasons n_reasons)
+    if(n_reasons GREATER 3)
+        list(SUBLIST tier_reasons 0 3 shown)
+        math(EXPR more "${n_reasons} - 3")
+        list(APPEND shown "and ${more} more")
+    else()
+        set(shown ${tier_reasons})
+    endif()
+    list(JOIN shown "\n  " shown)
+    if(tier STREQUAL "game")
+        message(STATUS "${id}: game tier\n  ${shown}")
+    else()
+        message(STATUS "${id}: stable tier")
+    endif()
+    list(JOIN tier_reasons "\n" reasons_text)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/${name}-tier.txt" "${tier}\n${reasons_text}\n")
+
     # The sources compile to objects first: what they use of the game is read
     # from them (TggImports.cmake) into an import object that is linked in
     # with them (tgg/import.h).
@@ -225,16 +309,16 @@ function(tgg_add_mod name)
     foreach(compiled ${objects} ${target})
         # SYSTEM: GCC warns about the game's own headers (scalar storage
         # order), and a mod's build should show only the mod's warnings.
-        target_include_directories(${compiled} SYSTEM PRIVATE ${TGG_SDK_INCLUDES})
+        target_include_directories(${compiled} SYSTEM PRIVATE ${mod_includes})
         # A provider's own include/ (the API header it ships), as its users see it:
         # the one beside its manifest, wherever the CMake project is
         if(IS_DIRECTORY "${source}/include")
             target_include_directories(${compiled} PRIVATE "${source}/include")
         endif()
         # A provider's own TGG_API declarations become exports (tgg/mod.h).
-        target_compile_definitions(${compiled} PRIVATE ${TGG_SDK_DEFINITIONS} TGG_SELF_${self}=1)
+        target_compile_definitions(${compiled} PRIVATE ${mod_definitions} TGG_SELF_${self}=1)
         target_compile_options(${compiled} PRIVATE ${TGG_SDK_OPTIONS} ${opt})
-        foreach(file IN LISTS TGG_SDK_FORCE_INCLUDES)
+        foreach(file IN LISTS mod_force_includes)
             target_compile_options(${compiled} PRIVATE "SHELL:-include \"${file}\"")
         endforeach()
         if(TGG_SDK_TARGET)
@@ -278,6 +362,8 @@ function(tgg_add_mod name)
     endif()
     add_custom_command(TARGET ${target} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/${name}-tier.txt"
+            "${out}/tier.txt"
         VERBATIM)
     foreach(folder files assets include)
         if(IS_DIRECTORY "${source}/${folder}")

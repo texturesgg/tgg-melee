@@ -1,5 +1,6 @@
 /* Replaces mix too, so none of its hooks or state may load. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static int state;

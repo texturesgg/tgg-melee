@@ -322,7 +322,7 @@ static void keep(Kept k)
 static void fighter_entry(Reader* r, const char* key, void* user)
 {
     (void) user;
-    Record* rec = record_of(tgg_fighter_kind(key));
+    Record* rec = record_of(tgg_character_kind(key));
     if (rec != NULL) {
         object(r, record_field, rec);
         return;
@@ -349,7 +349,7 @@ static void ko_entry(Reader* r, const char* victim, void* user)
 {
     const KoRow* row = user;
     const unsigned long long v = number(r);
-    u16* cell = ko_cell(tgg_fighter_kind(row->killer), tgg_fighter_kind(victim));
+    u16* cell = ko_cell(tgg_character_kind(row->killer), tgg_character_kind(victim));
     if (cell != NULL) {
         *cell = (u16) (v > 0xFFFF ? 0xFFFF : v);
         return;
@@ -421,7 +421,7 @@ static void write_fighters(FILE* out)
     int n = 0;
     for (int i = 0; i < sv.n_records; i++) {
         const Record* rec = &sv.records[i];
-        const char* id = tgg_fighter_id(sv.first + i);
+        const char* id = tgg_character_id(sv.first + i);
         if (id == NULL || !record_used(rec)) {
             continue;
         }
@@ -463,8 +463,8 @@ static void write_kos(FILE* out)
     for (int k = 0; all != NULL && k < sv.n_kinds; k++) {
         for (int v = 0; v < sv.n_kinds; v++) {
             const u16 c = sv.kos[k * sv.n_kinds + v];
-            if (c != 0 && tgg_fighter_id(k) != NULL && tgg_fighter_id(v) != NULL) {
-                all[n++] = (Ko) { tgg_fighter_id(k), tgg_fighter_id(v), c };
+            if (c != 0 && tgg_character_id(k) != NULL && tgg_character_id(v) != NULL) {
+                all[n++] = (Ko) { tgg_character_id(k), tgg_character_id(v), c };
             }
         }
     }
@@ -527,7 +527,7 @@ void host_saves_write(void)
 
 void host_saves_build(void)
 {
-    const int count = tgg_fighter_count();
+    const int count = tgg_character_count();
     sv.first = ChKind_Max + 1;
     if (sv.block != NULL || count <= sv.first) {
         return; /* no added fighters: the file isn't read or written */

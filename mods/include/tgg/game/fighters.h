@@ -12,8 +12,10 @@
  * does it. fp->kind is still the fighter's own number: what to store, and what
  * the game's per-fighter tables are indexed by.
  */
-#ifndef TGG_FIGHTERS_H
-#define TGG_FIGHTERS_H
+#ifndef TGG_GAME_FIGHTERS_H
+#define TGG_GAME_FIGHTERS_H
+
+#include "tgg/game/tier.h"
 
 #include <stdbool.h>
 

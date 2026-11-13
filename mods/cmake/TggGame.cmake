@@ -166,7 +166,8 @@ set(opts [==[${opts}]==])
     # only what changed, so nothing rebuilds unless the layout did.
     add_custom_target(${arg_NAME}-sdk ALL
         COMMAND ${CMAKE_COMMAND} -D "inputs=${bin}/sdk-inputs.cmake" -P "${here}/TggSdk.cmake"
-        BYPRODUCTS "${bin}/game_info.c" "${sdk}/include/tgg/layout.h" "${sdk}/tgg-game-sdk.json"
+        BYPRODUCTS "${bin}/game_info.c" "${sdk}/include/tgg/target.h" "${sdk}/include/tgg/game/layout.h"
+            "${sdk}/tgg-game-sdk.json"
         COMMENT "Writing the ${arg_NAME} SDK"
         VERBATIM)
 
@@ -267,11 +268,12 @@ set(opts [==[${opts}]==])
         set(console_files "${arg_CONSOLE}/symbols.txt" "${arg_CONSOLE}/splits.txt")
     endif()
     add_custom_command(
-        OUTPUT "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${bin}/hookinfo.c"
-               "${bin}/statics.c" "${sdk}/include/tgg/game/aliases.h"
+        OUTPUT "${sdk}/symbols.txt" "${sdk}/include/tgg/game_imports.h" "${sdk}/include/tgg/imports.h"
+               "${bin}/hookinfo.c" "${bin}/statics.c" "${sdk}/include/tgg/game/aliases.h"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${sdk}/include/tgg/game"
         COMMAND ${symbols_tool} "$<TARGET_FILE:${game}>"
             --symbols "${sdk}/symbols.txt" --imports "${sdk}/include/tgg/game_imports.h"
+            --stable-imports "${sdk}/include/tgg/imports.h"
             --headers "${bin}/header-dirs.txt" --hookinfo "${bin}/hookinfo.c"
             --statics "${bin}/statics.c" --abi ${abi} ${prefix}
             ${console}
@@ -313,14 +315,21 @@ set(opts [==[${opts}]==])
         COMMENT "Filling the ${arg_NAME} table of statics"
         VERBATIM)
 
-    # Mods built here (tgg_add_mod) use the game's headers in place.
+    # Mods built here (tgg_add_mod) use the game's headers in place. A
+    # stable-tier mod gets the API's folders alone.
+    set(TGG_SDK_STABLE_INCLUDES "${mods_include};${sdk}/include" PARENT_SCOPE)
+    if(glibc)
+        set(TGG_SDK_STABLE_FORCE_INCLUDES "${sdk}/include/tgg/imports.h;${mods_include}/tgg/glibc.h" PARENT_SCOPE)
+    else()
+        set(TGG_SDK_STABLE_FORCE_INCLUDES "${sdk}/include/tgg/imports.h" PARENT_SCOPE)
+    endif()
     set(TGG_SDK_INCLUDES "${includes};${sdk}/include" PARENT_SCOPE)
     set(TGG_SDK_DEFINITIONS "${defs}" PARENT_SCOPE)
     set(TGG_SDK_OPTIONS "${opts}" PARENT_SCOPE)
     if(glibc)
-        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/glibc.h" PARENT_SCOPE)
+        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/glibc.h;${mods_include}/tgg/game/tier.h" PARENT_SCOPE)
     else()
-        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h" PARENT_SCOPE)
+        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/game/tier.h" PARENT_SCOPE)
     endif()
     if(WIN32)
         set(TGG_SDK_LIBRARIES "" PARENT_SCOPE)

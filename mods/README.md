@@ -160,9 +160,9 @@ every call site has no symbol, and the loader says so instead of "not a symbol o
 
 `tgg_mod_game` also writes the SDK to `<build>/tgg-melee-sdk` on every build, rewriting only
 what changed (`cmake/TggSdk.cmake`): the game's headers, the game's source in `game/`, the mod
-API, `layout.h`, `game_imports.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`,
+API (with `tgg/game/layout.h`), `imports.h`, `game_imports.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`,
 `TggMod.cmake`, `TggImports.cmake` and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
-and mods are rebuilt. The port's own headers (`host/`) aren't shipped and don't count.
+and game-tier mods are rebuilt; stable-tier mods carry no id and keep loading ([tiers](../docs/tiers.md)). The port's own headers (`host/`) aren't shipped and don't count.
 
 ## Testing
 

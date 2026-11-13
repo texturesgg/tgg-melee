@@ -3,7 +3,7 @@
  * tgg-melee events: named points in the game where it calls into mods. A mod
  * subscribes with a record, type-checked against the event:
  *
- *     static void on_damage(Fighter_GObj* gobj, tgg_damage* dmg)
+ *     static void on_damage(tgg_fighter fighter, tgg_damage* dmg)
  *     {
  *         dmg->amount *= 1.5f;
  *     }
@@ -27,20 +27,14 @@
 #ifndef TGG_EVENTS_H
 #define TGG_EVENTS_H
 
+#include "tgg/fighter.h"
+#include "tgg/match.h"
 #include "tgg/mod.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* As the game declares them (sysdolphin/baselib/forward.h, melee/ft/forward.h,
- * melee/mn/forward.h). */
-typedef struct HSD_GObj HSD_GObj;
-typedef struct HSD_GObj Fighter_GObj;
-typedef struct StartMeleeData StartMeleeData;
-/* As the game declares them (sysdolphin/baselib/forward.h, dolphin/pad.h). */
-typedef struct HSD_PadStatus HSD_PadStatus;
-typedef struct PADStatus PADStatus;
 
 /**
  * Damage being added to a fighter's percent, as the fighter_damage event
@@ -51,9 +45,9 @@ typedef struct tgg_damage {
     /** The percent to add. In fighter_damage, set it to change the percent
      * added; 0 cancels it. Knockback is not affected. */
     float amount;
-    /** The object whose hit dealt it (a fighter, an item, a stage hazard), or
-     * NULL for damage that isn't a hit, such as a timed effect's. */
-    HSD_GObj* source;
+    /** The fighter whose hit dealt it, or TGG_NO_FIGHTER for damage from
+     * anything else (an item, a stage hazard) or that isn't a hit. */
+    tgg_fighter source;
 } tgg_damage;
 
 /**
@@ -119,26 +113,6 @@ typedef struct tgg_check {
 } tgg_check;
 
 /**
- * Every controller port's input for this logic frame, as the pad_read event
- * passes it: two arrays of four, indexed by port, in the game's own memory.
- * Change what they hold and the frame runs on your values.
- * See https://textures.gg/docs/mods/latest/events#pad_read
- */
-typedef struct tgg_pads {
-    /** What the frame uses, HSD_PadMasterStatus (sysdolphin/baselib/
-     * controller.h): buttons, and sticks and triggers both as raw units and
-     * from -1 to 1 (0 to 1 for triggers), already clamped and scaled. After
-     * every subscriber the game works `trigger`, `release` and `repeat` out
-     * again from `button`, so set `button` and leave those. */
-    HSD_PadStatus* status;
-    /** The controller reports `status` was made from (PADStatus, dolphin/
-     * pad.h): the pad queue entry the game just read, where UCF reads raw
-     * sticks. The game doesn't process it again, so set `status` as well,
-     * or make it from the report with tgg_pad_process. */
-    PADStatus* raw;
-} tgg_pads;
-
-/**
  * The next logic frame, about to run, as the advance event passes it.
  * See https://textures.gg/docs/mods/latest/events#advance
  */
@@ -183,8 +157,8 @@ enum {
 };
 
 typedef struct tgg_stage_offered {
-    /** The stage (StageKind, melee/gr/forward.h): 31 is Battlefield. */
-    int stkind;
+    /** The stage's number (tgg_stage_id in tgg/content.h gives its content id): 31 is Battlefield. */
+    int stage;
     /** TGG_STAGE_ON, TGG_STAGE_OFF or TGG_STAGE_HIDDEN. A subscriber may change
      * it; each sees the previous one's. */
     int state;
@@ -217,36 +191,33 @@ typedef struct tgg_stage_offered {
     X(PRESENT, state_loaded, (void), ())                                       \
     /* A match's setup starts, before the stage and the players draw from    \
      * the RNG. */                                                             \
-    X(SIM, match_setup, (const StartMeleeData* data), (data))                  \
+    X(SIM, match_setup, (const tgg_match* match), (match))                  \
     /* A match (any mode) is set up, before its first frame. */               \
-    X(SIM, match_start, (const StartMeleeData* data), (data))                  \
+    X(SIM, match_start, (const tgg_match* match), (match))                  \
     /* A match scene is leaving, after GAME! or a quit. */                    \
     X(SIM, match_end, (void), ())                                              \
-    /* The game read its controllers for this logic frame, in any scene:     \
-     * each port's input may be replaced before anything acts on it. */       \
-    X(SIM, pad_read, (tgg_pads* pads), (pads))                                 \
     /* A fighter appears: at the start of a match, and after each KO. */      \
-    X(SIM, fighter_spawn, (Fighter_GObj* gobj), (gobj))                        \
+    X(SIM, fighter_spawn, (tgg_fighter fighter), (fighter))                        \
     /* A fighter's input was read this frame and is about to be acted on:    \
      * its sticks may be changed, and each subscriber sees the previous one's \
      * change. The fighter's state and input timers are already set. */      \
-    X(SIM, fighter_input, (Fighter_GObj* gobj, tgg_input* input), (gobj, input)) \
+    X(SIM, fighter_input, (tgg_fighter fighter, tgg_input* input), (fighter, input)) \
     /* After a fighter's update each frame. */                                \
-    X(SIM, fighter_update, (Fighter_GObj* gobj), (gobj))                       \
+    X(SIM, fighter_update, (tgg_fighter fighter), (fighter))                       \
     /* A fighter in a tilt turn that hasn't turned yet checks its input: its  \
      * facing is already the direction it is turning to, and the turn state   \
      * and animation are as the game left them this frame. */                 \
-    X(SIM, fighter_turn, (Fighter_GObj* gobj, tgg_turn* turn), (gobj, turn))   \
+    X(SIM, fighter_turn, (tgg_fighter fighter, tgg_turn* turn), (fighter, turn))   \
     /* The game is about to decide one of its input checks (tgg_check_kind), at \
      * the point it does so: its earlier conditions have held, its fighter's   \
      * input and timers are as the game sees them. */                          \
-    X(SIM, fighter_check, (Fighter_GObj* gobj, tgg_check* check), (gobj, check)) \
+    X(SIM, fighter_check, (tgg_fighter fighter, tgg_check* check), (fighter, check)) \
     /* Before damage is added to a fighter's percent. Changing the amount     \
      * changes the percent added; knockback still comes from the hit. Damage  \
      * the game ignores (while the fighter can't take it) isn't reported. */  \
-    X(SIM, fighter_damage, (Fighter_GObj* gobj, tgg_damage* dmg), (gobj, dmg))  \
+    X(SIM, fighter_damage, (tgg_fighter fighter, tgg_damage* dmg), (fighter, dmg))  \
     /* After that damage was added, with what was added. */                    \
-    X(SIM, fighter_damaged, (Fighter_GObj* gobj, const tgg_damage* dmg), (gobj, dmg)) \
+    X(SIM, fighter_damaged, (tgg_fighter fighter, const tgg_damage* dmg), (fighter, dmg)) \
     /* A fighter costume is about to load from the disc: another file may be \
      * named in its place. */                                                 \
     X(PRESENT, costume_file, (tgg_costume_file* costume), (costume)) \
@@ -319,66 +290,57 @@ typedef void tgg_event_css_panel_draw_fn(int port, float x, float y, float w, fl
 typedef void tgg_event_state_loaded_fn(void);
 
 /** Event `match_setup` (SIM): a match's setup starts (the matches match_start
- * reports), before the stage and the players draw from the game's RNG. Set
- * the seed the match starts from here (`*HSD_RandSeedPtr`, sysdolphin/
- * baselib/random.h), as a replay or netplay must. `data` is the setup the match is made from,
- * to read: a mod chooses a match with tgg_boot_match. tgg_in_match() is
+ * reports), before the stage and the players draw from the game's RNG: where
+ * a replay or netplay sets the seed the match starts from (tgg/game/). `match`
+ * is the setup the match is made from, to read: a mod chooses a match with
+ * tgg_boot_match. tgg_in_match() is
  * still 0.
  * See https://textures.gg/docs/mods/latest/events#match_setup */
-typedef void tgg_event_match_setup_fn(const StartMeleeData* data);
+typedef void tgg_event_match_setup_fn(const tgg_match* match);
 
 /** Event `match_start` (SIM): a match of any mode is set up, before its first
- * frame. `data` is the match's setup (rules, stage, players). Reset your
+ * frame. `match` is the match's setup (rules, stage, players). Reset your
  * per-match state here. See https://textures.gg/docs/mods/latest/events#match_start */
-typedef void tgg_event_match_start_fn(const StartMeleeData* data);
+typedef void tgg_event_match_start_fn(const tgg_match* match);
 
 /** Event `match_end` (SIM): a match scene is leaving, after GAME! or a quit.
  * tgg_in_match() is still nonzero while it runs. See https://textures.gg/docs/mods/latest/events#match_end */
 typedef void tgg_event_match_end_fn(void);
 
-/** Event `pad_read` (SIM): each logic frame, in every scene, right after the
- * game reads its controllers and before anything acts on them. `pads` points
- * at every port's state: change it and the frame runs on your input (a
- * recording, a remote player's). After every subscriber the game works out
- * `trigger`, `release` and `repeat` again from `button`. It is part of the
- * simulation and runs again for each frame a rollback re-runs, so keep what a
- * subscriber counts in TGG_STATE. See https://textures.gg/docs/mods/latest/events#pad_read */
-typedef void tgg_event_pad_read_fn(tgg_pads* pads);
-
 /** Event `fighter_spawn` (SIM): a fighter appears, at the start of a match and
  * after each KO. See https://textures.gg/docs/mods/latest/events#fighter_spawn */
-typedef void tgg_event_fighter_spawn_fn(Fighter_GObj* gobj);
+typedef void tgg_event_fighter_spawn_fn(tgg_fighter fighter);
 
 /** Event `fighter_input` (SIM): a fighter's input was read this frame and is
  * about to be acted on. Change `input` and the fighter acts on your values;
  * each subscriber sees the previous one's change. Its state and input timers
  * are already set. This changes how the game plays, so every code mod counts
  * for netplay. See https://textures.gg/docs/mods/latest/events#fighter_input */
-typedef void tgg_event_fighter_input_fn(Fighter_GObj* gobj, tgg_input* input);
+typedef void tgg_event_fighter_input_fn(tgg_fighter fighter, tgg_input* input);
 
 /** Event `fighter_update` (SIM): after a fighter's update each frame.
  * See https://textures.gg/docs/mods/latest/events#fighter_update */
-typedef void tgg_event_fighter_update_fn(Fighter_GObj* gobj);
+typedef void tgg_event_fighter_update_fn(tgg_fighter fighter);
 
 /** Event `fighter_turn` (SIM): a fighter in a tilt turn that hasn't turned yet
  * checks its input. Its facing is already the direction it is turning to. Set
  * `turn->smash` to nonzero to make it a smash turn. See https://textures.gg/docs/mods/latest/events#fighter_turn */
-typedef void tgg_event_fighter_turn_fn(Fighter_GObj* gobj, tgg_turn* turn);
+typedef void tgg_event_fighter_turn_fn(tgg_fighter fighter, tgg_turn* turn);
 
 /** Event `fighter_check` (SIM): the game is about to decide one of its input
  * checks (`check->kind`), at the point it does so, after its other conditions
  * held. Change `check->pass` to overrule it. See https://textures.gg/docs/mods/latest/events#fighter_check */
-typedef void tgg_event_fighter_check_fn(Fighter_GObj* gobj, tgg_check* check);
+typedef void tgg_event_fighter_check_fn(tgg_fighter fighter, tgg_check* check);
 
 /** Event `fighter_damage` (SIM): before damage is added to a fighter's percent.
  * Change `dmg->amount` to change the percent added, or set it to 0 to cancel
  * it. Knockback still comes from the hit. Damage the fighter can't take isn't
  * reported. See https://textures.gg/docs/mods/latest/events#fighter_damage */
-typedef void tgg_event_fighter_damage_fn(Fighter_GObj* gobj, tgg_damage* dmg);
+typedef void tgg_event_fighter_damage_fn(tgg_fighter fighter, tgg_damage* dmg);
 
 /** Event `fighter_damaged` (SIM): after that damage was added, with what was
  * added (read only). See https://textures.gg/docs/mods/latest/events#fighter_damaged */
-typedef void tgg_event_fighter_damaged_fn(Fighter_GObj* gobj, const tgg_damage* dmg);
+typedef void tgg_event_fighter_damaged_fn(tgg_fighter fighter, const tgg_damage* dmg);
 
 /** Event `costume_file` (PRESENT): a fighter costume is about to load, before
  * a match or when a fighter is picked. Name another file in `costume->file`
@@ -417,7 +379,7 @@ TGG_EVENT_LIST(TGG_EVENT_TYPE_)
  * compare for netplay.
  *
  * @code
- * static void on_damage(Fighter_GObj* gobj, tgg_damage* dmg)
+ * static void on_damage(tgg_fighter fighter, tgg_damage* dmg)
  * {
  *     dmg->amount *= 1.5f;
  * }
@@ -438,20 +400,6 @@ TGG_EVENT_LIST(TGG_EVENT_TYPE_)
  * See https://textures.gg/docs/mods/latest/events#match_end
  */
 int tgg_in_match(void);
-
-/**
- * Makes a port's state from a controller report as the game does when it
- * reads one: the sticks and triggers clamped, the stick directions added to
- * the buttons, the -1 to 1 values worked out. For a mod that has only reports
- * (a remote player's, a recorded controller's): in pad_read, set
- * `pads->raw[port]` and call tgg_pad_process(&pads->status[port],
- * &pads->raw[port]). It leaves `last_button`, `trigger`, `release` and
- * `repeat`, which the game works out after pad_read. A report's `err` counts
- * as in the game's read: PAD_ERR_TRANSFER keeps the port's last state, and
- * any other error (no controller) releases it.
- * See https://textures.gg/docs/mods/latest/events#pad_read
- */
-void tgg_pad_process(HSD_PadStatus* status, const PADStatus* raw);
 
 #ifdef __cplusplus
 }

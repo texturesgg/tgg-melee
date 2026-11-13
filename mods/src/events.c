@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Events: the subscriber lists TGG_ON records fill, in load order, and the
- * emitters the port calls at each event's point (tgg/emit.h).
+ * functions the port runs them with (tgg_run_<event>, tgg/emit.h).
  */
 #include "internal.h"
 #include "tgg/emit.h"
@@ -11,7 +11,7 @@
 
 enum {
 #define TGG_EVENT_ID_(phase, name, params, args) TGG_EVENT_##name,
-    TGG_EVENT_LIST(TGG_EVENT_ID_)
+    TGG_ALL_EVENTS(TGG_EVENT_ID_)
 #undef TGG_EVENT_ID_
     TGG_EVENT_COUNT
 };
@@ -24,7 +24,7 @@ static const struct {
 #define TGG_EVENT_INFO_(phase, name, params, args) {#name, TGG_PHASE_##phase, #params},
 #define TGG_PHASE_SIM 0
 #define TGG_PHASE_PRESENT 1
-    TGG_EVENT_LIST(TGG_EVENT_INFO_)
+    TGG_ALL_EVENTS(TGG_EVENT_INFO_)
 #undef TGG_EVENT_INFO_
 };
 
@@ -86,7 +86,7 @@ unsigned host_match_number(void)
 /* match_start and match_end also keep tgg_in_match, subscribers or not:
  * subscribers of both see it nonzero. */
 #define TGG_EMIT_DEF_(phase, name, params, args)                               \
-    void tgg_emit_##name params                                                \
+    void tgg_run_##name params                                                 \
     {                                                                          \
         const int id = TGG_EVENT_##name;                                       \
         if (id == TGG_EVENT_match_start) {                                     \
@@ -104,4 +104,4 @@ unsigned host_match_number(void)
             g_in_match = 0;                                                    \
         }                                                                      \
     }
-TGG_EVENT_LIST(TGG_EMIT_DEF_)
+TGG_ALL_EVENTS(TGG_EMIT_DEF_)

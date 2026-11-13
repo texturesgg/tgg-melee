@@ -1,6 +1,7 @@
 /* Calls a game function and passes a mod's own function to the game: no game
  * function's address is taken. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 static int triple_cb(int x)

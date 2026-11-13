@@ -9,23 +9,21 @@
 
 #include "tgg/events.h"
 
-#include <melee/ft/inlines.h>
-#include <melee/ft/types.h>
 #include <melee/pl/player.h>
 
-static void on_match_start(const StartMeleeData* data)
+static void on_match_start(const tgg_match* match)
 {
-    (void) data;
+    (void) match;
     tally_reset();
 }
 TGG_ON(match_start, on_match_start);
 
 /* After damage was added to a fighter's percent. */
-static void on_damaged(Fighter_GObj* gobj, const tgg_damage* dmg)
+static void on_damaged(tgg_fighter fighter, const tgg_damage* dmg)
 {
-    const Fighter* fp = GET_FIGHTER(gobj);
-    tally_add(fp->player_idx, dmg->amount);
-    tgg_log("P%d now at %.1f%%", fp->player_idx + 1, (double) Player_GetDamage(fp->player_idx));
+    const int port = tgg_fighter_port(fighter);
+    tally_add(port, dmg->amount);
+    tgg_log("P%d now at %.1f%%", port + 1, (double) Player_GetDamage(port));
 }
 TGG_ON(fighter_damaged, on_damaged);
 

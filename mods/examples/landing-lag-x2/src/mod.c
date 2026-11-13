@@ -7,7 +7,7 @@
  *
  * It changes how matches play.
  */
-#include "tgg/mod.h"
+#include "tgg/game/hooks.h"
 
 #include <melee/ft/fighter.h>
 #include <melee/ft/kinds/ftCommon/ftCo_Landing.h>

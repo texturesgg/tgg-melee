@@ -191,7 +191,7 @@ Two games only play the same match if they run the same code and the same mods. 
   different.
 - `tgg_mod_set_versions()` is the same id without the libraries' own hashes: each counted mod's
   id, version, source and settings, and the counted files. A mod built for Linux and the same mod
-  built for macOS are different libraries, so players on different platforms (`TGG_GAME_TARGET`)
+  built for macOS are different libraries, so players on different platforms (`TGG_TARGET`)
   compare this one, and the game's version, instead of the build and the mod-set id. A mod's
   source is the commit of the reviewed source textures.gg built it from (the manifest's
   `source`), so every system's build of one release matches and anything else doesn't; a mod
@@ -206,7 +206,7 @@ Two games only play the same match if they run the same code and the same mods. 
 - Offline mods (the manifest's `class`, `offline`, see [the manifest](manifest.md#offline-mods))
   are in neither id, not even `tgg_mod_set_all()`: the game switches them off for the whole
   session.
-- The match's setup (`StartMeleeData`, from [`match_setup`](events.md#match_setup)) and the
+- The match's setup (a `tgg_match`, from [`match_setup`](events.md#match_setup)) and the
   seed it starts from, which one side picks and the other takes.
 
 Settings a mod reads from the environment aren't in the mod-set id; peers have to agree on

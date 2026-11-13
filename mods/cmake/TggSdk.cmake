@@ -14,8 +14,11 @@
 #   examples/             the example mods, the template among them
 #   docs/                 the mod-maker docs, when the game has them
 #   symbols.txt           the game's symbols (written by tgg-symbols)
-#   include/tgg/          the mod API, layout.h with the layout id, docs.h with the
-#                         docs URL, and glibc.h, which every mod source is compiled with
+#   include/tgg/          the mod API, target.h with the target, docs.h with the
+#                         docs URL, imports.h and glibc.h, which every stable-tier
+#                         mod source is compiled with
+#   include/tgg/game/     the game tier's API, layout.h with the layout id, and
+#                         aliases.h; game_imports.h beside it in include/tgg/
 #   compile_flags.txt     the flags, for clangd and other editors reading the SDK
 #   game/                 the game's source directory, whole: headers and code
 #   include/game/<n>/     every header of the game's other include directories
@@ -25,11 +28,12 @@
 # own private directories (by its directory's place on the include path, its
 # path within it and its code: tgg-layout leaves comments and whitespace out),
 # the game's definitions and options, the compiler family, the target
-# processor, the pointer size and the target triple, and the mod API version.
-# A change to a game header's code or to how the game is compiled gives a new
-# id, and mods are rebuilt for it; a comment doesn't. The API's own headers and
-# the mod build scripts count by the API version, which mods/api.lock keeps
-# honest (below).
+# processor, the pointer size and the target triple. A change to a game
+# header's code or to how the game is compiled gives a new id, and game-tier
+# mods are rebuilt for it; a comment doesn't. Stable-tier mods carry no layout
+# id, only the API version and the target. The API's own headers (tgg/ and
+# tgg/game/) and the mod build scripts count by the API version, which
+# mods/api.lock keeps honest (below), so the API version isn't part of the id.
 include("${inputs}")
 
 function(write_if_changed path content)
@@ -165,14 +169,18 @@ string(APPEND layout "defs ${defs}\nopts ${options}\n"
 # either a new API version (TGG_API_MINOR for additions, TGG_API_MAJOR for
 # anything a built mod would trip on) or written into the lock as one built
 # mods still fit (TGG_API_RELOCK=1 for one build).
-string(APPEND layout "api ${api_version}\n")
 file(GLOB api_headers "${mods_include}/tgg/*.h")
+file(GLOB api_game_headers "${mods_include}/tgg/game/*.h")
 list(SORT api_headers)
+list(SORT api_game_headers)
+list(APPEND api_headers ${api_game_headers})
 set(api_files ${api_headers} "${mod_cmake}" "${check_cmake}" "${imports_cmake}" "${kindcheck_cmake}" "${fnaddr_source}")
 set(api_labels)
 foreach(file IN LISTS api_files)
     get_filename_component(api_name "${file}" NAME)
-    if(file IN_LIST api_headers)
+    if(file IN_LIST api_game_headers)
+        set(api_name "tgg/game/${api_name}")
+    elseif(file IN_LIST api_headers)
         set(api_name "tgg/${api_name}")
     endif()
     list(APPEND api_labels "${api_name}")
@@ -234,9 +242,10 @@ else()
 endif()
 set(docs_url "https://textures.gg/docs/mods/${docs_version}")
 
-file(MAKE_DIRECTORY "${sdk}/include/tgg")
+file(MAKE_DIRECTORY "${sdk}/include/tgg/game")
 set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h menu.h settings.h
-    files.h net.h restart.h session.h account.h snapshot.h fighters.h content.h stages.h)
+    files.h net.h restart.h session.h account.h snapshot.h content.h fighter.h match.h
+    game/tier.h game/hooks.h game/bridge.h game/events.h game/fighters.h game/stages.h)
 if(glibc)
     list(APPEND headers glibc.h)
 endif()
@@ -263,8 +272,8 @@ file(REMOVE_RECURSE "${sdk}/renames")
 if(renames)
     file(MAKE_DIRECTORY "${sdk}/renames")
     foreach(map IN LISTS renames)
-        get_filename_component(name "${map}" NAME)
-        file(COPY_FILE "${map}" "${sdk}/renames/${name}" ONLY_IF_DIFFERENT)
+        get_filename_component(map_name "${map}" NAME)
+        file(COPY_FILE "${map}" "${sdk}/renames/${map_name}" ONLY_IF_DIFFERENT)
     endforeach()
 endif()
 if(macos_as)
@@ -316,12 +325,19 @@ if(present)
     file(REMOVE ${present})
 endif()
 
-write_if_changed("${sdk}/include/tgg/layout.h"
-"/* Written by the ${name} build: the game layout and target mods are built for. */
-#ifndef TGG_LAYOUT_H
-#define TGG_LAYOUT_H
-#define TGG_GAME_ABI \"${abi}\"
-#define TGG_GAME_TARGET \"${target}\"
+file(REMOVE "${sdk}/include/tgg/layout.h")
+write_if_changed("${sdk}/include/tgg/target.h"
+"/* Written by the ${name} build: the target every mod is built for. */
+#ifndef TGG_TARGET_H
+#define TGG_TARGET_H
+#define TGG_TARGET \"${target}\"
+#endif
+")
+write_if_changed("${sdk}/include/tgg/game/layout.h"
+"/* Written by the ${name} build: the game layout game-tier mods are built for. */
+#ifndef TGG_GAME_LAYOUT_H
+#define TGG_GAME_LAYOUT_H
+#define TGG_GAME_LAYOUT \"${abi}\"
 #endif
 ")
 
@@ -344,11 +360,23 @@ write_if_changed("${sdk}/compile_flags.txt" "${flags}\n-Wno-unknown-attributes\n
 json_list(include_dirs ${include_dirs})
 json_list(definitions ${defs})
 json_list(options ${options})
+# A game-tier mod carries the layout record (tgg/game/tier.h) whatever it
+# includes, so one that names only the game's own headers still can't load on
+# another layout.
 set(force_includes "include/tgg/game_imports.h")
 if(glibc)
     list(APPEND force_includes "include/tgg/glibc.h")
 endif()
+list(APPEND force_includes "include/tgg/game/tier.h")
+# A stable-tier mod gets none of the game: only the API's include folder, the
+# runtime's functions (imports.h), and the options, which say how its code is
+# compiled (floating point), not how the game's structs are laid out.
+set(stable_force_includes "include/tgg/imports.h")
+if(glibc)
+    list(APPEND stable_force_includes "include/tgg/glibc.h")
+endif()
 json_list(force_includes ${force_includes})
+json_list(stable_force_includes ${stable_force_includes})
 json_list(libraries ${libraries})
 write_if_changed("${sdk}/tgg-game-sdk.json"
 "{
@@ -366,6 +394,12 @@ write_if_changed("${sdk}/tgg-game-sdk.json"
   \"options\": ${options},
   \"force_includes\": ${force_includes},
   \"libraries\": ${libraries},
+  \"stable\": {
+    \"include_dirs\": [\"include\"],
+    \"definitions\": [],
+    \"options\": ${options},
+    \"force_includes\": ${stable_force_includes}
+  },
   \"glibc\": \"${glibc}\",
   \"symbols\": \"symbols.txt\"
 }

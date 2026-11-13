@@ -48,6 +48,7 @@
 #include "tgg/draw.h"
 #include "tgg/events.h"
 #include "tgg/input.h"
+#include "tgg/game/bridge.h"
 #include "tgg/screen.h"
 #include "tgg/settings.h"
 
@@ -187,10 +188,10 @@ static struct {
     int asked;                          /* the selects open next frame */
     int stage;                          /* the stage every match plays on, or -1 */
     VsModeData vs;                      /* what the selects start from and leave */
-    void (*done)(const StartMeleeData*); /* waiting for the choice */
+    void (*done)(const tgg_match*); /* waiting for the choice */
     int have;                           /* the choice is made: `done` gets it */
     int backed_out;
-    StartMeleeData result;
+    tgg_match result;
 } ch;
 
 CSSData host_choose_css;
@@ -201,14 +202,14 @@ int host_screen_choosing(void)
     return ch.done != NULL && !ch.have;
 }
 
-int tgg_choose_match(const tgg_choose_how* how, void (*done)(const StartMeleeData* match))
+int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* match))
 {
     if (!sc.in_scene || sc.shown == NULL || how == NULL || done == NULL || ch.done != NULL) {
         return -1;
     }
     ch.vs = *gmVsMelee_GetVsData();
     if (how->start != NULL) {
-        ch.vs.start = *how->start;
+        tgg_match_to_game(how->start, &ch.vs.start);
     }
     ch.stage = how->stage;
     ch.done = done;
@@ -217,12 +218,12 @@ int tgg_choose_match(const tgg_choose_how* how, void (*done)(const StartMeleeDat
     return 0;
 }
 
-int tgg_screen_play_match(const StartMeleeData* data)
+int tgg_screen_play_match(const tgg_match* match)
 {
-    if (!sc.in_scene || sc.shown == NULL || data == NULL) {
+    if (!sc.in_scene || sc.shown == NULL || match == NULL) {
         return -1;
     }
-    host_screen_start = *data;
+    tgg_match_to_game(match, &host_screen_start);
     sc.play = 1;
     return 0;
 }
@@ -275,7 +276,7 @@ static void chosen(const StartMeleeData* start)
 {
     ch.backed_out = start == NULL;
     if (start != NULL) {
-        ch.result = *start;
+        tgg_match_from_game(&ch.result, start);
     }
     ch.have = 1;
     gm_SetNextGameModeStateId(STATE_SCREEN);
@@ -442,7 +443,7 @@ void host_screens_frame(void)
         sc.from_match = 0;
         if (ch.have) {
             /* Back from the selects: the screen gets what was chosen */
-            void (*done)(const StartMeleeData*) = ch.done;
+            void (*done)(const tgg_match*) = ch.done;
             ch.have = 0;
             ch.done = NULL;
             done(ch.backed_out ? NULL : &ch.result);

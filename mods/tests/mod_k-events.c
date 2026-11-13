@@ -1,10 +1,11 @@
 /* Subscribes to fighter_damage, which it doubles, and to frame. */
 #include "host.h"
+#include "tgg/game/hooks.h"
 #include "tgg/events.h"
 
-static void on_damage(Fighter_GObj* gobj, tgg_damage* dmg)
+static void on_damage(tgg_fighter fighter, tgg_damage* dmg)
 {
-    (void) gobj;
+    (void) fighter;
     trace("k.damage:%g", (double) dmg->amount);
     dmg->amount *= 2.0f;
 }

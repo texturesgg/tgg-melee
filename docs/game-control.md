@@ -10,77 +10,70 @@ mode, and pause, step or speed up the simulation. The functions are in
 
 ## Starting a match
 
-`tgg_boot_match(data)` starts the game straight into a VS match set up as `data` says: no
+`tgg_boot_match(match)` starts the game straight into a VS match set up as `match` says: no
 opening, no title screen, no character or stage select. A home with no save makes one without
 a button press. Call it from your `TGG_INIT`:
 
 ```c
 #include "tgg/control.h"
+#include "tgg/match.h"
 #include "tgg/mod.h"
-
-#include <melee/ft/forward.h>     /* CKind_* */
-#include <melee/gm/forward.h>     /* MatchKind_* */
-#include <melee/gm/gm_1601.h>     /* gm_SetupRulesDefaults, gm_SetupAllPlayerDefaults */
-#include <melee/mn/types.h>       /* StartMeleeData */
-#include <melee/pl/forward.h>     /* Gm_PKind_* */
 
 static void init(void)
 {
-    StartMeleeData match;
-    gm_SetupRulesDefaults(&match.rules);
-    gm_SetupAllPlayerDefaults(match.players);
-    match.rules.match_kind = MatchKind_Stock;
-    match.rules.stkind = 31;                     /* Battlefield, a StKind */
-    match.players[0].ckind = CKind_Fox;
-    match.players[0].slot_type = Gm_PKind_Human;
-    match.players[0].stocks = 4;
-    match.players[1].ckind = CKind_Mars;
-    match.players[1].slot_type = Gm_PKind_Cpu;
-    match.players[1].cpu_level = 9;
-    match.players[1].stocks = 4;
+    tgg_match match;
+    tgg_match_defaults(&match);
+    tgg_match_set_player(&match, 0, TGG_PLAYER_HUMAN);
+    tgg_match_set_character(&match, 0, "melee/fox");
+    tgg_match_set_player(&match, 1, TGG_PLAYER_CPU);
+    tgg_match_set_character(&match, 1, "melee/marth");
+    tgg_match_set_stage(&match, "melee/battlefield");
     tgg_boot_match(&match);
 }
 TGG_INIT(init);
 ```
 
-`data` is a `StartMeleeData` (`melee/mn/types.h`), the same struct the
+A `tgg_match` ([`tgg/match.h`](../mods/include/tgg/match.h)) is the same setup the
 [`match_start`](events.md#match_start) event hands you: the rules, then six players, of which
 a VS match uses the first four. The game copies it, so it can be a local variable. It uses it
 as given, in place of everything the menus would set: the character and stage selects, and the
-rules saved in the options. `gm_SetupRulesDefaults` and `gm_SetupAllPlayerDefaults` fill in
-what the game starts from before any menu, and a player whose `slot_type` is `Gm_PKind_NA`
-isn't in the match.
+rules saved in the options. `tgg_match_defaults` fills in what the game starts from before any
+menu, and a player whose kind is `TGG_PLAYER_NONE` isn't in the match.
+
+Characters and stages are set and read by content id (`"melee/fox"`). The numbers behind them
+(`tgg_match_character_kind`, `tgg_match_stage_kind`) depend on which mods are loaded, so
+they're good within one run only: anything that leaves the game (a netplay message, a replay,
+a saved preset) carries the content ids and sets them again on the other side.
+
+A game-tier mod ([tiers](tiers.md)) that wants every rule the game has converts with
+`tgg_match_to_game` and `tgg_match_from_game` ([`tgg/game/bridge.h`](../mods/include/tgg/game/bridge.h))
+to and from the game's own `StartMeleeData` (`melee/mn/types.h`), and fills that with
+`gm_SetupRulesDefaults` and `gm_SetupAllPlayerDefaults`.
 
 After the match, the game goes on as after any VS match: the results, then the menus.
 
 ### A match from console bytes
 
-A Slippi replay records the match's setup as the console held it in memory: the Game Info
-block of its Game Start event is the console's `StartMeleeData`, 0x138 bytes. The port lays
-the struct out differently (64-bit pointers, little-endian, bitfields in the other order), so
-the bytes can't be copied over it. `tgg_match_from_console(data, bytes)` reads them into
-`data` field by field:
+A `tgg_match` holds the setup as the console holds it in memory, `TGG_CONSOLE_MATCH_SIZE`
+(0x138) bytes in `match.console`: the same bytes as the Game Info block of a Slippi replay's
+Game Start event. So a replay's match is a copy:
 
 ```c
-StartMeleeData match;
-tgg_match_from_console(&match, game_info);   /* TGG_CONSOLE_MATCH_SIZE bytes */
+tgg_match match;
+memset(&match, 0, sizeof match);
+memcpy(match.console, game_info, TGG_CONSOLE_MATCH_SIZE);
 tgg_boot_match(&match);
 ```
 
-It sets every field the bytes hold, the rules and all six players. The rules' callbacks and
-pointers (console offsets 0x38 to 0x5F) are console addresses, so they're left as
-`gm_SetupRulesDefaults` sets them; set one yourself if the match needs it.
-
-`tgg_match_to_console(data, bytes)` goes the other way, for a mod that writes a replay: it
-writes `data` as the console would hold it, `TGG_CONSOLE_MATCH_SIZE` bytes, with the callbacks
-and pointers and the padding between fields as zero. Reading those bytes back with
-`tgg_match_from_console` gives the same match.
+The rules' callbacks and pointers (console offsets 0x38 to 0x5F) are console addresses, so the
+game leaves them as its defaults set them. What a match needs beyond the bytes goes in
+`match.flags`: `TGG_MATCH_NO_PAUSE` makes a match nobody can pause, as Slippi online's are.
 
 For anyone reading the bytes by hand: they're big-endian, and the console packs bitfields
-from the most significant bit down. Byte 0 of `StartMeleeRules` holds `match_kind` in its top
-three bits, `x0_3` in the next three, then `timer_enabled` and `timer_counts_up`; in each of
-bytes 1 to 5, and in bytes 0xC and 0xD of each player, the struct's first field is the top
-bit (0x80).
+from the most significant bit down. Byte 0 of the rules holds the match kind in its top three
+bits, then three unused bits, then the timer's on and counts-up bits; in each of bytes 1 to 5,
+and in bytes 0xC and 0xD of each player, the struct's first field is the top bit (0x80).
+Players start at 0x60, 0x24 bytes each.
 
 - It works only from `TGG_INIT`. Once the game has started, the call does nothing and the log
   says so.

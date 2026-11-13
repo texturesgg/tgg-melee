@@ -497,7 +497,7 @@ static int online_pauser(void)
  * sets it up: its rules and every player. */
 static void replay_start(StartMeleeData* start)
 {
-    tgg_match_from_console(start, rp.info);
+    host_match_from_console(start, rp.info);
     /* An online game (major scene 8) never pauses: unranked games record
      * pausing as on, but Slippi's online code (Online/Core/InitPause.asm)
      * replaces the game's pause with one only that player's screen shows */

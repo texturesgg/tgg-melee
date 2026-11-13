@@ -1,0 +1,13 @@
+{
+  "functions": [
+    { "old": "tgg_fighter_count", "new": "tgg_character_count" },
+    { "old": "tgg_fighter_id", "new": "tgg_character_id" },
+    { "old": "tgg_fighter_kind", "new": "tgg_character_kind" }
+  ],
+  "macros": [
+    { "old": "TGG_GAME_TARGET", "new": "TGG_TARGET" }
+  ],
+  "fields": [
+    { "record": "tgg_stage_offered", "old": "stkind", "new": "stage" }
+  ]
+}

@@ -29,6 +29,7 @@
 #                addresses a game variable, through its import object
 #   x-identity:  compares a game function with a pointer the game stored: == is false,
 #                TGG_GAME_FN is true; passes a callback to the game
+#   y-stable:    built for the stable tier, with no game layout -> loads on any
 #   0-core:      replaces answer, keeps state, has an init, loads first (its id
 #                sorts first)
 add_library(test-game STATIC game.c game2.c)
@@ -47,9 +48,13 @@ set(depends_aa-user "\"test.e-core\": \"^1.0\"")
 set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 set(depends_k-events "\"test.p-art\": \"*\"")
+# c-layout stands for another layout: its id, before the SDK's force-included
+# tgg/game/tier.h records one.
+set_source_files_properties(mod_c-layout.c PROPERTIES COMPILE_DEFINITIONS
+    "TGG_GAME_LAYOUT_H;TGG_GAME_LAYOUT=\"0000000000000000\"")
 foreach(name 0-core a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
         i-dependent k-events l-noevent m-answer s-sret t-sretrep u-inlined v-gone w-imports
-        x-identity)
+        x-identity y-stable)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.

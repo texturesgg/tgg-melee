@@ -42,7 +42,9 @@ harness_check_mods() {
       continue
     fi
     for d in $built; do
-      if [ -f "$d/mod.so" ] && ! grep -aq "$LAYOUT" "$d/mod.so"; then
+      # A stable-tier mod (tier.txt) carries no layout and loads on any
+      if [ -f "$d/mod.so" ] && [ "$(head -1 "$d/tier.txt" 2>/dev/null)" != stable ] &&
+         ! grep -aq "$LAYOUT" "$d/mod.so"; then
         bad+=("$m: built for another game layout")
       fi
     done

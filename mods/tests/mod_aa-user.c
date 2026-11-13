@@ -2,6 +2,7 @@
  * has to wait. */
 #include "core_api.h"
 #include "host.h"
+#include "tgg/game/hooks.h"
 
 static void init(void)
 {
