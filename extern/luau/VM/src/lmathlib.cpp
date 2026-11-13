@@ -337,9 +337,9 @@ static float perlin(float x, float y, float z)
     float yflr = floorf(y);
     float zflr = floorf(z);
 
-    int xi = int(xflr) & 255;
-    int yi = int(yflr) & 255;
-    int zi = int(zflr) & 255;
+    int xi = tgg_num2int(xflr) & 255; // tgg: C's cast differs by CPU out of range
+    int yi = tgg_num2int(yflr) & 255; // tgg
+    int zi = tgg_num2int(zflr) & 255; // tgg
 
     float xf = x - xflr;
     float yf = y - yflr;
