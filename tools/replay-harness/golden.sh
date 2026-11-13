@@ -16,7 +16,8 @@ mapfile -t replays < <(golden_replays)
 harness_check_mods "" "${replays[@]}"
 harness_pack
 start=$(date +%s)
-golden_jobs "$OUT" 2> /dev/null | harness_pool "$J"
+golden_jobs "$OUT" 2> /dev/null > "$OUT/jobs"
+harness_pool "$J" "$OUT/jobs"
 status=0
 for run in vanilla clones; do
   golden_compare "$OUT" "$run" || status=1

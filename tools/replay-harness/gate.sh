@@ -1,20 +1,55 @@
 #!/usr/bin/env bash
-# gate.sh [-j N] OUT: the check for a change, as one pool of jobs N at a time (default 16), the
-# longest first: the console build (main.dol must match), ctest, the menu crawl with tgg.unlocks,
-# the golden set vanilla and with null clones (golden.sh), and with null clones one synctest (Ice
-# Climbers on Stadium) and one rollback test (Kirby and Link on Yoshi's Story). One line per
-# check; exits 1 if any fails. Every check must show its result: a missing or empty one fails like
-# a bad one. TREE, MODS, TGG_CORPUS and the rest as lib.sh. Run it in the worktree's dev shell.
+# gate.sh [-j N] [--changed REV] OUT: the check for a change, as one pool of jobs N at a time
+# (default 16), the longest first: the console build (main.dol must match), ctest, the menu crawl
+# with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
+# one synctest (Ice Climbers on Stadium) and one rollback test (Kirby and Link on Yoshi's Story).
+# One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
+# one fails like a bad one. TREE, MODS, TGG_CORPUS and the rest as lib.sh. Run it in the
+# worktree's dev shell.
+#
+# --changed REV: the change is what differs from REV (commits since, uncommitted and untracked
+# files). When every changed path is one that can't change the game or the checks (UNRELATED
+# below), nothing runs and the gate says what it skipped and why. Anything else, an unknown path
+# included, runs everything.
 set -u
 . "$(cd "$(dirname "$0")" && pwd)/lib.sh"
 J=16
-[ "${1:-}" = -j ] && { J=$2; shift 2; }
-OUT=${1:?usage: gate.sh [-j N] OUT}
+REV=
+while [ $# -gt 1 ]; do
+  case $1 in
+    -j) J=$2; shift 2 ;;
+    --changed) REV=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
+OUT=${1:?usage: gate.sh [-j N] [--changed REV] OUT}
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 start=$(date +%s)
 load0=$(cut -d' ' -f1 /proc/loadavg)
 harness_init
+
+# Paths that can't change the game, the console build or the checks: docs, Markdown outside game/,
+# CI, and tools and scripts the port and the gate don't use. game/, host/, mods/, extern/, the
+# build files and this harness always run everything.
+UNRELATED='^(docs/.*|[^/]*\.md|scripts/.*\.md|tools/registries-test/.*|tools/tgg-identity/.*|\.github/.*|\.gitignore|\.clang-format|LICENSE.*|scripts/(check-doc-links|release)\.sh|scripts/tgg-cli\.version)$'
+if [ -n "$REV" ]; then
+  git -C "$TREE" rev-parse --verify -q "$REV^{commit}" > /dev/null ||
+    { echo "gate: FAIL, --changed $REV isn't a commit in $TREE"; exit 1; }
+  changed=$( { git -C "$TREE" diff --name-only "$REV"; git -C "$TREE" ls-files --others --exclude-standard; } | sort -u)
+  related=$(grep -vE "$UNRELATED" <<< "$changed" | grep .)
+  if [ -z "$changed" ]; then
+    echo "gate: nothing differs from $REV; running everything"
+  elif [ -z "$related" ]; then
+    echo "gate: every changed path since $REV is one that can't change the game or the checks:"
+    sed 's/^/  /' <<< "$changed"
+    echo "gate: skipped the console build, ctest, the menu crawl, the golden set, the synctest and the rollback test"
+    echo "gate: PASS (nothing to check) in $(( $(date +%s) - start ))s"
+    exit 0
+  else
+    echo "gate: $(grep -c . <<< "$related") changed paths since $REV can change the game or the checks (first: $(head -1 <<< "$related")); running everything"
+  fi
+fi
 mapfile -t replays < <(golden_replays 2> /dev/null)
 harness_check_mods unlocks "${replays[@]}"
 harness_pack
@@ -61,7 +96,8 @@ awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
   echo "7000000 gate_crawl"
   echo "2000000 gate_ctest"
   golden_jobs "$OUT/golden" 2> /dev/null
-} | harness_pool "$J"
+} > "$OUT/jobs"
+harness_pool "$J" "$OUT/jobs"
 
 status=0
 fail() { status=1; }

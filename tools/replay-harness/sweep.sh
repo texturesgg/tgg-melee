@@ -32,8 +32,10 @@ harness_pack >&2
 sweep_job() { harness_replay "$OUT" "$1" "${ALWAYS:-}" "${EXTRA:-}"; }
 export -f sweep_job
 export OUT ALWAYS EXTRA
-for slp in "${list[@]}"; do echo "$(stat -c %s "$slp" 2>/dev/null || echo 0) sweep_job $slp"; done |
-  harness_pool "$J" | sort > "$OUT/results.txt"
+for slp in "${list[@]}"; do echo "$(stat -c %s "$slp" 2>/dev/null || echo 0) sweep_job $slp"; done > "$OUT/jobs"
+harness_pool "$J" "$OUT/jobs" > "$OUT/results.unsorted"
+sort "$OUT/results.unsorted" > "$OUT/results.txt"
+rm -f "$OUT/results.unsorted"
 cat "$OUT/results.txt"
 matched=$(grep -c " 0 differ" "$OUT/results.txt"); echo "$matched of $(wc -l < "$OUT/results.txt") replays match on every frame"
 # The run's scratch: what's left is the failures' logs and homes, and results.txt

@@ -117,12 +117,31 @@ harness_replay() {
   printf '%-28s %-22s %4ss %s %s [%s]\n' "$name" "$head" "$secs" "$res" "$first" "$(echo $rules)"
 }
 
-# Runs jobs N at a time, the costliest first. Each stdin line is "<cost> <job> <args>..."; the
-# job is a function that's been exported, and each job's output goes where the job puts it.
+# Runs jobs N at a time, the costliest first: harness_pool N JOBS. Each line of the file JOBS is
+# "<cost> <job> <args>..."; the job is a function that's been exported, and each job's output goes
+# where the job puts it. Call it from the script itself, not on the right of a pipe.
+#
+# The pool is a session of its own (setsid), so that a script stopped partway (INT or TERM) can
+# stop every run in it: each run's timeout makes a process group of its own, which a signal to the
+# script's group doesn't reach, and the game turns TERM into a quit event a headless run never
+# reads, so they're killed outright.
 harness_pool() {
-  local j=$1
-  sort -k1,1nr | cut -d' ' -f2- |
-    nice -n "$NICE" xargs -P "$j" -L 1 bash -c '"$@"' _
+  local j=$1 jobs=$2 pool sid
+  sort -k1,1nr "$jobs" | cut -d' ' -f2- > "$jobs.sorted"
+  setsid nice -n "$NICE" xargs -P "$j" -L 1 -a "$jobs.sorted" bash -c '"$@"' _ &
+  pool=$!
+  # setsid runs as the pool's process once it starts: wait for that (a second at most)
+  for _ in $(seq 100); do
+    sid=$(ps -o sid= -p "$pool" | tr -d ' ')
+    [ "$sid" = "$pool" ] && break
+    sleep 0.01
+  done
+  if [ "$sid" = "$pool" ]; then
+    trap 'pkill -KILL -s '"$pool"'; exit 130' INT TERM
+  fi
+  wait "$pool"
+  trap - INT TERM
+  rm -f "$jobs" "$jobs.sorted"
 }
 
 # The golden set's replays, less golden-skip.txt's (each said with its reason on stderr)
