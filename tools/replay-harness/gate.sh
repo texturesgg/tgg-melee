@@ -54,8 +54,8 @@ sync() { local name=$1 match=$2; shift 2
   local last
   last=$(grep -aoE '[0-9]+ frames re-run, [0-9]+ mismatched' "$OUT/$name.log" | tail -1)
   echo "$name exit $rc: ${last:-FAILED: no frames re-run line}"
-  # It ran to the end, re-ran frames, and none mismatched
-  [ $rc = 0 ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last"
+  # It ran to the end, re-ran frames, and none mismatched; a pass keeps only its log
+  [ $rc = 0 ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last" && rm -rf "$h"
 }
 sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1 > "$OUT/sync1.txt" &
 one=$!
@@ -64,5 +64,7 @@ two=$!
 wait $one || fail
 wait $two || fail
 cat "$OUT/sync1.txt" "$OUT/sync2.txt"
+# The run's scratch: the pack golden.sh kept for the two runs above
+rm -f "$OUT/golden/vanilla/native.pack"
 echo "gate: $([ $status = 0 ] && echo PASS || echo FAIL)"
 exit $status

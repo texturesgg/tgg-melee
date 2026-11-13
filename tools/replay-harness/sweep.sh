@@ -17,7 +17,10 @@
 # Build them first against TREE's SDK (mods' ci/build-all.sh <TREE>/build/tgg-melee-sdk).
 # Before any replay runs, every rule mod the replays need must be there and built for this
 # port's game layout; otherwise the sweep stops with exit 3 and says which. Writes OUT/results.txt (one
-# line per replay, sorted) and OUT/logs/<name>.log. Run it inside the worktree's dev shell (nix develop --command).
+# line per replay, sorted) and OUT/logs/<name>.log. A replay that matches on every frame leaves only
+# its result line: its log and scratch home are deleted as it finishes, and the run deletes its
+# scratch (homes, mods, the disc check, and the pack unless KEEP_PACK=1) at the end. Run it inside
+# the worktree's dev shell (nix develop --command).
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 J=4
@@ -75,13 +78,19 @@ if [ ${#bad[@]} -gt 0 ]; then
   exit 3
 fi
 export PACK=$OUT/native.pack
-# The pack, once, before the runs share it
-env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DISPLAY HOME=$OUT/home/pack TGG_NATIVE_PACK=$PACK \
+# The pack and the disc check, once, before the runs share them. The disc check keeps a copy of
+# every clean costume, stage and effects file (host/clean.c, about 150 MB): each run gets the
+# check's result and a link to those copies instead of making its own.
+export DISC=$OUT/disc/tgg-melee
+env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u DISPLAY HOME=$OUT/home/pack XDG_DATA_HOME=$OUT/disc TGG_NATIVE_PACK=$PACK \
   bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs /run/user/$(id -u) \
   "$EXE" --build-pack "$ISO" > "$OUT/logs/_pack.log" 2>&1
 
 run_one() {
   slp=$1; name=$(basename "$slp" .slp); h=$OUT/home/$name; mkdir -p "$h"
+  mkdir -p "$h/data/tgg-melee"
+  [ -f "$DISC/disc-check.txt" ] && cp "$DISC/disc-check.txt" "$h/data/tgg-melee/"
+  [ -d "$DISC/clean" ] && ln -sfn "$DISC/clean" "$h/data/tgg-melee/clean"
   # The rule mods this replay's console ran (rules.py)
   mods=$OUT/mods/$name; rm -rf "$mods"; mkdir -p "$mods"
   rules=$(python3 -I "$HERE/rules.py" "$slp")
@@ -100,9 +109,14 @@ run_one() {
   res=$(grep -m1 -E "^replay: [0-9]+ frames run" "$OUT/logs/$name.log" | sed 's/^replay: //')
   first=$(grep -E "<--" "$OUT/logs/$name.log" | head -2 | sed -E 's/ +/ /g; s/^ //' | tr '\n' ';')
   [ -n "$res" ] || res="no result (exit $rc)"
+  # A replay that matches on every frame keeps only its result line
+  case $res in *" frames run, 0 differ") rm -rf "$h" "$mods" "$OUT/logs/$name.log" ;; esac
   printf '%-28s %-22s %4ss %s %s [%s]\n' "$name" "$head" "$secs" "$res" "$first" "$(echo $rules)"
 }
 export -f run_one
 { printf "%s\n" "$@"; [ "$SMOKE" = 1 ] && grep -v "^#" "$HERE/smoke.txt"; } | awk -F/ "NF && !seen[\$NF]++" | nice -n 19 xargs -P "$J" -I{} bash -c 'run_one "$@"' _ {} | sort > "$OUT/results.txt"
 cat "$OUT/results.txt"
 matched=$(grep -c " 0 differ" "$OUT/results.txt"); echo "$matched of $(wc -l < "$OUT/results.txt") replays match on every frame"
+# The run's scratch: what's left is the failures' logs and homes, and results.txt
+rm -rf "$OUT/mods" "$OUT/disc" "$OUT/home/pack"
+[ -n "${KEEP_PACK:-}" ] || rm -f "$PACK"

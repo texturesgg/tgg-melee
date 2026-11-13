@@ -56,6 +56,7 @@ run() { local name=$1; shift
   [ "$n" = 0 ] || { echo "$changed"; status=1; }
   echo "golden $name: $n of ${#replays[@]} replays changed from the baseline ($(( $(date +%s) - start ))s)"
 }
-[ "${ONLY:-vanilla}" = vanilla ] && run vanilla
+# The gate's synctest and rollback test use the vanilla run's pack; gate.sh deletes it
+[ "${ONLY:-vanilla}" = vanilla ] && run vanilla KEEP_PACK=1
 [ "${ONLY:-clones}" = clones ] && run clones ALWAYS="$HERE/null-clones/test.null-clones" EXTRA="TGG_CLONE_SWAP=012345"
 exit $status
