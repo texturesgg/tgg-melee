@@ -279,6 +279,7 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `hooks` | packer | `before`, `after`, `replaces`: game symbol lists read from the library |
 | `exports`, `imports` | packer | read from the library |
 | `state` | packer | total bytes of the library's kind 9 records; absent when 0 |
+| `sim_writes` | packer | what the library can change in a match through the API, from the SDK's record beside it (`sim-writes.txt`): `call <function>` for each call it makes and `event <name>` for each event it subscribes to that the [curated table](curated.md) marks as reaching a match (`gameplay`), and the game tier's events that hand it the game's input. Each must be one of the library's imports or events. A game-tier library can change more through its hooks. Recorded, not enforced |
 | `files` | packer | the mod's files, sorted by path: `{"path": "PlMrNr.dat", "size": 473526, "sha256": "<hex>"}` |
 | `source` | registry builder | the commit of the reviewed source textures.gg built the package from (40 hex digits); enters the cross-platform id (`tgg_mod_set_versions`). Absent elsewhere |
 | `class` | registry builder | `display` when textures.gg's review found it only changes what a player sees; then it stays out of the mod-set id while its library replaces nothing and doesn't use `pad_read`. Absent elsewhere |

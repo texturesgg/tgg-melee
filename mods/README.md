@@ -80,14 +80,19 @@ The tests (`tests/`) use only `tgg_mods.h`, so they run against whatever backend
 
 ## Events in the game
 
-Each event in `TGG_EVENT_LIST` (`include/tgg/events.h`) gets a `tgg_emit_<name>` function
+Each event in `TGG_EVENT_LIST` gets a `tgg_emit_<name>` function
 (`src/events.c`), which the game calls at the event's point under `TARGET_PC`. An emitter
 with no subscribers costs a check of a count. Present events don't run while frames are
 re-run. `fighter_check` sites use `TGG_CHECK(gobj, kind, vanilla)` (`include/tgg/check.h`),
 which is the vanilla expression off PC, so the console build still matches.
 
-Adding an event: add it to `TGG_EVENT_LIST`, emit it from the game under `TARGET_PC`, and
-document it in [docs/events.md](../docs/events.md). A mod subscribing to an event the game
+The stable events, with the structs they pass, are entries of the curated table
+(`api/curated.json`): `api/gen.py` writes `include/tgg/gen/events.h` from it, as it writes
+the curated calls' headers and `docs/curated.md`, and `host/curated.c` implements the calls.
+The game tier's events (`include/tgg/game/events.h`) are written by hand.
+
+Adding an event: add it to the table (or `TGG_GAME_EVENT_LIST`), emit it from the game
+under `TARGET_PC`, and document it in [docs/events.md](../docs/events.md). A mod subscribing to an event the game
 doesn't have is refused.
 
 ## How the game is compiled for hooks

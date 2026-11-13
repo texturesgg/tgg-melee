@@ -104,8 +104,8 @@ game; nothing sends it to another player.
 ## Choosing a match
 
 `tgg_choose_match(&how, done)` lets the players choose a match on the game's own screens: the
-character select, then the stage select unless `how.stage` fixes the stage (a stage number from `tgg_stage_kind`, or
--1 to pick one). `how.start` gives the rules and the picks the select starts from, or NULL
+character select, then the stage select unless `how.stage` fixes the stage (a content id
+such as `"melee/final-destination"`, or NULL to pick one). `how.start` gives the rules and the picks the select starts from, or NULL
 for VS mode's own. When they're done the screen comes back and `done` is called once, with
 the match they chose, or NULL if they backed out:
 
@@ -121,7 +121,7 @@ static void chosen(const tgg_match* match)
 static void frame(void)
 {
     if (tgg_menu_input() & TGG_MENU_ACCEPT) {
-        const tgg_choose_how how = { NULL, -1 };
+        const tgg_choose_how how = { NULL, NULL }; /* the saved rules, the stage select */
         tgg_choose_match(&how, chosen);
     }
 }

@@ -12,8 +12,9 @@ A mod is built for one of two tiers, and the tier decides which games it loads o
   (and sometimes [`tgg mod fix`](#moving-a-mod-to-a-new-api)).
 
 Use stable when you can. Most of what a mod does has a stable form: events with
-[fighter handles](#fighters), [matches](#matches), state, settings, screens, drawing, files,
-netplay. Reach for the game tier when you need the game itself: a hook, a field of `Fighter`,
+[fighter handles](#fighters), [matches](#matches), the game's state under the API's own names
+(the [curated layer](curated.md): what a fighter is doing, the mode, the stage, the save),
+state, settings, screens, drawing, files, netplay. Reach for the game tier when you need the game itself: a hook, a field of `Fighter`,
 a game function.
 
 ## How the build picks
@@ -63,17 +64,23 @@ game symbol or adds a stage is refused.
 ## Fighters
 
 Fighter events hand a `tgg_fighter` ([`tgg/fighter.h`](../mods/include/tgg/fighter.h)): which
-port, and whether it's the follower (Nana).
+port, and whether it's the follower (Nana). The [curated reads](curated.md#tggfighterh) say
+what it's doing:
 
 ```c
-static void on_spawn(tgg_fighter fighter)
+#include "tgg/action.h"
+
+static void on_update(tgg_fighter fighter)
 {
-    tgg_log("P%d spawned", tgg_fighter_port(fighter) + 1);
+    if (tgg_fighter_action(fighter) == TGG_ACTION_CLIFF_WAIT && tgg_fighter_intangible(fighter)) {
+        tgg_log("P%d hangs invincible", tgg_fighter_port(fighter) + 1);
+    }
 }
-TGG_ON(fighter_spawn, on_spawn);
+TGG_ON(fighter_update, on_update);
 ```
 
-A game-tier mod gets the game's object from it:
+What a mod needs that the table doesn't have yet is a game-tier mod's. It gets the game's
+object from the handle:
 
 ```c
 #include "tgg/game/bridge.h"

@@ -69,9 +69,9 @@ own, and keeps them. The functions work anywhere; drawing them works where drawi
 
 | Function | Picture |
 |---|---|
-| `tgg_image_stock_icon(ckind, costume)` | a fighter's stock icon, as the HUD shows it (`ckind` is a `CharacterKind`, `costume` 0 to 5) |
-| `tgg_image_stage(stkind)` | a stage's icon from the stage select, 64 by 56 (`stkind` is a `StKind`, as `StartMeleeRules::stkind`) |
-| `tgg_image_stage_name(stkind)` | the stage's name plate from the stage select, white letters, 224 by 56 |
+| `tgg_image_stock_icon(character, costume)` | a fighter's stock icon, as the HUD shows it (`character` a content id such as `"melee/fox"`, `costume` 0 to 5) |
+| `tgg_image_stage(stage)` | a stage's icon from the stage select, 64 by 56 (`stage` a content id such as `"melee/battlefield"`) |
+| `tgg_image_stage_name(stage)` | the stage's name plate from the stage select, white letters, 224 by 56 |
 
 Each returns `NULL` when the game has no such picture. `tgg_draw_image(image, x, y, w, h,
 tint)` stretches one over a rectangle and multiplies its colors by `tint`:

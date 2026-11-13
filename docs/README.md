@@ -8,6 +8,7 @@ against the game's own source ([tiers](tiers.md)), plus game files if they need 
 - [Writing mods](writing-mods.md): events, hooks and state, and when to use which
 - [Tiers](tiers.md): stable mods that keep loading as the game updates, and game-tier mods that see the game itself
 - [Events](events.md): every event, when it runs, and what you can change
+- [The curated layer](curated.md): the game's state under the API's own names (fighters, mode, stage, players, the save), made from one table
 - [Hooks](hooks.md): before, after and replace; statics; what can't be hooked
 - [Game control](game-control.md): starting straight into a match or a game mode; pause, step and speed
 - [State and rollback](state-and-rollback.md): `TGG_STATE`, the rules for simulation code, synctest

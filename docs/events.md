@@ -54,7 +54,16 @@ parameters, and the `tgg_*` structs.
 | [`fighter_check`](#fighter_check) | sim | `tgg_fighter fighter, tgg_check* check` | pass or fail |
 | [`fighter_damage`](#fighter_damage) | sim | `tgg_fighter fighter, tgg_damage* dmg` | damage |
 | [`fighter_damaged`](#fighter_damaged) | sim | `tgg_fighter fighter, const tgg_damage* dmg` | |
+| [`fighter_land`](#fighter_land) | sim | `tgg_fighter fighter, const tgg_landing* land` | |
+| [`player_spawn`](#player_spawn) | sim | `tgg_spawn* spawn` | where a player starts |
+| [`results_enter`](#results_enter) | sim | `tgg_results* results` | skip the results screen |
+| [`save_loaded`](#save_loaded) | present | none | |
+| [`rules_defaults`](#rules_defaults) | present | none | |
 | [`costume_file`](#costume_file) | present | `tgg_costume_file* costume` | the file a costume loads from |
+| [`stage_offered`](#stage_offered) | present | `tgg_stage_offered* stage` | a stage on the stage select |
+
+The stable events are part of the [curated table](curated.md#tggeventsh), which says for
+each what a script may use it from and which changes can reach a match.
 
 A `tgg_fighter` ([`tgg/fighter.h`](../mods/include/tgg/fighter.h)) is a handle: the fighter's port
 and whether it's the follower (Nana), with `tgg_fighter_port` and `tgg_fighter_follower`. A
@@ -265,7 +274,7 @@ turns now and dashes back if its stick still points the new way. UCF's dashback 
 
 ### fighter_check
 
-The game is about to decide one of its own input checks, at the point it decides it: the
+The game is about to decide one of its own checks, at the point it decides it: the
 check's other conditions have already passed. `check->kind` says which check, and
 `check->pass` is what the game decided. Change `pass` to overrule it.
 
@@ -276,6 +285,8 @@ check's other conditions have already passed. `check->kind` says which check, an
 | `TGG_CHECK_TUMBLE_FALL` | a sideways stick ending tumble | the stick crossed within the window |
 | `TGG_CHECK_SQUAT_RELEASE` | the crouch's release | the stick is no longer held down enough |
 | `TGG_CHECK_PLATFORM_DROP` | shield held, stick down, dropping through a platform | the stick is at or below the threshold |
+| `TGG_CHECK_OFFSCREEN_DAMAGE` | the fighter counts as off screen for offscreen damage | it shows in a magnifying bubble |
+| `TGG_CHECK_STADIUM_CLOSE_UP` | Pokémon Stadium's screen keeps its close-up of the fighter | the close-up is still in the camera's view |
 
 ### fighter_damage
 
@@ -286,12 +297,13 @@ fighter can't take at the moment isn't reported.
 ```c
 typedef struct tgg_damage {
     float amount;       /* the percent to add */
-    tgg_fighter source;  /* the fighter whose hit dealt it, or TGG_NO_FIGHTER */
+    tgg_fighter source; /* the fighter whose hit dealt it, or TGG_NO_FIGHTER */
+    int source_kind;    /* TGG_SOURCE_FIGHTER, _ITEM, _STAGE or _NONE */
 } tgg_damage;
 ```
 
-`source` is the fighter whose hit it was, or `TGG_NO_FIGHTER` for damage from an item, a
-stage hazard, or no hit at all.
+`source_kind` says what dealt it: a fighter (then `source` says who), an item, the stage (a
+hazard), or nothing (damage that isn't a hit).
 
 ### fighter_damaged
 
@@ -301,8 +313,8 @@ it.
 ### costume_file
 
 A fighter costume is about to load from the disc: before a match, or when a fighter is
-picked. `costume->kind` and `costume->costume` say which (`FighterKind`, and 0 for the
-default color), `costume->disc_file` is the disc's file (`"PlFxOr.dat"`), and
+picked. `costume->character` and `costume->costume` say which (a content id such as
+`"melee/fox"`, both Ice Climbers `"melee/ice-climbers"`, and 0 for the default color), `costume->disc_file` is the disc's file (`"PlFxOr.dat"`), and
 `costume->file` is what loads. Set it to another disc path, usually one
 [`tgg_files_add`](files.md#adding-files) gave you, and that file loads instead. It has to
 hold the same roots as the disc's file, which a skin for that costume does. The string has
@@ -312,6 +324,47 @@ While rollback is on (netplay), the game only takes a file that changes nothing 
 (`tgg_file_looks_only`). For any other it loads the disc's and logs why, so a skin never
 changes who someone can play. The game keeps a loaded costume until the scene changes, so a
 choice made for one match holds for that match.
+
+### fighter_land
+
+A fighter lands during an aerial, before the game picks the landing lag. Read only:
+`land->action` is the aerial, `land->lag_applies` is 0 for an auto-cancel, and the lag is
+halved (an L-cancel) when `land->press_age`, the frames since L, R or Z was pressed, is below
+`land->window` (7). An L-cancel trainer is this event and nothing else.
+
+### player_spawn
+
+As a multiplayer match is set up, each player's starting point is set. `spawn->port` is the
+player, `spawn->teams` nonzero in a team match. Change `spawn->x` and `spawn->y` to move the
+start, `spawn->facing` (1 right, -1 left) to turn the player. `tgg_stage()` and
+`tgg_stage_spawn_x`/`_y` ([`tgg/stage.h`](curated.md#tggstageh)) give the stage and its own
+starting points here. Neutral spawns is this event.
+
+### results_enter
+
+The results screen is about to open after a match. Set `results->skip` to nonzero and the
+game goes on without it, as when a player leaves it; the records, KOs and unlock checks
+still count.
+
+### save_loaded
+
+The save's main block is ready, loaded from the memory card or made new (no save, or after
+erasing it). It can come more than once at boot. Change the save here with
+[`tgg/save.h`](curated.md#tggsaveh): the rules the rules screen starts from, the Random
+Stage Switch list, unlocks.
+
+### rules_defaults
+
+The game set the VS rules to its defaults, at boot before the save loads and when the
+player erases their data. Set other defaults with `tgg_save_set_rule`.
+
+### stage_offered
+
+The stage select opens (VS and the other multiplayer modes) and asks about each stage it
+would show. `stage->stage` is the stage's content id (`"melee/battlefield"`); set
+`stage->state` to `TGG_STAGE_OFF` (dimmed, can't be picked) or `TGG_STAGE_HIDDEN`. Stages
+the player hasn't unlocked aren't asked about. Random picks follow the save's Random Stage
+Switch list, not this.
 
 ## Missing an event?
 
