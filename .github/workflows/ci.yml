@@ -74,7 +74,6 @@ jobs:
         run: nix develop --command scripts/release.sh --types types/types.bin
 
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push'
         with:
           name: sdk-x86_64-linux
           path: dist/tgg-melee-sdk-*.tar.gz
@@ -163,6 +162,48 @@ jobs:
           name: sdk-aarch64-macos
           path: dist/tgg-melee-sdk-*.tar.gz
           if-no-files-found: error
+
+  # What this build does to the official mods (texturesgg/mods' main): each
+  # builds as it is, after tgg mod fix, or is broken. A report in the run's
+  # summary; it never fails the run.
+  mod-impact:
+    needs: linux-x86_64
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/checkout@v6
+        with:
+          repository: texturesgg/mods
+          path: official-mods
+
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-x86_64-linux
+          path: sdk-archive
+
+      - name: The tgg CLI of scripts/tgg-cli.version
+        run: |
+          set -eu
+          v=$(cat scripts/tgg-cli.version)
+          name=tgg-$v-x86_64-unknown-linux-musl
+          url=https://github.com/texturesgg/texturesgg/releases/download/cli-v$v
+          mkdir cli && cd cli
+          curl -fsSL --retry 5 -o $name.tar.gz $url/$name.tar.gz
+          curl -fsSL --retry 5 -o SHA256SUMS $url/SHA256SUMS
+          grep " $name.tar.gz\$" SHA256SUMS | sha256sum -c --quiet -
+          tar -xzf $name.tar.gz && mv $name/tgg tgg
+
+      - name: Official mods on this build
+        run: |
+          mkdir sdk
+          tar -xzf sdk-archive/tgg-melee-sdk-*.tar.gz -C sdk --strip-components=1
+          nix develop --command scripts/mod-impact.sh sdk official-mods cli/tgg
 
   # main's SDK for each platform at dl.textures.gg/tgg-melee/main/, which the
   # official mods' CI builds against between releases. Not a release: the
