@@ -34,4 +34,4 @@ headers (`tgg/docs.h` has `TGG_DOCS_URL`) carry the version of the release they 
 The [examples](../mods/examples) are small mods to read and copy, and `template` is the
 one to start from. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
 `mod.h`, `events.h`, `control.h`, `rollback.h`, `screen.h`, `draw.h`, `input.h`,
-`settings.h`, `files.h`, `net.h`, `restart.h`, `fighters.h` and `content.h`.
+`settings.h`, `files.h`, `net.h`, `restart.h`, `fighters.h`, `content.h` and `stages.h`.

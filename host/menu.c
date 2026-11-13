@@ -774,6 +774,29 @@ void host_jobj_dim(HSD_JObj* jobj)
     dim(jobj, 0);
 }
 
+static void mark_art(HSD_JObj* j, int siblings, int art)
+{
+    for (; j != NULL; j = siblings ? j->next : NULL) {
+        if (!(j->flags & (JOBJ_INSTANCE | JOBJ_PTCL | JOBJ_SPLINE))) {
+            for (HSD_DObj* d = HSD_JObjGetDObj(j); d != NULL; d = d->next) {
+                for (HSD_TObj* t = d->mobj != NULL ? d->mobj->tobj : NULL; t != NULL; t = t->next) {
+                    if (t->aobj != NULL) {
+                        t->tgg_art = (u16) art;
+                    }
+                }
+            }
+        }
+        if (!(j->flags & JOBJ_INSTANCE)) {
+            mark_art(j->child, 1, art);
+        }
+    }
+}
+
+void host_jobj_art(HSD_JObj* jobj, int art)
+{
+    mark_art(jobj, 0, art);
+}
+
 
 /* ---- A submenu's title ------------------------------------------------------ */
 

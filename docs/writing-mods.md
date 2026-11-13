@@ -112,6 +112,12 @@ costume a player picked, `tgg_costume_pick(player, id)` puts a player on one for
 match, and two games with the same `tgg_content_hash()` number the same fighters the same
 way.
 
+Stages work the same way: `tgg_stage_id(stkind)` is `"melee/final-destination"` or
+`"tgg.pink-fd/pink-fd"`, and `tgg_stage_kind(id)` turns it back. A stage a mod adds plays
+as its base, so to ask which stage a match is on, use `ST_CODE(stkind)` (or
+`GR_CODE(grkind)` for a ground kind) from `melee/kind_table.h`, which is the base's number
+for an added stage. To give an added stage code of its own, see `tgg/stages.h`.
+
 ## Netplay
 
 Every mod with code counts toward the mod-set id, which players compare before they play

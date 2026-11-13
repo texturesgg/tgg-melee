@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Content: the fighters and costumes this game has, by content id.
+ * Content: the fighters, costumes and stages this game has, by content id.
  *
  *     const char* id = tgg_fighter_id(ckind);         // "melee/mario", "tgg.heavy-mario/heavy-mario"
  *     int ckind = tgg_fighter_kind("melee/fox");      // 2
@@ -45,8 +45,25 @@ const char* tgg_costume_id(int player);
  * character's own costumes. */
 int tgg_costume_pick(int player, const char* id);
 
-/* A hash of every fighter's content id in number order. Two games with the
- * same hash give the same numbers to the same fighters. */
+/* Stage kinds (StKind: what StartMeleeData's stage, the stage select and
+ * Slippi use) go from 0 to tgg_stage_count() - 1. Most numbers in that range
+ * aren't a stage you can pick (tgg_stage_id gives NULL). */
+int tgg_stage_count(void);
+
+/* A stage kind's content id: "melee/<name>" for the game's own on the stage
+ * select ("melee/final-destination", "melee/yoshis-story"),
+ * "<mod id>/<stage id>" for a stage a mod adds. NULL for any other number. */
+const char* tgg_stage_id(int stkind);
+
+/* The stage kind of a content id, or -1 if this game doesn't have it */
+int tgg_stage_kind(const char* id);
+
+/* A stage's name ("Final Destination"), or NULL as tgg_stage_id */
+const char* tgg_stage_name(int stkind);
+
+/* A hash of every fighter's and added stage's content id in number order. Two
+ * games with the same hash give the same numbers to the same fighters and
+ * stages. */
 uint64_t tgg_content_hash(void);
 
 #ifdef __cplusplus

@@ -11,7 +11,8 @@
 #            Much slower (about 8 minutes). The game takes 64 screenshots at most, so this shoots marks
 #            SHOT_FROM (default 1) to SHOT_FROM + 63; run again with SHOT_FROM=65 for the rest.
 #
-# Environment: TREE (tgg-melee tree, default the one this script is in), ISO, MESA (for -x),
+# Environment: TREE (tgg-melee tree, default the one this script is in), EXE (default
+# TREE/build/tgg-melee), ISO, MESA (for -x),
 # TMO (seconds before a run counts as hung; default 240, or 1800 with -x), EXTRA (more env).
 #
 # menu-crawl.txt is steps, not frames, so a wait can change without renumbering:
@@ -34,7 +35,7 @@ while getopts "o:m:x:" opt; do
 done
 TREE=${TREE:-$(cd "$(dirname "$0")/../.." && pwd)}
 ISO=${ISO:-"$HOME/Games/Slippi/Super Smash Bros. Melee (USA) (En,Ja) (Rev 2).iso"}
-EXE=$TREE/build/tgg-melee
+EXE=${EXE:-$TREE/build/tgg-melee}
 # The game loads X11 and Vulkan from the worktree's dev shell
 if [ -z "${IN_NIX_SHELL:-}" ]; then
   exec nix develop "$TREE" --command "$0" "$@"

@@ -202,6 +202,9 @@ KIND_TABLE_STATIC(StageData*, stage_datas, 111) = {
 };
 
 #ifdef TARGET_PC
+#include <host.h>
+#include <stdlib.h>
+
 /* Ground kinds (kind_table.h): how many, and the vanilla stage each behaves
  * as. The registries (host/registry.c) set both before the first scene. */
 int grKind_count = GR_KIND_VANILLA;
@@ -228,6 +231,32 @@ const KindTable* Ground_KindTables(int* n)
 {
     *n = (int) (sizeof gr_kind_tables / sizeof gr_kind_tables[0]);
     return gr_kind_tables;
+}
+
+/* An added stage (host/registry.c): once stage_datas is longer and its row is
+ * its base's, its own copy of its base's StageData, or of a mod's (TGG_STAGE),
+ * with its own number and file (NULL keeps the base's) */
+void Ground_KindAdded(int grkind, const void* data, const char* file)
+{
+    StageData* own = malloc(sizeof *own); /* outside the game's heaps, for the whole run */
+    if (own == NULL) {
+        abort();
+    }
+    *own = data != NULL ? *(const StageData*) data : *stage_datas[grkind];
+    own->grkind = grkind;
+    if (file != NULL) {
+        own->data1 = (char*) file;
+    }
+    stage_datas[grkind] = own;
+}
+
+/* A vanilla stage's file ("GrNLa.dat"), or NULL */
+const char* Ground_KindFile(int grkind)
+{
+    const char* file = (unsigned) grkind < (unsigned) stage_datas_count && stage_datas[grkind] != NULL
+                           ? stage_datas[grkind]->data1
+                           : NULL;
+    return file != NULL && file[0] == '/' ? file + 1 : file;
 }
 #endif
 
@@ -1508,6 +1537,12 @@ static bool Ground_801C24F8(StKind stkind, u32 arg1, s32* arg2)
             break;
         }
     }
+#ifdef TARGET_PC
+    /* An added stage's own songs (its manifest's "music"), in place of its file's */
+    if (host_stage_song(stkind, result) >= 0) {
+        bgm = host_stage_song(stkind, result);
+    }
+#endif
     HSD_ASSERT(2242, bgm!=BGM_Undefined);
     if (bgm == -2) {
         *arg2 = lbAudioAx_8002305C(Player_GetPlayerCharacter(0), HSD_Randi(2));

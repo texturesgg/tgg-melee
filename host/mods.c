@@ -319,9 +319,16 @@ static void convert_entry(size_t k, void* user)
         sscanf(sha + 2 * i, "%2x", &byte);
         e->sha256[i] = (uint8_t) byte;
     }
-    size_t size = strlen(job->cache_dir) + strlen(job->suffix) + 80;
+    /* The same bytes convert differently under another name (a stage file
+     * converted as the stage it stands in for, and as an asset) */
+    uint32_t name_hash = 2166136261u;
+    for (const char* c = e->convert_name; *c != '\0'; c++) {
+        name_hash = (name_hash ^ (uint8_t) tolower((unsigned char) *c)) * 16777619u;
+    }
+    size_t size = strlen(job->cache_dir) + strlen(job->suffix) + 90;
     e->cache_path = malloc(size);
-    snprintf(e->cache_path, size, "%s/%s%s", job->cache_dir, sha, job->suffix);
+    snprintf(e->cache_path, size, "%s/%s-%08x%s", job->cache_dir, sha, name_hash,
+             job->suffix);
 
     if (host_archives_check(job->ctx, e->cache_path) == HOST_PACK_OK) {
         e->ok = true;
@@ -612,6 +619,29 @@ int tgg_files_add(const char* host_path, const char* like, char* out, int cap)
     } else {
         printf("mods: added %s as %s\n", host_path, disc_path);
     }
+    return 0;
+}
+
+int host_files_add_gameplay(const char* host_path, const char* like, char* out, int cap)
+{
+    if (tgg_files_add(host_path, like, out, cap) != 0) {
+        return -1;
+    }
+    struct stat st;
+    uint8_t* bytes = stat(host_path, &st) == 0 ? read_host_file(host_path, (size_t) st.st_size) : NULL;
+    if (bytes == NULL) {
+        return -1;
+    }
+    char hex[65];
+    uint8_t sha[32];
+    tgg_sha256_hex(bytes, (size_t) st.st_size, hex);
+    free(bytes);
+    for (int i = 0; i < 32; i++) {
+        unsigned byte;
+        sscanf(hex + i * 2, "%2x", &byte);
+        sha[i] = (uint8_t) byte;
+    }
+    tgg_mods_add_counted_file(out, sha);
     return 0;
 }
 
@@ -934,9 +964,11 @@ void host_mods_load(const TggConvert* ctx)
     host_disc_add_counted();
     added.open = true;
     host_costumes_add_manifests();
+    host_stages_add_files();
     tgg_mods_init();
     added.open = false;
     host_costumes_build();
+    host_stages_build();
     host_saves_build();
 }
 

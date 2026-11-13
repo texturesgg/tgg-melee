@@ -36,6 +36,14 @@
 
 #define MAX_ITER 100000
 #define NUM_STAGES 29
+#ifdef TARGET_PC
+/* Rows past the vanilla 30 (and 0x1E, "none") for the stages mods add */
+#define SSS_FIRST_ADDED 0x1F
+#define SSS_ADDED_MAX 144
+#define SSS_ROWS (SSS_FIRST_ADDED + SSS_ADDED_MAX)
+#else
+#define SSS_ROWS 30
+#endif
 
 static struct StageListInfo {
     /* +00 */ HSD_JObj* x0;
@@ -43,12 +51,16 @@ static struct StageListInfo {
     /* +08 */ u8 x8;
     /* +09 */ u8 x9;
     /* +0A */ u8 xA;
+#ifdef TARGET_PC
+    u16 stkind; /* an added stage's is past a byte */
+#else
     /* +0B */ u8 stkind;
+#endif
     /* +0C */ f32 xC;
     /* +10 */ f32 x10;
     /* +14 */ f32 x14;
     /* +18 */ f32 x18;
-} mnStageSel_803F06D0[30] = {
+} mnStageSel_803F06D0[SSS_ROWS] = {
     { 0, 0, 0x2, 0x00, 0x00, 0x04, 3.1F, 2.7F, 1.0F, 1.0F },
     { 0, 0, 0x2, 0x01, 0x0C, 0x0B, 3.1F, 2.7F, 1.0F, 1.0F },
     { 0, 0, 0x2, 0x02, 0x01, 0x05, 3.1F, 2.7F, 1.0F, 1.0F },
@@ -103,8 +115,163 @@ struct StageSelUserData {
 };
 
 #ifdef TARGET_PC
+/*
+ * Added stages on the stage select (tgg-melee-goals/registries-plan.md, step
+ * 10). The table's rows from SSS_FIRST_ADDED are the stages mods add
+ * (host/registry.c), in number order. Each icon is a copy of its base's (the
+ * same model, at the base's picture) with the stage's own icon art, scaled to
+ * the stacked icons' size. The vanilla screen has no room for them, so with
+ * added stages L and R turn pages: the first is the vanilla screen as it is,
+ * each later one a grid of added stages where the stacked icons are. A stage
+ * whose base is locked is hidden and takes no place. With no added stages
+ * nothing here runs.
+ */
+#include <melee/kind_table.h>
+
+#define SSS_COLS 6
+#define SSS_GRID_ROWS 4
+#define SSS_PER_PAGE (SSS_COLS * SSS_GRID_ROWS)
+
 /* The stages a mod turned off: shown dimmed, and they can't be picked */
-static u8 tgg_stage_off[0x1E];
+static u8 tgg_stage_off[SSS_ROWS];
+
+static struct {
+    int n;        /* added rows filled */
+    int pages;    /* 1 with no added stage shown */
+    int page;
+    int placed;   /* the grid is measured and the icons are on it */
+    HSD_JObj* layout; /* the vanilla icons follow it */
+    float layout_y;
+    HSD_JObj* root[SSS_ADDED_MAX]; /* each added icon's model */
+    short slot[SSS_ADDED_MAX];     /* its place among the shown ones, or -1 */
+    u8 base[SSS_ADDED_MAX];        /* the vanilla row of its base */
+    float col_x[SSS_COLS], row_y[SSS_GRID_ROWS];
+} sss_pc;
+
+#define SSS_ADDED(i) ((i) >= SSS_FIRST_ADDED && (i) < SSS_FIRST_ADDED + sss_pc.n)
+/* A row with a stage: vanilla below 0x1E (0x1D is Random), or added */
+#define SSS_STAGE(i) ((i) < 0x1E || SSS_ADDED(i))
+/* A row with a stage picture: no Random */
+#define SSS_PICTURE(i) ((i) < 0x1D || SSS_ADDED(i))
+
+/* The added stages' rows, once the registry has them: each a copy of its
+ * base's row (its picture and name frames) with its own stage, and a stacked
+ * icon's size */
+static void sss_added_rows(void)
+{
+    int k, b, n = host_stages_added();
+    if (n > SSS_ADDED_MAX) {
+        n = SSS_ADDED_MAX;
+    }
+    for (k = sss_pc.n; k < n; k++) {
+        struct StageListInfo* r = &mnStageSel_803F06D0[SSS_FIRST_ADDED + k];
+        const int code = host_stage_added_code(k);
+        for (b = 0; b < NUM_STAGES && mnStageSel_803F06D0[b].stkind != code; b++) {
+        }
+        if (b == NUM_STAGES) {
+            b = 0;
+        }
+        *r = mnStageSel_803F06D0[b];
+        r->x0 = NULL;
+        r->x4 = 0;
+        r->stkind = (u16) host_stage_added_kind(k);
+        r->xC = 3.1F;
+        r->x10 = 2.7F;
+        r->x14 = 1.0F;
+        r->x18 = 1.0F;
+        sss_pc.base[k] = (u8) b;
+    }
+    sss_pc.n = n;
+}
+
+/* Random's choices: the vanilla rows, then the added ones */
+static int sss_slot_row(int slot)
+{
+    return slot < NUM_STAGES ? slot : SSS_FIRST_ADDED + (slot - NUM_STAGES);
+}
+
+/* In the random pool: a vanilla stage by the Random Stage Switch, an added
+ * one when its mod says so and its base is unlocked */
+static bool sss_random_pool(int i)
+{
+    if (i < NUM_STAGES) {
+        return (u8) gm_80164330(mnStageSel_803F06D0[i].xA);
+    }
+    return host_stage_added_random(i - SSS_FIRST_ADDED) &&
+           gm_80164430(mnStageSel_803F06D0[i].stkind);
+}
+
+/* mnStageSel_802599EC with the added stages among the choices; the same
+ * draws as the game's with none */
+int mnStageSel_802599EC(void)
+{
+    int var_r0;
+    int iter;
+    bool var_r29 = true;
+    int s, i, slots;
+
+    sss_added_rows();
+    slots = NUM_STAGES + sss_pc.n;
+    for (s = 0; s < slots; s++) {
+        i = sss_slot_row(s);
+        if (mnStageSel_803F06D0[i].x4 >= 0 && sss_random_pool(i)) {
+            break;
+        }
+    }
+    if (s == slots) {
+        for (s = 0; s < slots; s++) {
+            mnStageSel_803F06D0[sss_slot_row(s)].x4 = 0;
+        }
+    }
+    while (var_r29) {
+        for (s = 0; s < slots; s++) {
+            i = sss_slot_row(s);
+            if (mnStageSel_803F06D0[i].x4 > 0) {
+                mnStageSel_803F06D0[i].x4--;
+            }
+        }
+        for (s = 0; s < slots; s++) {
+            i = sss_slot_row(s);
+            if (mnStageSel_803F06D0[i].x4 == 0 && sss_random_pool(i)) {
+                var_r29 = false;
+            }
+        }
+    }
+    for (iter = 0; iter < MAX_ITER; iter++) {
+        i = sss_slot_row(HSD_Randi(slots));
+        if (mnStageSel_803F06D0[i].x4 == 0) {
+            if (sss_random_pool(i)) {
+                break;
+            }
+        }
+    }
+    if (iter >= MAX_ITER) {
+        i = 0;
+    }
+    mnStageSel_803F06D0[i].x4 = -1;
+    if (i < 22) {
+        if (i & 1) {
+            var_r0 = i - 1;
+        } else {
+            var_r0 = i + 1;
+        }
+        if (mnStageSel_803F06D0[var_r0].x4 >= 0) {
+            mnStageSel_803F06D0[var_r0].x4 = 3;
+        }
+    }
+    return i;
+}
+
+/* The ordered stage select (gm_1601.c): the vanilla stages, then the added
+ * ones, as many as its s8 index holds */
+int mnStageSel_Count(void)
+{
+    sss_added_rows();
+    return NUM_STAGES + sss_pc.n < 127 ? NUM_STAGES + sss_pc.n : 127;
+}
+#else
+#define SSS_STAGE(i) ((i) < 0x1E)
+#define SSS_PICTURE(i) ((i) < 0x1D)
 #endif
 
 /// @todo .sdata2 order hack
@@ -115,6 +282,7 @@ static void order_sdata2(void)
 }
 #endif
 
+#ifndef TARGET_PC
 /// Random stage selection
 /// Returns an internal stage ID - 2 (since first 2 internal stage IDs are
 /// invalid)
@@ -176,6 +344,7 @@ int mnStageSel_802599EC(void)
     }
     return i;
 }
+#endif
 
 void mnStageSel_80259C28(void)
 {
@@ -203,7 +372,7 @@ void mnStageSel_80259C28(void)
         }
 #ifdef TARGET_PC
         /* A stage a mod turned off can't be picked */
-        if (mnStageSel_804D6CAE < 0x1E &&
+        if (SSS_STAGE(mnStageSel_804D6CAE) &&
             mnStageSel_803F06D0[mnStageSel_804D6CAE].x8 >= 2 &&
             !tgg_stage_off[mnStageSel_804D6CAE])
         {
@@ -258,7 +427,7 @@ void fn_80259D84(HSD_GObj* gobj)
             mnStageSel_80259C28();
         }
         if (temp_r31->x0 != mnStageSel_804D6CAE) {
-            if (temp_r31->x0 < 0x1E &&
+            if (SSS_STAGE(temp_r31->x0) &&
                 mnStageSel_803F06D0[temp_r31->x0].x8 >= 2)
             {
                 HSD_JObjReqAnimAllByFlags(jobj, 1, 10.0F);
@@ -309,8 +478,14 @@ void mnStageSel_80259ED8(int id)
     temp_r3_2->x0 = id;
     temp_r3_2->x4 = 0;
     temp_r3_2->x2 = 0;
-    if (id < 0x1E && mnStageSel_803F06D0[id].x8 >= 2) {
+    if (SSS_STAGE(id) && mnStageSel_803F06D0[id].x8 >= 2) {
         do_anim(jobj, 20.0F * mnStageSel_803F06D0[id].x9);
+#ifdef TARGET_PC
+        /* An added stage's name: its own art, else its base's */
+        if (SSS_ADDED(id)) {
+            host_jobj_art(jobj, host_stage_art(HOST_STAGE_ART_NAME, mnStageSel_803F06D0[id].stkind));
+        }
+#endif
     }
 }
 
@@ -334,7 +509,7 @@ void fn_8025A090(HSD_GObj* gobj)
     if (temp_r30->x0 != var_r3) {
         temp_r30->x0 = var_r3;
         temp_r30->x4 = 0;
-        if ((s32) var_r3 < 0x1D) {
+        if (SSS_PICTURE((s32) var_r3)) {
             HSD_JObjReqAnimAll(jobj, 50.0F * mnStageSel_803F06D0[var_r3].x9);
             HSD_JObjAnimAll(jobj);
             HSD_ForeachAnim(jobj, JOBJ_TYPE, ALL_TYPE_MASK, HSD_AObjStopAnim,
@@ -420,6 +595,22 @@ void fn_8025A310(HSD_GObj* gobj)
             }
         }
     }
+#ifdef TARGET_PC
+    /* The added stages' icons: those on another page are off the screen */
+    for (i = SSS_FIRST_ADDED; i < SSS_FIRST_ADDED + sss_pc.n; i++) {
+        if (mnStageSel_803F06D0[i].x8 != 0 && mnStageSel_803F06D0[i].x0 != NULL) {
+            lb_8000B1CC(mnStageSel_803F06D0[i].x0, NULL, &sp10);
+            if (sp10.x - mnStageSel_803F06D0[i].xC < sp1C.x &&
+                sp10.x + mnStageSel_803F06D0[i].xC > sp1C.x &&
+                sp10.y - mnStageSel_803F06D0[i].x10 < sp1C.y &&
+                sp10.y + mnStageSel_803F06D0[i].x10 > sp1C.y)
+            {
+                mnStageSel_804D6CAE = i;
+                return;
+            }
+        }
+    }
+#endif
 }
 
 void fn_8025A560(HSD_GObj* gobj)
@@ -433,7 +624,7 @@ void fn_8025A560(HSD_GObj* gobj)
         mnStageSel_803F06D0[mnStageSel_804D6CAE].x8 == 0)
     {
         HSD_JObjSetTranslateX(jobj, 100.0F);
-    } else if (mnStageSel_804D6CAE < 0x1E) {
+    } else if (SSS_STAGE(mnStageSel_804D6CAE)) {
         lb_8000B1CC(mnStageSel_803F06D0[mnStageSel_804D6CAE].x0, NULL, &sp10);
         HSD_JObjSetTranslateX(jobj, sp10.x);
         HSD_JObjSetTranslateY(jobj, sp10.y);
@@ -530,6 +721,132 @@ static inline void make_icon_root(HSD_JObj** icons)
     HSD_JObjAnimAll(icons[0]);
 }
 
+#ifdef TARGET_PC
+/* An added stage's icon: its base's model at its base's picture (the one of
+ * a stacked pair), with its own icon art, at a stacked icon's size; off the
+ * screen until its page shows */
+static HSD_JObj* sss_added_icon(int k)
+{
+    const int b = sss_pc.base[k];
+    const struct StageListInfo* base = &mnStageSel_803F06D0[b];
+    StaticModelDesc* m = b < 22   ? &sss_models->icon_stacked
+                         : b < 24 ? &sss_models->icon_large
+                                  : &sss_models->icon_special;
+    HSD_GObj* gobj = GObj_Create(4, 5, 0x80);
+    HSD_JObj* root = HSD_JObjLoadJoint(m->joint);
+    HSD_JObj* icon;
+
+    HSD_GObjObject_80390A70(gobj, HSD_GObj_JObjKind, root);
+    GObj_SetupGXLink(gobj, HSD_GObj_JObjCallback, 4, 0x83);
+    HSD_GObj_SetupProc(gobj, mn_8022EAE0, 3);
+    HSD_JObjAddAnimAll(root, m->animjoint, m->matanim_joint, m->shapeanim_joint);
+    if (b < 22) {
+        icon = (b & 1) ? root->child : root->child->next;
+        HSD_JObjSetFlagsAll((b & 1) ? root->child->next : root->child, JOBJ_HIDDEN);
+        HSD_JObjReqAnimAllByFlags(icon, 0x10, base->x9 / 2 + 2);
+        HSD_JObjAnimAll(root);
+        HSD_ForeachAnim(root, JOBJ_TYPE, TOBJ_MASK, HSD_AObjStopAnim, AOBJ_ARG_AOV, 0, 0);
+    } else {
+        icon = root;
+        do_anim(root, b < 24 ? base->x9 - 0x14 : base->x9 - 0x16);
+    }
+    host_jobj_art(icon, host_stage_art(HOST_STAGE_ART_ICON,
+                                       mnStageSel_803F06D0[SSS_FIRST_ADDED + k].stkind));
+    HSD_JObjSetScaleX(root, 1.0F / base->x14);
+    HSD_JObjSetScaleY(root, 1.0F / base->x18);
+    HSD_JObjSetTranslateY(root, 1000.0F);
+    sss_pc.root[k] = root;
+    return icon;
+}
+
+/* The added stages' icons and pages, once the vanilla icons are made */
+static void sss_added_icons(void)
+{
+    int k, shown = 0;
+    sss_pc.pages = 1;
+    sss_pc.page = 0;
+    sss_pc.placed = 0;
+    for (k = 0; k < sss_pc.n; k++) {
+        struct StageListInfo* r = &mnStageSel_803F06D0[SSS_FIRST_ADDED + k];
+        sss_pc.slot[k] = -1;
+        sss_pc.root[k] = NULL;
+        if (r->x8 != 0) {
+            sss_pc.slot[k] = (short) shown++;
+            r->x0 = sss_added_icon(k);
+        }
+    }
+    if (shown > 0) {
+        sss_pc.pages = 1 + (shown + SSS_PER_PAGE - 1) / SSS_PER_PAGE;
+    }
+    host_sss_pages(0, sss_pc.pages);
+}
+
+/* Where the grid's cells are: the stacked icons' columns (the top block's
+ * six) and rows (the top block's two and the middle block's two), measured
+ * once the screen has settled */
+static void sss_measure(void)
+{
+    static const u8 rows[SSS_GRID_ROWS] = { 0, 1, 12, 13 };
+    Vec3 p;
+    int c;
+    for (c = 0; c < SSS_COLS; c++) {
+        lb_8000B1CC(mnStageSel_803F06D0[c * 2].x0, NULL, &p);
+        sss_pc.col_x[c] = p.x;
+    }
+    for (c = 0; c < SSS_GRID_ROWS; c++) {
+        lb_8000B1CC(mnStageSel_803F06D0[rows[c]].x0, NULL, &p);
+        sss_pc.row_y[c] = p.y;
+    }
+    sss_pc.placed = 1;
+}
+
+/* The page: the vanilla icons follow the menu's layout, which moves off the
+ * screen past the first page; each added icon is in its cell on its page */
+static void sss_show_page(void)
+{
+    int k;
+    Vec3 at;
+    if (sss_pc.layout != NULL) {
+        HSD_JObjSetTranslateY(sss_pc.layout,
+                              sss_pc.layout_y + (sss_pc.page == 0 ? 0.0F : 1000.0F));
+    }
+    for (k = 0; k < sss_pc.n; k++) {
+        HSD_JObj* root = sss_pc.root[k];
+        const int s = sss_pc.slot[k];
+        if (root == NULL) {
+            continue;
+        }
+        if (s < 0 || 1 + s / SSS_PER_PAGE != sss_pc.page) {
+            HSD_JObjSetTranslateY(root, 1000.0F);
+            continue;
+        }
+        /* The icon's offset in its model, at its scale */
+        HSD_JObjSetTranslateX(root, 0.0F);
+        HSD_JObjSetTranslateY(root, 0.0F);
+        lb_8000B1CC(mnStageSel_803F06D0[SSS_FIRST_ADDED + k].x0, NULL, &at);
+        HSD_JObjSetTranslateX(root, sss_pc.col_x[(s % SSS_PER_PAGE) % SSS_COLS] - at.x);
+        HSD_JObjSetTranslateY(root, sss_pc.row_y[(s % SSS_PER_PAGE) / SSS_COLS] - at.y);
+    }
+    host_sss_pages(sss_pc.page, sss_pc.pages);
+}
+
+/* L and R turn pages; the hand points at nothing until it moves */
+static void sss_turn(u32 trigger)
+{
+    int turn = (trigger & HSD_PAD_R) ? 1 : (trigger & HSD_PAD_L) ? -1 : 0;
+    if (sss_pc.pages <= 1 || turn == 0) {
+        return;
+    }
+    if (!sss_pc.placed) {
+        sss_measure();
+    }
+    sss_pc.page = (sss_pc.page + turn + sss_pc.pages) % sss_pc.pages;
+    sss_show_page();
+    mnStageSel_804D6CAE = 0x1E;
+    lbAudioAx_80024030(2);
+}
+#endif
+
 static inline HSD_JObj* get_jobj(HSD_GObj* gobj)
 {
     HSD_JObj* jobj = GET_JOBJ(gobj);
@@ -618,6 +935,10 @@ void mnStageSel_Scene_OnEnter(void* arg0)
         }
 
         make_icon_root(spDC);
+#ifdef TARGET_PC
+        sss_pc.layout = HSD_JObjGetParent(spDC[0]);
+        sss_pc.layout_y = HSD_JObjGetTranslationY(sss_pc.layout);
+#endif
 
         for (i = 0; i < 0x12; i++) {
             spDC[i + 1] = spDC[i]->next;
@@ -630,9 +951,19 @@ void mnStageSel_Scene_OnEnter(void* arg0)
                 gm_80164430(mnStageSel_803F06D0[i].stkind) ? 2 : 1;
         }
 #ifdef TARGET_PC
+        /* The added stages: shown when their base is unlocked */
+        sss_added_rows();
+        for (i = SSS_FIRST_ADDED; i < SSS_FIRST_ADDED + sss_pc.n; i++) {
+            mnStageSel_803F06D0[i].x0 = NULL;
+            mnStageSel_803F06D0[i].x8 = gm_80164430(mnStageSel_803F06D0[i].stkind) ? 2 : 0;
+        }
         /* Mods may turn stages off or hide them (the stage_offered event,
          * host/mods.c) */
-        for (i = 0; i < 0x1D; i++) {
+        for (i = 0; i < SSS_FIRST_ADDED + sss_pc.n; i++) {
+            if (i == 0x1D) {
+                i = SSS_FIRST_ADDED - 1; /* Random, and none */
+                continue;
+            }
             tgg_stage_off[i] = 0;
             if (mnStageSel_803F06D0[i].x8 == 2) {
                 const int state = host_stage_offered(mnStageSel_803F06D0[i].stkind);
@@ -766,8 +1097,9 @@ void mnStageSel_Scene_OnEnter(void* arg0)
         }
 
 #ifdef TARGET_PC
+        sss_added_icons();
         /* Every icon is in place: the stages a mod turned off fade */
-        for (i = 0; i < 0x1D; i++) {
+        for (i = 0; i < SSS_FIRST_ADDED + sss_pc.n; i++) {
             if (tgg_stage_off[i] && mnStageSel_803F06D0[i].x0 != NULL) {
                 host_jobj_dim(mnStageSel_803F06D0[i].x0);
             }
@@ -946,6 +1278,11 @@ void mnStageSel_Scene_OnFrame(void)
         mnStageSel_804D6CA4 -= 1;
         return;
     }
+#ifdef TARGET_PC
+    if (mnStageSel_804D6CAF == 0) {
+        sss_turn(mnStageSel_804D6CA0);
+    }
+#endif
     if (sss_data->x1 == 0 && (mnStageSel_804D6CA0 & 0x200) &&
         mnStageSel_804D6CAF == 0)
     {
@@ -961,6 +1298,9 @@ void mnStageSel_Scene_OnFrame(void)
 
 void mnStageSel_Scene_OnExit(UNUSED void* exit_data)
 {
+#ifdef TARGET_PC
+    host_sss_pages(0, 0);
+#endif
     if (mnStageSel_804D6C94 != NULL) {
         lbArchive_80016EFC(mnStageSel_804D6C94);
         mnStageSel_804D6C94 = NULL;
@@ -983,5 +1323,11 @@ int mnSelStageRandom(void)
 
 int mnStageSel_8025BC08(int idx)
 {
+#ifdef TARGET_PC
+    /* The ordered stage select's place: the added stages after the vanilla */
+    if (idx >= NUM_STAGES) {
+        idx = SSS_FIRST_ADDED + (idx - NUM_STAGES);
+    }
+#endif
     return mnStageSel_803F06D0[idx].stkind;
 }

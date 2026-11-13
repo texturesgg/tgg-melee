@@ -349,6 +349,9 @@ int host_menu_picture_sel(int kind, int sel);
 int host_stage_offered(int stkind);
 /* menu.c: darkens a model (a stage icon turned off) */
 void host_jobj_dim(struct HSD_JObj* jobj);
+/* Shows art (an art id, host_art_image) on every animated texture of a joint and
+ * its children in place of the frame the animation picks; 0 for the frame */
+void host_jobj_art(struct HSD_JObj* jobj, int art);
 void host_menu_picture_shown(struct HSD_JObj* picture, int kind, int sel);
 void host_menu_panel(struct HSD_JObj* panel);
 /* Each displayed frame, out of simulation code: a menu entry's action */
@@ -601,6 +604,31 @@ const char* host_costume_added_file(int kind, int slot);
  * from their pick */
 int host_costume_art(int what, int ckind, int index);
 int host_art_player(int what, int player, int ckind);
+/* registry.c: added stages (mods' "stages", TGG_STAGE). Numbered with the
+ * fighters, before mod code loads; their files and songs are added while mods
+ * start, and their tables built once every TGG_INIT has run (a TGG_STAGE's data
+ * may be filled in there). */
+void host_stages_add_files(void);
+/* mods.c: tgg_files_add for a file the simulation reads (an added stage's):
+ * its contents enter the mod-set id */
+int host_files_add_gameplay(const char* host_path, const char* like, char* out, int cap);
+void host_stages_build(void);
+/* The stage select: how many stages mods add; the `i`th one's StKind, the
+ * vanilla StKind it behaves as, and whether it's in the random pool */
+int host_stages_added(void);
+int host_stage_added_kind(int i);
+int host_stage_added_code(int i);
+int host_stage_added_random(int i);
+/* An added stage's art as an art id for a texture object's tgg_art (0 for none) */
+enum { HOST_STAGE_ART_ICON, HOST_STAGE_ART_NAME };
+int host_stage_art(int what, int stkind);
+/* Its song, for the alternate track or not, or -1 for the one its file names;
+ * and an added song's file on the disc (lbaudio_ax.c), or NULL */
+int host_stage_song(int stkind, int alt);
+const char* host_song_file(int song);
+/* The stage select's page line, drawn over it while there's more than one
+ * page (draw.c); 0 pages when the select closes */
+void host_sss_pages(int page, int pages);
 
 /* net.c */
 /* Closes every socket mods opened (tgg/net.h). */

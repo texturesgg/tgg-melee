@@ -510,6 +510,12 @@ const KindTable* Stage_KindTables(int* n)
     *n = (int) (sizeof st_kind_tables / sizeof st_kind_tables[0]);
     return st_kind_tables;
 }
+
+/* An added stage (host/registry.c): its StKind plays on its own GrKind */
+void Stage_KindAdded(int stkind, int grkind)
+{
+    stage_id_map[stkind].grkind = grkind;
+}
 #endif
 
 GrKind Stage_8022519C(StKind stkind)

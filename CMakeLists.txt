@@ -447,7 +447,7 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_key_pressed tgg_screen_open tgg_screen_close tgg_screen_shown tgg_screen_at tgg_menu_back tgg_menu_keyboard
         tgg_screen_play_match tgg_choose_match tgg_play_match tgg_session_players tgg_session_me tgg_session_menu_input tgg_session_name tgg_session_set_name tgg_session_rand tgg_session_provide tgg_session_posted tgg_session_match_offered tgg_end_match tgg_menu_sound tgg_dir_list tgg_has_suffix
         tgg_slippi_folders tgg_data_dir tgg_files_add tgg_files_replace tgg_file_looks_only tgg_costume_add_
-        tgg_fighter_count tgg_fighter_id tgg_fighter_kind tgg_costume_id tgg_costume_pick tgg_content_hash
+        tgg_fighter_count tgg_fighter_id tgg_fighter_kind tgg_costume_id tgg_costume_pick tgg_stage_count tgg_stage_id tgg_stage_kind tgg_stage_name tgg_content_hash
         tgg_setting_store_ tgg_net_open_ tgg_net_close
         tgg_net_local_port tgg_net_send tgg_net_send_to tgg_net_recv tgg_net_wait tgg_net_resolve
         tgg_net_addr_format tgg_net_addr_equal tgg_net_interfaces tgg_net_host_name

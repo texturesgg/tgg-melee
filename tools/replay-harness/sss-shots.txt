@@ -1,0 +1,44 @@
+# sss-shots.txt: the VS stage select, for screenshots (menu-crawl.sh -x with STEPS set to this
+# file). The screen as it opens, the hand over icons around it, and L and R. With no mods every
+# screenshot must match the last build's; with added stages, look.
+mark main 1.0.0
+wait 30
+tap DOWN
+tap A 50
+mark vs 1.0.2
+tap A 240
+mark vs.css 2.0.0
+hold SY=60 46 10
+tap A 30
+tap P2 10
+hold P2 SY=60 46 10
+hold P2 SX=60 30 10
+tap P2 A 60
+mark vs.css.picked 2.0.0
+tap START 240
+mark sss 2.1.0
+# Up and left onto the top row, then right along it
+hold SX=-80 SY=80 40 30
+mark sss.top-left
+hold SX=80 60 30
+mark sss.top-mid
+hold SX=80 60 30
+mark sss.top-right
+# Down onto the bottom row, then left along it
+hold SY=-80 70 30
+mark sss.bottom-right
+hold SX=-80 70 30
+mark sss.bottom-mid
+hold SX=-80 70 30
+mark sss.bottom-left
+# Pages, with added stages
+tap R 40
+mark sss.r
+tap R 40
+mark sss.rr
+tap L 40
+mark sss.l
+tap B 150
+mark sss.back 2.0.0
+hold B 90 150
+mark vs.back 1.0.2

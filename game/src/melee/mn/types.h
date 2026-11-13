@@ -540,7 +540,11 @@ struct SSSData {
     /* +00 */ u8 unk_stage;
     /* +01 */ u8 x1;
     /* +02 */ u8 no_lras;
+#ifdef TARGET_PC
+    s16 force_stage_id; /* an added stage's StKind is past a byte */
+#else
     /* +03 */ s8 force_stage_id;
+#endif
     /* +04 */ u8 start_game; ///< ::bool
     /* +08 */ VsModeData vs;
 };

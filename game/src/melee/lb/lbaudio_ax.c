@@ -31,6 +31,9 @@
 #include <sysdolphin/baselib/objalloc.h>
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/synth.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 
 /// Sound object userdata (0x48 bytes, allocated by HSD_ObjAlloc)
 typedef struct {
@@ -733,6 +736,10 @@ static inline const char* getHPSFile(int arg0)
     if (arg0 < 0) {
         return NULL;
     } else if (arg0 >= 0x62) {
+#ifdef TARGET_PC
+        /* A song from a mod's file (an added stage's), at its own path */
+        return host_song_file(arg0);
+#endif
         return NULL;
     } else {
         strcpy(&cur_hps_file[hps_stem_pos], hps_files[arg0]);
@@ -760,7 +767,11 @@ int lbAudioAx_80023F28(int arg0)
 {
     const char* filename;
 
+#ifdef TARGET_PC
+    if (arg0 < 0 || (arg0 >= 0x62 && host_song_file(arg0) == NULL)) {
+#else
     if (arg0 < 0 || arg0 >= 0x62) {
+#endif
         return true;
     }
     if (!(filename = getHPSFile(arg0))) {
@@ -2624,5 +2635,22 @@ const KindTable* lbAudioAx_CharTables(int* n)
 {
     *n = (int) (sizeof lbAudioAx_char_tables / sizeof lbAudioAx_char_tables[0]);
     return lbAudioAx_char_tables;
+}
+#endif
+
+#ifdef TARGET_PC
+/* A song by its file's name without .hps ("vl_last_v2"), or -1 */
+int lbAudioAx_SongNumber(const char* stem)
+{
+    int i;
+    for (i = 0; i < (int) ARRAY_SIZE(hps_files); i++) {
+        const char* dot = strchr(hps_files[i], '.');
+        if (strncmp(hps_files[i], stem, (size_t) (dot - hps_files[i])) == 0 &&
+            stem[dot - hps_files[i]] == '\0')
+        {
+            return i;
+        }
+    }
+    return -1;
 }
 #endif

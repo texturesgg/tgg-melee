@@ -64,6 +64,8 @@ typedef struct mod {
     int n_fighters;
     tgg_mods_costume* costumes;
     int n_costumes;
+    tgg_mods_stage* stages;
+    int n_stages;
 } mod;
 
 static mod* g_mods;
@@ -299,6 +301,8 @@ typedef struct {
     int n_fighters;
     tgg_mods_costume* costumes;
     int n_costumes;
+    tgg_mods_stage* stages;
+    int n_stages;
     char content_error[160]; /* why "content" can't be read, or "" */
 } manifest;
 
@@ -412,15 +416,31 @@ static int attr_field(json* j, const char* key, void* user)
     return json_number(j, &a->value);
 }
 
-/* A file in the mod's assets/: no way out of it */
+/* Whether a path is a file in the mod's assets/: no way out of it */
+static bool valid_asset(const char* path)
+{
+    return path[0] != '\0' && path[0] != '/' && path[0] != '\\' && strstr(path, "..") == NULL &&
+           strchr(path, ':') == NULL;
+}
+
 static int asset_path(json* j, char* path, size_t cap)
 {
-    if (json_string(j, path, cap) != 0 || path[0] == '\0' || path[0] == '/' || path[0] == '\\' ||
-        strstr(path, "..") != NULL || strchr(path, ':') != NULL)
-    {
-        return -1;
+    return json_string(j, path, cap) == 0 && valid_asset(path) ? 0 : -1;
+}
+
+static int json_bool(json* j, bool* out)
+{
+    if (j->end - j->p >= 4 && strncmp(j->p, "true", 4) == 0) {
+        j->p += 4;
+        *out = true;
+        return 0;
     }
-    return 0;
+    if (j->end - j->p >= 5 && strncmp(j->p, "false", 5) == 0) {
+        j->p += 5;
+        *out = false;
+        return 0;
+    }
+    return -1;
 }
 
 static int fighter_field(json* j, const char* key, void* user)
@@ -506,12 +526,74 @@ static int costume_element(json* j, void* user)
     return 0;
 }
 
+static int stage_music(json* j, void* user)
+{
+    tgg_mods_stage* s = user;
+    const int n = s->music[0][0] == '\0' ? 0 : s->music[1][0] == '\0' ? 1 : 2;
+    if (n == 2 || json_string(j, s->music[n], sizeof s->music[n]) != 0) {
+        return -1;
+    }
+    /* "melee/<song>", or a file in assets/ */
+    return strncmp(s->music[n], "melee/", 6) == 0 || valid_asset(s->music[n]) ? 0 : -1;
+}
+
+static int stage_field(json* j, const char* key, void* user)
+{
+    tgg_mods_stage* s = user;
+    if (strcmp(key, "id") == 0) {
+        return json_string(j, s->id, sizeof s->id);
+    } else if (strcmp(key, "name") == 0) {
+        return json_string(j, s->name, sizeof s->name);
+    } else if (strcmp(key, "base") == 0) {
+        return json_string(j, s->base, sizeof s->base);
+    } else if (strcmp(key, "file") == 0) {
+        return asset_path(j, s->file, sizeof s->file);
+    } else if (strcmp(key, "music") == 0) {
+        return json_array(j, stage_music, s);
+    } else if (strcmp(key, "random") == 0) {
+        bool random;
+        if (json_bool(j, &random) != 0) {
+            return -1;
+        }
+        s->random = random;
+        return 0;
+    }
+    static const char* const art_keys[TGG_STAGE_ART_COUNT] = {
+        [TGG_STAGE_ART_ICON] = "icon",
+        [TGG_STAGE_ART_NAME] = "name_art",
+    };
+    for (int a = 0; a < TGG_STAGE_ART_COUNT; a++) {
+        if (strcmp(key, art_keys[a]) == 0) {
+            return asset_path(j, s->art[a], sizeof s->art[a]);
+        }
+    }
+    return 1;
+}
+
+static int stage_element(json* j, void* user)
+{
+    manifest* m = user;
+    m->stages = xrealloc(m->stages, (size_t) (m->n_stages + 1) * sizeof *m->stages);
+    tgg_mods_stage* s = &m->stages[m->n_stages++];
+    memset(s, 0, sizeof *s);
+    s->random = 1;
+    if (json_object(j, stage_field, s) != 0) {
+        snprintf(m->content_error, sizeof m->content_error,
+                 "stage %d in its \"content\" can't be read (a file or art that isn't a file in assets/, "
+                 "more than two songs, or a \"random\" that isn't true or false?)", m->n_stages);
+        return -1;
+    }
+    return 0;
+}
+
 static int content_field(json* j, const char* key, void* user)
 {
     if (strcmp(key, "fighters") == 0) {
         return json_array(j, fighter_element, user);
     } else if (strcmp(key, "costumes") == 0) {
         return json_array(j, costume_element, user);
+    } else if (strcmp(key, "stages") == 0) {
+        return json_array(j, stage_element, user);
     }
     return 1;
 }
@@ -854,6 +936,16 @@ static void check_records(mod* m)
                     refuse_at(m, DOC_MENUS, "declares %s, which isn't a menu entry id like \"main/vs\"",
                         d->symbol);
                 }
+            } else if (strncmp(d->symbol, "stage:", 6) == 0) {
+                /* A stage's code: the stage is in the manifest */
+                int s = 0;
+                while (s < m->n_stages && strcmp(m->stages[s].id, d->symbol + 6) != 0) {
+                    s++;
+                }
+                if (s == m->n_stages) {
+                    refuse_at(m, DOC_MANIFEST, "has code for the stage \"%s\", which its manifest's "
+                        "\"content\" doesn't add", d->symbol + 6);
+                }
             } else if (strncmp(d->symbol, "screen:", 7) != 0 || colon == NULL || !valid_id(colon + 1)) {
                 refuse_at(m, DOC_SCREENS, "declares content \"%s\", which isn't a screen with a valid id",
                     d->symbol);
@@ -958,6 +1050,8 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     m->n_fighters = mf.n_fighters;
     m->costumes = mf.costumes;
     m->n_costumes = mf.n_costumes;
+    m->stages = mf.stages;
+    m->n_stages = mf.n_stages;
     m->deps = mf.deps;
     m->n_deps = mf.n_deps;
     if (parsed != 0) {
@@ -1023,6 +1117,18 @@ static bool open_mod(const char* dir, const char* name, mod* m)
                       "(the fighter's own costume it stands on, 0 for the first)", i + 1);
             return true;
         }
+    }
+    /* So are added stages */
+    for (int i = 0; i < m->n_stages; i++) {
+        const tgg_mods_stage* s = &m->stages[i];
+        if (!valid_id(s->id) || s->base[0] == '\0') {
+            refuse_at(m, DOC_MANIFEST, "stage %d in its \"content\" needs an \"id\" (a-z, 0-9, '.', '-', '_') "
+                      "and a \"base\" (\"melee/final-destination\", say)", i + 1);
+            return true;
+        }
+    }
+    if (m->n_stages > 0) {
+        count(m, "adds stages");
     }
 
     /* The library: the entry the manifest names, else mod.so (mod.dll on Windows) if there is
@@ -1178,6 +1284,12 @@ int tgg_mods_costumes(int i, const tgg_mods_costume** costumes)
 {
     *costumes = g_mods[i].costumes;
     return g_mods[i].n_costumes;
+}
+
+int tgg_mods_stages(int i, const tgg_mods_stage** stages)
+{
+    *stages = g_mods[i].stages;
+    return g_mods[i].n_stages;
 }
 
 int tgg_mods_depends_on(int i, const char* id)

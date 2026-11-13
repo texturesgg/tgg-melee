@@ -113,6 +113,13 @@ int tgg_mods_costumes(int mod, const tgg_mods_costume** costumes)
     return 0;
 }
 
+int tgg_mods_stages(int mod, const tgg_mods_stage** stages)
+{
+    (void) mod;
+    *stages = NULL;
+    return 0;
+}
+
 int tgg_mods_depends_on(int mod, const char* id)
 {
     (void) mod;

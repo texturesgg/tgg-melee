@@ -648,6 +648,18 @@ static void sss_open(void)
 static const tgg_image* stage_image(int stkind, int name)
 {
     sss_open();
+    /* An added stage: its own art, else its base's picture */
+    static tgg_image added[2][256];
+    const int art = host_stage_art(name ? HOST_STAGE_ART_NAME : HOST_STAGE_ART_ICON, stkind);
+    if (art != 0) {
+        tgg_image* own = &added[name][stkind & 0xFF];
+        own->image = host_art_image(art);
+        own->tlut = NULL;
+        return own;
+    }
+    if (stkind >= ST_KIND_VANILLA && ST_CODE(stkind) != stkind) {
+        stkind = ST_CODE(stkind);
+    }
     const int row = sss_row(stkind);
     if (row < 0) {
         return NULL;
@@ -776,10 +788,31 @@ static void end(void)
     HSD_StateInvalidate(-1);
 }
 
+/* The stage select's pages (mnstagesel.c): its page line, under the bottom
+ * row of icons */
+static int sss_page, sss_pages;
+
+void host_sss_pages(int page, int pages)
+{
+    sss_page = page;
+    sss_pages = pages;
+}
+
+static void sss_page_line(void)
+{
+    if (sss_pages <= 1) {
+        return;
+    }
+    char line[32];
+    snprintf(line, sizeof line, "L   %d/%d   R", sss_page + 1, sss_pages);
+    tgg_draw_text(455.0f, 361.0f, 16.0f, (tgg_color) { 255, 255, 255, 230 }, TGG_ALIGN_CENTER, line);
+}
+
 void host_hud_draw(void)
 {
     begin();
     host_screens_draw();
+    sss_page_line();
     tgg_emit_hud_draw();
     /* A character select's panels: each one's name strip, as the select lays
      * them out (the four doors 141 apart) */

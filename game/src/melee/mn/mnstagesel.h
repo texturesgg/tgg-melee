@@ -22,6 +22,15 @@
 /* 25BBD4 */ int mnSelStageRandom(void);
 /* 25BC08 */ int mnStageSel_8025BC08(int);
 
+/* How many stages the ordered stage select goes through (gm_1601.c): the
+ * select's 29, and on the port the added ones after them */
+#ifdef TARGET_PC
+int mnStageSel_Count(void);
+#define MN_SSS_STAGES mnStageSel_Count()
+#else
+#define MN_SSS_STAGES St_Kind_OldYoshi
+#endif
+
 typedef struct MnSelectStageModels {
     /* +00 */ StaticModelDesc icon_large;
     /* +10 */ StaticModelDesc icon_random;

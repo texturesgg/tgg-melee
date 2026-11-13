@@ -31,7 +31,10 @@
 #include <string.h>
 
 #include "host.h"
+/* The port's own code: the API's declarations, without a mod's records */
+#define TGG_RUNTIME 1
 #include "tgg/content.h"
+#include "tgg/mod.h"
 #include "tgg_mods.h"
 
 /* ftdata.c, ftkirby.c, ftchangeparam.c */
@@ -235,15 +238,26 @@ static const char* check_mod_costumes(int mod, char* why, size_t cap)
     return NULL;
 }
 
+static const char* add_mod_stages(int mod, char* why, size_t cap);
+/* Art ids for stages, at the top of a texture object's u16 (the fighters' and
+ * costumes' count up from 1) */
+#define STAGE_ART_FIRST 0xC000
+_Static_assert(HOST_STAGE_ART_ICON == TGG_STAGE_ART_ICON &&
+                   HOST_STAGE_ART_NAME == TGG_STAGE_ART_NAME,
+               "the game's and the loader's stage art numbers");
+
 void host_registry_resolve(void)
 {
     const int* order;
     const int n = tgg_mods_order(&order);
     for (int i = 0; i < n; i++) {
         char why[300] = "";
+        const int fighters = n_added;
         if (add_mod_fighters(order[i], why, sizeof why) != NULL ||
-            check_mod_costumes(order[i], why, sizeof why) != NULL)
+            check_mod_costumes(order[i], why, sizeof why) != NULL ||
+            add_mod_stages(order[i], why, sizeof why) != NULL)
         {
+            n_added = fighters; /* none of the mod's content */
             tgg_mods_refuse(order[i], why);
         }
     }
@@ -889,8 +903,13 @@ int host_art_player(int what, int player, int ckind)
     return host_art_id(what, ckind);
 }
 
+static HSD_ImageDesc* stage_art_image(int id);
+
 HSD_ImageDesc* host_art_image(int id)
 {
+    if (id >= STAGE_ART_FIRST) {
+        return stage_art_image(id);
+    }
     if (id >= 1 + ADDED_MAX * TGG_FIGHTER_ART_COUNT) {
         const int c = (id - 1 - ADDED_MAX * TGG_FIGHTER_ART_COUNT) / TGG_COSTUME_ART_COUNT;
         return c < n_costumes ? costumes[c].art[(id - 1 - ADDED_MAX * TGG_FIGHTER_ART_COUNT) %
@@ -899,6 +918,363 @@ HSD_ImageDesc* host_art_image(int id)
     }
     const int i = (id - 1) / TGG_FIGHTER_ART_COUNT, what = (id - 1) % TGG_FIGHTER_ART_COUNT;
     return id > 0 && i < n_added ? added[i].art[what] : NULL;
+}
+
+/* ---- Stages ----------------------------------------------------------------- *
+ *
+ * An added stage gets a StKind (what the stage select, a match's rules and
+ * Slippi use) and a GrKind (its StageData and file). StKinds are numbered past
+ * 0x148, the game's "no stage", and GrKinds past the 0x6F rows of the longest
+ * table the game keeps by GrKind, so neither meets a number the game uses. Its
+ * rows in the stage tables start as its base's; its StageData is a copy of its
+ * base's (or its TGG_STAGE's) with its own file, and ST_CODE and GR_CODE answer
+ * with the vanilla stage at the bottom of its chain of bases.
+ */
+
+void Ground_KindAdded(int grkind, const void* data, const char* file);
+int Stage_8022519C(int stkind); /* stage.c: the GrKind a StKind plays on */
+extern int grKind_count;
+extern const unsigned char* grKind_codes;
+extern const unsigned short* stKind_codes;
+void Stage_KindAdded(int stkind, int grkind);
+const char* Ground_KindFile(int grkind);
+int lbAudioAx_SongNumber(const char* stem);
+#define LB_SONG_COUNT 0x62
+
+#define ST_ADDED_FIRST 0x149
+#define GR_ADDED_FIRST 0x6F
+/* GrKinds are a byte in places (grKind_codes, the game's u8 casts) */
+#define STAGES_MAX (0x100 - GR_ADDED_FIRST)
+
+/* Vanilla stages by StKind, as content ids ("melee/<id>") and names: the 29 on
+ * the stage select */
+static const struct {
+    const char* id;
+    const char* name;
+} vanilla_stages[St_Kind_Last + 1] = {
+    [St_Kind_Izumi] = { "fountain-of-dreams", "Fountain of Dreams" },
+    [St_Kind_PStadium] = { "pokemon-stadium", "Pokemon Stadium" },
+    [St_Kind_Castle] = { "princess-peachs-castle", "Princess Peach's Castle" },
+    [St_Kind_Kongo] = { "kongo-jungle", "Kongo Jungle" },
+    [St_Kind_Zebes] = { "brinstar", "Brinstar" },
+    [St_Kind_Corneria] = { "corneria", "Corneria" },
+    [St_Kind_Story] = { "yoshis-story", "Yoshi's Story" },
+    [St_Kind_Onett] = { "onett", "Onett" },
+    [St_Kind_MuteCity] = { "mute-city", "Mute City" },
+    [St_Kind_RCruise] = { "rainbow-cruise", "Rainbow Cruise" },
+    [St_Kind_Garden] = { "jungle-japes", "Jungle Japes" },
+    [St_Kind_GreatBay] = { "great-bay", "Great Bay" },
+    [St_Kind_Shrine] = { "hyrule-temple", "Hyrule Temple" },
+    [St_Kind_Kraid] = { "brinstar-depths", "Brinstar Depths" },
+    [St_Kind_Yoster] = { "yoshis-island", "Yoshi's Island" },
+    [St_Kind_Greens] = { "green-greens", "Green Greens" },
+    [St_Kind_Fourside] = { "fourside", "Fourside" },
+    [St_Kind_Inishie1] = { "mushroom-kingdom", "Mushroom Kingdom" },
+    [St_Kind_Inishie2] = { "mushroom-kingdom-ii", "Mushroom Kingdom II" },
+    [St_Kind_Venom] = { "venom", "Venom" },
+    [St_Kind_Pura] = { "poke-floats", "Poke Floats" },
+    [St_Kind_BigBlue] = { "big-blue", "Big Blue" },
+    [St_Kind_Icemt] = { "icicle-mountain", "Icicle Mountain" },
+    [St_Kind_Flatzone] = { "flat-zone", "Flat Zone" },
+    [St_Kind_OldPupupu] = { "dream-land", "Dream Land" },
+    [St_Kind_OldYoshi] = { "yoshis-island-64", "Yoshi's Island (64)" },
+    [St_Kind_OldKongo] = { "kongo-jungle-64", "Kongo Jungle (64)" },
+    [St_Kind_Battle] = { "battlefield", "Battlefield" },
+    [St_Kind_Last] = { "final-destination", "Final Destination" },
+};
+
+typedef struct AddedStage {
+    char id[200]; /* "<mod id>/<stage id>" */
+    int mod;
+    const tgg_mods_stage* rec;
+    int base;     /* a StKind, vanilla or added */
+    int code;     /* the vanilla StKind at the bottom of the chain */
+    char file[32]; /* its file on the disc, or "" for its base's */
+    int song[2];  /* its songs, or -1 for its file's */
+    HSD_ImageDesc* art[TGG_STAGE_ART_COUNT];
+} AddedStage;
+
+static AddedStage added_stages[STAGES_MAX];
+static int n_stages;
+static int stages_built;
+/* Songs from mods' files (lbAudioAx), numbered after the game's */
+static char (*songs)[32];
+static int n_songs;
+
+static int stage_index(int stkind)
+{
+    const int i = stkind - ST_ADDED_FIRST;
+    return i >= 0 && i < n_stages ? i : -1;
+}
+
+/* The StKind a content id names, or -1 */
+static int find_stage(const char* id)
+{
+    if (strncmp(id, "melee/", 6) == 0) {
+        for (int k = 0; k <= St_Kind_Last; k++) {
+            if (vanilla_stages[k].id != NULL && strcmp(id + 6, vanilla_stages[k].id) == 0) {
+                return k;
+            }
+        }
+        return -1;
+    }
+    for (int i = 0; i < n_stages; i++) {
+        if (strcmp(added_stages[i].id, id) == 0) {
+            return ST_ADDED_FIRST + i;
+        }
+    }
+    return -1;
+}
+
+/* Why the mod's stages can't be added, or NULL; each one that can is */
+static const char* add_mod_stages(int mod, char* why, size_t cap)
+{
+    const tgg_mods_stage* recs;
+    const int n = tgg_mods_stages(mod, &recs);
+    const char* mod_id = tgg_mods_id(mod);
+    const int first = n_stages;
+    for (int r = 0; r < n && why[0] == '\0'; r++) {
+        const tgg_mods_stage* s = &recs[r];
+        if (n_stages == STAGES_MAX) {
+            snprintf(why, cap, "it adds a stage past the %d the game has room for", STAGES_MAX);
+            break;
+        }
+        AddedStage* a = &added_stages[n_stages];
+        memset(a, 0, sizeof *a);
+        snprintf(a->id, sizeof a->id, "%s/%s", mod_id, s->id);
+        if (find_stage(a->id) >= 0) {
+            snprintf(why, cap, "it adds the stage %s twice", a->id);
+            break;
+        }
+        const char* slash = strchr(s->base, '/');
+        const size_t owner = slash != NULL ? (size_t) (slash - s->base) : 0;
+        if (slash != NULL && strncmp(s->base, "melee/", 6) != 0 &&
+            !(strlen(mod_id) == owner && strncmp(s->base, mod_id, owner) == 0))
+        {
+            char owner_id[132];
+            snprintf(owner_id, sizeof owner_id, "%.*s", (int) owner, s->base);
+            if (!tgg_mods_depends_on(mod, owner_id)) {
+                snprintf(why, cap, "%s's base %s is in %s, which it doesn't depend on", a->id, s->base,
+                         owner_id);
+                break;
+            }
+        }
+        a->base = find_stage(s->base);
+        if (a->base < 0) {
+            snprintf(why, cap, "%s's base %s isn't a stage (\"melee/final-destination\", say, or one "
+                     "added before it)", a->id, s->base);
+            break;
+        }
+        a->code = a->base < ST_ADDED_FIRST ? a->base : added_stages[a->base - ST_ADDED_FIRST].code;
+        a->mod = mod;
+        a->rec = s;
+        a->song[0] = a->song[1] = -1;
+        n_stages++;
+    }
+    if (why[0] != '\0') {
+        n_stages = first;
+        return why;
+    }
+    return NULL;
+}
+
+/* A song for an added stage: a game song by its file's name, or a mod's file
+ * added to the disc; -1 (and why) for neither */
+static int stage_song(const AddedStage* a, const char* song)
+{
+    if (strncmp(song, "melee/", 6) == 0) {
+        const int n = lbAudioAx_SongNumber(song + 6);
+        if (n < 0) {
+            printf("registry: stage %s: %s isn't one of the game's songs (its file's name without "
+                   ".hps, \"melee/vl_last_v2\" say)\n", a->id, song);
+        }
+        return n;
+    }
+    char path[1024], disc[32];
+    snprintf(path, sizeof path, "%s/assets/%s", tgg_mods_path(a->mod), song);
+    if (tgg_files_add(path, NULL, disc, sizeof disc) != 0) {
+        return -1;
+    }
+    songs = realloc(songs, (size_t) (n_songs + 1) * sizeof *songs);
+    if (songs == NULL) {
+        abort();
+    }
+    snprintf(songs[n_songs], sizeof songs[n_songs], "%s", disc);
+    return LB_SONG_COUNT + n_songs++;
+}
+
+void host_stages_add_files(void)
+{
+    for (int i = 0; i < n_stages; i++) {
+        AddedStage* a = &added_stages[i];
+        const char* root = tgg_mods_path(a->mod);
+        if (a->rec->file[0] != '\0') {
+            char path[1024];
+            snprintf(path, sizeof path, "%s/assets/%s", root, a->rec->file);
+            /* Converted as its base's file, whose roots it holds; it's what the
+             * match plays on, so it enters the mod-set id */
+            if (host_files_add_gameplay(path, Ground_KindFile(Stage_8022519C(a->code)), a->file,
+                                        sizeof a->file) != 0)
+            {
+                printf("registry: stage %s plays on its base's file\n", a->id);
+                a->file[0] = '\0';
+            }
+        }
+        for (int s = 0; s < 2; s++) {
+            if (a->rec->music[s][0] != '\0') {
+                a->song[s] = stage_song(a, a->rec->music[s]);
+            }
+        }
+        for (int t = 0; t < TGG_STAGE_ART_COUNT; t++) {
+            if (a->rec->art[t][0] != '\0') {
+                char path[1024];
+                snprintf(path, sizeof path, "%s/assets/%s", root, a->rec->art[t]);
+                a->art[t] = load_art(path);
+            }
+        }
+    }
+}
+
+/* Lengthens a stage table to `count` rows, each added row (from `first`) a copy
+ * of its base's row in the longer table, so a base added before it gives its
+ * own; a base past the vanilla rows leaves the row empty */
+static void grow_stage(const KindTable* t, int count, int first, const int* base_rows)
+{
+    const int vanilla = *t->count;
+    unsigned char* rows = alloc_constant((size_t) count * t->row);
+    memcpy(rows, t->vanilla, (size_t) vanilla * t->row);
+    for (int i = 0; i < n_stages; i++) {
+        const int b = base_rows[i];
+        if (b < vanilla || b >= first) {
+            memcpy(rows + (size_t) (first + i) * t->row, rows + (size_t) b * t->row, t->row);
+        }
+    }
+    *t->table = rows;
+    *t->count = count;
+}
+
+/* A mod's TGG_STAGE for one of its stages: the game's StageData */
+typedef struct StageCode {
+    int mod;
+    const char* id;
+    const void* data;
+} StageCode;
+
+static void find_stage_code(int mod, const char* symbol, const void* data, void* user)
+{
+    StageCode* c = user;
+    if (mod == c->mod && strncmp(symbol, "stage:", 6) == 0 && strcmp(symbol + 6, c->id) == 0) {
+        c->data = data;
+    }
+}
+
+/* The tables (ground.c, stage.c, mplib.c, lbaudio_ax.c): after every TGG_INIT,
+ * before the first scene */
+void host_stages_build(void)
+{
+    if (n_stages == 0 || stages_built) {
+        return;
+    }
+    stages_built = 1;
+    const int gr_count = GR_ADDED_FIRST + n_stages, st_count = ST_ADDED_FIRST + n_stages;
+    int gr_base[STAGES_MAX], st_base[STAGES_MAX];
+    unsigned char* gr_codes = alloc_constant((size_t) gr_count);
+    unsigned short* st_codes = alloc_constant((size_t) st_count * sizeof *st_codes);
+    for (int k = 0; k < gr_count; k++) {
+        gr_codes[k] = (unsigned char) k;
+    }
+    for (int k = 0; k < st_count; k++) {
+        st_codes[k] = (unsigned short) k;
+    }
+    int n;
+    for (int i = 0; i < n_stages; i++) {
+        const AddedStage* a = &added_stages[i];
+        st_base[i] = a->base;
+        /* Its base's GrKind: a vanilla one's from the game's own map */
+        gr_base[i] = a->base < ST_ADDED_FIRST ? Stage_8022519C(a->base)
+                                              : GR_ADDED_FIRST + (a->base - ST_ADDED_FIRST);
+        gr_codes[GR_ADDED_FIRST + i] = (unsigned char) GR_CODE(gr_base[i]);
+        st_codes[ST_ADDED_FIRST + i] = (unsigned short) a->code;
+    }
+    const KindTable* (*const gr_tables[])(int*) = { Ground_KindTables, mpLib_KindTables,
+                                                    lbAudioAx_KindTables };
+    for (size_t g = 0; g < sizeof gr_tables / sizeof gr_tables[0]; g++) {
+        const KindTable* t = gr_tables[g](&n);
+        for (int i = 0; i < n; i++) {
+            grow_stage(&t[i], gr_count, GR_ADDED_FIRST, gr_base);
+        }
+    }
+    const KindTable* t = Stage_KindTables(&n);
+    for (int i = 0; i < n; i++) {
+        grow_stage(&t[i], st_count, ST_ADDED_FIRST, st_base);
+    }
+    grKind_codes = gr_codes;
+    grKind_count = gr_count;
+    stKind_codes = st_codes;
+
+    /* Each its own StageData, and its StKind playing on its GrKind */
+    for (int i = 0; i < n_stages; i++) {
+        AddedStage* a = &added_stages[i];
+        StageCode code = { a->mod, a->rec->id, NULL };
+        tgg_mods_each_record(TGG_KIND_CONTENT, find_stage_code, &code);
+        const void* data = code.data;
+        Ground_KindAdded(GR_ADDED_FIRST + i, data, a->file[0] != '\0' ? a->file : NULL);
+        Stage_KindAdded(ST_ADDED_FIRST + i, GR_ADDED_FIRST + i);
+        printf("registry: stage %s is %#x, behaving as melee/%s%s\n", a->id, ST_ADDED_FIRST + i,
+               vanilla_stages[a->code].id, data != NULL ? ", with its own code" : "");
+    }
+}
+
+/* The stage select's added stages, in number order */
+int host_stages_added(void)
+{
+    return stages_built ? n_stages : 0;
+}
+
+int host_stage_added_kind(int i)
+{
+    return ST_ADDED_FIRST + i;
+}
+
+int host_stage_added_code(int i)
+{
+    return i >= 0 && i < n_stages ? added_stages[i].code : -1;
+}
+
+int host_stage_added_random(int i)
+{
+    return i >= 0 && i < n_stages && added_stages[i].rec->random;
+}
+
+int host_stage_art(int what, int stkind)
+{
+    const int i = stage_index(stkind);
+    if (i < 0 || what < 0 || what >= TGG_STAGE_ART_COUNT || added_stages[i].art[what] == NULL) {
+        return 0;
+    }
+    return STAGE_ART_FIRST + i * TGG_STAGE_ART_COUNT + what;
+}
+
+static HSD_ImageDesc* stage_art_image(int id)
+{
+    const int i = (id - STAGE_ART_FIRST) / TGG_STAGE_ART_COUNT;
+    return i < n_stages ? added_stages[i].art[(id - STAGE_ART_FIRST) % TGG_STAGE_ART_COUNT] : NULL;
+}
+
+int host_stage_song(int stkind, int alt)
+{
+    const int i = stage_index(stkind);
+    if (i < 0) {
+        return -1;
+    }
+    /* Its own song for both tracks when it names one */
+    return added_stages[i].song[alt != 0] >= 0 ? added_stages[i].song[alt != 0] : added_stages[i].song[0];
+}
+
+const char* host_song_file(int song)
+{
+    const int i = song - LB_SONG_COUNT;
+    return i >= 0 && i < n_songs ? songs[i] : NULL;
 }
 
 /* ---- Content ids (tgg/content.h) -------------------------------------------- */
@@ -961,12 +1337,53 @@ int tgg_costume_pick(int player, const char* id)
     return -1;
 }
 
+int tgg_stage_count(void)
+{
+    return n_stages > 0 ? ST_ADDED_FIRST + n_stages : St_Kind_Last + 1;
+}
+
+const char* tgg_stage_id(int stkind)
+{
+    static char ids[St_Kind_Last + 1][40];
+    if (stkind >= 0 && stkind <= St_Kind_Last && vanilla_stages[stkind].id != NULL) {
+        if (ids[stkind][0] == '\0') {
+            snprintf(ids[stkind], sizeof ids[stkind], "melee/%s", vanilla_stages[stkind].id);
+        }
+        return ids[stkind];
+    }
+    const int i = stage_index(stkind);
+    return i >= 0 ? added_stages[i].id : NULL;
+}
+
+int tgg_stage_kind(const char* id)
+{
+    return id != NULL ? find_stage(id) : -1;
+}
+
+const char* tgg_stage_name(int stkind)
+{
+    if (stkind >= 0 && stkind <= St_Kind_Last) {
+        return vanilla_stages[stkind].name;
+    }
+    const int i = stage_index(stkind);
+    return i < 0 ? NULL : added_stages[i].rec->name[0] != '\0' ? added_stages[i].rec->name : added_stages[i].rec->id;
+}
+
 uint64_t tgg_content_hash(void)
 {
     uint64_t h = 0xcbf29ce484222325ull;
     for (int ck = 0; ck < tgg_fighter_count(); ck++) {
         const char* id = tgg_fighter_id(ck);
         for (const char* c = id != NULL ? id : ""; ; c++) {
+            h = (h ^ (unsigned char) *c) * 0x100000001b3ull;
+            if (*c == '\0') {
+                break;
+            }
+        }
+    }
+    /* Then the added stages: the vanilla ones are every game's */
+    for (int i = 0; i < n_stages; i++) {
+        for (const char* c = added_stages[i].id; ; c++) {
             h = (h ^ (unsigned char) *c) * 0x100000001b3ull;
             if (*c == '\0') {
                 break;

@@ -2473,11 +2473,12 @@ bool gm_80164330(s32 arg0)
                                                                       : false;
 }
 
+/// An added stage is unlocked when its base is (GR_CODE)
 static inline u8 getStageUnlockIndex(u8 grkind)
 {
     int i;
     for (i = 0; i < NUM_UNLOCKABLE_STAGES; i++) {
-        if ((s32) grkind == (s32) lbl_803B790C[i][1]) {
+        if ((s32) GR_CODE(grkind) == (s32) lbl_803B790C[i][1]) {
             return lbl_803B790C[i][0];
         }
     }
@@ -3926,6 +3927,9 @@ static inline int get_flag_unk(u16 temp_r30)
 {
     int temp_r3_2 = (u8) Stage_8022519C(temp_r30);
     int i;
+#ifdef TARGET_PC
+    temp_r3_2 = GR_CODE(temp_r3_2); /* an added stage is unlocked when its base is */
+#endif
     for (i = 0; i != ARRAY_SIZE(lbl_803B790C); i++) {
         if (temp_r3_2 == lbl_803B790C[i][1]) {
             return lbl_803B790C[i][0];
@@ -3957,9 +3961,11 @@ void gm_80167FC4(SSSData* arg0)
         arg0->unk_stage = 0;
         return;
     case 2:
-        for (i = 0; i < St_Kind_OldYoshi; i++) {
+        /* The stage select's stages in order (mnStageSel_8025BC08); on the
+         * port the added ones after them, as many as the s8 index holds */
+        for (i = 0; i < MN_SSS_STAGES; i++) {
             temp_r28 = arg0->vs.ordered_stage_index + i;
-            temp_r28 = (temp_r28 + 1) % St_Kind_OldYoshi;
+            temp_r28 = (temp_r28 + 1) % MN_SSS_STAGES;
             temp_r30 = mnStageSel_8025BC08(temp_r28);
             temp_r25 = gmMainLib_8015EDA4();
 

@@ -139,6 +139,22 @@ typedef struct tgg_mods_costume {
 } tgg_mods_costume;
 /* The costumes the mod's manifest adds, in its order */
 int tgg_mods_costumes(int mod, const tgg_mods_costume** costumes);
+/* A stage in a mod's manifest "content": a copy of its base's with its own
+ * file, art and music; a TGG_STAGE record of the same id gives it code */
+enum { TGG_STAGE_ART_ICON, TGG_STAGE_ART_NAME, TGG_STAGE_ART_COUNT };
+typedef struct tgg_mods_stage {
+    char id[65];    /* the mod's own id for it */
+    char name[64];
+    char base[132]; /* "melee/final-destination", or "<mod id>/<stage id>" */
+    char file[96];  /* in the mod's assets/, or "" for the base's */
+    /* PNG files in the mod's assets/, by TGG_STAGE_ART_*; "" keeps the base's */
+    char art[TGG_STAGE_ART_COUNT][96];
+    /* Its music and the alternate track: "melee/<song>" or a file in assets/; "" keeps the base's */
+    char music[2][96];
+    int random;     /* in the random pool */
+} tgg_mods_stage;
+/* The stages the mod's manifest adds, in its order */
+int tgg_mods_stages(int mod, const tgg_mods_stage** stages);
 /* Whether the mod declares a dependency on the mod `id` */
 int tgg_mods_depends_on(int mod, const char* id);
 
