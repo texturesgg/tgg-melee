@@ -71,6 +71,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
 #include "tgg/emit.h"
+#include "tgg/fighter.h"
 #include "tgg/rollback.h"
 
 /* mods/src/events.c */
@@ -777,26 +778,30 @@ static void text_printf(Text* t, const char* fmt, ...)
     t->len += (size_t) n;
 }
 
-static void report_fighter(Text* out, int port, int follower, const Fighter* fp, const Post* p,
-                           const int diff[F_COUNT])
+/* A fighter's state as the replay records it, from the curated reads
+ * (tgg/fighter.h): what the checker compares is what mods read */
+static void read_fighter(tgg_fighter fighter, float got[F_COUNT])
 {
-    const float got[F_COUNT] = {
-        fp->motion_id,
-        fp->cur_pos.x,
-        fp->cur_pos.y,
-        fp->facing_dir,
-        fp->dmg.x1830_percent,
-        fp->shield_health,
-        Player_GetStocks(port),
-        fp->cur_anim_frame,
-        fp->ground_or_air == GA_Air,
-        fp->self_vel.x,
-        fp->self_vel.y,
-        fp->x8c_kb_vel.x,
-        fp->x8c_kb_vel.y,
-        fp->gr_vel,
-        fp->dmg.x195c_hitlag_frames,
-    };
+    got[F_ACTION] = (float) tgg_fighter_action(fighter);
+    got[F_X] = tgg_fighter_x(fighter);
+    got[F_Y] = tgg_fighter_y(fighter);
+    got[F_FACING] = tgg_fighter_facing(fighter);
+    got[F_PERCENT] = tgg_fighter_percent(fighter);
+    got[F_SHIELD] = tgg_fighter_shield(fighter);
+    got[F_STOCKS] = (float) tgg_fighter_stocks(fighter);
+    got[F_ANIM] = tgg_fighter_action_frame(fighter);
+    got[F_AIRBORNE] = !tgg_fighter_grounded(fighter);
+    got[F_AIR_VX] = tgg_fighter_speed_x(fighter);
+    got[F_VY] = tgg_fighter_speed_y(fighter);
+    got[F_KB_VX] = tgg_fighter_knockback_x(fighter);
+    got[F_KB_VY] = tgg_fighter_knockback_y(fighter);
+    got[F_GROUND_VX] = tgg_fighter_ground_speed(fighter);
+    got[F_HITLAG] = tgg_fighter_hitlag(fighter);
+}
+
+static void report_fighter(Text* out, int port, int follower, const float got[F_COUNT],
+                           const Post* p, const int diff[F_COUNT])
+{
     const float want[F_COUNT] = {
         p->action,   p->x,      p->y,     p->facing, p->percent,   p->shield,
         p->stocks,   p->anim,   p->airborne, p->air_vx, p->vy, p->kb_vx,
@@ -1088,27 +1093,29 @@ void host_replay_frame_end(void)
             continue;
         }
         seen[port][follower] = 1;
+        float got[F_COUNT];
+        read_fighter(tgg_fighter_of(g), got);
         int diff[F_COUNT] = { 0 };
-        diff[F_ACTION] = fp->motion_id != p->action;
-        diff[F_X] = !same(fp->cur_pos.x, p->x);
-        diff[F_Y] = !same(fp->cur_pos.y, p->y);
-        diff[F_FACING] = !same(fp->facing_dir, p->facing);
-        diff[F_PERCENT] = !same(fp->dmg.x1830_percent, p->percent);
-        diff[F_SHIELD] = !same(fp->shield_health, p->shield);
-        diff[F_STOCKS] = Player_GetStocks(port) != p->stocks;
-        diff[F_ANIM] = !same(fp->cur_anim_frame, p->anim);
+        diff[F_ACTION] = (int) got[F_ACTION] != p->action;
+        diff[F_X] = !same(got[F_X], p->x);
+        diff[F_Y] = !same(got[F_Y], p->y);
+        diff[F_FACING] = !same(got[F_FACING], p->facing);
+        diff[F_PERCENT] = !same(got[F_PERCENT], p->percent);
+        diff[F_SHIELD] = !same(got[F_SHIELD], p->shield);
+        diff[F_STOCKS] = (int) got[F_STOCKS] != p->stocks;
+        diff[F_ANIM] = !same(got[F_ANIM], p->anim);
         if (p->has_flags) {
-            diff[F_AIRBORNE] = (fp->ground_or_air == GA_Air) != (p->airborne != 0);
+            diff[F_AIRBORNE] = (got[F_AIRBORNE] != 0) != (p->airborne != 0);
         }
         if (p->has_speeds) {
-            diff[F_AIR_VX] = !same(fp->self_vel.x, p->air_vx);
-            diff[F_VY] = !same(fp->self_vel.y, p->vy);
-            diff[F_KB_VX] = !same(fp->x8c_kb_vel.x, p->kb_vx);
-            diff[F_KB_VY] = !same(fp->x8c_kb_vel.y, p->kb_vy);
-            diff[F_GROUND_VX] = !same(fp->gr_vel, p->ground_vx);
+            diff[F_AIR_VX] = !same(got[F_AIR_VX], p->air_vx);
+            diff[F_VY] = !same(got[F_VY], p->vy);
+            diff[F_KB_VX] = !same(got[F_KB_VX], p->kb_vx);
+            diff[F_KB_VY] = !same(got[F_KB_VY], p->kb_vy);
+            diff[F_GROUND_VX] = !same(got[F_GROUND_VX], p->ground_vx);
         }
         if (p->has_hitlag) {
-            diff[F_HITLAG] = !same(fp->dmg.x195c_hitlag_frames, p->hitlag);
+            diff[F_HITLAG] = !same(got[F_HITLAG], p->hitlag);
         }
         int any = 0;
         for (int i = 0; i < F_COUNT; i++) {
@@ -1120,7 +1127,7 @@ void host_replay_frame_end(void)
                 text_printf(&out, "replay: frame %d differs (game frame count %u):\n", rs.frame,
                             gm_GetFrameCount());
             }
-            report_fighter(&out, port, follower, fp, p, diff);
+            report_fighter(&out, port, follower, got, p, diff);
             report_scene(&out);
             const Pre* in = &f->pre[port][follower];
             text_printf(&out,
