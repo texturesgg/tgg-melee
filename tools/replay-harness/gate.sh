@@ -17,6 +17,8 @@ fail() { status=1; }
 # The console build stays matching
 (cd "$TREE/game" && nix develop --command bash -c "ninja -j $J 2>&1") > "$OUT/console.log" 2>&1
 console=$(grep -E 'Code:|Data:' "$OUT/console.log" | tr -s ' ' | tr '\n' ' ')
+# A build that stops (main.dol not matching, a compile error) never prints the numbers: say why
+[ -n "$console" ] || console=" FAILED: $(grep -aE 'main.dol: FAILED|error' "$OUT/console.log" | grep -v sjiswrap | head -3 | tr '\n' ' ')"
 echo "console:$console"
 grep -q 'Data: \([0-9]*\) / \1 bytes' <<< "$console" && grep -q 'Code: \([0-9]*\) / \1 bytes' <<< "$console" || fail
 
