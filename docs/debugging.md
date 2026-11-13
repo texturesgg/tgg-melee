@@ -177,7 +177,7 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
 | `TGG_HEADLESS=1` | no window, no display server and no GPU (below) |
-| `TGG_UNPACED=1` | runs frames as fast as they go instead of at 60 a second |
+| `TGG_UNPACED=1` | runs frames as fast as they go instead of at 60 a second; outside a replay check, add `TGG_SYNC_DISC=1`, or the game's own clock still waits on real time |
 | `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: opens a window and draws nothing in it) |
 | `SDL_AUDIODRIVER=dummy` | no sound |
 

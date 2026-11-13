@@ -7,15 +7,23 @@ with a built port and rule mods built against its SDK (`MODS`).
 
 | Script | Does |
 |---|---|
-| `gate.sh [-j N] OUT` | the check for a change: the console build, ctest, the golden set, one synctest and one rollback test with null clones (about 6 minutes at `-j 10`) |
+| `gate.sh [-j N] OUT` | the check for a change, as one pool of jobs: the console build, ctest, the menu crawl with `tgg.unlocks`, the golden set, one synctest and one rollback test with null clones (about 2 minutes at the default `-j 16` on a quiet machine) |
 | `golden.sh [-j N] OUT` | the golden set (`golden.txt`) less the replays in `golden-skip.txt` (each with its reason), vanilla and with every player a null clone, each replay's result against `golden-baseline.txt` |
 | `sweep.sh [-j N] [-o OUT] <file.slp>...` | any replays, one result line each; the full corpus is both corpus sets |
+| `lib.sh` | what the scripts above share: the kept pack, the rule mods' check, the job pool |
 | `rules.py <file.slp>` | the rule mods (folders under `MODS`) a replay's console ran |
 | `coverage.py [--until RESULTS]... <file.slp>...` | what each replay exercises, read from the replay |
 | `golden-pick.py` | chooses the golden set from `coverage.py`'s output |
 | `golden-history.py` | the replays that caught each past regression, from agent transcripts, into `golden-history.txt` |
 | `menu-crawl.sh` | drives the menus and captures each screen |
 | `sweep-macos.sh` | `sweep.sh` for the macOS builder |
+
+Every run is headless, at nice 0 (`NICE` to change it), and the longest runs start first. The
+pack of converted archives and the disc check are kept per port binary in
+`~/.cache/tgg-melee-harness` (`TGG_HARNESS_CACHE`): the port remakes the pack only when its
+converter or types change (`--ensure-pack`), and a cache whose binary is gone is deleted. When the
+rule mods in `MODS` aren't built for the port, a run stops with exit 3 and prints the command that
+rebuilds them.
 
 `null-clones/` holds `test.null-clones`, a manifest-only mod with a clone of every vanilla
 fighter, for `TGG_CLONE_SWAP`.
