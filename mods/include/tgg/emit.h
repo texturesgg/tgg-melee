@@ -49,6 +49,17 @@ void tgg_emit_fighter_turn(Fighter_GObj* gobj, tgg_turn* turn);
 void tgg_emit_fighter_check(Fighter_GObj* gobj, tgg_check* check);
 void tgg_emit_fighter_damage(Fighter_GObj* gobj, tgg_damage* dmg);
 void tgg_emit_fighter_damaged(Fighter_GObj* gobj, const tgg_damage* dmg);
+void tgg_emit_fighter_land(Fighter_GObj* gobj);
+
+/* The damage a hit from `source` deals: its fighter and what it is */
+tgg_damage tgg_damage_from(HSD_GObj* source, float amount);
+
+/* A player's starting point, `pos` as the game's Vec3 (x, y, z): moved, and
+ * the player turned, as subscribers say (host/bridge.c) */
+void tgg_emit_player_spawn(int port, float* pos, int teams);
+
+/* Whether the results screen is skipped */
+int tgg_emit_results_enter(void);
 
 /* The fighter `gobj` is, TGG_NO_FIGHTER for NULL or any other object
  * (host/bridge.c, and tgg/game/bridge.h for mods) */
@@ -67,6 +78,8 @@ tgg_fighter tgg_fighter_of(HSD_GObj* gobj);
 #define tgg_emit_costume_file tgg_run_costume_file
 #define tgg_emit_stage_offered tgg_run_stage_offered
 #define tgg_emit_pad_read tgg_run_pad_read
+#define tgg_emit_save_loaded tgg_run_save_loaded
+#define tgg_emit_rules_defaults tgg_run_rules_defaults
 
 #ifdef __cplusplus
 }

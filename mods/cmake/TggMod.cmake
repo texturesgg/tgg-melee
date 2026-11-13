@@ -21,6 +21,8 @@
 #   include a game header (melee/, sysdolphin/, dolphin/) or tgg/game/, and
 #   for the stable tier otherwise, with no game on its include path: the
 #   build says which and why, and writes it to tier.txt beside the library.
+#   Beside it, sim-writes.txt records what the mod changes in the simulation:
+#   the calls and events of the SDK's sim-writes.txt it uses (TggImports.cmake).
 #   A manifest with "tier": "stable" makes a game include an error instead.
 #   After each build it checks the library
 #   (TggCheck.cmake): a mod using something the game doesn't have, or needing
@@ -226,6 +228,21 @@ function(tgg_add_mod name)
         endforeach()
     endforeach()
     list(REMOVE_DUPLICATES tier_reasons)
+    # The events it subscribes to, for its record of sim writes (TggImports.cmake)
+    set(subscribed)
+    foreach(file IN LISTS scanned)
+        get_filename_component(file "${file}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+        file(STRINGS "${file}" ons REGEX "TGG_ON[ \t]*\\([ \t]*[a-z_]+")
+        foreach(line IN LISTS ons)
+            string(REGEX MATCHALL "TGG_ON[ \t]*\\([ \t]*[a-z_]+" found "${line}")
+            foreach(on IN LISTS found)
+                string(REGEX REPLACE ".*\\([ \t]*" "" on "${on}")
+                list(APPEND subscribed "${on}")
+            endforeach()
+        endforeach()
+    endforeach()
+    list(REMOVE_DUPLICATES subscribed)
+    list(JOIN subscribed "|" subscribed)
     if(pinned STREQUAL "stable" AND tier_reasons)
         list(JOIN tier_reasons "\n  " shown)
         message(FATAL_ERROR "${id}: its manifest says \"tier\": \"stable\", and it includes the "
@@ -268,6 +285,11 @@ function(tgg_add_mod name)
     set(target tgg-mod-${name})
     set(objects ${target}-objects)
     set(imports "${CMAKE_CURRENT_BINARY_DIR}/${target}-imports.c")
+    # What changes the simulation: beside this file in the SDK, mods/api/ in the port
+    set(sim_list "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/sim-writes.txt")
+    if(NOT EXISTS "${sim_list}")
+        set(sim_list "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../api/sim-writes.txt")
+    endif()
     add_library(${objects} OBJECT ${arg_SOURCES})
     # The same pass warns where a mod takes a game function's address
     # (tools/tgg_fnaddr.c), since comparing it with the game's pointer fails.
@@ -282,10 +304,13 @@ function(tgg_add_mod name)
     list(JOIN kind_sources "|" kind_sources)
     add_custom_command(OUTPUT "${imports}"
         COMMAND ${CMAKE_COMMAND} -D "nm=${CMAKE_NM}" -D "objects=$<JOIN:$<TARGET_OBJECTS:${objects}>,|>"
-            -D "out=${imports}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
+            -D "out=${imports}" -D "sim_list=${sim_list}" -D "subscribed=${subscribed}"
+            -D "sim_out=${CMAKE_CURRENT_BINARY_DIR}/${name}-sim-writes.txt"
+            -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
         COMMAND "${fnaddr}" $<TARGET_OBJECTS:${objects}>
         COMMAND ${CMAKE_COMMAND} -D "sources=${kind_sources}" -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggKindCheck.cmake"
         DEPENDS $<TARGET_OBJECTS:${objects}> "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/TggImports.cmake"
+            "${sim_list}"
             tgg-fnaddr "${fnaddr}"
         COMMAND_EXPAND_LISTS
         VERBATIM)
@@ -364,6 +389,8 @@ function(tgg_add_mod name)
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${manifest}" "${out}/manifest.json"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_BINARY_DIR}/${name}-tier.txt"
             "${out}/tier.txt"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_BINARY_DIR}/${name}-sim-writes.txt" "${out}/sim-writes.txt"
         VERBATIM)
     foreach(folder files assets include)
         if(IS_DIRECTORY "${source}/${folder}")

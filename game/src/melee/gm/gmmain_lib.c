@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <tgg/emit.h>
 #endif
 
 #include "forward.h"
@@ -1304,6 +1305,11 @@ void gmMainLib_8015F600(int arg0, int arg1)
             data->rumble_enabled = true;
         }
     }
+#ifdef TARGET_PC
+    if (arg0 == 1) {
+        tgg_emit_save_loaded();
+    }
+#endif
 }
 
 static inline void setupAudioVideo(void)
@@ -1343,6 +1349,9 @@ void gmMainLib_8015FA34(s32 arg0)
         gm_801741FC();
     }
     setupAudioVideo();
+#ifdef TARGET_PC
+    tgg_emit_save_loaded();
+#endif
 }
 
 void gmMainLib_8015FB68(void)
@@ -1368,6 +1377,9 @@ void gmMainLib_8015FBA4(void)
 
     gmMainLib_8045A6C0.x1850 = gmMainLib_DefaultGameRules;
     resetSaveData();
+#ifdef TARGET_PC
+    tgg_emit_rules_defaults();
+#endif
 }
 
 int gmMainLib_8015FC74(void)

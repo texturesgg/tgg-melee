@@ -96,6 +96,7 @@
 #include <sysdolphin/baselib/random.h>
 
 #ifdef TARGET_PC
+#include <tgg/check.h>
 #include <tgg/emit.h>
 #endif
 
@@ -1627,7 +1628,12 @@ void Fighter_procAnim(Fighter_GObj* gobj)
 
         if (!fp->is_sub_fighter && Camera_80031144() == 1.0f) {
             if (fp->dmg.x1830_percent < p_ftCommonData->x7B0) {
+#ifdef TARGET_PC
+                if (TGG_CHECK(fp->gobj, TGG_CHECK_OFFSCREEN_DAMAGE,
+                              ifMagnify_802FC998(fp->player_idx)) &&
+#else
                 if (ifMagnify_802FC998(fp->player_idx) &&
+#endif
                     (Player_GetMoreFlagsBit3(fp->player_idx) != 0))
                 {
                     fp->dmg.x1910++;
@@ -2709,7 +2715,7 @@ void Fighter_TakeDamage_8006CC7C(Fighter* fp, float damage_amount)
 {
     if (!fp->x2226_b4 || fp->x2226_b3) {
 #ifdef TARGET_PC
-        tgg_damage dmg = { damage_amount, tgg_fighter_of(pc_damage_source) };
+        tgg_damage dmg = tgg_damage_from(pc_damage_source, damage_amount);
         tgg_emit_fighter_damage(fp->gobj, &dmg);
         damage_amount = dmg.amount;
 #endif

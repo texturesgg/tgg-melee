@@ -13,6 +13,11 @@
 # with those prefixes in its objects (tgg_gf_<name> too, the slot TGG_GAME_FN
 # reads without taking the jump's address). The file defines each, with a record the
 # loader reads.
+#
+# With -D sim_list=<sim-writes.txt> -D "subscribed=<event|...>" -D sim_out=<file>, it
+# also writes the mod's record of what it changes in the simulation: each "call" in
+# the list the objects call, and each "event" in it the mod subscribes to, one per
+# line as the list has them. The package carries it (package-format.md).
 foreach(var nm objects out)
     if(NOT DEFINED ${var})
         message(FATAL_ERROR "TggImports.cmake: -D ${var}=... is required")
@@ -57,4 +62,24 @@ if(EXISTS "${out}")
 endif()
 if(NOT "${old}" STREQUAL "${text}")
     file(WRITE "${out}" "${text}")
+endif()
+
+if(DEFINED sim_out)
+    string(REPLACE "|" ";" subscribed "${subscribed}")
+    set(sim "")
+    file(STRINGS "${sim_list}" sim_lines)
+    foreach(line IN LISTS sim_lines)
+        if(line MATCHES "^call (.+)$" AND CMAKE_MATCH_1 IN_LIST functions)
+            string(APPEND sim "${line}\n")
+        elseif(line MATCHES "^event (.+)$" AND CMAKE_MATCH_1 IN_LIST subscribed)
+            string(APPEND sim "${line}\n")
+        endif()
+    endforeach()
+    set(old "")
+    if(EXISTS "${sim_out}")
+        file(READ "${sim_out}" old)
+    endif()
+    if(NOT old STREQUAL sim OR NOT EXISTS "${sim_out}")
+        file(WRITE "${sim_out}" "${sim}")
+    endif()
 endif()

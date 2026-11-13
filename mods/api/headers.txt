@@ -1,0 +1,7 @@
+tgg/action.h
+tgg/mode.h
+tgg/gen/fighter.h
+tgg/player.h
+tgg/stage.h
+tgg/save.h
+tgg/gen/reads.h

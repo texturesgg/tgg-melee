@@ -606,6 +606,11 @@ int host_costume_slot(int player, int kind, int costume);
 int host_costume_extra(int kind);
 int host_costume_like(int kind, int slot);
 const char* host_costume_added_file(int kind, int slot);
+/* The character (CharacterKind) a fighter (FighterKind) is on the select */
+int host_registry_character_of(int kind);
+/* Nonzero while the player_spawn event runs: the stage is loaded, the match
+ * not started (host/bridge.c) */
+extern int host_spawning_players;
 /* Art (CH_ART): an added costume's, else its character's; and a player's,
  * from their pick */
 int host_costume_art(int what, int ckind, int index);

@@ -6,6 +6,7 @@
 # The SDK is a folder that can move anywhere, its paths relative to it:
 #   tgg-game-sdk.json     what a mod is compiled with (docs/package-format.md)
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
+#   sim-writes.txt        what changes the simulation (mods/api/gen.py), for a mod's build
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
 #   TggKindCheck.cmake    the warning where a mod compares a fighter's own kind
 #   tools/tgg_fnaddr.c    the check for game function addresses, built for the host
@@ -171,15 +172,19 @@ string(APPEND layout "defs ${defs}\nopts ${options}\n"
 # mods still fit (TGG_API_RELOCK=1 for one build).
 file(GLOB api_headers "${mods_include}/tgg/*.h")
 file(GLOB api_game_headers "${mods_include}/tgg/game/*.h")
+file(GLOB api_gen_headers "${mods_include}/tgg/gen/*.h")
 list(SORT api_headers)
 list(SORT api_game_headers)
-list(APPEND api_headers ${api_game_headers})
+list(SORT api_gen_headers)
+list(APPEND api_headers ${api_game_headers} ${api_gen_headers})
 set(api_files ${api_headers} "${mod_cmake}" "${check_cmake}" "${imports_cmake}" "${kindcheck_cmake}" "${fnaddr_source}")
 set(api_labels)
 foreach(file IN LISTS api_files)
     get_filename_component(api_name "${file}" NAME)
     if(file IN_LIST api_game_headers)
         set(api_name "tgg/game/${api_name}")
+    elseif(file IN_LIST api_gen_headers)
+        set(api_name "tgg/gen/${api_name}")
     elseif(file IN_LIST api_headers)
         set(api_name "tgg/${api_name}")
     endif()
@@ -252,6 +257,12 @@ endif()
 foreach(header IN LISTS headers)
     copy_with_docs("${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}")
 endforeach()
+# The curated layer's headers, as mods/api/gen.py wrote them
+file(MAKE_DIRECTORY "${sdk}/include/tgg/gen")
+file(STRINGS "${mods_root}/api/headers.txt" curated_headers)
+foreach(header IN LISTS curated_headers)
+    copy_with_docs("${mods_include}/${header}" "${sdk}/include/${header}")
+endforeach()
 write_if_changed("${sdk}/include/tgg/docs.h"
 "/* Written by the ${name} build: where the mod docs for this release are. */
 #ifndef TGG_DOCS_H
@@ -263,6 +274,7 @@ write_if_changed("${sdk}/include/tgg/docs.h"
 copy_with_docs("${mod_cmake}" "${sdk}/TggMod.cmake")
 copy_with_docs("${check_cmake}" "${sdk}/TggCheck.cmake")
 file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
+file(COPY_FILE "${mods_root}/api/sim-writes.txt" "${sdk}/sim-writes.txt" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${kindcheck_cmake}" "${sdk}/TggKindCheck.cmake" ONLY_IF_DIFFERENT)
 file(MAKE_DIRECTORY "${sdk}/tools")
 copy_with_docs("${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c")

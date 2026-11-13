@@ -659,8 +659,7 @@ static int costume_count(int kind)
     return ftData_CostumeCount(kind < Ft_Kind_Max ? kind : added[kind - Ft_Kind_Max - 1].code);
 }
 
-/* The character a fighter is on the select */
-static int character_of_kind(int kind)
+int host_registry_character_of(int kind)
 {
     if (kind > Ft_Kind_Max) {
         return kind;
@@ -691,7 +690,7 @@ static int costume_add(int mod, const char* id, const char* fighter, const char*
         }
     }
     c.kind = kind;
-    c.ckind = character_of_kind(kind);
+    c.ckind = host_registry_character_of(kind);
     c.like = like;
     for (int i = 0; i < n_costumes; i++) {
         c.index += costumes[i].ckind == c.ckind;

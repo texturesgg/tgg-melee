@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The game's input checks that mods may overrule (the fighter_check event), for
+ * The game's checks that mods may overrule (the fighter_check event), for
  * the port's own code: TGG_CHECK(gobj, kind, vanilla) is the game's own
  * decision, which subscribers may change.
  */

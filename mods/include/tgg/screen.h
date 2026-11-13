@@ -115,9 +115,10 @@ typedef struct tgg_choose_how {
     /** The rules, and the picks the character select starts from; NULL for
      * VS mode's own (the saved rules and the last picks). */
     const tgg_match* start;
-    /** A stage number (tgg_stage_kind) every match plays on, with no stage select; -1
-     * for the players to pick one on the stage select. */
-    int stage;
+    /** The stage every match plays on, as a content id
+     * ("melee/final-destination"), with no stage select; NULL for the players
+     * to pick one on the stage select. */
+    const char* stage;
 } tgg_choose_how;
 
 /**

@@ -6,10 +6,13 @@
  * a match, which take the game's types from the game and its subscribers'
  * types to the core (tgg/emit.h).
  */
+#include <melee/ft/fighter.h>
 #include <melee/ft/forward.h>
 #include <melee/ft/inlines.h>
 #include <melee/ft/types.h>
 #include <melee/gm/gm_1601.h>
+#include <melee/gr/forward.h>
+#include <melee/it/forward.h>
 #include <melee/gm/types.h>
 #include <melee/mn/types.h>
 #include <melee/pl/forward.h>
@@ -119,6 +122,62 @@ void tgg_emit_fighter_damage(Fighter_GObj* gobj, tgg_damage* dmg)
 void tgg_emit_fighter_damaged(Fighter_GObj* gobj, const tgg_damage* dmg)
 {
     tgg_run_fighter_damaged(tgg_fighter_of(gobj), dmg);
+}
+
+int host_spawning_players;
+
+tgg_damage tgg_damage_from(HSD_GObj* source, float amount)
+{
+    tgg_damage dmg = { amount, tgg_fighter_of(source), TGG_SOURCE_NONE };
+    if (source != NULL) {
+        switch (source->classifier) {
+        case HSD_GOBJ_CLASS_FIGHTER:
+            dmg.source_kind = TGG_SOURCE_FIGHTER;
+            break;
+        case HSD_GOBJ_CLASS_ITEM:
+            dmg.source_kind = TGG_SOURCE_ITEM;
+            break;
+        case HSD_GOBJ_CLASS_STAGE:
+            dmg.source_kind = TGG_SOURCE_STAGE;
+            break;
+        }
+    }
+    return dmg;
+}
+
+void tgg_emit_fighter_land(Fighter_GObj* gobj)
+{
+    const Fighter* fp = GET_FIGHTER(gobj);
+    const tgg_landing land = {
+        .action = fp->motion_id,
+        .lag_applies = fp->cmd_vars[0] != 0,
+        .press_age = fp->x67F,
+        .window = (int) p_ftCommonData->xE4,
+    };
+    tgg_run_fighter_land(tgg_fighter_of(gobj), &land);
+}
+
+void tgg_emit_player_spawn(int port, float* pos, int teams)
+{
+    tgg_spawn spawn = { port, pos[0], pos[1], Player_GetFacingDirection(port), teams };
+    host_spawning_players = 1;
+    tgg_run_player_spawn(&spawn);
+    host_spawning_players = 0;
+    if (spawn.x != pos[0] || spawn.y != pos[1]) {
+        pos[0] = spawn.x;
+        pos[1] = spawn.y;
+        pos[2] = 0;
+    }
+    if (spawn.facing != Player_GetFacingDirection(port)) {
+        Player_SetFacingDirection(port, spawn.facing < 0 ? -1.0f : 1.0f);
+    }
+}
+
+int tgg_emit_results_enter(void)
+{
+    tgg_results results = { 0 };
+    tgg_run_results_enter(&results);
+    return results.skip != 0;
 }
 
 /* ---- Matches ------------------------------------------------------------- */

@@ -45,6 +45,7 @@
 #include "tgg_mods.h"
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
+#include "tgg/content.h"
 #include "tgg/draw.h"
 #include "tgg/events.h"
 #include "tgg/input.h"
@@ -211,7 +212,7 @@ int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* ma
     if (how->start != NULL) {
         tgg_match_to_game(how->start, &ch.vs.start);
     }
-    ch.stage = how->stage;
+    ch.stage = how->stage != NULL ? tgg_stage_kind(how->stage) : -1;
     ch.done = done;
     ch.have = 0;
     ch.asked = 1;

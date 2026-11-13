@@ -1926,6 +1926,9 @@ void fn_8016E2BC(void)
                 Player_SetFacingDirection(0, direction(sp24.x));
             }
         }
+#ifdef TARGET_PC
+        tgg_emit_player_spawn(0, &sp24.x, controller.start.is_teams == true);
+#endif
         Player_80032768(0, &sp24);
         single_is_teams = controller.start.is_teams == true;
         Player_SetUnk45(0, fn_80160840(gm_80160854(
@@ -1955,6 +1958,10 @@ void fn_8016E2BC(void)
                         Player_SetFacingDirection(i, var_f1_2);
                     }
                 }
+#ifdef TARGET_PC
+                tgg_emit_player_spawn(i, &sp18.x,
+                                      controller.start.is_teams == true);
+#endif
                 Player_80032768(i, &sp18);
                 is_teams = controller.start.is_teams == true;
                 Player_SetUnk45(

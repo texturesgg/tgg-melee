@@ -1,0 +1,2298 @@
+{
+ "headers": {
+  "action": {
+   "file": "tgg/action.h",
+   "doc": "A fighter's action state, as `tgg_fighter_action` gives it. The common states, which every fighter shares, have names here. A fighter's own states (its specials) are numbered from `TGG_ACTION_FIGHTER_FIRST` up, in that fighter's order."
+  },
+  "mode": {
+   "file": "tgg/mode.h",
+   "doc": "The game mode the game is in: VS, Training, a 1P mode, the menus. `tgg_boot_mode` takes the same numbers."
+  },
+  "fighter": {
+   "file": "tgg/gen/fighter.h",
+   "public": "tgg/fighter.h",
+   "doc": "What a fighter is doing, by handle ([tiers](tiers.md#fighters)). A handle whose fighter is gone reads as 0 (NULL for a string)."
+  },
+  "player": {
+   "file": "tgg/player.h",
+   "includes": [
+    "tgg/match.h"
+   ],
+   "doc": "The players of the match being played, by player slot (0 is port 1): who's in it and their HUD. The setup they came from is a `tgg_match`."
+  },
+  "stage": {
+   "file": "tgg/stage.h",
+   "doc": "The stage of the match being played: which one, as a content id, and its own starting points."
+  },
+  "save": {
+   "file": "tgg/save.h",
+   "doc": "The save's settings and unlocks: the VS rules the rules screen starts from, the item switch, the Random Stage Switch list, and unlocking everything. These change what the menus offer, not a match being played. The save comes from the memory card at boot: change it from `save_loaded` ([events](events.md#save_loaded)), and set other default rules from `rules_defaults`."
+  }
+ },
+ "constants": [
+  {
+   "header": "action",
+   "prefix": "TGG_ACTION_",
+   "doc": "The common action states.",
+   "values": [
+    [
+     "DEAD_DOWN",
+     0
+    ],
+    [
+     "DEAD_LEFT",
+     1
+    ],
+    [
+     "DEAD_RIGHT",
+     2
+    ],
+    [
+     "DEAD_UP",
+     3
+    ],
+    [
+     "DEAD_UP_STAR",
+     4
+    ],
+    [
+     "DEAD_UP_STAR_ICE",
+     5
+    ],
+    [
+     "DEAD_UP_FALL",
+     6
+    ],
+    [
+     "DEAD_UP_FALL_HIT_CAMERA",
+     7
+    ],
+    [
+     "DEAD_UP_FALL_HIT_CAMERA_FLAT",
+     8
+    ],
+    [
+     "DEAD_UP_FALL_ICE",
+     9
+    ],
+    [
+     "DEAD_UP_FALL_HIT_CAMERA_ICE",
+     10
+    ],
+    [
+     "SLEEP",
+     11
+    ],
+    [
+     "REBIRTH",
+     12
+    ],
+    [
+     "REBIRTH_WAIT",
+     13
+    ],
+    [
+     "WAIT",
+     14
+    ],
+    [
+     "WALK_SLOW",
+     15
+    ],
+    [
+     "WALK_MIDDLE",
+     16
+    ],
+    [
+     "WALK_FAST",
+     17
+    ],
+    [
+     "TURN",
+     18
+    ],
+    [
+     "TURN_RUN",
+     19
+    ],
+    [
+     "DASH",
+     20
+    ],
+    [
+     "RUN",
+     21
+    ],
+    [
+     "RUN_DIRECT",
+     22
+    ],
+    [
+     "RUN_BRAKE",
+     23
+    ],
+    [
+     "KNEE_BEND",
+     24
+    ],
+    [
+     "JUMP_F",
+     25
+    ],
+    [
+     "JUMP_B",
+     26
+    ],
+    [
+     "JUMP_AERIAL_F",
+     27
+    ],
+    [
+     "JUMP_AERIAL_B",
+     28
+    ],
+    [
+     "FALL",
+     29
+    ],
+    [
+     "FALL_F",
+     30
+    ],
+    [
+     "FALL_B",
+     31
+    ],
+    [
+     "FALL_AERIAL",
+     32
+    ],
+    [
+     "FALL_AERIAL_F",
+     33
+    ],
+    [
+     "FALL_AERIAL_B",
+     34
+    ],
+    [
+     "FALL_SPECIAL",
+     35
+    ],
+    [
+     "FALL_SPECIAL_F",
+     36
+    ],
+    [
+     "FALL_SPECIAL_B",
+     37
+    ],
+    [
+     "DAMAGE_FALL",
+     38
+    ],
+    [
+     "SQUAT",
+     39
+    ],
+    [
+     "SQUAT_WAIT",
+     40
+    ],
+    [
+     "SQUAT_RV",
+     41
+    ],
+    [
+     "LANDING",
+     42
+    ],
+    [
+     "LANDING_FALL_SPECIAL",
+     43
+    ],
+    [
+     "ATTACK11",
+     44
+    ],
+    [
+     "ATTACK12",
+     45
+    ],
+    [
+     "ATTACK13",
+     46
+    ],
+    [
+     "ATTACK100_START",
+     47
+    ],
+    [
+     "ATTACK100_LOOP",
+     48
+    ],
+    [
+     "ATTACK100_END",
+     49
+    ],
+    [
+     "ATTACK_DASH",
+     50
+    ],
+    [
+     "ATTACK_S3_HI",
+     51
+    ],
+    [
+     "ATTACK_S3_HI_S",
+     52
+    ],
+    [
+     "ATTACK_S3_S",
+     53
+    ],
+    [
+     "ATTACK_S3_LW_S",
+     54
+    ],
+    [
+     "ATTACK_S3_LW",
+     55
+    ],
+    [
+     "ATTACK_HI3",
+     56
+    ],
+    [
+     "ATTACK_LW3",
+     57
+    ],
+    [
+     "ATTACK_S4_HI",
+     58
+    ],
+    [
+     "ATTACK_S4_HI_S",
+     59
+    ],
+    [
+     "ATTACK_S4_S",
+     60
+    ],
+    [
+     "ATTACK_S4_LW_S",
+     61
+    ],
+    [
+     "ATTACK_S4_LW",
+     62
+    ],
+    [
+     "ATTACK_HI4",
+     63
+    ],
+    [
+     "ATTACK_LW4",
+     64
+    ],
+    [
+     "ATTACK_AIR_N",
+     65
+    ],
+    [
+     "ATTACK_AIR_F",
+     66
+    ],
+    [
+     "ATTACK_AIR_B",
+     67
+    ],
+    [
+     "ATTACK_AIR_HI",
+     68
+    ],
+    [
+     "ATTACK_AIR_LW",
+     69
+    ],
+    [
+     "LANDING_AIR_N",
+     70
+    ],
+    [
+     "LANDING_AIR_F",
+     71
+    ],
+    [
+     "LANDING_AIR_B",
+     72
+    ],
+    [
+     "LANDING_AIR_HI",
+     73
+    ],
+    [
+     "LANDING_AIR_LW",
+     74
+    ],
+    [
+     "DAMAGE_HI1",
+     75
+    ],
+    [
+     "DAMAGE_HI2",
+     76
+    ],
+    [
+     "DAMAGE_HI3",
+     77
+    ],
+    [
+     "DAMAGE_N1",
+     78
+    ],
+    [
+     "DAMAGE_N2",
+     79
+    ],
+    [
+     "DAMAGE_N3",
+     80
+    ],
+    [
+     "DAMAGE_LW1",
+     81
+    ],
+    [
+     "DAMAGE_LW2",
+     82
+    ],
+    [
+     "DAMAGE_LW3",
+     83
+    ],
+    [
+     "DAMAGE_AIR1",
+     84
+    ],
+    [
+     "DAMAGE_AIR2",
+     85
+    ],
+    [
+     "DAMAGE_AIR3",
+     86
+    ],
+    [
+     "DAMAGE_FLY_HI",
+     87
+    ],
+    [
+     "DAMAGE_FLY_N",
+     88
+    ],
+    [
+     "DAMAGE_FLY_LW",
+     89
+    ],
+    [
+     "DAMAGE_FLY_TOP",
+     90
+    ],
+    [
+     "DAMAGE_FLY_ROLL",
+     91
+    ],
+    [
+     "LIGHT_GET",
+     92
+    ],
+    [
+     "HEAVY_GET",
+     93
+    ],
+    [
+     "LIGHT_THROW_F",
+     94
+    ],
+    [
+     "LIGHT_THROW_B",
+     95
+    ],
+    [
+     "LIGHT_THROW_HI",
+     96
+    ],
+    [
+     "LIGHT_THROW_LW",
+     97
+    ],
+    [
+     "LIGHT_THROW_DASH",
+     98
+    ],
+    [
+     "LIGHT_THROW_DROP",
+     99
+    ],
+    [
+     "LIGHT_THROW_AIR_F",
+     100
+    ],
+    [
+     "LIGHT_THROW_AIR_B",
+     101
+    ],
+    [
+     "LIGHT_THROW_AIR_HI",
+     102
+    ],
+    [
+     "LIGHT_THROW_AIR_LW",
+     103
+    ],
+    [
+     "HEAVY_THROW_F",
+     104
+    ],
+    [
+     "HEAVY_THROW_B",
+     105
+    ],
+    [
+     "HEAVY_THROW_HI",
+     106
+    ],
+    [
+     "HEAVY_THROW_LW",
+     107
+    ],
+    [
+     "LIGHT_THROW_F4",
+     108
+    ],
+    [
+     "LIGHT_THROW_B4",
+     109
+    ],
+    [
+     "LIGHT_THROW_HI4",
+     110
+    ],
+    [
+     "LIGHT_THROW_LW4",
+     111
+    ],
+    [
+     "LIGHT_THROW_AIR_F4",
+     112
+    ],
+    [
+     "LIGHT_THROW_AIR_B4",
+     113
+    ],
+    [
+     "LIGHT_THROW_AIR_HI4",
+     114
+    ],
+    [
+     "LIGHT_THROW_AIR_LW4",
+     115
+    ],
+    [
+     "HEAVY_THROW_F4",
+     116
+    ],
+    [
+     "HEAVY_THROW_B4",
+     117
+    ],
+    [
+     "HEAVY_THROW_HI4",
+     118
+    ],
+    [
+     "HEAVY_THROW_LW4",
+     119
+    ],
+    [
+     "SWORD_SWING1",
+     120
+    ],
+    [
+     "SWORD_SWING3",
+     121
+    ],
+    [
+     "SWORD_SWING4",
+     122
+    ],
+    [
+     "SWORD_SWING_DASH",
+     123
+    ],
+    [
+     "BAT_SWING1",
+     124
+    ],
+    [
+     "BAT_SWING3",
+     125
+    ],
+    [
+     "BAT_SWING4",
+     126
+    ],
+    [
+     "BAT_SWING_DASH",
+     127
+    ],
+    [
+     "PARASOL_SWING1",
+     128
+    ],
+    [
+     "PARASOL_SWING3",
+     129
+    ],
+    [
+     "PARASOL_SWING4",
+     130
+    ],
+    [
+     "PARASOL_SWING_DASH",
+     131
+    ],
+    [
+     "HARISEN_SWING1",
+     132
+    ],
+    [
+     "HARISEN_SWING3",
+     133
+    ],
+    [
+     "HARISEN_SWING4",
+     134
+    ],
+    [
+     "HARISEN_SWING_DASH",
+     135
+    ],
+    [
+     "STAR_ROD_SWING1",
+     136
+    ],
+    [
+     "STAR_ROD_SWING3",
+     137
+    ],
+    [
+     "STAR_ROD_SWING4",
+     138
+    ],
+    [
+     "STAR_ROD_SWING_DASH",
+     139
+    ],
+    [
+     "LIPSTICK_SWING1",
+     140
+    ],
+    [
+     "LIPSTICK_SWING3",
+     141
+    ],
+    [
+     "LIPSTICK_SWING4",
+     142
+    ],
+    [
+     "LIPSTICK_SWING_DASH",
+     143
+    ],
+    [
+     "ITEM_PARASOL_OPEN",
+     144
+    ],
+    [
+     "ITEM_PARASOL_FALL",
+     145
+    ],
+    [
+     "ITEM_PARASOL_FALL_SPECIAL",
+     146
+    ],
+    [
+     "ITEM_PARASOL_DAMAGE_FALL",
+     147
+    ],
+    [
+     "LGUN_SHOOT",
+     148
+    ],
+    [
+     "LGUN_SHOOT_AIR",
+     149
+    ],
+    [
+     "LGUN_SHOOT_EMPTY",
+     150
+    ],
+    [
+     "LGUN_SHOOT_AIR_EMPTY",
+     151
+    ],
+    [
+     "FIRE_FLOWER_SHOOT",
+     152
+    ],
+    [
+     "FIRE_FLOWER_SHOOT_AIR",
+     153
+    ],
+    [
+     "ITEM_SCREW",
+     154
+    ],
+    [
+     "ITEM_SCREW_AIR",
+     155
+    ],
+    [
+     "DAMAGE_SCREW",
+     156
+    ],
+    [
+     "DAMAGE_SCREW_AIR",
+     157
+    ],
+    [
+     "ITEM_SCOPE_START",
+     158
+    ],
+    [
+     "ITEM_SCOPE_RAPID",
+     159
+    ],
+    [
+     "ITEM_SCOPE_FIRE",
+     160
+    ],
+    [
+     "ITEM_SCOPE_END",
+     161
+    ],
+    [
+     "ITEM_SCOPE_AIR_START",
+     162
+    ],
+    [
+     "ITEM_SCOPE_AIR_RAPID",
+     163
+    ],
+    [
+     "ITEM_SCOPE_AIR_FIRE",
+     164
+    ],
+    [
+     "ITEM_SCOPE_AIR_END",
+     165
+    ],
+    [
+     "ITEM_SCOPE_START_EMPTY",
+     166
+    ],
+    [
+     "ITEM_SCOPE_RAPID_EMPTY",
+     167
+    ],
+    [
+     "ITEM_SCOPE_FIRE_EMPTY",
+     168
+    ],
+    [
+     "ITEM_SCOPE_END_EMPTY",
+     169
+    ],
+    [
+     "ITEM_SCOPE_AIR_START_EMPTY",
+     170
+    ],
+    [
+     "ITEM_SCOPE_AIR_RAPID_EMPTY",
+     171
+    ],
+    [
+     "ITEM_SCOPE_AIR_FIRE_EMPTY",
+     172
+    ],
+    [
+     "ITEM_SCOPE_AIR_END_EMPTY",
+     173
+    ],
+    [
+     "LIFT_WAIT",
+     174
+    ],
+    [
+     "LIFT_WALK1",
+     175
+    ],
+    [
+     "LIFT_WALK2",
+     176
+    ],
+    [
+     "LIFT_TURN",
+     177
+    ],
+    [
+     "GUARD_ON",
+     178
+    ],
+    [
+     "GUARD",
+     179
+    ],
+    [
+     "GUARD_OFF",
+     180
+    ],
+    [
+     "GUARD_SET_OFF",
+     181
+    ],
+    [
+     "GUARD_REFLECT",
+     182
+    ],
+    [
+     "DOWN_BOUND_U",
+     183
+    ],
+    [
+     "DOWN_WAIT_U",
+     184
+    ],
+    [
+     "DOWN_DAMAGE_U",
+     185
+    ],
+    [
+     "DOWN_STAND_U",
+     186
+    ],
+    [
+     "DOWN_ATTACK_U",
+     187
+    ],
+    [
+     "DOWN_FOWARD_U",
+     188
+    ],
+    [
+     "DOWN_BACK_U",
+     189
+    ],
+    [
+     "DOWN_SPOT_U",
+     190
+    ],
+    [
+     "DOWN_BOUND_D",
+     191
+    ],
+    [
+     "DOWN_WAIT_D",
+     192
+    ],
+    [
+     "DOWN_DAMAGE_D",
+     193
+    ],
+    [
+     "DOWN_STAND_D",
+     194
+    ],
+    [
+     "DOWN_ATTACK_D",
+     195
+    ],
+    [
+     "DOWN_FOWARD_D",
+     196
+    ],
+    [
+     "DOWN_BACK_D",
+     197
+    ],
+    [
+     "DOWN_SPOT_D",
+     198
+    ],
+    [
+     "PASSIVE",
+     199
+    ],
+    [
+     "PASSIVE_STAND_F",
+     200
+    ],
+    [
+     "PASSIVE_STAND_B",
+     201
+    ],
+    [
+     "PASSIVE_WALL",
+     202
+    ],
+    [
+     "PASSIVE_WALL_JUMP",
+     203
+    ],
+    [
+     "PASSIVE_CEIL",
+     204
+    ],
+    [
+     "SHIELD_BREAK_FLY",
+     205
+    ],
+    [
+     "SHIELD_BREAK_FALL",
+     206
+    ],
+    [
+     "SHIELD_BREAK_DOWN_U",
+     207
+    ],
+    [
+     "SHIELD_BREAK_DOWN_D",
+     208
+    ],
+    [
+     "SHIELD_BREAK_STAND_U",
+     209
+    ],
+    [
+     "SHIELD_BREAK_STAND_D",
+     210
+    ],
+    [
+     "FURAFURA",
+     211
+    ],
+    [
+     "CATCH",
+     212
+    ],
+    [
+     "CATCH_PULL",
+     213
+    ],
+    [
+     "CATCH_DASH",
+     214
+    ],
+    [
+     "CATCH_DASH_PULL",
+     215
+    ],
+    [
+     "CATCH_WAIT",
+     216
+    ],
+    [
+     "CATCH_ATTACK",
+     217
+    ],
+    [
+     "CATCH_CUT",
+     218
+    ],
+    [
+     "THROW_F",
+     219
+    ],
+    [
+     "THROW_B",
+     220
+    ],
+    [
+     "THROW_HI",
+     221
+    ],
+    [
+     "THROW_LW",
+     222
+    ],
+    [
+     "CAPTURE_PULLED_HI",
+     223
+    ],
+    [
+     "CAPTURE_WAIT_HI",
+     224
+    ],
+    [
+     "CAPTURE_DAMAGE_HI",
+     225
+    ],
+    [
+     "CAPTURE_PULLED_LW",
+     226
+    ],
+    [
+     "CAPTURE_WAIT_LW",
+     227
+    ],
+    [
+     "CAPTURE_DAMAGE_LW",
+     228
+    ],
+    [
+     "CAPTURE_CUT",
+     229
+    ],
+    [
+     "CAPTURE_JUMP",
+     230
+    ],
+    [
+     "CAPTURE_NECK",
+     231
+    ],
+    [
+     "CAPTURE_FOOT",
+     232
+    ],
+    [
+     "ESCAPE_F",
+     233
+    ],
+    [
+     "ESCAPE_B",
+     234
+    ],
+    [
+     "ESCAPE_N",
+     235
+    ],
+    [
+     "ESCAPE_AIR",
+     236
+    ],
+    [
+     "REBOUND_STOP",
+     237
+    ],
+    [
+     "REBOUND",
+     238
+    ],
+    [
+     "THROWN_F",
+     239
+    ],
+    [
+     "THROWN_B",
+     240
+    ],
+    [
+     "THROWN_HI",
+     241
+    ],
+    [
+     "THROWN_LW",
+     242
+    ],
+    [
+     "THROWNLW_WOMEN",
+     243
+    ],
+    [
+     "PASS",
+     244
+    ],
+    [
+     "OTTOTTO",
+     245
+    ],
+    [
+     "OTTOTTO_WAIT",
+     246
+    ],
+    [
+     "FLY_REFLECT_WALL",
+     247
+    ],
+    [
+     "FLY_REFLECT_CEIL",
+     248
+    ],
+    [
+     "STOP_WALL",
+     249
+    ],
+    [
+     "STOP_CEIL",
+     250
+    ],
+    [
+     "MISS_FOOT",
+     251
+    ],
+    [
+     "CLIFF_CATCH",
+     252
+    ],
+    [
+     "CLIFF_WAIT",
+     253
+    ],
+    [
+     "CLIFF_CLIMB_SLOW",
+     254
+    ],
+    [
+     "CLIFF_CLIMB_QUICK",
+     255
+    ],
+    [
+     "CLIFF_ATTACK_SLOW",
+     256
+    ],
+    [
+     "CLIFF_ATTACK_QUICK",
+     257
+    ],
+    [
+     "CLIFF_ESCAPE_SLOW",
+     258
+    ],
+    [
+     "CLIFF_ESCAPE_QUICK",
+     259
+    ],
+    [
+     "CLIFF_JUMP_SLOW1",
+     260
+    ],
+    [
+     "CLIFF_JUMP_SLOW2",
+     261
+    ],
+    [
+     "CLIFF_JUMP_QUICK1",
+     262
+    ],
+    [
+     "CLIFF_JUMP_QUICK2",
+     263
+    ],
+    [
+     "APPEAL_SR",
+     264
+    ],
+    [
+     "APPEAL_SL",
+     265
+    ],
+    [
+     "SHOULDERED_WAIT",
+     266
+    ],
+    [
+     "SHOULDERED_WALK_SLOW",
+     267
+    ],
+    [
+     "SHOULDERED_WALK_MIDDLE",
+     268
+    ],
+    [
+     "SHOULDERED_WALK_FAST",
+     269
+    ],
+    [
+     "SHOULDERED_TURN",
+     270
+    ],
+    [
+     "THROWN_FF",
+     271
+    ],
+    [
+     "THROWN_FB",
+     272
+    ],
+    [
+     "THROWN_FHI",
+     273
+    ],
+    [
+     "THROWN_FLW",
+     274
+    ],
+    [
+     "CAPTURE_CAPTAIN",
+     275
+    ],
+    [
+     "CAPTURE_YOSHI",
+     276
+    ],
+    [
+     "YOSHI_EGG",
+     277
+    ],
+    [
+     "CAPTURE_KOOPA",
+     278
+    ],
+    [
+     "CAPTURE_DAMAGE_KOOPA",
+     279
+    ],
+    [
+     "CAPTURE_WAIT_KOOPA",
+     280
+    ],
+    [
+     "THROWN_KOOPA_F",
+     281
+    ],
+    [
+     "THROWN_KOOPA_B",
+     282
+    ],
+    [
+     "CAPTURE_KOOPA_AIR",
+     283
+    ],
+    [
+     "CAPTURE_DAMAGE_KOOPA_AIR",
+     284
+    ],
+    [
+     "CAPTURE_WAIT_KOOPA_AIR",
+     285
+    ],
+    [
+     "THROWN_KOOPA_AIR_F",
+     286
+    ],
+    [
+     "THROWN_KOOPA_AIR_B",
+     287
+    ],
+    [
+     "CAPTURE_KIRBY",
+     288
+    ],
+    [
+     "CAPTURE_WAIT_KIRBY",
+     289
+    ],
+    [
+     "THROWN_KIRBY_STAR",
+     290
+    ],
+    [
+     "THROWN_COPY_STAR",
+     291
+    ],
+    [
+     "THROWN_KIRBY",
+     292
+    ],
+    [
+     "BARREL_WAIT",
+     293
+    ],
+    [
+     "BURY",
+     294
+    ],
+    [
+     "BURY_WAIT",
+     295
+    ],
+    [
+     "BURY_JUMP",
+     296
+    ],
+    [
+     "DAMAGE_SONG",
+     297
+    ],
+    [
+     "DAMAGE_SONG_WAIT",
+     298
+    ],
+    [
+     "DAMAGE_SONG_RV",
+     299
+    ],
+    [
+     "DAMAGE_BIND",
+     300
+    ],
+    [
+     "CAPTURE_MEWTWO",
+     301
+    ],
+    [
+     "CAPTURE_MEWTWO_AIR",
+     302
+    ],
+    [
+     "THROWN_MEWTWO",
+     303
+    ],
+    [
+     "THROWN_MEWTWO_AIR",
+     304
+    ],
+    [
+     "WARP_STAR_JUMP",
+     305
+    ],
+    [
+     "WARP_STAR_FALL",
+     306
+    ],
+    [
+     "HAMMER_WAIT",
+     307
+    ],
+    [
+     "HAMMER_WALK",
+     308
+    ],
+    [
+     "HAMMER_TURN",
+     309
+    ],
+    [
+     "HAMMER_KNEE_BEND",
+     310
+    ],
+    [
+     "HAMMER_FALL",
+     311
+    ],
+    [
+     "HAMMER_JUMP",
+     312
+    ],
+    [
+     "HAMMER_LANDING",
+     313
+    ],
+    [
+     "KINOKO_GIANT_START",
+     314
+    ],
+    [
+     "KINOKO_GIANT_START_AIR",
+     315
+    ],
+    [
+     "KINOKO_GIANT_END",
+     316
+    ],
+    [
+     "KINOKO_GIANT_END_AIR",
+     317
+    ],
+    [
+     "KINOKO_SMALL_START",
+     318
+    ],
+    [
+     "KINOKO_SMALL_START_AIR",
+     319
+    ],
+    [
+     "KINOKO_SMALL_END",
+     320
+    ],
+    [
+     "KINOKO_SMALL_END_AIR",
+     321
+    ],
+    [
+     "ENTRY",
+     322
+    ],
+    [
+     "ENTRY_START",
+     323
+    ],
+    [
+     "ENTRY_END",
+     324
+    ],
+    [
+     "DAMAGE_ICE",
+     325
+    ],
+    [
+     "DAMAGE_ICE_JUMP",
+     326
+    ],
+    [
+     "CAPTURE_MASTER_HAND",
+     327
+    ],
+    [
+     "CAPTURE_DAMAGE_MASTER_HAND",
+     328
+    ],
+    [
+     "CAPTURE_WAIT_MASTER_HAND",
+     329
+    ],
+    [
+     "THROWN_MASTER_HAND",
+     330
+    ],
+    [
+     "CAPTURE_KIRBY_YOSHI",
+     331
+    ],
+    [
+     "KIRBY_YOSHI_EGG",
+     332
+    ],
+    [
+     "CAPTURE_LEADEAD",
+     333
+    ],
+    [
+     "CAPTURE_LIKELIKE",
+     334
+    ],
+    [
+     "DOWN_REFLECT",
+     335
+    ],
+    [
+     "CAPTURE_CRAZY_HAND",
+     336
+    ],
+    [
+     "CAPTURE_DAMAGE_CRAZY_HAND",
+     337
+    ],
+    [
+     "CAPTURE_WAIT_CRAZY_HAND",
+     338
+    ],
+    [
+     "THROWN_CRAZY_HAND",
+     339
+    ],
+    [
+     "BARREL",
+     340
+    ],
+    [
+     "FIGHTER_FIRST",
+     341
+    ]
+   ]
+  },
+  {
+   "header": "mode",
+   "prefix": "TGG_MODE_",
+   "doc": "The game modes.",
+   "values": [
+    [
+     "TITLE",
+     0
+    ],
+    [
+     "MENU",
+     1
+    ],
+    [
+     "VS",
+     2
+    ],
+    [
+     "CLASSIC",
+     3
+    ],
+    [
+     "ADVENTURE",
+     4
+    ],
+    [
+     "ALL_STAR",
+     5
+    ],
+    [
+     "DEBUG",
+     6
+    ],
+    [
+     "DEBUG_SOUND_TEST",
+     7
+    ],
+    [
+     "HANYU_CSS",
+     8
+    ],
+    [
+     "HANYU_SSS",
+     9
+    ],
+    [
+     "CAMERA_MODE",
+     10
+    ],
+    [
+     "TOY_GALLERY",
+     11
+    ],
+    [
+     "TOY_LOTTERY",
+     12
+    ],
+    [
+     "TOY_COLLECTION",
+     13
+    ],
+    [
+     "DEBUG_VS",
+     14
+    ],
+    [
+     "TARGET_TEST",
+     15
+    ],
+    [
+     "SUPER_SUDDEN_DEATH_VS",
+     16
+    ],
+    [
+     "INVISIBLE_VS",
+     17
+    ],
+    [
+     "SLOMO_VS",
+     18
+    ],
+    [
+     "LIGHTNING_VS",
+     19
+    ],
+    [
+     "CHALLENGER_APPROACH",
+     20
+    ],
+    [
+     "CLASSIC_GAME_OVER",
+     21
+    ],
+    [
+     "ADVENTURE_GAME_OVER",
+     22
+    ],
+    [
+     "ALL_STAR_GAME_OVER",
+     23
+    ],
+    [
+     "OPENING_MOVIE",
+     24
+    ],
+    [
+     "DEBUG_CUTSCENE",
+     25
+    ],
+    [
+     "DEBUG_GAME_OVER",
+     26
+    ],
+    [
+     "TOURNAMENT",
+     27
+    ],
+    [
+     "TRAINING",
+     28
+    ],
+    [
+     "TINY_VS",
+     29
+    ],
+    [
+     "GIANT_VS",
+     30
+    ],
+    [
+     "STAMINA_VS",
+     31
+    ],
+    [
+     "HOME_RUN_CONTEST",
+     32
+    ],
+    [
+     "TEN_MAN_VS",
+     33
+    ],
+    [
+     "HUNDRED_MAN_VS",
+     34
+    ],
+    [
+     "THREE_MINUTE_VS",
+     35
+    ],
+    [
+     "FIFTEEN_MINUTE_VS",
+     36
+    ],
+    [
+     "ENDLESS_VS",
+     37
+    ],
+    [
+     "CRUEL_VS",
+     38
+    ],
+    [
+     "PROGRESSIVE_SCAN",
+     39
+    ],
+    [
+     "BOOT",
+     40
+    ],
+    [
+     "MEMORY_CARD",
+     41
+    ],
+    [
+     "CAMERA_VS",
+     42
+    ],
+    [
+     "EVENT",
+     43
+    ],
+    [
+     "SINGLE_BUTTON_VS",
+     44
+    ]
+   ]
+  },
+  {
+   "prefix": "TGG_RULE_",
+   "header": "save",
+   "doc": "A rule for `tgg_save_rule` and `tgg_save_set_rule`, with the numbers the game keeps for it.",
+   "values": [
+    [
+     "MODE",
+     "0"
+    ],
+    [
+     "TIME_LIMIT",
+     "1"
+    ],
+    [
+     "STOCKS",
+     "2"
+    ],
+    [
+     "HANDICAP",
+     "3"
+    ],
+    [
+     "DAMAGE_RATIO",
+     "4"
+    ],
+    [
+     "RANDOM_STAGE",
+     "5"
+    ],
+    [
+     "STOCK_TIME_LIMIT",
+     "6"
+    ],
+    [
+     "FRIENDLY_FIRE",
+     "7"
+    ],
+    [
+     "PAUSE",
+     "8"
+    ],
+    [
+     "SCORE_DISPLAY",
+     "9"
+    ],
+    [
+     "SELF_DESTRUCTS",
+     "10"
+    ],
+    [
+     "ITEM_FREQUENCY",
+     "11"
+    ]
+   ]
+  },
+  {
+   "prefix": "TGG_RULE_MODE_",
+   "header": "save",
+   "doc": "`TGG_RULE_MODE`'s values.",
+   "values": [
+    [
+     "TIME",
+     "0"
+    ],
+    [
+     "STOCK",
+     "1"
+    ],
+    [
+     "COIN",
+     "2"
+    ],
+    [
+     "BONUS",
+     "3"
+    ]
+   ]
+  }
+ ],
+ "functions": [
+  {
+   "name": "tgg_mode",
+   "header": "mode",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The game mode now, a `TGG_MODE_*`."
+  },
+  {
+   "name": "tgg_pause_screen",
+   "header": "mode",
+   "returns": "bool",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero while a match is on its pause screen."
+  },
+  {
+   "name": "tgg_fighter_character",
+   "header": "fighter",
+   "returns": "string",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The fighter's character as a content id (`\"melee/fox\"`). The follower of a pair has the pair's."
+  },
+  {
+   "name": "tgg_fighter_action",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The action state, a `TGG_ACTION_*` (`tgg/action.h`)."
+  },
+  {
+   "name": "tgg_fighter_action_frame",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The frame of the action state's animation."
+  },
+  {
+   "name": "tgg_fighter_x",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The position, in stage units."
+  },
+  {
+   "name": "tgg_fighter_y",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The position, in stage units."
+  },
+  {
+   "name": "tgg_fighter_facing",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "1 facing right, -1 facing left."
+  },
+  {
+   "name": "tgg_fighter_grounded",
+   "header": "fighter",
+   "returns": "bool",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero on the ground, 0 in the air."
+  },
+  {
+   "name": "tgg_fighter_speed_x",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Its own speed in the air: what it moves by from its own actions."
+  },
+  {
+   "name": "tgg_fighter_speed_y",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Its own vertical speed."
+  },
+  {
+   "name": "tgg_fighter_knockback_x",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The speed knockback gives it."
+  },
+  {
+   "name": "tgg_fighter_knockback_y",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The speed knockback gives it."
+  },
+  {
+   "name": "tgg_fighter_ground_speed",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Its speed along the ground."
+  },
+  {
+   "name": "tgg_fighter_percent",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Its damage percent."
+  },
+  {
+   "name": "tgg_fighter_stocks",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Stocks left."
+  },
+  {
+   "name": "tgg_fighter_shield",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The shield's health."
+  },
+  {
+   "name": "tgg_fighter_hitlag",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Frames of hitlag left."
+  },
+  {
+   "name": "tgg_fighter_jumps_used",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Jumps used since it last touched the ground or a ledge, the first jump included."
+  },
+  {
+   "name": "tgg_fighter_jumps_max",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Jumps it has in all, the first included."
+  },
+  {
+   "name": "tgg_fighter_cancel_press_age",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Frames since L, R or Z was last pressed (up to 255), as the game counts them for L-canceling: a landing's lag is halved when it's below the window (`tgg_landing` in the fighter_land event)."
+  },
+  {
+   "name": "tgg_fighter_intangible",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Frames left of the intangibility a ledge grab gives."
+  },
+  {
+   "name": "tgg_fighter_cpu",
+   "header": "fighter",
+   "returns": "bool",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero while a computer player controls it."
+  },
+  {
+   "name": "tgg_fighter_out_of_play",
+   "header": "fighter",
+   "returns": "bool",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero while it's out of play: KO'd and not back yet, or still entering the stage."
+  },
+  {
+   "name": "tgg_player_kind",
+   "header": "player",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Who plays slot `port` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`)."
+  },
+  {
+   "name": "tgg_player_team",
+   "header": "player",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The player's team in a team match: 0 red, 1 blue, 2 green."
+  },
+  {
+   "name": "tgg_player_stocks",
+   "header": "player",
+   "returns": "int",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The player's stocks left."
+  },
+  {
+   "name": "tgg_player_hud_x",
+   "header": "player",
+   "returns": "float",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD."
+  },
+  {
+   "name": "tgg_player_hud_y",
+   "header": "player",
+   "returns": "float",
+   "params": [
+    [
+     "port",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no HUD."
+  },
+  {
+   "name": "tgg_mode_single_player",
+   "header": "mode",
+   "returns": "bool",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes, Training and the special VS that are played alone."
+  },
+  {
+   "name": "tgg_stage",
+   "header": "stage",
+   "returns": "string",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The stage being played, as a content id (\"melee/battlefield\"), or NULL outside a match."
+  },
+  {
+   "name": "tgg_stage_spawn_x",
+   "header": "stage",
+   "returns": "float",
+   "params": [
+    [
+     "index",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Where the stage's own starting point `index` (0 to 3) is, across; 0 outside a match."
+  },
+  {
+   "name": "tgg_stage_spawn_y",
+   "header": "stage",
+   "returns": "float",
+   "params": [
+    [
+     "index",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Where the stage's own starting point `index` (0 to 3) is, up; 0 outside a match."
+  },
+  {
+   "name": "tgg_stage_camera_left",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The camera's bounds: how far left it goes, in stage units; 0 outside a match."
+  },
+  {
+   "name": "tgg_stage_camera_right",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How far right the camera goes, in stage units; 0 outside a match."
+  },
+  {
+   "name": "tgg_stage_camera_top",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How high the camera goes, in stage units; 0 outside a match."
+  },
+  {
+   "name": "tgg_stage_camera_bottom",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "How low the camera goes, in stage units; 0 outside a match."
+  },
+  {
+   "name": "tgg_save_rule",
+   "header": "save",
+   "returns": "int",
+   "params": [
+    [
+     "rule",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "A rule's value in the save, a `TGG_RULE_*`: `TGG_RULE_STOCKS` is the stock count, `TGG_RULE_DAMAGE_RATIO` tenths (10 is 1.0), `TGG_RULE_ITEM_FREQUENCY` -1 for items off and 0 to 4 from very low to very high. -1 for an unknown rule."
+  },
+  {
+   "name": "tgg_save_set_rule",
+   "header": "save",
+   "returns": "void",
+   "params": [
+    [
+     "rule",
+     "int"
+    ],
+    [
+     "value",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "Sets a rule in the save, as the rules screen would."
+  },
+  {
+   "name": "tgg_save_rule_default",
+   "header": "save",
+   "returns": "int",
+   "params": [
+    [
+     "rule",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "A rule's value in a new save: a save whose value is still this one most likely never had it changed."
+  },
+  {
+   "name": "tgg_save_random_stage",
+   "header": "save",
+   "returns": "bool",
+   "params": [
+    [
+     "stage",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "Nonzero when the Random Stage Switch list has the stage on: random picks choose among those."
+  },
+  {
+   "name": "tgg_save_set_random_stage",
+   "header": "save",
+   "returns": "void",
+   "params": [
+    [
+     "stage",
+     "string"
+    ],
+    [
+     "on",
+     "bool"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "Turns a stage on or off in the Random Stage Switch list."
+  },
+  {
+   "name": "tgg_save_random_stages_untouched",
+   "header": "save",
+   "returns": "bool",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "Nonzero while the Random Stage Switch list is a new save's, every stage on."
+  },
+  {
+   "name": "tgg_save_unlock_all",
+   "header": "save",
+   "returns": "bool",
+   "params": [],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "doc": "Unlocks every character, stage, option and trophy, as the game's debug build does. Nonzero when the save had something still locked."
+  }
+ ],
+ "sim_writes_elsewhere": [
+  "tgg_snapshot_load",
+  "tgg_rollback"
+ ]
+}

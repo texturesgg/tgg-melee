@@ -84,6 +84,11 @@ HSD_Archive* lbl_804D65B8;
 #include <sysdolphin/baselib/gobjproc.h>
 #include <sysdolphin/baselib/jobj.h>
 
+#ifdef TARGET_PC
+#include <melee/gm/gmscene.h>
+#include <tgg/emit.h>
+#endif
+
 MatchEnd* fn_80174274(void)
 {
     return lbl_8046DBE8.x94;
@@ -1725,6 +1730,15 @@ static inline void gmResultReportModelGObj(void)
     HSD_ASSERT(0x6A2, 0);
 }
 
+#ifdef TARGET_PC
+/* A skipped results screen ends on its first frame (the scene loop clears an
+ * end asked for before it starts) */
+static void pc_results_skip(HSD_GObj* gobj)
+{
+    gm_801A4B60();
+}
+#endif
+
 void gm_Scene_Results_OnEnter(void* arg0_)
 {
     ResultsMatchInfo* arg0 = arg0_;
@@ -1740,6 +1754,12 @@ void gm_Scene_Results_OnEnter(void* arg0_)
 
     PAD_STACK(36);
 
+#ifdef TARGET_PC
+    if (tgg_emit_results_enter()) {
+        HSD_GObj_SetupProc(GObj_Create(0xE, 0xF, 0), pc_results_skip, 0);
+        return;
+    }
+#endif
     memzero(&lbl_8046DBE8, sizeof(lbl_8046DBE8));
     lbl_8046DBE8.x1 = 0;
     lbl_8046DBE8.x0_0 = false;

@@ -35,6 +35,7 @@
 #include "convert/tgg_convert.h"
 #include "tgg_mods.h"
 #include "tgg/emit.h"
+#include "tgg/content.h"
 #include "tgg/files.h"
 #include <dolphin/dvd.h>
 
@@ -709,7 +710,8 @@ const char* host_costume_file(int kind, int costume, const char* disc_file)
         }
         return added_file;
     }
-    tgg_costume_file c = { kind, costume, disc_file, disc_file };
+    tgg_costume_file c = { tgg_character_id(host_registry_character_of(kind)), costume, disc_file,
+                           disc_file };
     tgg_emit_costume_file(&c);
     if (c.file == NULL || strcmp(c.file, disc_file) == 0) {
         return disc_file;
@@ -974,7 +976,7 @@ void host_mods_load(const TggConvert* ctx)
 
 int host_stage_offered(int stkind)
 {
-    tgg_stage_offered s = { stkind, TGG_STAGE_ON };
+    tgg_stage_offered s = { tgg_stage_id(stkind), TGG_STAGE_ON };
     tgg_emit_stage_offered(&s);
     return s.state;
 }

@@ -48,7 +48,63 @@ typedef struct tgg_damage {
     /** The fighter whose hit dealt it, or TGG_NO_FIGHTER for damage from
      * anything else (an item, a stage hazard) or that isn't a hit. */
     tgg_fighter source;
+    /** What dealt it: TGG_SOURCE_FIGHTER (then `source` says who),
+     * TGG_SOURCE_ITEM, TGG_SOURCE_STAGE, or TGG_SOURCE_NONE for damage that
+     * isn't a hit. */
+    int source_kind;
 } tgg_damage;
+
+/** tgg_damage::source_kind */
+enum {
+    TGG_SOURCE_NONE = 0,
+    TGG_SOURCE_FIGHTER = 1,
+    TGG_SOURCE_ITEM = 2,
+    TGG_SOURCE_STAGE = 3,
+};
+
+/**
+ * A landing during an aerial, about to get its landing lag, as the
+ * fighter_land event passes it (to read).
+ * See https://textures.gg/docs/mods/latest/events#fighter_land
+ */
+typedef struct tgg_landing {
+    /** The aerial it lands from: TGG_ACTION_ATTACK_AIR_N to _LW
+     * (tgg/action.h), or a fighter's own (Peach's float attacks). */
+    int action;
+    /** Nonzero when the aerial's landing lag applies: 0 is an auto-cancel,
+     * with nothing to L-cancel. */
+    int lag_applies;
+    /** Frames since L, R or Z was last pressed. */
+    int press_age;
+    /** The L-cancel window: the landing lag is halved when press_age is
+     * below it (7 frames). */
+    int window;
+} tgg_landing;
+
+/**
+ * Where a player starts the match, as the player_spawn event passes it (to
+ * change). See https://textures.gg/docs/mods/latest/events#player_spawn
+ */
+typedef struct tgg_spawn {
+    /** The player slot (0 is port 1). */
+    int port;
+    /** Where the player appears, in stage units. */
+    float x, y;
+    /** 1 facing right, -1 facing left. */
+    float facing;
+    /** Nonzero in a team match. */
+    int teams;
+} tgg_spawn;
+
+/**
+ * The results screen, about to open, as the results_enter event passes it.
+ * See https://textures.gg/docs/mods/latest/events#results_enter
+ */
+typedef struct tgg_results {
+    /** Set it to nonzero to skip the screen: the game goes on to what follows
+     * it, as when a player leaves it. */
+    int skip;
+} tgg_results;
 
 /**
  * A fighter's control stick and C-stick this frame, as the game read them from
@@ -97,6 +153,14 @@ typedef enum tgg_check_kind {
     /** Shield held, a stick down drops through a platform: pass is the stick
      * at or below the threshold. */
     TGG_CHECK_PLATFORM_DROP,
+    /** Offscreen damage: the fighter counts as off screen this frame, so it
+     * takes offscreen damage when that's due. pass is the game's answer: the
+     * fighter shows in a magnifying bubble. */
+    TGG_CHECK_OFFSCREEN_DAMAGE,
+    /** Pokémon Stadium's big screen keeps its close-up of the fighter. pass is
+     * the game's answer: the close-up is still in the camera's view. Leaving
+     * it draws from the random numbers. */
+    TGG_CHECK_STADIUM_CLOSE_UP,
 } tgg_check_kind;
 
 /**
@@ -131,8 +195,9 @@ typedef struct tgg_advance {
  * passes it. See https://textures.gg/docs/mods/latest/events#costume_file
  */
 typedef struct tgg_costume_file {
-    /** The fighter (FighterKind) and its costume index (0 is the default). */
-    int kind;
+    /** The character, as a content id ("melee/fox"; both Ice Climbers are
+     * "melee/ice-climbers"), and its costume index (0 is the default). */
+    const char* character;
     int costume;
     /** The disc's file for it: "PlFxOr.dat". */
     const char* disc_file;
@@ -157,8 +222,8 @@ enum {
 };
 
 typedef struct tgg_stage_offered {
-    /** The stage's number (tgg_stage_id in tgg/content.h gives its content id): 31 is Battlefield. */
-    int stage;
+    /** The stage, as a content id ("melee/battlefield"). */
+    const char* stage;
     /** TGG_STAGE_ON, TGG_STAGE_OFF or TGG_STAGE_HIDDEN. A subscriber may change
      * it; each sees the previous one's. */
     int state;
@@ -218,6 +283,17 @@ typedef struct tgg_stage_offered {
     X(SIM, fighter_damage, (tgg_fighter fighter, tgg_damage* dmg), (fighter, dmg))  \
     /* After that damage was added, with what was added. */                    \
     X(SIM, fighter_damaged, (tgg_fighter fighter, const tgg_damage* dmg), (fighter, dmg)) \
+    /* A fighter lands during an aerial, before the game picks its landing lag. */ \
+    X(SIM, fighter_land, (tgg_fighter fighter, const tgg_landing* land), (fighter, land)) \
+    /* A player's starting point for the match is set, as the match is set up: \
+     * it may be moved. */                                                     \
+    X(SIM, player_spawn, (tgg_spawn* spawn), (spawn))                          \
+    /* The results screen is about to open after a match: it may be skipped. */ \
+    X(SIM, results_enter, (tgg_results* results), (results))                  \
+    /* The save is ready: loaded from the memory card, or made new. */        \
+    X(PRESENT, save_loaded, (void), ())                                        \
+    /* The game set the rules to its defaults, at boot before the save loads. */ \
+    X(PRESENT, rules_defaults, (void), ())                                     \
     /* A fighter costume is about to load from the disc: another file may be \
      * named in its place. */                                                 \
     X(PRESENT, costume_file, (tgg_costume_file* costume), (costume)) \
@@ -341,6 +417,32 @@ typedef void tgg_event_fighter_damage_fn(tgg_fighter fighter, tgg_damage* dmg);
 /** Event `fighter_damaged` (SIM): after that damage was added, with what was
  * added (read only). See https://textures.gg/docs/mods/latest/events#fighter_damaged */
 typedef void tgg_event_fighter_damaged_fn(tgg_fighter fighter, const tgg_damage* dmg);
+
+/** Event `fighter_land` (SIM): a fighter lands during an aerial, before the game
+ * picks the landing lag: whether it applies, the frames since the L-cancel
+ * press and the window (read only). Only landings during an aerial come.
+ * See https://textures.gg/docs/mods/latest/events#fighter_land */
+typedef void tgg_event_fighter_land_fn(tgg_fighter fighter, const tgg_landing* land);
+
+/** Event `player_spawn` (SIM): as a multiplayer match is set up, each player's
+ * starting point is set; change `spawn` to move it, or turn the player.
+ * See https://textures.gg/docs/mods/latest/events#player_spawn */
+typedef void tgg_event_player_spawn_fn(tgg_spawn* spawn);
+
+/** Event `results_enter` (SIM): the results screen after a match is about to
+ * open; set `results->skip` to go on without it.
+ * See https://textures.gg/docs/mods/latest/events#results_enter */
+typedef void tgg_event_results_enter_fn(tgg_results* results);
+
+/** Event `save_loaded` (PRESENT): the save's main block is ready, loaded from
+ * the memory card or made new: change it with tgg/save.h. It can come more
+ * than once at boot. See https://textures.gg/docs/mods/latest/events#save_loaded */
+typedef void tgg_event_save_loaded_fn(void);
+
+/** Event `rules_defaults` (PRESENT): the game set the rules to its defaults, at
+ * boot before the save loads: set other defaults with tgg_save_set_rule.
+ * See https://textures.gg/docs/mods/latest/events#rules_defaults */
+typedef void tgg_event_rules_defaults_fn(void);
 
 /** Event `costume_file` (PRESENT): a fighter costume is about to load, before
  * a match or when a fighter is picked. Name another file in `costume->file`

@@ -94,24 +94,24 @@ typedef struct tgg_image tgg_image;
 
 /**
  * The stock icon of a fighter in a costume, as the game's HUD shows it:
- * `ckind` is a character's number (tgg_character_kind in tgg/content.h,
- * as a tgg_match holds it) and `costume` its color, 0 to 5. NULL when the game has none.
+ * `character` is its content id ("melee/fox") and `costume` its color, 0 to
+ * 5. NULL when the game has none.
  * Works anywhere; the first call for an image reads it from the disc.
  */
-const tgg_image* tgg_image_stock_icon(int ckind, int costume);
+const tgg_image* tgg_image_stock_icon(const char* character, int costume);
 
 /**
  * A stage's icon from the stage select (the picture on its button, 64 by
- * 56), by its number (tgg_stage_kind in tgg/content.h), or
- * NULL for a stage the stage select doesn't show.
+ * 56), by its content id ("melee/battlefield"), or NULL for a stage the stage
+ * select doesn't show.
  */
-const tgg_image* tgg_image_stage(int stkind);
+const tgg_image* tgg_image_stage(const char* stage);
 
 /**
  * A stage's name as the stage select shows it under the grid, as an image
- * (white letters, 224 by 56), by its number, or NULL.
+ * (white letters, 224 by 56), by its content id, or NULL.
  */
-const tgg_image* tgg_image_stage_name(int stkind);
+const tgg_image* tgg_image_stage_name(const char* stage);
 
 /** The image's size in its own pixels. */
 void tgg_image_size(const tgg_image* image, int* width, int* height);

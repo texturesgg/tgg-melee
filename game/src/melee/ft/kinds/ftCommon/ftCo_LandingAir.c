@@ -11,12 +11,19 @@
 #include <melee/ft/ftcommon.h>
 #include <melee/ft/types.h>
 
+#ifdef TARGET_PC
+#include <tgg/emit.h>
+#endif
+
 void ftCo_LandingAir_EnterWithLag(Fighter_GObj* gobj)
 {
     u8 _[20] = { 0 };
     float lag;
     FtMotionId msid = ftCo_MS_None;
     Fighter* fp = GET_FIGHTER(gobj);
+#ifdef TARGET_PC
+    tgg_emit_fighter_land(gobj);
+#endif
     if (fp->cmd_vars[0]) {
         switch (fp->motion_id) {
         case ftCo_MS_AttackAirN:

@@ -43,6 +43,7 @@
 #include "host.h"
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
+#include "tgg/content.h"
 #include "tgg/draw.h"
 #include "tgg/emit.h"
 
@@ -533,8 +534,9 @@ static HSD_Archive* open_lang(const char* base)
     return a;
 }
 
-const tgg_image* tgg_image_stock_icon(int ckind, int costume)
+const tgg_image* tgg_image_stock_icon(const char* character, int costume)
 {
+    int ckind = character != NULL ? tgg_character_kind(character) : -1;
     if (!ifall.tried) {
         ifall.tried = 1;
         HSD_Archive* a = open_lang("IfAll");
@@ -695,14 +697,16 @@ static const tgg_image* stage_image(int stkind, int name)
     return cache[name][row].image != NULL ? &cache[name][row] : NULL;
 }
 
-const tgg_image* tgg_image_stage(int stkind)
+const tgg_image* tgg_image_stage(const char* stage)
 {
-    return stage_image(stkind, 0);
+    const int stkind = stage != NULL ? tgg_stage_kind(stage) : -1;
+    return stkind >= 0 ? stage_image(stkind, 0) : NULL;
 }
 
-const tgg_image* tgg_image_stage_name(int stkind)
+const tgg_image* tgg_image_stage_name(const char* stage)
 {
-    return stage_image(stkind, 1);
+    const int stkind = stage != NULL ? tgg_stage_kind(stage) : -1;
+    return stkind >= 0 ? stage_image(stkind, 1) : NULL;
 }
 
 void tgg_image_size(const tgg_image* image, int* width, int* height)

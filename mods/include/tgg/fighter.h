@@ -44,4 +44,7 @@ int tgg_fighter_follower(tgg_fighter fighter);
 }
 #endif
 
+/* What the fighter is doing: the curated layer's reads (docs/curated.md) */
+#include "tgg/gen/fighter.h"
+
 #endif

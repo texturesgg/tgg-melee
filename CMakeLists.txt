@@ -431,13 +431,24 @@ endif()
 # SDK they build against to tgg-melee-sdk/.
 if(TGG_MODS)
     target_sources(tgg-melee PRIVATE host/mods.c)
+    # The curated layer's table (mods/api/curated.json) makes its headers, the
+    # reference page and the list of what the port exports for it.
+    find_program(TGG_PYTHON python3 REQUIRED)
+    execute_process(COMMAND "${TGG_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py"
+                            "${CMAKE_CURRENT_SOURCE_DIR}/mods"
+                    COMMAND_ERROR_IS_FATAL ANY)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/curated.json" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/exports.txt" TGG_CURATED_EXPORTS)
+    target_sources(tgg-melee PRIVATE host/curated.c)
     add_subdirectory(mods)
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
     CONSOLE "${CMAKE_CURRENT_SOURCE_DIR}/game/config/GALE01"
     PRIVATE_INCLUDES ${PORT_INCLUDES}
-    EXPORTS tgg_boot_match tgg_boot_mode tgg_pause tgg_paused tgg_step
+    EXPORTS ${TGG_CURATED_EXPORTS}
+        tgg_boot_match tgg_boot_mode tgg_pause tgg_paused tgg_step
         tgg_set_speed tgg_speed tgg_save_hold tgg_snapshot_save tgg_snapshot_load tgg_snapshot_free tgg_snapshot_bytes tgg_fast_forward tgg_fast_forwarding tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback
         tgg_rollback_confirm tgg_frame_final tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions tgg_mod_set_all tgg_mod_set_display tgg_mod_set_profile
         tgg_restart_with tgg_restart_poll tgg_restart_trust tgg_restart_cancel tgg_restarted
