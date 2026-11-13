@@ -176,12 +176,24 @@ static Stat g_frame, g_frame_resim, g_save, g_restore_rebuilt, g_checksum, g_can
 static uint64_t g_frame_ns, g_frame_sp, g_worst_frame_sp;
 static bool g_frame_open;
 
+/* The battery's dump: safepoints by the source line they were taken at */
+static std::vector<uint64_t>* g_line_safepoints;
+
 static void on_interrupt(lua_State* L, int gc)
 {
     if (gc >= 0) {
         return; /* the collector's: its timing isn't the script's */
     }
     g_sim.safepoints++;
+    if (g_line_safepoints != nullptr) {
+        lua_Debug ar = {};
+        if (lua_getinfo(L, 0, "l", &ar) && ar.currentline >= 0) {
+            if ((size_t) ar.currentline >= g_line_safepoints->size()) {
+                g_line_safepoints->resize((size_t) ar.currentline + 1);
+            }
+            (*g_line_safepoints)[(size_t) ar.currentline]++;
+        }
+    }
     if (++g_sim.frame_safepoints > g_sim.cap && g_sim.cap != 0) {
         luaL_error(L, "over its budget of %llu safepoints in a frame", (unsigned long long) g_sim.cap);
     }
@@ -1018,7 +1030,7 @@ static void chunk_end(void)
     if (g_chunk_calls == 0) {
         return;
     }
-    chunk_printf("safepoints %llu memory %zu\n", (unsigned long long) g_sim.safepoints, g_sim.mem.now);
+    /* values only: safepoints are counted by line at the end */
     const uint64_t h = fnv(0xcbf29ce484222325ull, g_chunk.data(), g_chunk.size());
     if (g_chunks_out != nullptr) {
         fprintf(g_chunks_out, "%016llx\n", (unsigned long long) h);
@@ -1130,6 +1142,7 @@ static int run_battery(const char* path, const char* expect)
         }
         const char* out = getenv("TGG_LUAU_CHUNKS_OUT");
         g_chunks_out = out != nullptr ? fopen(out, "wb") : nullptr;
+        g_line_safepoints = new std::vector<uint64_t>();
     }
     uint64_t bytecode_hash = 0;
     const Clock::time_point t = Clock::now();
@@ -1144,6 +1157,13 @@ static int run_battery(const char* path, const char* expect)
     const uint64_t ns = ns_since(t);
     if (g_dump != nullptr) {
         chunk_end();
+        for (size_t i = 0; i < g_line_safepoints->size(); i++) {
+            if ((*g_line_safepoints)[i] != 0) {
+                fprintf(g_dump, "line %zu safepoints %llu\n", i, (unsigned long long) (*g_line_safepoints)[i]);
+            }
+        }
+        delete g_line_safepoints;
+        g_line_safepoints = nullptr;
         fclose(g_dump);
         if (g_chunks_out != nullptr) {
             fclose(g_chunks_out);
