@@ -29,6 +29,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdarg>
 #include <string>
 #include <vector>
 
@@ -950,10 +951,29 @@ void host_luau_init(void)
 /* ---- The battery: one hash of everything a script can see --------------------- */
 
 static uint64_t g_values = 0xcbf29ce484222325ull, g_emits;
-/* TGG_LUAU_DUMP=<file>: every emitted value as a line (the battery's source
+/* TGG_LUAU_DUMP=<file>: the emitted values as text lines (the battery's source
  * line, then the value), and the bytecode in <file>.bc, to find where two
- * platforms part */
+ * platforms part. The values go in chunks of 4096 emit calls, each hashed:
+ * TGG_LUAU_CHUNKS_OUT=<file> writes the hashes, and with
+ * TGG_LUAU_CHUNKS=<file> (another platform's) only the chunks whose hash
+ * differs are written, the first 8 */
 static FILE* g_dump;
+static std::string g_chunk;
+static unsigned g_chunk_calls, g_chunk_no, g_chunks_written;
+static std::vector<uint64_t> g_chunks_expected;
+static FILE* g_chunks_out;
+
+static void chunk_printf(const char* fmt, ...)
+{
+    char buf[512];
+    va_list ap;
+    va_start(ap, fmt);
+    const int n = vsnprintf(buf, sizeof buf, fmt, ap);
+    va_end(ap);
+    if (n > 0) {
+        g_chunk.append(buf, (size_t) n < sizeof buf ? (size_t) n : sizeof buf - 1);
+    }
+}
 
 static void dump_value(lua_State* L, int i, int line)
 {
@@ -962,31 +982,59 @@ static void dump_value(lua_State* L, int i, int line)
         double d = lua_tonumber(L, i);
         uint64_t bits;
         memcpy(&bits, &d, 8);
-        fprintf(g_dump, "%d n %016llx %.17g\n", line, (unsigned long long) (d != d ? 0x7ff8000000000000ull : bits), d);
+        if (d != d) {
+            chunk_printf("%d n 7ff8000000000000 nan\n", line);
+        } else {
+            chunk_printf("%d n %016llx %.17g\n", line, (unsigned long long) bits, d);
+        }
         break;
     }
     case LUA_TSTRING: {
         size_t len;
         const char* s = lua_tolstring(L, i, &len);
-        fprintf(g_dump, "%d s ", line);
+        chunk_printf("%d s ", line);
         for (size_t k = 0; k < len; k++) {
             const unsigned char c = (unsigned char) s[k];
             if (c >= 33 && c < 127 && c != '\\') {
-                fputc(c, g_dump);
+                g_chunk.push_back((char) c);
             } else {
-                fprintf(g_dump, "\\x%02x", c);
+                chunk_printf("\\x%02x", c);
             }
         }
-        fputc('\n', g_dump);
+        g_chunk.push_back('\n');
         break;
     }
     case LUA_TBOOLEAN:
-        fprintf(g_dump, "%d b %d\n", line, lua_toboolean(L, i));
+        chunk_printf("%d b %d\n", line, lua_toboolean(L, i));
         break;
     default:
-        fprintf(g_dump, "%d %s\n", line, lua_typename(L, lua_type(L, i)));
+        chunk_printf("%d %s\n", line, lua_typename(L, lua_type(L, i)));
         break;
     }
+}
+
+static void chunk_end(void)
+{
+    if (g_chunk_calls == 0) {
+        return;
+    }
+    chunk_printf("safepoints %llu memory %zu\n", (unsigned long long) g_sim.safepoints, g_sim.mem.now);
+    const uint64_t h = fnv(0xcbf29ce484222325ull, g_chunk.data(), g_chunk.size());
+    if (g_chunks_out != nullptr) {
+        fprintf(g_chunks_out, "%016llx\n", (unsigned long long) h);
+    }
+    bool write = g_chunks_expected.empty();
+    if (!write && g_chunks_written < 8 && (g_chunk_no >= g_chunks_expected.size() || g_chunks_expected[g_chunk_no] != h)) {
+        write = true;
+        g_chunks_written++;
+    }
+    if (write && g_dump != nullptr) {
+        fprintf(g_dump, "chunk %u\n", g_chunk_no);
+        fwrite(g_chunk.data(), 1, g_chunk.size(), g_dump);
+    }
+    g_chunk.clear();
+    g_chunk_calls = 0;
+    g_chunk_no++;
 }
 
 static int battery_emit(lua_State* L)
@@ -1036,6 +1084,9 @@ static int battery_emit(lua_State* L)
         }
         g_emits++;
     }
+    if (g_dump != nullptr && ++g_chunk_calls == 4096) {
+        chunk_end();
+    }
     return 0;
 }
 
@@ -1068,6 +1119,17 @@ static int run_battery(const char* path, const char* expect)
     const char* dump = getenv("TGG_LUAU_DUMP");
     if (dump != nullptr) {
         g_dump = fopen(dump, "wb");
+        const char* chunks = getenv("TGG_LUAU_CHUNKS");
+        FILE* f = chunks != nullptr ? fopen(chunks, "rb") : nullptr;
+        unsigned long long h;
+        while (f != nullptr && fscanf(f, "%llx", &h) == 1) {
+            g_chunks_expected.push_back(h);
+        }
+        if (f != nullptr) {
+            fclose(f);
+        }
+        const char* out = getenv("TGG_LUAU_CHUNKS_OUT");
+        g_chunks_out = out != nullptr ? fopen(out, "wb") : nullptr;
     }
     uint64_t bytecode_hash = 0;
     const Clock::time_point t = Clock::now();
@@ -1081,7 +1143,12 @@ static int run_battery(const char* path, const char* expect)
     }
     const uint64_t ns = ns_since(t);
     if (g_dump != nullptr) {
+        chunk_end();
         fclose(g_dump);
+        if (g_chunks_out != nullptr) {
+            fclose(g_chunks_out);
+            g_chunks_out = nullptr;
+        }
         g_dump = nullptr;
     }
     /* Everything the port counts must match too: the budget is safepoints and the cap is bytes */

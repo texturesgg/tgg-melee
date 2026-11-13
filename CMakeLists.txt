@@ -523,11 +523,12 @@ add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 add_test(NAME luau-battery COMMAND tgg-melee --luau-battery
     ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau --expect cd8bbd994b8ff1e7)
 add_test(NAME luau-ucf COMMAND tgg-melee --luau-ucf ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/ucf.luau)
-# A short battery with every value written out (luau-dump.txt, .bc), to compare platforms by hand
+# The battery again, writing out (luau-dump.txt) the chunks of values that differ from
+# Linux x86-64's (battery.chunks), and the bytecode (.bc), to compare platforms by hand
 add_test(NAME luau-battery-dump COMMAND tgg-melee --luau-battery
     ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau)
 set_tests_properties(luau-battery-dump PROPERTIES
-    ENVIRONMENT "TGG_LUAU_ARG=2000;TGG_LUAU_DUMP=${CMAKE_BINARY_DIR}/luau-dump.txt")
+    ENVIRONMENT "TGG_LUAU_DUMP=${CMAKE_BINARY_DIR}/luau-dump.txt;TGG_LUAU_CHUNKS=${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.chunks")
 
 # tgg/net.h on this system's sockets
 add_executable(net-test host/tests/net.c host/net.c)
