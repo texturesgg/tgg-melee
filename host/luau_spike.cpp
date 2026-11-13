@@ -61,6 +61,7 @@ typedef struct tgg_damage {
 void host_luau_init(void);
 void host_luau_flush(void);
 void host_luau_restored(void);
+void host_luau_stats(void);
 const uint8_t* host_luau_block(size_t* len);
 int host_luau_cli(int argc, char** argv);
 }
@@ -87,6 +88,13 @@ double tgg_luau_log(double x) { return tgg_libm_log(x); }
 double tgg_luau_log2(double x) { return tgg_libm_log2(x); }
 double tgg_luau_log10(double x) { return tgg_libm_log10(x); }
 double tgg_luau_pow(double x, double y) { return tgg_libm_pow(x, y); }
+/* C leaves the exponent of infinity and NaN unspecified, and musl doesn't
+ * write it */
+double tgg_luau_frexp(double x, int* e)
+{
+    *e = 0;
+    return tgg_libm_frexp(x, e);
+}
 }
 
 /* ---- Stats ------------------------------------------------------------------ */
@@ -839,11 +847,13 @@ static void on_damage(int32_t fighter, tgg_damage* dmg)
     g_frame_ns += ns_since(t);
 }
 
-static void print_stats(void)
+void host_luau_stats(void)
 {
-    if (!g_on) {
+    static bool printed;
+    if (!g_on || !g_stats || printed) {
         return;
     }
+    printed = true;
     const char* error = nullptr;
     const size_t bytes = g_sim.faulted ? 0 : serialize(g_scratch, sizeof g_scratch, &error);
     printf("luau: stats: %s, state %zu bytes, memory %zu bytes now, %zu peak, %zu allocations, "
@@ -909,7 +919,7 @@ void host_luau_init(void)
     printf("luau: %s loaded (bytecode %016llx, %zu bytes of memory)\n", path,
            (unsigned long long) bytecode_hash, g_sim.mem.now);
     if (g_stats) {
-        atexit(print_stats);
+        atexit(host_luau_stats);
     }
 }
 
@@ -959,7 +969,7 @@ static int battery_emit(lua_State* L)
 /* Prints a line of text the battery wants to show, as is */
 static int battery_say(lua_State* L)
 {
-    printf("luau-battery: %s (%llu safepoints, %zu bytes)\n", luaL_checkstring(L, 1), (unsigned long long) g_sim.safepoints, g_sim.mem.now);
+    printf("luau-battery: %s (%llu safepoints, %zu bytes, values %016llx)\n", luaL_checkstring(L, 1), (unsigned long long) g_sim.safepoints, g_sim.mem.now, (unsigned long long) g_values);
     return 0;
 }
 
@@ -1015,10 +1025,19 @@ static int run_battery(const char* path, const char* expect)
  * The C is tgg.ucf's (texturesgg/mods ucf/src/mod.c) as written there. The
  * floats are each raw stick value over 80, as the game's pads make them. */
 
+/* The fused multiply-add the game's build makes (-mfma on x86-64, the
+ * instruction on arm64), and the C library's, which a mod built without
+ * -mfma calls */
+static float exact_fmaf(float a, float b, float c)
+{
+    return __builtin_fmaf(a, b, c);
+}
+static float (*volatile libc_fmaf)(float, float, float) = fmaf;
+
 static int c_rim_squared(float x, float y)
 {
-    const int rx = (int) fmaf(fabsf(x), 80.0f, -0.0001f) + 2;
-    const int ry = (int) fmaf(fabsf(y), 80.0f, -0.0001f) + 2;
+    const int rx = (int) exact_fmaf(fabsf(x), 80.0f, -0.0001f) + 2;
+    const int ry = (int) exact_fmaf(fabsf(y), 80.0f, -0.0001f) + 2;
     return rx * rx + ry * ry;
 }
 
@@ -1059,7 +1078,7 @@ static int run_ucf(const char* path)
     }
     /* sdi_min_stick_mag and x210 as the game's data has them (PlCo.dat) */
     const float sdi_min = 0.7f, tumble_x = 0.8f;
-    uint64_t checks = 0, wrong = 0;
+    uint64_t checks = 0, wrong = 0, libc_wrong = 0;
     const Clock::time_point t = Clock::now();
     auto report = [&](const char* what, int rx, int ry, double c, double luau) {
         if (wrong++ < 10) {
@@ -1107,7 +1126,9 @@ static int run_ucf(const char* path)
             lua_pop(T, 1);
             /* SDI's squared magnitude, fused as the C does it */
             const float yy = y * y;
-            const float sq = fmaf(x, x, yy);
+            const float sq = exact_fmaf(x, x, yy);
+            libc_wrong += libc_fmaf(x, x, yy) != sq;
+            libc_wrong += libc_fmaf(fabsf(x), 80.0f, -0.0001f) != exact_fmaf(fabsf(x), 80.0f, -0.0001f);
             lua_getref(T, refs[3]);
             lua_pushnumber(T, x);
             lua_pushnumber(T, y);
@@ -1136,6 +1157,8 @@ static int run_ucf(const char* path)
     }
     printf("luau-ucf: %llu checks over 65536 stick values, %llu differ, %.1f ms\n",
            (unsigned long long) checks, (unsigned long long) wrong, ns_since(t) / 1e6);
+    printf("luau-ucf: this C library's fmaf differs from the fused instruction %llu times in 131072\n",
+           (unsigned long long) libc_wrong);
     return wrong == 0 ? 0 : 1;
 }
 

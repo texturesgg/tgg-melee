@@ -6,6 +6,9 @@
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
+/* musl computes in double_t, which MinGW defines as long double: x87 precision */
+#define double_t double
+#define float_t float
 #undef __FP_FAST_FMA
 #define hidden
 #define sin tgg_libm_sin
@@ -43,3 +46,9 @@
 /* The renamed functions, which the system math.h above declared by their own names */
 #include "tgg_libm.h"
 double tgg_libm_expm1(double);
+#define modf tgg_libm_modf
+#define fmod tgg_libm_fmod
+#define frexp tgg_libm_frexp
+#define ldexp tgg_libm_ldexp
+#define scalbn tgg_libm_scalbn
+double tgg_libm_scalbn(double, int);

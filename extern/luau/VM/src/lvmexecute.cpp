@@ -17,6 +17,7 @@
 #include "lbytecode.h"
 
 #include <string.h>
+#include "Luau/TggMath.h" // tgg: the POW and POWK opcodes call pow
 
 LUAU_FASTFLAGVARIABLE(DebugLuauUserDefinedClassesRuntime)
 LUAU_FASTFLAGVARIABLE(LuauPromoteProto)

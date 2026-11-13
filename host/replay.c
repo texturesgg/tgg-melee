@@ -72,6 +72,8 @@
 #include <unistd.h>
 
 #include "host.h"
+
+void host_luau_stats(void);
 #include "platform.h"
 #include "tgg_mods.h"
 /* The port's own code: the API's declarations, without a mod's records */
@@ -985,6 +987,7 @@ static void finish(void)
         rp.sums = NULL;
     }
     host_rollback_report();
+    host_luau_stats(); /* the Luau spike's */
     fflush(stderr);
     host_quit();
     fflush(stderr);

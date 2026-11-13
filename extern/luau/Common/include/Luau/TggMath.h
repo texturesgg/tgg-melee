@@ -2,8 +2,9 @@
 // the port's (host/luau_spike.cpp), which give the same bits on every
 // platform. Included after <math.h> by the VM's math library, its fastcalls
 // and the compiler's constant folding, so a script, its fastcalls and its
-// folded constants all get the same answers. fmod, frexp, ldexp, sqrt, floor,
-// ceil and fabs stay the C library's: IEEE makes them exact everywhere.
+// folded constants all get the same answers. fmod, modf, frexp and ldexp are
+// exact in IEEE but C runtimes get their edges wrong, so they go there too;
+// sqrt, floor, ceil and fabs stay the C library's.
 #pragma once
 
 #include <math.h>
@@ -24,6 +25,10 @@ double tgg_luau_log(double x);
 double tgg_luau_log2(double x);
 double tgg_luau_log10(double x);
 double tgg_luau_pow(double x, double y);
+double tgg_libm_modf(double x, double* ip);
+double tgg_libm_fmod(double x, double y);
+double tgg_luau_frexp(double x, int* e);
+double tgg_libm_ldexp(double x, int n);
 }
 
 #define sin tgg_luau_sin
@@ -41,3 +46,7 @@ double tgg_luau_pow(double x, double y);
 #define log2 tgg_luau_log2
 #define log10 tgg_luau_log10
 #define pow tgg_luau_pow
+#define modf tgg_libm_modf
+#define fmod tgg_libm_fmod
+#define frexp tgg_luau_frexp
+#define ldexp tgg_libm_ldexp

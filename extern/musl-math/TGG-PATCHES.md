@@ -10,3 +10,4 @@ and what they use. MIT (COPYRIGHT).
 - `internal/libm.h`: no `<endian.h>` or `fp_arch.h` (little-endian targets only); the
   float, long double and lgamma helpers' declarations removed.
 - Built with `-ffp-contract=off -fno-fast-math` (and `-fno-tree-vectorize` on GCC).
+- `src/exp_data.h`, `log_data.h`, `log2_data.h`, `pow_data.h`: no `<features.h>` (musl's own; glibc's is a different file, and Windows and macOS have none).

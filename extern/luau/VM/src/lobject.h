@@ -677,6 +677,7 @@ LUAI_DATA const TValue luaO_nilobject_;
 LUAI_FUNC int luaO_log2(unsigned int x);
 LUAI_FUNC int luaO_rawequalObj(const TValue* t1, const TValue* t2);
 LUAI_FUNC int luaO_rawequalKey(const TKey* t1, const TValue* t2);
+LUAI_FUNC unsigned long long luaO_tggstrtoull(const char* s, char** end, int base); // tgg
 LUAI_FUNC int luaO_str2d(const char* s, double* result);
 LUAI_FUNC int luaO_str2l(const char* s, int64_t* result, int base = 10);
 LUAI_FUNC const char* luaO_pushvfstring(lua_State* L, const char* fmt, va_list argp);

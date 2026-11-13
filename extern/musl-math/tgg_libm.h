@@ -9,6 +9,10 @@ double tgg_libm_sin(double), tgg_libm_cos(double), tgg_libm_tan(double);
 double tgg_libm_asin(double), tgg_libm_acos(double), tgg_libm_atan(double), tgg_libm_atan2(double, double);
 double tgg_libm_exp(double), tgg_libm_log(double), tgg_libm_log2(double), tgg_libm_log10(double);
 double tgg_libm_pow(double, double);
+/* Exact everywhere in IEEE, but C runtimes get the edges wrong (Wine's modf
+ * gives +0 as the fraction of -0) */
+double tgg_libm_modf(double, double*), tgg_libm_fmod(double, double);
+double tgg_libm_frexp(double, int*), tgg_libm_ldexp(double, int);
 double tgg_libm_sinh(double), tgg_libm_cosh(double), tgg_libm_tanh(double);
 #ifdef __cplusplus
 }

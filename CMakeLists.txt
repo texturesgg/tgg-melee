@@ -282,6 +282,9 @@ add_subdirectory(extern/musl-math)
 add_library(tgg_luau_spike STATIC host/luau_spike.cpp)
 target_link_libraries(tgg_luau_spike PUBLIC tgg_luau tgg_libm)
 target_compile_options(tgg_luau_spike PRIVATE -ffp-contract=off -fno-fast-math)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
+    target_compile_options(tgg_luau_spike PRIVATE -mfma)
+endif()
 
 add_library(tgg_game_begin STATIC host/game_begin.c)
 add_library(tgg_game_end STATIC host/game_end.c)
@@ -518,7 +521,7 @@ add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 # every platform, and UCF's stick math in Luau must equal the C on every stick
 # value
 add_test(NAME luau-battery COMMAND tgg-melee --luau-battery
-    ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau --expect b3fca07413097c1e)
+    ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/battery.luau --expect 127993d350203640)
 add_test(NAME luau-ucf COMMAND tgg-melee --luau-ucf ${CMAKE_CURRENT_SOURCE_DIR}/host/tests/luau/ucf.luau)
 
 # tgg/net.h on this system's sockets

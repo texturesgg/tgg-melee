@@ -83,6 +83,47 @@ int luaO_rawequalKey(const TKey* t1, const TValue* t2)
         }
 }
 
+// tgg: C's strtoull, one implementation on every platform: the C runtimes
+// differ (Windows' unsigned long is 32 bits, glibc takes C23's "0b")
+unsigned long long luaO_tggstrtoull(const char* s, char** end, int base)
+{
+    const char* p = s;
+    while (isspace((unsigned char)*p))
+        p++;
+    bool neg = false;
+    if (*p == '+' || *p == '-')
+        neg = *p++ == '-';
+    if (base == 16 && p[0] == '0' && (p[1] == 'x' || p[1] == 'X') && isxdigit((unsigned char)p[2]))
+        p += 2;
+    unsigned long long v = 0;
+    bool any = false, over = false;
+    for (;; p++)
+    {
+        int c = (unsigned char)*p, d;
+        if (c >= '0' && c <= '9')
+            d = c - '0';
+        else if (c >= 'a' && c <= 'z')
+            d = c - 'a' + 10;
+        else if (c >= 'A' && c <= 'Z')
+            d = c - 'A' + 10;
+        else
+            break;
+        if (d >= base)
+            break;
+        any = true;
+        if (v > (~0ull - d) / base)
+            over = true;
+        v = v * base + d;
+    }
+    if (!any)
+    {
+        *end = (char*)s;
+        return 0;
+    }
+    *end = (char*)p;
+    return over ? ~0ull : neg ? 0ull - v : v;
+}
+
 int luaO_str2d(const char* s, double* result)
 {
     char* endptr;
@@ -90,7 +131,7 @@ int luaO_str2d(const char* s, double* result)
     if (endptr == s)
         return 0;                         // conversion failed
     if (*endptr == 'x' || *endptr == 'X') // maybe an hexadecimal constant?
-        *result = cast_num(strtoul(s, &endptr, 16));
+        *result = cast_num(luaO_tggstrtoull(s, &endptr, 16)); // tgg
     if (*endptr == '\0')
         return 1; // most common case
     while (isspace(cast_to(unsigned char, *endptr)))
@@ -109,12 +150,12 @@ int luaO_str2l(const char* s, int64_t* result, int base)
         if (endptr == s)
             return 0;                         // conversion failed
         if (*endptr == 'x' || *endptr == 'X') // maybe an hexadecimal constant?
-            *result = (int64_t)strtoull(s, &endptr, 16);
+            *result = (int64_t)luaO_tggstrtoull(s, &endptr, 16); // tgg
     }
     else
     {
         // unsigned parse in other bases
-        *result = (int64_t)strtoull(s, &endptr, base);
+        *result = (int64_t)luaO_tggstrtoull(s, &endptr, base); // tgg
         if (endptr == s)
             return 0;
     }

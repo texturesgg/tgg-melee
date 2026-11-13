@@ -55,7 +55,7 @@ static int luaB_tonumber(lua_State* L)
         luaL_argcheck(L, 2 <= base && base <= 36, 2, "base out of range");
         char* s2;
         unsigned long long n;
-        n = strtoull(s1, &s2, base);
+        n = luaO_tggstrtoull(s1, &s2, base); // tgg
         if (s1 != s2)
         { // at least one valid digit?
             while (isspace((unsigned char)(*s2)))
