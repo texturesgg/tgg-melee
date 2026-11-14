@@ -277,8 +277,10 @@ void VIWaitForRetrace(void)
      * frame however busy the machine is and input scripts stay in step */
     if (sync_disc) {
         aurora_dvd_wait_idle();
+        host_io_retrace();
+    } else {
+        host_run_alarms();
     }
-    host_run_alarms();
     if (post_retrace != NULL) {
         post_retrace(retrace_count);
     }

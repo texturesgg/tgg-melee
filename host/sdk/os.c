@@ -46,6 +46,8 @@ void host_os_init(void)
 /* Set while synctest runs a frame it may run again (see host.h) */
 static int held;
 static int alarms_held;
+/* In host_io_drain or host_io_wait: everything posted is delivered */
+static int io_waiting;
 static unsigned activity;
 /* The same, by kind (host_io_counts) */
 static unsigned io_count[HOST_IO_KINDS];
@@ -269,7 +271,27 @@ void host_run_alarms(void)
      * their interrupts would */
     const unsigned aram = (unsigned) aurora_arq_deliver();
     const unsigned card = (unsigned) aurora_card_deliver();
-    const unsigned disc = (unsigned) aurora_dvd_deliver();
+    /* A disc read finishes on the disc thread, whenever the disc is done.
+     * Under TGG_SYNC_DISC its completion waits for the next retrace or wait
+     * point (host_io_retrace, host_io_wait), so it reaches the game in the
+     * same place on every run, however fast the disc thread was. There every
+     * read is finished first, including those the completions just above
+     * start (an ARAM transfer's callback starts the next disc read of a
+     * streamed file) */
+    const int sync = is_game_thread && host_clock_virtual();
+    unsigned disc = 0;
+    if (!sync) {
+        disc = (unsigned) aurora_dvd_deliver();
+    } else if (io_waiting) {
+        for (;;) {
+            aurora_dvd_wait_idle();
+            const unsigned n = (unsigned) aurora_dvd_deliver();
+            if (n == 0) {
+                break;
+            }
+            disc += n;
+        }
+    }
     activity += aram + card + disc;
     io_count[HOST_IO_ARAM] += aram;
     io_count[HOST_IO_CARD] += card;
@@ -311,6 +333,7 @@ void host_run_alarms(void)
 
 void host_io_drain(void)
 {
+    io_waiting++;
     /* A file the game streams in (HSD_DevCom) goes a piece at a time, each
      * piece's completion posting the next: it ends when nothing more happens */
     for (int i = 0; i < 100000; i++) {
@@ -319,17 +342,27 @@ void host_io_drain(void)
         const uint32_t posts = aurora_async_posts();
         host_run_alarms();
         if (activity == before && aurora_async_posts() == posts) {
-            return;
+            break;
         }
     }
+    io_waiting--;
 }
 
 void host_io_wait(void)
 {
-    if (alarms_held && is_game_thread) {
+    if (is_game_thread && (alarms_held || host_clock_virtual())) {
         aurora_dvd_wait_idle();
+        io_waiting++;
         host_run_alarms();
+        io_waiting--;
     }
+}
+
+void host_io_retrace(void)
+{
+    io_waiting++;
+    host_run_alarms();
+    io_waiting--;
 }
 
 void host_alarm_wait(void)

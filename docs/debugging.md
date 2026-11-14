@@ -175,7 +175,8 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](state-and-rollback.md#checking-a-mod-with-synctest)) |
 | `TGG_ROLLBACK_TEST=<n>` | rolls back n frames before every frame of a match and compares the re-runs ([rollback](rollback.md#testing)) |
 | `TGG_POISON_ALLOC=1` | every object the game allocates starts as `0xA5` bytes instead of whatever the heap last held, so a field read before the game sets it is the same bad value every run; stops the game when a fighter is left with a damage source the game never set |
-| `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file ([rollback](rollback.md#testing)) |
+| `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file, every frame's with rollback off ([rollback](rollback.md#testing)) |
+| `TGG_JITTER=<seed>` | now and then, picked from the seed, makes a frame take as long as a slow one would and delays the GPU thread, so two runs' timing differ on purpose; a match must come out the same with any seed ([rollback](rollback.md)). `TGG_JITTER_SITES=<mask>` picks which: 1 the slow frames, 2 the GPU delays (default 3) |
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
 | `TGG_DRAW_TRACE=<file>` | writes every draw call in `hud_draw` to the file, a line each with its floats exact, each shown frame's after a `--`: to check two versions of a mod draw the same |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |

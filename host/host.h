@@ -31,16 +31,19 @@ void host_hold_interrupts(bool hold);
 /* While held, re-enabling interrupts delivers nothing but ARAM transfers, which a
  * synchronous copy waits for (host_resim_arq_delivered): for synctest's re-run
  * of a frame in which host_async_activity didn't change, and for every frame
- * under rollback. */
+ * of a match. */
 void host_hold_alarms(bool hold);
 /* Finishes the disc, ARAM and memory card work posted so far and fires the
  * alarms that are due, until nothing more happens: the boundary between two
- * logic frames under rollback. */
+ * logic frames of a match. */
 void host_io_drain(void);
 /* Where the game waits on the disc, ARAM or memory card (lb_800195D0): while
- * alarms are held, finishes and delivers what's posted, in the same place on
- * every run. */
+ * alarms are held, and under TGG_SYNC_DISC, finishes and delivers what's
+ * posted, in the same place on every run. */
 void host_io_wait(void);
+/* At each retrace under TGG_SYNC_DISC: delivers everything finished, the disc
+ * reads included, which otherwise wait for this or a wait point. */
+void host_io_retrace(void);
 /* Where the game waits for its controller poll alarm (gmscene.c): under
  * TGG_SYNC_DISC's clock, moves the clock to the next alarm's time, which the
  * loop would otherwise reach one read at a time (thousands of reads a frame
@@ -79,6 +82,12 @@ unsigned host_resim_arq_delivered(void);
  * run when the hold ends. */
 int host_interrupt_deferred(void (*callback)(void));
 
+/* rollback.c: TGG_JITTER, for checking that timing can't reach the simulation:
+ * now and then, site 0 (a logic frame's start) moves the clock on by 40 ms of
+ * reads, as a slow frame would, and site 1 (the GPU thread's draw-done)
+ * sleeps, as a slow GPU would. Each site keeps its own sequence. */
+void host_jitter(int site);
+
 /* track.c */
 /* The simulation's state saved by what changed: pages are read-only until
  * written, and the first write after a save logs the page. A save is a mark
@@ -116,7 +125,7 @@ void host_aram_undo(uint64_t mark);
 void host_aram_forget(uint64_t mark);
 
 /* sdk/audio.c */
-/* Under rollback, in a match: the mixer runs from host_audio_sim_pump, at
+/* In a match: the mixer runs from host_audio_sim_pump, at
  * each logic frame's boundary, as many mixer frames as the logic frames up to
  * `frame` call for; `output` is false in a re-run, whose sound already
  * played. */
@@ -504,7 +513,7 @@ void host_pads_queue_load(const HostPadQueue* queue);
 /* rollback.c */
 /* Runs one logic frame of the scene loop (gmscene.c): the frame boundary,
  * the advance event, a rollback a mod asked for, then the frame, saving the
- * state first in a match with rollback on. `draw` draws the scene without
+ * state first in a match that started with rollback on. `draw` draws the scene without
  * showing it, after each re-run frame. Returns 0 when the frame is held
  * (it didn't run). `leaving` says whether the scene ends after the frame
  * that just ran. */

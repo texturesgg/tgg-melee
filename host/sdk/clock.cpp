@@ -9,9 +9,11 @@
  * run to the next (a START that arrives during the title's 20 tick countdown
  * is lost, a title that runs its 600 ticks out early plays the demo). With
  * TGG_SYNC_DISC=1 the OS clock is therefore derived from the retrace count:
- * one field per retrace, plus 100 microseconds for every read within a frame, so
- * a loop that waits on the clock (the game waits for its controller poll
- * alarm before it ends the frame) still ends.
+ * one field per retrace, plus 100 microseconds for every read the game thread
+ * makes within a frame, so a loop that waits on the clock (the game waits for
+ * its controller poll alarm before it ends the frame) still ends. Reads from
+ * other threads (aurora's audio, GPU and disc workers) see the same time
+ * without moving it, since how often they read depends on the machine.
  *
  * aurora keeps the hook for replacing its clock in a private header; the
  * declaration here repeats it.
@@ -49,10 +51,20 @@ std::atomic<uint32_t> s_retrace{~0u};
 std::atomic<int64_t> s_reads{0};
 std::atomic<int64_t> s_last{0};
 bool s_virtual;
+thread_local bool s_game_thread;
 
 aurora::time::native_clock::time_point virtual_now() noexcept
 {
     const uint32_t retrace = VIGetRetraceCount();
+    if (!s_game_thread) {
+        const int64_t reads = s_retrace == retrace ? s_reads.load() : 0;
+        int64_t now = retrace * kFieldNs + reads * kReadNs;
+        if (now < s_last) {
+            now = s_last;
+        }
+        return aurora::time::native_clock::time_point{
+            aurora::time::native_clock::duration{now}};
+    }
     if (s_retrace.exchange(retrace) != retrace) {
         s_reads = 0;
     }
@@ -72,6 +84,7 @@ void host_clock_init(void)
     const char* env = getenv("TGG_SYNC_DISC");
     if (env != nullptr && env[0] == '1') {
         s_virtual = true;
+        s_game_thread = true;
         aurora::time::internal::set_now_function(virtual_now);
     }
 }

@@ -5,7 +5,7 @@
  * and runs earlier frames again when a mod asks.
  *
  * Every logic frame, in every scene:
- *   1. The frame boundary (in a match with rollback on): the disc, ARAM and
+ *   1. The frame boundary (in every match, rollback on or not): the disc, ARAM and
  *      memory card work the last frame started is finished and delivered,
  *      and the alarms that are due fire (host_io_drain). So no request is
  *      in flight when a state is saved, and a request a frame posts is
@@ -37,8 +37,13 @@
  *
  * The RNG seed: presentation (particles, sound) draws from the game's RNG
  * too, between logic frames and a different number of times on each machine.
- * With rollback on, each frame starts from the seed the frame before it
- * left, so those draws never reach the simulation.
+ * In a match each frame starts from the seed the frame before it left, so
+ * those draws never reach the simulation.
+ *
+ * Steps 1, 4 (without the save) and the seed apply to every match: the
+ * simulation's timing is the logic frame's on every machine, offline too, so a
+ * replay or input script plays the same game however loaded the machine is.
+ * Steps 3 and 5's saves are only for a match that started with rollback on.
  *
  * TGG_ROLLBACK_COPY=1 saves whole states instead of the pages written.
  * TGG_ROLLBACK_SUMS=<file> writes each confirmed frame's checksum parts.
@@ -111,7 +116,8 @@ static struct {
     HostTrackSave* draw_save;
     HostState* draw_copy;
     unsigned held_draws;
-    int active;  /* saving states in this match */
+    int active;  /* a match is running on the frame boundary */
+    int saving;  /* and saving states (rollback was on when it started) */
     int frame;   /* the frame being run, or the next to run */
     int request; /* the frame a mod asked to roll back to, or INT_MAX */
     int in_advance;
@@ -160,12 +166,11 @@ static int slot(int frame)
     return frame % (rb.window + 1);
 }
 
-/* The seed the last frame left is saved with the state from the first time
- * rollback is on */
+/* The seed the last frame left is part of the state (rollback, snapshots) */
 static void keep_seed(void)
 {
     static int kept;
-    if (!kept && rb.window != 0) {
+    if (!kept) {
         kept = 1;
         host_state_add_extra(&rb.sim_seed, sizeof rb.sim_seed);
     }
@@ -185,7 +190,6 @@ int tgg_rollback_init(int frames)
     /* TGG_ROLLBACK_KEEP and TGG_ROLLBACK_TEST keep it on */
     const int before = rb.window;
     rb.window = frames > rb.env_window ? frames : rb.env_window;
-    keep_seed();
     if (initialized && rb.window != before) {
         if (rb.window != 0) {
             fprintf(stderr, "rollback: on from the next match, %d frames kept\n", rb.window);
@@ -198,12 +202,12 @@ int tgg_rollback_init(int frames)
 
 int tgg_frame(void)
 {
-    return rb.active ? rb.frame : -1;
+    return rb.active && rb.saving ? rb.frame : -1;
 }
 
 int tgg_rollback(int frame)
 {
-    if (rb.window == 0 || !rb.active) {
+    if (!rb.active || !rb.saving) {
         return TGG_ROLLBACK_OFF;
     }
     if (!rb.in_advance) {
@@ -290,7 +294,7 @@ int tgg_frame_checksum_parts(int frame, tgg_frame_parts* out)
 
 int host_rollback_final_frame(void)
 {
-    if (rb.window == 0 || !rb.active) {
+    if (!rb.active || !rb.saving) {
         return INT_MAX;
     }
     /* A frame older than the frames kept can't be rolled back either */
@@ -322,7 +326,7 @@ const PADStatus* host_rollback_rerun_report(void)
 
 void host_rollback_record_report(const PADStatus* report)
 {
-    if (rb.active && rb.window != 0 && !tgg_resim()) {
+    if (rb.active && rb.saving && !tgg_resim()) {
         memcpy(rb.reports[slot(rb.frame)], report, sizeof(rb.reports[0]));
     }
 }
@@ -333,6 +337,7 @@ static void init(void)
         return;
     }
     initialized = 1;
+    keep_seed();
     const char* keep = getenv("TGG_ROLLBACK_KEEP");
     if (keep != NULL && atoi(keep) > 0) {
         rb.env_window = atoi(keep) < TGG_ROLLBACK_MAX ? atoi(keep) : TGG_ROLLBACK_MAX;
@@ -600,9 +605,69 @@ static int pending_rollback(void (*frame_fn)(void), void (*draw_fn)(void), int (
     return roll_back(from, frame_fn, draw_fn, leaving);
 }
 
+/* TGG_JITTER=<seed>: now and then, picked from the seed, a logic frame's
+ * start reads the clock as if the frame ran 40 ms (site 0), and the GPU
+ * thread's draw-done waits a few ms (site 1), so a run's timing differs from
+ * another's on demand. The simulation must come out the same with any seed.
+ * TGG_JITTER_SITES=<mask> limits it to some sites. */
+void host_jitter(int site)
+{
+    static int on = -1;
+    static unsigned sites;
+    static uint32_t x[2];
+    if (on < 0) {
+        const char* env = getenv("TGG_JITTER");
+        on = env != NULL && env[0] != '\0';
+        const char* mask = getenv("TGG_JITTER_SITES");
+        sites = mask != NULL && mask[0] != '\0' ? (unsigned) strtoul(mask, NULL, 0) : 3;
+        for (int i = 0; i < 2; i++) {
+            x[i] = on ? ((uint32_t) strtoul(env, NULL, 0) + (uint32_t) i) * 2654435761u | 1 : 0;
+        }
+    }
+    if (!on || !(sites & (1u << (site & 1)))) {
+        return;
+    }
+    uint32_t v = x[site & 1];
+    v ^= v << 13;
+    v ^= v >> 17;
+    v ^= v << 5;
+    x[site & 1] = v;
+    if (site == 0) {
+        /* The controller poll then fills the queue twice or more before one
+         * drawing, as it does after a slow frame */
+        if (v % 16 == 0) {
+            for (int i = 0; i < 400; i++) {
+                (void) OSGetTime();
+            }
+        }
+    } else if (v % 8 == 0) {
+        usleep((v >> 8) % 4000);
+    }
+}
+
+/* Draws the frame that just ran without showing it, as a re-run is drawn */
+static void draw_unshown(void (*draw_fn)(void))
+{
+    /* As a re-run's: GX callbacks from aurora's thread wait for the
+     * drawing's end, or one that came during it (the displayed frame's
+     * copy finishing) would be undone with the video state, and the
+     * game would wait for that frame buffer forever */
+    host_hold_interrupts(true);
+    static Live live;
+    live_save(&live);
+    draw_fn();
+    live_load(&live);
+    host_hold_interrupts(false);
+    /* Drawn, so the next frame may run before the displayed frame's
+     * drawing, the displayed frame's own too */
+    rb.ran = 0;
+    host_vi_flush_unshown();
+}
+
 int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leaving)(void))
 {
     init();
+    host_jitter(0);
     /* Snapshots asked for since the last frame (snapshot.c) */
     host_snapshots_boundary();
     host_online_frame();
@@ -610,16 +675,18 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     /* A match that started with no frame out of a match between (sudden death
      * after a tie) is a new one: nothing before its first frame rolls back */
     const int new_match = rb.active && rb.match != host_match_number();
-    if (rb.window == 0 || !tgg_in_match() || new_match) {
+    if (!tgg_in_match() || new_match) {
         if (rb.active) {
             rb.active = 0;
-            host_archives_tick(0);
             host_audio_sim(false);
-            host_aram_track(false);
-            host_track_end();
+            if (rb.saving) {
+                host_archives_tick(0);
+                host_aram_track(false);
+                host_track_end();
+            }
         }
     }
-    if (rb.window == 0 || !tgg_in_match()) {
+    if (!tgg_in_match()) {
         if (advance()) {
             HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
             return 0;
@@ -628,13 +695,18 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
         return 1;
     }
     if (rb.active && rb.ran) {
-        /* One logic frame per displayed frame: the game's drawing writes
-         * state the simulation reads, so every logic frame is drawn once, as
-         * on the console, however far behind the game runs. Behind, it runs
-         * slower rather than running several frames before one drawing; the
-         * other machine waits for it. */
-        HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
-        return 0;
+        /* Every logic frame is drawn once: the game's drawing writes state
+         * the simulation reads. Under rollback that's one logic frame per
+         * displayed frame, as on the console, however far behind the game
+         * runs: behind, it runs slower rather than running several frames
+         * before one drawing, and the other machine waits for it. Offline, a
+         * second frame in a displayed frame (a speed above 1, catching up) is
+         * allowed, once the frame before is drawn without being shown. */
+        if (rb.saving) {
+            HSD_PadFlushQueue(HSD_PAD_FLUSH_QUEUE_LEAVE1);
+            return 0;
+        }
+        draw_unshown(draw_fn);
     }
     if (!rb.active) {
         /* The match's first frame */
@@ -654,11 +726,14 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
         }
         rb.sim_seed = *HSD_RandSeedPtr;
         host_audio_sim(true);
-        host_aram_track(true);
+        rb.saving = rb.window != 0;
         static int told;
         const char* copy = getenv("TGG_ROLLBACK_COPY");
-        rb.tracked = !(copy != NULL && copy[0] == '1') && host_track_begin();
-        if (!told) {
+        rb.tracked = rb.saving && !(copy != NULL && copy[0] == '1') && host_track_begin();
+        if (rb.saving) {
+            host_aram_track(true);
+        }
+        if (rb.saving && !told) {
             told = 1;
             fprintf(stderr, "rollback: saving %s\n",
                     rb.tracked ? "the pages each frame writes" : "the whole state every frame");
@@ -679,6 +754,10 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     boundary(rb.frame, true);
     if (rb.test != 0) {
         tgg_rollback_confirm(rb.frame - rb.test - 1);
+    }
+    if (!rb.saving) {
+        /* Without rollback every frame is final once it has run */
+        rb.confirmed = rb.frame - 1;
     }
     host_replay_commit(host_rollback_final_frame());
     if (sums_file != NULL) {
@@ -712,8 +791,10 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
         return 0;
     }
     rb.held = 0;
-    host_archives_tick((unsigned) rb.window + 2);
-    save_state(rb.frame);
+    if (rb.saving) {
+        host_archives_tick((unsigned) rb.window + 2);
+        save_state(rb.frame);
+    }
     const int frame = rb.frame;
     rb.ran = 1;
     unsigned before[HOST_IO_KINDS];
@@ -731,7 +812,7 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     rb.frame = frame + 1;
     /* The match is over: the scene doesn't leave it before the mod has
      * confirmed its last frame, which a corrected input could still change */
-    while (leaving() && rb.confirmed < frame && rb.test == 0) {
+    while (rb.saving && leaving() && rb.confirmed < frame && rb.test == 0) {
         host_hold_alarms(true);
         boundary(rb.frame, true);
         host_replay_commit(host_rollback_final_frame());
@@ -906,19 +987,6 @@ void host_fast_forward(void (*frame_fn)(void), void (*draw_fn)(void), int (*leav
             break; /* held: a mod is waiting on something */
         }
         ff_left--;
-        /* As a re-run's: GX callbacks from aurora's thread wait for the
-         * drawing's end, or one that came during it (the displayed frame's
-         * copy finishing) would be undone with the video state, and the
-         * game would wait for that frame buffer forever */
-        host_hold_interrupts(true);
-        static Live live;
-        live_save(&live);
-        draw_fn();
-        live_load(&live);
-        host_hold_interrupts(false);
-        /* Drawn, so under rollback the next frame may run before the
-         * displayed frame's drawing, the displayed frame's own too */
-        rb.ran = 0;
-        host_vi_flush_unshown();
+        draw_unshown(draw_fn);
     }
 }

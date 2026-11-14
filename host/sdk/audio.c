@@ -13,7 +13,7 @@
  * stopped) the way it would after the DSP ran. Frames are produced against
  * the wall clock a little ahead of what has been played and handed to SDL,
  * or to a WAV file when $TGG_AUDIO_DUMP names one (no device is opened then).
- * Under rollback, in a match, the mixer runs at each logic frame's boundary
+ * In a match, the mixer runs at each logic frame's boundary
  * instead, as many frames as the logic frames call for: the game's sound code
  * is then a part of the simulation that a re-run repeats, and a re-run's
  * frames aren't played again.
@@ -38,6 +38,7 @@
 #include <dolphin/ar.h>
 #include <dolphin/ax.h>
 #include <dolphin/axfx.h>
+#include <dolphin/vi.h>
 
 #define VOICES AX_MAX_VOICES
 #define AX_RATE 32000
@@ -360,7 +361,7 @@ void host_audio_each_state(void (*fn)(uint8_t* state, size_t size, void* user),
     fn((uint8_t*) &frames_made, sizeof(frames_made), user);
 }
 
-/* Under rollback the mixer follows the logic frames instead of the wall
+/* In a match the mixer follows the logic frames instead of the wall
  * clock (host_audio_sim_pump), from this frame count on */
 static bool sim_paced;
 static u64 sim_start;
@@ -404,8 +405,20 @@ void host_audio_pump(void)
     busy = true;
     const u64 lead = 8; /* frames kept ahead of the wall clock */
     const u64 limit = wav != NULL ? 400 : 48;
-    u64 target = (now_ns() - t0_ns) / 5000000ull + lead;
-    if (target > frames_made + limit) {
+    u64 target;
+    if (host_clock_virtual()) {
+        /* TGG_SYNC_DISC: the game's clock follows the retraces, and so does
+         * the mixer, so the sound code runs in the same places on every run.
+         * A retrace is a field, 16.68335 ms; a mixer frame is 5 ms */
+        target = (u64) VIGetRetraceCount() * 16683350ull / 5000000ull + lead;
+        if (target <= frames_made) {
+            busy = false;
+            return;
+        }
+    } else {
+        target = (now_ns() - t0_ns) / 5000000ull + lead;
+    }
+    if (!host_clock_virtual() && target > frames_made + limit) {
         /* Fell behind (a stall, or a slow frame): drop the gap */
         t0_ns += (target - frames_made - limit) * 5000000ull;
         target = frames_made + limit;

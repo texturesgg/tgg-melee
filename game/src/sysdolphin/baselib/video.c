@@ -149,6 +149,7 @@ static void HSD_VIGXDrawDoneCB(void)
 #ifdef TARGET_PC
     // An interrupt on the console; aurora calls it from its FIFO thread, so
     // it runs with interrupts disabled, and waits while they're held
+    host_jitter(1);
     bool intr = OSDisableInterrupts();
     if (host_interrupt_deferred(HSD_VIGXDrawDoneCB)) {
         OSRestoreInterrupts(intr);

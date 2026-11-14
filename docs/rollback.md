@@ -27,7 +27,7 @@ saved.
 
 It can also be called any time outside a match, and `tgg_rollback_init(0)` turns it off from
 the next match on. A netplay mod turns it on when a session starts and off when it ends, so
-the matches played offline run as they always do (and synctest, which skips a match with
+the matches played offline don't pay for saving (and synctest, which skips a match with
 rollback on, checks them). The last call wins.
 
 What it costs, measured on a Ryzen 7 9800X3D over whole matches:
@@ -39,8 +39,8 @@ What it costs, measured on a Ryzen 7 9800X3D over whole matches:
 - Restoring takes well under a millisecond (0.7 ms back 7 frames), plus the frames run
   again, each cheaper than a normal frame since nothing is drawn.
 
-With rollback on, a few things in a match work differently, so the simulation comes out the
-same on every machine and in every re-run:
+Every match, with rollback on or off, runs on the same timing, so the simulation comes out the
+same on every machine, in every re-run, and in a replay of a match played online or offline:
 
 - **The frame boundary.** Disc reads, ARAM copies and memory card calls the game starts are
   finished, and their completions delivered, at the boundary before the next logic frame,
@@ -59,11 +59,18 @@ same on every machine and in every re-run:
 - **One logic frame per displayed frame.** The game's drawing writes a little state the
   simulation reads, so each logic frame is drawn once, as on a console. A game running behind
   runs slower instead of running several frames before one drawing (and faster than 1,
-  `tgg_set_speed` has no effect); the other machine waits for it.
+  `tgg_set_speed` has no effect); the other machine waits for it. With rollback off, a
+  displayed frame can run several logic frames (a speed above 1, catching up after a slow
+  frame), each drawn without being shown before the next runs.
 - **Drawing.** The game's drawing writes a little state the next frame reads (the camera,
   whether a fighter is on screen), so every logic frame is drawn once on every machine. A
   re-run frame is drawn without being shown. A displayed frame that runs no logic frame
   (held, below) still draws, and what that drawing writes is put back after it.
+
+`TGG_JITTER=<seed>` checks this: now and then, picked from the seed, it moves the game's clock on
+at a frame's start as a slow frame would (so the controller poll comes due more than once before
+the next draw) and sleeps in the GPU thread's draw-done callback, so two runs' timing differ. A match must come out the same, the RNG
+included, with any seed (the golden set's clones run uses it, [the harness](../tools/replay-harness/README.md)).
 
 ## Frames
 
@@ -258,4 +265,5 @@ match over a network.
 Windows build does: it can't watch pages yet.
 `TGG_ROLLBACK_SUMS=<file>` writes each confirmed frame's checksum, part by part and with each
 `TGG_STATE` variable's own, one line per frame: run two machines with it and the first line
-that differs says what desynced first.
+that differs says what desynced first. With rollback off it writes every frame of the first
+match, for comparing two offline runs (an input script with and without `TGG_JITTER`).

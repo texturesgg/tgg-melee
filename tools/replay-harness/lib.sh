@@ -191,7 +191,7 @@ golden_job() {
   case $run in
     vanilla) harness_replay "$out/vanilla" "$slp" ;;
     clones) harness_replay "$out/clones" "$slp" "$HERE/null-clones/test.null-clones $(harness_script_mods)" \
-      "TGG_CLONE_SWAP=012345" ;;
+      "TGG_CLONE_SWAP=012345 TGG_JITTER=1" ;;
   esac >> "$out/$run/results.unsorted"
 }
 
@@ -226,12 +226,10 @@ golden_compare() {
 
 # Where two sums files (TGG_REPLAY_SUMS) first part: sums_first_difference A B [PARTS]. Nothing
 # if they're the same in PARTS (numbers from 1: frame counter, rng, fighters, items, mod state;
-# default "1 3 4 5"), otherwise "frame F: <the parts that differ>" or where one ends before the
-# other. The RNG part is left out by default: a replay check sets the seed from the replay at the
-# start of every frame, so the seed after a frame differs only by draws outside the simulation
-# (effects drawn on screen), which depend on timing.
+# default all five), otherwise "frame F: <the parts that differ>" or where one ends before the
+# other.
 sums_first_difference() {
-  awk -v a="$1" -v b="$2" -v use="${3:-1 3 4 5}" 'BEGIN {
+  awk -v a="$1" -v b="$2" -v use="${3:-1 2 3 4 5}" 'BEGIN {
     split("frame counter,rng,fighters,items,mod state", part, ",")
     n = split(use, cols, " ")
     while (1) {
@@ -276,7 +274,7 @@ golden_sums() {
       d=$(sums_first_difference "$base/$name.sums" "$out/vanilla/sums/$name.sums")
       [ -n "$d" ] && { echo "  $name: from the baseline at $d"; diffs_v=$((diffs_v + 1)); status=1; }
     fi
-    d=$(sums_first_difference "$out/vanilla/sums/$name.sums" "$out/clones/sums/$name.sums" "1 3 4")
+    d=$(sums_first_difference "$out/vanilla/sums/$name.sums" "$out/clones/sums/$name.sums" "1 2 3 4")
     [ -n "$d" ] && { echo "  $name: clones from vanilla at $d"; diffs_c=$((diffs_c + 1)); status=1; }
     # The golden dump: byte-identical to the baseline's (TGG_REPLAY_READS_FULL=1 shows the values)
     if [ ! -s "$rbase/$name.reads" ] || [ -n "${SUMS_UPDATE:-}" ]; then

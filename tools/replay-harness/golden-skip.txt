@@ -1,3 +1,2 @@
 # Golden-set replays golden.sh leaves out, each with why. They stay in golden.txt and in the
 # full corpus; take a line out once its cause is fixed.
-self/self_stadium_cpu4_pokeball.slp  differs run to run (a respawn a frame off): tgg-melee-goals/launch-plan.md, "Before launch", timing-dependent sim
