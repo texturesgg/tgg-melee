@@ -282,6 +282,11 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `sim_writes` | packer | what the library can change in a match through the API, from the SDK's record beside it (`sim-writes.txt`): `call <function>` for each call it makes and `event <name>` for each event it subscribes to that the [curated table](curated.md) marks as reaching a match (`gameplay`), and the game tier's events that hand it the game's input. Each must be one of the library's imports or events. A game-tier library can change more through its hooks. Recorded, not enforced |
 | `files` | packer | the mod's files, sorted by path: `{"path": "PlMrNr.dat", "size": 473526, "sha256": "<hex>"}` |
 | `source` | registry builder | the commit of the reviewed source textures.gg built the package from (40 hex digits); enters the cross-platform id (`tgg_mod_set_versions`). Absent elsewhere |
+| `script` | author | `true` for a [script mod](scripts.md): Luau under `scripts/`, no library |
+| `settings` | author | a script mod's settings ([scripts.md](scripts.md)) |
+| `scripts` | packer | a script mod's files under `scripts/`, as `files` lists them: exactly the ones the port reads |
+| `uses` | packer | a script mod's list, from `tgg-script pack`: `tgg.<name>`, `on <event>`, `change <event>`. For stores and reviews; the port lists the scripts itself at load |
+| `api_version` | packer | the mod API `major.minor` a library was built against, or the lowest one a script mod's names need |
 | `class` | registry builder | `display` when textures.gg's review found it only changes what a player sees; then it stays out of the mod-set id while its library replaces nothing and doesn't use `pad_read`. Absent elsewhere |
 
 A range is a version (`1.2.3`, exactly; `1.2`, any 1.2.x), `^1.2` (the same
@@ -336,3 +341,10 @@ A package is a zip holding `manifest.json`, the library, and the mod's
 `files/`, `assets/` and `include/` folders when it has them. Packing fills the
 packer's fields from the library. Packing the same library and manifest always
 gives the same zip bytes, so a package's SHA-256 identifies its build.
+
+A script mod's package holds `manifest.json`, `scripts/`, and `files/` and `assets/` when
+it has them: no library, target or layout, so the one package installs on every platform and
+layout. `tgg mod build` packs it from `tgg-script pack`'s answer (the SDK's `tools/`): the
+tier is `stable`, `api_version` the newest `since` of the names used, `sim_writes` the uses
+that change a match (`call <name>`, `event <name>`), and `class` is `display` when there are
+none. A gameplay script has no `class`.
