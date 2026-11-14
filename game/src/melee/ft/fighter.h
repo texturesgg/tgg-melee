@@ -78,6 +78,13 @@ struct plAllocInfo;
 /* 06CC30 */ void Fighter_UnkTakeDamage_8006CC30(Fighter* fp,
                                                  float damage_amount);
 /* 06CC7C */ void Fighter_TakeDamage_8006CC7C(Fighter*, float);
+#ifdef TARGET_PC
+/* For the fighter_damage event's attacker: damage added to the fighter's
+ * x1838_percentTemp and who it came from (NULL for none), and the hit the
+ * next Fighter_UnkTakeDamage_8006CC30 applies when it isn't that sum */
+void pc_damage_owed(Fighter* fp, HSD_GObj* source, float amount);
+void pc_damage_by(Fighter* fp, HSD_GObj* source);
+#endif
 /* 06CDA4 */ void Fighter_8006CDA4(Fighter* fp, s32 arg1);
 /* 06CF5C */ void Fighter_8006CF5C(Fighter* fp, s32 arg1);
 /* 06CFBC */ void Fighter_UnkSetFlag_8006CFBC(Fighter_GObj* gobj);

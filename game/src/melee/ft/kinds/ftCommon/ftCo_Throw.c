@@ -538,7 +538,13 @@ void ftCo_800DDDE4(Fighter_GObj* gobj, Fighter_GObj* gobj2, bool arg)
     } else {
         damage = 0.0f;
     }
+#ifdef TARGET_PC
+    if (ftColl_80076640(fp2, &damage)) {
+        pc_damage_owed(fp2, gobj, damage);
+    }
+#else
     ftColl_80076640(fp2, &damage);
+#endif
     fp2->dmg.kb_applied = ftColl_80079AB0(
         fp2, &hit[0], hit[0].unk_count, gm_8016B248(),
         Player_GetAttackRatio(fp->player_idx),
@@ -612,6 +618,9 @@ void ftCo_800DE2F0(Fighter_GObj* gobj)
     fp->dmg.x184c_damaged_hurtbox = 1;
     fp->dmg.x1854_collpos = vec;
     fp->dmg.x1860_element = hit.element;
+#ifdef TARGET_PC
+    pc_damage_by(fp, NULL);
+#endif
     Fighter_UnkTakeDamage_8006CC30(fp, hit.damage);
     ftCo_Damage_CalcKnockback(fp);
     ftCo_8008E908(gobj, 0.0f);

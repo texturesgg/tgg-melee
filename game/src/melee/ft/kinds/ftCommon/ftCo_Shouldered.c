@@ -70,6 +70,9 @@ void ftCo_8009C744(Fighter_GObj* gobj)
     fp->dmg.x1854_collpos = pos;
     fp->dmg.x1860_element = hit->element;
     ftColl_80078710(vic_gobj, gobj, &fp->dmg.facing_dir_1);
+#ifdef TARGET_PC
+    pc_damage_by(fp, vic_gobj);
+#endif
     Fighter_UnkTakeDamage_8006CC30(fp, hit->damage);
     ftCo_Damage_CalcKnockback(fp);
     ftCo_8008E908(gobj, 0);
@@ -110,6 +113,9 @@ void ftCo_Shouldered_Anim(Fighter_GObj* gobj)
         fp1->dmg.x1854_collpos = pos;
         fp1->dmg.x1860_element = hit->element;
         ftColl_80078710(gobj1, fp1->victim_gobj, &fp1->dmg.facing_dir_1);
+#ifdef TARGET_PC
+        pc_damage_by(fp1, fp1->victim_gobj);
+#endif
         Fighter_UnkTakeDamage_8006CC30(fp1, hit->damage);
         ftCo_Damage_CalcKnockback(fp1);
         ftCo_8008E908(gobj1, 0);

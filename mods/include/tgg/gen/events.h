@@ -89,7 +89,9 @@ typedef struct tgg_damage {
     float amount;
     /**
      * The fighter whose hit dealt it, or TGG_NO_FIGHTER for damage from
-     * anything else (an item, a stage hazard) or that isn't a hit.
+     * anything else (an item, a stage hazard) or that isn't a hit. The game
+     * adds up a frame's hits on a fighter and applies them at once: when
+     * several dealt it, this is the one that dealt the most.
      */
     tgg_fighter source;
     /**

@@ -78,6 +78,9 @@ void ftCo_8009EC70(Fighter_GObj* gobj, Vec3* pos, UNK_T arg2, float kb_angle)
         lbColl_80008D30((HitCapsule*) &hit, arg2);
         ftColl_800788D4(gobj);
         ftCo_Barrel_ApplyKnockback(fp, kb_angle, (HitCapsule*) &hit);
+#ifdef TARGET_PC
+        pc_damage_by(fp, NULL);
+#endif
         Fighter_UnkTakeDamage_8006CC30(fp, hit.damage);
     }
     ftCo_8008DCE0(gobj, 91, 0);

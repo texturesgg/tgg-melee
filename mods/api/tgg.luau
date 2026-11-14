@@ -259,7 +259,8 @@ export type Damage = {
 	--- Knockback is not affected. Changeable with tgg.change.
 	amount: number,
 	--- The fighter whose hit dealt it, or nil for damage from anything else (an item, a stage hazard)
-	--- or that isn't a hit.
+	--- or that isn't a hit. The game adds up a frame's hits on a fighter and applies them at once:
+	--- when several dealt it, this is the one that dealt the most.
 	source: Fighter?,
 	--- What dealt it: `tgg.source.FIGHTER` (then `source` says who), `tgg.source.ITEM`,
 	--- `tgg.source.STAGE`, or `tgg.source.NONE` for damage that isn't a hit.

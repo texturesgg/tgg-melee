@@ -112,6 +112,9 @@ void ftCo_800C7B0C(Fighter_GObj* gobj, Vec3* arg1, Vec3* arg2,
     fp->dmg.x184c_damaged_hurtbox = 0;
     fp->dmg.x1854_collpos = fp->cur_pos;
     fp->dmg.x1860_element = hit.element;
+#ifdef TARGET_PC
+    pc_damage_by(fp, NULL);
+#endif
     Fighter_UnkTakeDamage_8006CC30(fp, hit.damage);
     ftCo_Damage_CalcKnockback(fp);
     ftCo_8008E908(gobj, 0.0f);

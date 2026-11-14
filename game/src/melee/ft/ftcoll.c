@@ -505,6 +505,9 @@ bool ftColl_80076ED8(Fighter* fp0, HitCapsule* hit0, Fighter* fp1,
                     if (fp0->x1064_thrownHitbox.x134.owner != NULL) {
                         fp = fp0->x1064_thrownHitbox.x134.owner->user_data;
                     }
+#ifdef TARGET_PC
+                    pc_damage_owed(fp1, fp->gobj, dmg);
+#endif
                     {
                         FighterKind kind;
                         HSD_GObj* gobj;
@@ -1059,6 +1062,9 @@ bool ftColl_80077C60(Item* item, HitCapsule* hit, Fighter* fp,
                                          scaled_dmg);
                     }
                     fp->dmg.x1838_percentTemp += scaled_dmg;
+#ifdef TARGET_PC
+                    pc_damage_owed(fp, item->entity, scaled_dmg);
+#endif
                     if (dmg_count > fp->dmg.x183C_applied) {
                         fp->dmg.x183C_applied = dmg_count;
                     }
@@ -3127,6 +3133,9 @@ void ftColl_8007BE3C(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     if (ftColl_80076640(fp, &fp->dmg.x1898)) {
+#ifdef TARGET_PC
+        pc_damage_owed(fp, fp->dmg.x1894, fp->dmg.x1898);
+#endif
         switch (HSD_GObjGetClassifier(fp->dmg.x1894)) {
         case HSD_GOBJ_CLASS_FIGHTER:
             ftColl_8007891C(fp->dmg.x1894, fp->gobj, fp->dmg.x1898);

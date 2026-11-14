@@ -98,6 +98,8 @@
 #ifdef TARGET_PC
 #include <tgg/check.h>
 #include <tgg/emit.h>
+
+static void pc_owed_clear(Fighter* fp);
 #endif
 
 KIND_TABLE_EXTERN(MotionState*, ftData_CharacterStateTables, Ft_Kind_Max);
@@ -346,6 +348,7 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
      * wait for a hit or a grab to set them. */
     fp->dmg.x1868_source = NULL;
     fp->dmg.x1894 = NULL;
+    pc_owed_clear(fp);
 #endif
     fp->dmg.x18C8 = -1;
     fp->dmg.x18F0 = 0;
@@ -2706,12 +2709,95 @@ void Fighter_procAttackColl(Fighter_GObj* gobj)
 /* The object whose hit is being applied, for the fighter_damage event; set
  * only while a hit's damage goes through Fighter_TakeDamage_8006CC7C. */
 static HSD_GObj* pc_damage_source;
+
+/* Who the damage a fighter has yet to take this frame came from. The game
+ * sums a frame's hits (x1838_percentTemp: the hit that knocks back, other
+ * hits that frame, a hit held back until hitlag ends, a throw) and applies
+ * them at once, so the event names the one that gave the most. A grab, a
+ * throw or the stage applies its own hit instead (pc_damage_by). Indexed by
+ * player and sub-fighter; a sim static, so rollback keeps it. */
+#define PC_OWED_SOURCES 4
+static struct {
+    int n;
+    HSD_GObj* source[PC_OWED_SOURCES];
+    float amount[PC_OWED_SOURCES];
+    bool by_set;
+    HSD_GObj* by;
+} pc_owed[Gm_Player_NumMax * 2];
+
+static int pc_owed_index(Fighter* fp)
+{
+    const int i = fp->player_idx * 2 + fp->is_sub_fighter;
+    return fp->player_idx >= 0 && i < (int) ARRAY_SIZE(pc_owed) ? i : -1;
+}
+
+void pc_damage_owed(Fighter* fp, HSD_GObj* source, float amount)
+{
+    const int i = pc_owed_index(fp);
+    if (i < 0) {
+        return;
+    }
+    int k = 0;
+    while (k < pc_owed[i].n && pc_owed[i].source[k] != source) {
+        k++;
+    }
+    if (k == pc_owed[i].n) {
+        if (k == PC_OWED_SOURCES) {
+            return;
+        }
+        pc_owed[i].n++;
+        pc_owed[i].source[k] = source;
+        pc_owed[i].amount[k] = 0;
+    }
+    pc_owed[i].amount[k] += amount;
+}
+
+void pc_damage_by(Fighter* fp, HSD_GObj* source)
+{
+    const int i = pc_owed_index(fp);
+    if (i >= 0) {
+        pc_owed[i].by_set = true;
+        pc_owed[i].by = source;
+    }
+}
+
+static void pc_owed_clear(Fighter* fp)
+{
+    const int i = pc_owed_index(fp);
+    if (i >= 0) {
+        pc_owed[i].n = 0;
+        pc_owed[i].by_set = false;
+    }
+}
+
+/* Who the damage about to be applied came from */
+static HSD_GObj* pc_owed_source(Fighter* fp)
+{
+    const int i = pc_owed_index(fp);
+    if (i < 0) {
+        return fp->dmg.x1868_source;
+    }
+    if (pc_owed[i].by_set) {
+        return pc_owed[i].by;
+    }
+    if (pc_owed[i].n == 0) {
+        return fp->dmg.x1868_source;
+    }
+    int best = 0;
+    for (int k = 1; k < pc_owed[i].n; k++) {
+        if (pc_owed[i].amount[k] > pc_owed[i].amount[best]) {
+            best = k;
+        }
+    }
+    return pc_owed[i].source[best];
+}
 #endif
 
 void Fighter_UnkTakeDamage_8006CC30(Fighter* fp, float arg0)
 {
 #ifdef TARGET_PC
-    pc_damage_source = fp->dmg.x1868_source;
+    pc_damage_source = pc_owed_source(fp);
+    pc_owed_clear(fp);
 #endif
     Fighter_TakeDamage_8006CC7C(fp, arg0);
 #ifdef TARGET_PC
@@ -3098,6 +3184,9 @@ void Fighter_procCollResolve(Fighter_GObj* gobj)
         }
 
         fp->dmg.x1838_percentTemp = 0.0f;
+#ifdef TARGET_PC
+        pc_owed_clear(fp);
+#endif
         fp->dmg.x183C_applied = 0;
         fp->x1828 = 0;
         fp->dmg.kb_applied = 0.0f;

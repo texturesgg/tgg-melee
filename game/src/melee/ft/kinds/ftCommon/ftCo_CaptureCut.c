@@ -230,6 +230,9 @@ void ftCo_800DCFD4(Fighter_GObj* gobj)
     fp->dmg.x1860_element = hit->element;
 
     ftColl_80078710(fp->victim_gobj, gobj, &fp->dmg.facing_dir_1);
+#ifdef TARGET_PC
+    pc_damage_by(fp, fp->victim_gobj);
+#endif
     Fighter_UnkTakeDamage_8006CC30(fp, hit->damage);
     ftCo_Damage_CalcKnockback(fp);
     ftCo_8008E908(gobj, 0.0F);
