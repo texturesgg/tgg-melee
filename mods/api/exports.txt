@@ -138,3 +138,13 @@ tgg_rollback
 tgg_rollback_confirm
 tgg_frame_final
 tgg_frame_checksum
+tgg_character_count
+tgg_character_id
+tgg_character_kind
+tgg_costume_id
+tgg_costume_pick
+tgg_stage_count
+tgg_stage_id
+tgg_stage_kind
+tgg_stage_name
+tgg_content_hash

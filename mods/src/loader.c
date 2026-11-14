@@ -1991,6 +1991,10 @@ void tgg_mods_init(void)
 {
     for (int i = 0; i < g_n_order; i++) {
         const mod* m = &g_mods[g_order[i]];
+        if (m->script) {
+            tgg_script_init(g_order[i]);
+            continue;
+        }
         for (int r = 0; r < m->n_records && m->live != NULL; r++) {
             if (m->live[r].kind == TGG_KIND_INIT) {
                 ((void (*)(void)) m->live[r].fn)();

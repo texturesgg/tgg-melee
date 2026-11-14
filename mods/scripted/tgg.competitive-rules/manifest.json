@@ -1,0 +1,13 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.competitive-rules",
+  "name": "Competitive rules",
+  "version": "0.2.0",
+  "description": "Tournament rules by default: 4 stocks, 8 minutes, no items.",
+  "icon": "icon.png",
+  "tags": [
+    "competitive",
+    "quality-of-life"
+  ],
+  "script": true
+}

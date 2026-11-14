@@ -116,6 +116,10 @@ counters, timers and animations live in plain locals.
   trainer (`mods/scripted/tgg.lcancel-trainer`) keeps a sequence number in `state` and counts
   each landing when `frame <= tgg.frame_final()`.
 - `tgg.on.frame` runs once per shown frame, and `tgg.on.hud_draw` draws over the match.
+- `tgg.on.init` runs once at startup, after the mod's settings are read, where a C mod's
+  `TGG_INIT` runs: the place for `tgg.control.boot_mode` and anything else that needs a
+  setting before the game starts. The rest of the top level runs earlier, with the settings
+  at their defaults.
 
 ## Settings
 

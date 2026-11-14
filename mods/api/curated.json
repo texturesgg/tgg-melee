@@ -98,6 +98,11 @@
    "file": "tgg/rollback.h",
    "hand_written": true,
    "doc": "Rollback: running earlier frames again with corrected input, the frames that are final, and a frame's checksum. Netplay and replay mods drive it; any mod can read which frame is running and which are final."
+  },
+  "content": {
+   "file": "tgg/content.h",
+   "hand_written": true,
+   "doc": "Characters, costumes and stages by content id: the game's own (\"melee/fox\", \"melee/battlefield\") and those mods add."
   }
  },
  "constants": [
@@ -4216,6 +4221,146 @@
      "c:uint64_t*"
     ]
    ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_character_count",
+   "header": "content",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_character_id",
+   "header": "content",
+   "returns": "string",
+   "params": [
+    [
+     "ckind",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_character_kind",
+   "header": "content",
+   "returns": "int",
+   "params": [
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_costume_id",
+   "header": "content",
+   "returns": "string",
+   "params": [
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_costume_pick",
+   "header": "content",
+   "returns": "int",
+   "params": [
+    [
+     "player",
+     "int"
+    ],
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_stage_count",
+   "header": "content",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_stage_id",
+   "header": "content",
+   "returns": "string",
+   "params": [
+    [
+     "stkind",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_stage_kind",
+   "header": "content",
+   "returns": "int",
+   "params": [
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_stage_name",
+   "header": "content",
+   "returns": "string",
+   "params": [
+    [
+     "stkind",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_content_hash",
+   "header": "content",
+   "returns": "c:uint64_t",
+   "params": [],
    "access": "read",
    "phase": "present",
    "since": "0.9",

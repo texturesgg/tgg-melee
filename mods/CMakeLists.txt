@@ -73,6 +73,14 @@ set(TGG_SCRIPT_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts)
 foreach(t
         "check;test.display;^test.display: display"
         "check;../../scripted/tgg.lcancel-trainer;: display"
+        "check;../../scripted/tgg.skip-results;: gameplay \\(changes results_enter"
+        "check;../../scripted/tgg.neutral-spawns;: gameplay \\(changes player_spawn"
+        "check;../../scripted/tgg.offscreen-damage;: gameplay \\(changes fighter_check"
+        "check;../../scripted/tgg.stadium-monitor;: gameplay \\(changes fighter_check"
+        "check;../../scripted/tgg.competitive-rules;: display"
+        "check;../../scripted/tgg.legal-stages;: display"
+        "check;../../scripted/tgg.unlocks;: display"
+        "check;../../scripted/tgg.quick-start;: display"
         "check;../../examples/script-template;: display"
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:20\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
@@ -107,10 +115,10 @@ if(TGG_LUAU_LSP)
         set_tests_properties(script-types-wrong-${what} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
     endforeach()
     # The script versions of mods (scripted/) and the template a script mod starts from
+    file(GLOB TGG_SCRIPTED_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/scripted
+        ${CMAKE_CURRENT_SOURCE_DIR}/scripted/*/scripts/*.luau)
     add_test(NAME script-types-scripted
-        COMMAND ${TGG_LUAU_LSP} analyze --platform standard
-            tgg.lcancel-trainer/scripts/sim.luau tgg.lcancel-trainer/scripts/view.luau
-            tgg.lcancel-trainer/scripts/landings.luau
+        COMMAND ${TGG_LUAU_LSP} analyze --platform standard ${TGG_SCRIPTED_FILES}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/scripted)
     add_test(NAME script-types-template
         COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}

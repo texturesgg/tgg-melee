@@ -1061,6 +1061,13 @@ def luau_text(table, mods):
             out.append(luau_doc(doc))
             params = ", ".join(f"{n}: {luau_param(k)}" for n, k in e["params"])
             out.append(f"function {which}.{e['name']}(fn: ({params}) -> ()) end\n\n")
+        if which == "on":
+            # The port's own (script_list.cpp), where a C mod's TGG_INIT runs
+            out.append(luau_doc(
+                "Runs `fn` once at startup, after the mod's settings are read, where a C mod's "
+                "TGG_INIT runs: for what needs a setting before the game starts, such as "
+                "`tgg.control.boot_mode`. (view.luau)"))
+            out.append("function on.init(fn: () -> ()) end\n\n")
     # Namespaces: their functions and constants
     spaces = {}
     flat = []

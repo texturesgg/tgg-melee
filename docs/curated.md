@@ -319,3 +319,22 @@ Written by hand; the table describes it, and its comments are the docs.
 | `tgg_rollback_confirm(frame)` | write, present, never reaches a match | no | 0.9 | Says the input of every frame up to `frame` is final: they will never be rolled back. The port can then report on them for good (the replay check compares a frame with the console only once it's final), and holds the end of a match until its last frame is confirmed, since a corrected input could still change how it ends. A mod that turns rollback on confirms frames as it learns their input. Calls with an older frame do nothing. |
 | `tgg_frame_final()` | read, present | `tgg.frame_final` (view only) | 0.9 | The newest frame that is final: it and every frame before it will never run again, either confirmed (tgg_rollback_confirm) or older than the frames kept. INT_MAX when rollback isn't on in this match, or outside a match: then every frame is final once it has run. For presentation code that reports on frames for good, such as a mod that writes a replay: call it from the advance event, before the next frame runs. |
 | `tgg_frame_checksum(frame, sum)` | read, present | no | 0.9 | The checksum of the simulation after `frame` ran, from its latest run, for two machines to compare: the frame counter, the RNG seed, each fighter's and each item's state, and every TGG_STATE variable (as synctest checks). Sets `*sum` and returns 0 while the port still has it (the last 256 frames), else returns -1. Compare a frame's checksum once it's confirmed: before that, a rollback can still change it. |
+
+## `tgg/content.h`
+
+Characters, costumes and stages by content id: the game's own ("melee/fox", "melee/battlefield") and those mods add.
+
+Written by hand; the table describes it, and its comments are the docs.
+
+| Call | | Script | Since | |
+|---|---|---|---|---|
+| `tgg_character_count()` | read, sim | `tgg.content.character_count` | 0.9 |  |
+| `tgg_character_id(ckind)` | read, sim | `tgg.content.character_id` | 0.9 |  |
+| `tgg_character_kind(id)` | read, sim | `tgg.content.character_kind` | 0.9 |  |
+| `tgg_costume_id(player)` | read, sim | `tgg.content.costume_id` | 0.9 |  |
+| `tgg_costume_pick(player, id)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_stage_count()` | read, sim | `tgg.content.stage_count` | 0.9 |  |
+| `tgg_stage_id(stkind)` | read, sim | `tgg.content.stage_id` | 0.9 |  |
+| `tgg_stage_kind(id)` | read, sim | `tgg.content.stage_kind` | 0.9 |  |
+| `tgg_stage_name(stkind)` | read, sim | `tgg.content.stage_name` | 0.9 |  |
+| `tgg_content_hash()` | read, present | no | 0.9 |  |

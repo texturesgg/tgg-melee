@@ -40,6 +40,9 @@ bool tgg_script_start(int mod, char* why, size_t cap);
 /* Subscribes its event handlers (events.c), and says where its state's block
  * is (NULL for a mod without sim.luau) */
 void tgg_script_subscribe(int mod);
+/* Runs its view.luau's tgg.on.init handlers: once, where a C mod's TGG_INIT runs, after
+ * the settings are read (tgg_mods_init) */
+void tgg_script_init(int mod);
 void* tgg_script_block(int mod, size_t* len);
 
 /* The host's hooks: the start of each logic frame; before anything reads

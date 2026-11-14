@@ -427,6 +427,10 @@ function on.rules_defaults(fn: () -> ()) end
 --- about. Random picks follow the game's Random Stage Switch, not this.
 function on.stage_offered(fn: (stage: StageOffered) -> ()) end
 
+--- Runs `fn` once at startup, after the mod's settings are read, where a C mod's TGG_INIT runs: for
+--- what needs a setting before the game starts, such as `tgg.control.boot_mode`. (view.luau)
+function on.init(fn: () -> ()) end
+
 local change = {}
 
 --- Event `fighter_input` (sim, sim.luau): A fighter's input was read this frame and is about to be
@@ -820,6 +824,32 @@ local files = {}
 --- Nonzero when `name` ends with `suffix`, letter case aside (".slp"). (read; present; view.luau
 --- only; since 0.9)
 function files.has_suffix(name: string, suffix: string): number return nil :: any end
+
+local content = {}
+
+--- (read; sim; since 0.9)
+function content.character_count(): number return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.character_id(ckind: number): string? return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.character_kind(id: string): number return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.costume_id(player: number): string? return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.stage_count(): number return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.stage_id(stkind: number): string? return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.stage_kind(id: string): number return nil :: any end
+
+--- (read; sim; since 0.9)
+function content.stage_name(stkind: number): string? return nil :: any end
 
 local player = {}
 
@@ -1381,6 +1411,7 @@ return {
 	menu = menu,
 	screen = screen,
 	files = files,
+	content = content,
 	player = player,
 	item = item,
 	data = data,

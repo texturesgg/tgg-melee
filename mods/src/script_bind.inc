@@ -104,6 +104,14 @@ int tgg_has_suffix(const char* name, const char* suffix);
 int tgg_in_match(void);
 int tgg_frame(void);
 int tgg_frame_final(void);
+int tgg_character_count(void);
+const char* tgg_character_id(int ckind);
+int tgg_character_kind(const char* id);
+const char* tgg_costume_id(int player);
+int tgg_stage_count(void);
+const char* tgg_stage_id(int stkind);
+int tgg_stage_kind(const char* id);
+const char* tgg_stage_name(int stkind);
 
 static int bind_tgg_mode(lua_State* L)
 {
@@ -815,6 +823,60 @@ static int bind_tgg_frame_final(lua_State* L)
     return 1;
 }
 
+static int bind_tgg_character_count(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_character_count());
+    return 1;
+}
+
+static int bind_tgg_character_id(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "ckind");
+    tgg_script_push_string(L, tgg_character_id(a0));
+    return 1;
+}
+
+static int bind_tgg_character_kind(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "id");
+    lua_pushnumber(L, (double) tgg_character_kind(a0));
+    return 1;
+}
+
+static int bind_tgg_costume_id(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "player");
+    tgg_script_push_string(L, tgg_costume_id(a0));
+    return 1;
+}
+
+static int bind_tgg_stage_count(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_stage_count());
+    return 1;
+}
+
+static int bind_tgg_stage_id(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "stkind");
+    tgg_script_push_string(L, tgg_stage_id(a0));
+    return 1;
+}
+
+static int bind_tgg_stage_kind(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "id");
+    lua_pushnumber(L, (double) tgg_stage_kind(a0));
+    return 1;
+}
+
+static int bind_tgg_stage_name(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "stkind");
+    tgg_script_push_string(L, tgg_stage_name(a0));
+    return 1;
+}
+
 #define TGG_SCRIPT_BINDINGS(X) \
     X("mode.current", bind_tgg_mode) \
     X("mode.pause_screen", bind_tgg_pause_screen) \
@@ -919,4 +981,12 @@ static int bind_tgg_frame_final(lua_State* L)
     X("in_match", bind_tgg_in_match) \
     X("frame", bind_tgg_frame) \
     X("frame_final", bind_tgg_frame_final) \
+    X("content.character_count", bind_tgg_character_count) \
+    X("content.character_id", bind_tgg_character_id) \
+    X("content.character_kind", bind_tgg_character_kind) \
+    X("content.costume_id", bind_tgg_costume_id) \
+    X("content.stage_count", bind_tgg_stage_count) \
+    X("content.stage_id", bind_tgg_stage_id) \
+    X("content.stage_kind", bind_tgg_stage_kind) \
+    X("content.stage_name", bind_tgg_stage_name) \
 

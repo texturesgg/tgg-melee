@@ -16,6 +16,8 @@ with a built port and rule mods built against its SDK (`MODS`).
 | `golden-pick.py` | chooses the golden set from `coverage.py`'s output |
 | `golden-history.py` | the replays that caught each past regression, from agent transcripts, into `golden-history.txt` |
 | `menu-crawl.sh` | drives the menus and captures each screen |
+| `scripted-mods.sh OUT` | a copy of `MODS` with each mod that has a script version (`mods/scripted/`) swapped for it: `MODS=OUT gate.sh` checks the scripts. Their runtime adds a block to the sums' mod state part, so compare the other parts (`sums_first_difference A B "1 3 4"`) |
+| `draw-compare.sh OUT MOD_A MOD_B [SLP...]` | whether two versions of a mod draw the same on replays (default the golden set), from `TGG_DRAW_TRACE` |
 | `corpus-watch.sh` | the full corpus on each new commit of origin/main, in the background (below) |
 | `sweep-macos.sh` | `sweep.sh` for the macOS builder |
 

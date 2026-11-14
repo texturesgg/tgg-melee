@@ -1551,6 +1551,9 @@ void tgg_script_subscribe(int mod)
     events.insert("match_setup");
     events.insert("match_end");
     for (const std::string& e : events) {
+        if (e == "init") {
+            continue; /* not an event: tgg_script_init runs it */
+        }
         if (sc->subscribed.insert(e).second) {
             tgg_event_subscribe(tgg_event_id(e.c_str()), tgg_script_event_fn(e.c_str()), mod);
         }
@@ -2110,6 +2113,18 @@ bool tgg_script_event_end(void)
         unfault(sc);
     }
     return changed;
+}
+
+void tgg_script_init(int mod)
+{
+    Script* sc = script_of(mod);
+    State* s = sc != nullptr ? sc->view.get() : nullptr;
+    if (s == nullptr || s->faulted || s->handlers.count("init") == 0) {
+        return;
+    }
+    refresh_view(sc);
+    g_running.push_back({sc, s, "init", {}});
+    tgg_script_event_end();
 }
 
 /* ---- The battery (tgg-script battery): one hash of everything a sim script

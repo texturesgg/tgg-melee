@@ -44,6 +44,8 @@ const std::vector<Event>& events()
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
+        /* The port's own, where a C mod's TGG_INIT runs: once, after the settings are read */
+        {"init", "view", false, false},
     };
     return k_events;
 }
