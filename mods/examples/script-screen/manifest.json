@@ -1,0 +1,7 @@
+{
+  "api": "tgg-melee/0",
+  "id": "my-mod",
+  "name": "My mod",
+  "version": "0.1.0",
+  "script": true
+}

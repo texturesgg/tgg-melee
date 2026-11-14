@@ -131,6 +131,11 @@ function(tgg_mod_game game exe)
         endif()
         set(layout_tool "$<TARGET_FILE:tgg-layout>")
     endif()
+    # tgg-script, which checks and packs script mods (mods/tools/tgg-script.cpp)
+    set(script_tool "")
+    if(TARGET tgg-script)
+        set(script_tool "$<TARGET_FILE:tgg-script>")
+    endif()
     file(GENERATE OUTPUT "${bin}/sdk-inputs.cmake" CONTENT
 "set(sdk [==[${sdk}]==])
 set(layout_tool [==[${layout_tool}]==])
@@ -149,6 +154,7 @@ set(check_cmake [==[${here}/TggCheck.cmake]==])
 set(imports_cmake [==[${here}/TggImports.cmake]==])
 set(kindcheck_cmake [==[${here}/TggKindCheck.cmake]==])
 set(fnaddr_source [==[${here}/../tools/tgg_fnaddr.c]==])
+set(script_tool [==[${script_tool}]==])
 set(mods_root [==[${here}/..]==])
 set(macos_as [==[${macos_as}]==])
 set(macos_toolchain [==[${macos_toolchain}]==])
@@ -170,6 +176,9 @@ set(opts [==[${opts}]==])
             "${sdk}/tgg-game-sdk.json"
         COMMENT "Writing the ${arg_NAME} SDK"
         VERBATIM)
+    if(TARGET tgg-script)
+        add_dependencies(${arg_NAME}-sdk tgg-script)
+    endif()
 
     # symbols.txt for the SDK, game_imports.h (how mods reach the game's
     # globals) and hookinfo.c, which the executable links: the table of the

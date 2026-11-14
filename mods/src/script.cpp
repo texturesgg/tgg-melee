@@ -1482,6 +1482,15 @@ void tgg_script_open(int mod, const char* id, const char* dir, tgg_script_opened
     g_scripts[mod] = std::move(sc);
 }
 
+namespace tgg_script {
+const Listing* listing_of(int mod, bool sim)
+{
+    Script* sc = script_of(mod);
+    State* s = sc == nullptr ? nullptr : (sim ? sc->sim : sc->view).get();
+    return s != nullptr ? &s->listing : nullptr;
+}
+} // namespace tgg_script
+
 void tgg_script_each_file(int mod, void (*fn)(const char* name, const void* data, size_t len, void* user),
                           void* user)
 {

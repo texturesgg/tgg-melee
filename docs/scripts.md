@@ -22,6 +22,23 @@ me.combo-counter/
 }
 ```
 
+`tgg mod new my-mod` starts one, from a template that already runs: a rule (`--template
+rule`), something drawn over the game (`hud`) or a menu entry and its screen (`screen`).
+
+## When to write C
+
+Write a script unless the mod needs one of these:
+
+- patching a game function (a hook or a replacement)
+- the game's own headers and types (the game tier)
+- sockets, or files outside the mod's data folder
+- something the curated table can't express yet
+
+A native C mod needs a build for every platform and a manual review. When the reason is the
+last one, asking for the API is often the better fix:
+[open an issue](https://github.com/texturesgg/texturesgg/issues/new).
+`tgg mod new --native` starts a C mod.
+
 ## The API
 
 ```lua
@@ -248,15 +265,18 @@ A script mod is refused, with the line, when:
 - its manifest names an `entry`, or it ships a library;
 - a file doesn't parse or its top level fails.
 
-`tgg-script check <mod folder>` gives the same answer without the game, and `tgg-script run
-<mod folder>` runs its `tick` handlers twice from each saved state to show they agree.
+`tgg-script check <mod folder>` (the SDK's `tools/tgg-script`) gives the same answer without
+the game, and `tgg-script run <mod folder>` runs its `tick` handlers twice from each saved
+state to show they agree. `tgg-script pack <mod folder>` prints what `tgg mod build` records in
+the package: the class, the lowest API version the scripts need, what they use and the files
+the port reads.
 
 ## The editor
 
 `tgg.luau` is the API as Luau declarations with the reference's docs, made from the same
-table (`mods/api/tgg.luau`; in the SDK, `luau/tgg.luau`). `tgg mod new --script` starts a mod
-from the SDK's `script-template`, whose `.luaurc` names `build/tgg.luau`, and `tgg mod new`
-and `tgg mod dev` copy the SDK's file there. With
+table (`mods/api/tgg.luau`; in the SDK, `luau/tgg.luau`). `tgg mod new` starts a mod from one
+of the SDK's script templates (`script-rule`, `script-hud`, `script-screen`), whose `.luaurc`
+names `build/tgg.luau`, and `tgg mod new` and `tgg mod dev` copy the SDK's file there. With
 [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and a `.luaurc` that points `@tgg` at it:
 
 ```json

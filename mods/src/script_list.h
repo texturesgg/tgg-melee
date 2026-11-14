@@ -72,6 +72,10 @@ struct Listing {
  * *out. */
 void list(const std::string& file, const std::string& source, bool sim, Listing* out);
 
+/* Mod `mod`'s listing for its sim.luau (sim) or view.luau and what each
+ * requires, once tgg_script_open has read it; NULL without that file */
+const Listing* listing_of(int mod, bool sim);
+
 /* Why `source` isn't a script's source (bytecode, too big, not text), or "" */
 std::string not_source(const std::string& source);
 

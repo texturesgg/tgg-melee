@@ -11,6 +11,7 @@
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
 #   TggKindCheck.cmake    the warning where a mod compares a fighter's own kind
 #   tools/tgg_fnaddr.c    the check for game function addresses, built for the host
+#   tools/tgg-script      checks script mods and lists what they change
 #   tools/macos-as.sh     on macOS, the assembler filter mods are built through
 #   toolchain.cmake       on macOS, the CMake toolchain file mods are built with
 #   examples/             the example mods, the template among them
@@ -131,6 +132,17 @@ list(REMOVE_ITEM present ${kept})
 if(present)
     file(REMOVE ${present})
 endif()
+# and folders left empty, deepest first
+file(GLOB_RECURSE dirs LIST_DIRECTORIES true "${sdk}/examples/*")
+list(SORT dirs ORDER DESCENDING)
+foreach(dir IN LISTS dirs)
+    if(IS_DIRECTORY "${dir}")
+        file(GLOB left "${dir}/*" "${dir}/.*")
+        if(NOT left)
+            file(REMOVE_RECURSE "${dir}")
+        endif()
+    endif()
+endforeach()
 list(APPEND include_dirs include)
 
 # hash_files(<out> <files...>): each file's hash from tgg-layout, as code for a
@@ -281,6 +293,10 @@ file(COPY_FILE "${mods_root}/api/tgg.luau" "${sdk}/luau/tgg.luau" ONLY_IF_DIFFER
 file(COPY_FILE "${kindcheck_cmake}" "${sdk}/TggKindCheck.cmake" ONLY_IF_DIFFERENT)
 file(MAKE_DIRECTORY "${sdk}/tools")
 copy_with_docs("${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c")
+if(script_tool)
+    get_filename_component(script_tool_name "${script_tool}" NAME)
+    file(COPY_FILE "${script_tool}" "${sdk}/tools/${script_tool_name}" ONLY_IF_DIFFERENT)
+endif()
 # Each decomp sync's rename map (mods/renames/), which `tgg mod fix` reads
 file(GLOB renames "${mods_root}/renames/*.json")
 file(REMOVE_RECURSE "${sdk}/renames")

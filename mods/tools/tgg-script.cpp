@@ -6,6 +6,11 @@
  *   tgg-script check <mod folder>
  *       Lists what the mod's scripts use and says its class, as the port
  *       would at load; exits 1 if the port would refuse it.
+ *   tgg-script pack <mod folder>
+ *       As check, and prints what a package records, as JSON: the class, why,
+ *       the lowest API version the scripts need, what they use ("tgg.<name>",
+ *       "on <event>", "change <event>"), what of that changes a match
+ *       ("call <name>", "event <event>") and the files the port reads.
  *   tgg-script run <mod folder> [frames]
  *       Loads its scripts and runs `tick` for that many logic frames
  *       (default 600), each twice from the same saved state, as synctest
@@ -22,6 +27,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -195,6 +201,105 @@ static int run(const char* dir, int frames)
     return 0;
 }
 
+/* ---- pack ---------------------------------------------------------------- */
+
+static std::string json_string(const std::string& text)
+{
+    std::string out = "\"";
+    for (char c : text) {
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += c;
+        } else if ((unsigned char) c < 0x20) {
+            char esc[8];
+            snprintf(esc, sizeof esc, "\\u%04x", (unsigned char) c);
+            out += esc;
+        } else {
+            out += c;
+        }
+    }
+    return out + "\"";
+}
+
+static std::string json_list(const std::set<std::string>& items)
+{
+    std::string out = "[";
+    for (const std::string& item : items) {
+        out += (out.size() > 1 ? "," : "") + json_string(item);
+    }
+    return out + "]";
+}
+
+/* "0.9" before "0.10" */
+static bool older(const std::string& a, const std::string& b)
+{
+    unsigned a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+    sscanf(a.c_str(), "%u.%u", &a1, &a2);
+    sscanf(b.c_str(), "%u.%u", &b1, &b2);
+    return a1 != b1 ? a1 < b1 : a2 < b2;
+}
+
+static void add_file(const char* name, const void* data, size_t len, void* user)
+{
+    (void) data;
+    (void) len;
+    ((std::set<std::string>*) user)->insert(name);
+}
+
+static int pack(const char* dir)
+{
+    tgg_script_opened so;
+    const std::string id = id_of(dir);
+    tgg_script_open(0, id.c_str(), dir, &so);
+    if (so.refused[0] != '\0') {
+        fprintf(stderr, "%s: refused, %s\n", id.c_str(), so.refused);
+        return 1;
+    }
+    /* The lowest version: the newest `since` among the calls used, else the
+     * first version with scripts */
+    std::string needs;
+    for (const tgg_script::Call& c : tgg_script::calls()) {
+        if (needs.empty() || older(c.since, needs)) {
+            needs = c.since;
+        }
+    }
+    std::set<std::string> uses, writes, files;
+    for (bool sim : {true, false}) {
+        const tgg_script::Listing* l = tgg_script::listing_of(0, sim);
+        if (l == nullptr) {
+            continue;
+        }
+        for (const tgg_script::Use& u : l->names) {
+            uses.insert("tgg." + u.name);
+            for (const tgg_script::Call& c : tgg_script::calls()) {
+                if (u.name == c.name) {
+                    if (older(needs, c.since)) {
+                        needs = c.since;
+                    }
+                    if (c.gameplay) {
+                        writes.insert("call " + u.name);
+                    }
+                }
+            }
+        }
+        for (const tgg_script::Use& u : l->on) {
+            uses.insert("on " + u.name);
+        }
+        for (const tgg_script::Use& u : l->change) {
+            uses.insert("change " + u.name);
+            const tgg_script::Event* e = tgg_script::find_event(u.name);
+            if (e != nullptr && e->gameplay) {
+                writes.insert("event " + u.name);
+            }
+        }
+    }
+    tgg_script_each_file(0, add_file, &files);
+    printf("{\"class\":%s,\"why\":%s,\"needs\":%s,\"uses\":%s,\"sim_writes\":%s,\"files\":%s}\n",
+           json_string(so.gameplay ? "gameplay" : "display").c_str(), json_string(so.why).c_str(),
+           json_string(needs).c_str(), json_list(uses).c_str(), json_list(writes).c_str(), json_list(files).c_str());
+    return 0;
+}
+
 extern "C" int tgg_script_battery(const char* path, const char* arg, const char* expect);
 
 int main(int argc, char** argv)
@@ -208,9 +313,12 @@ int main(int argc, char** argv)
         tgg_script_opened so;
         return check(argv[2], &so);
     }
+    if (argc >= 3 && strcmp(argv[1], "pack") == 0) {
+        return pack(argv[2]);
+    }
     if (argc >= 3 && strcmp(argv[1], "run") == 0) {
         return run(argv[2], argc >= 4 ? atoi(argv[3]) : 600);
     }
-    fprintf(stderr, "usage: tgg-script check <mod folder>\n       tgg-script run <mod folder> [frames]\n");
+    fprintf(stderr, "usage: tgg-script check <mod folder>\n       tgg-script pack <mod folder>\n       tgg-script run <mod folder> [frames]\n");
     return 2;
 }

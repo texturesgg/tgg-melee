@@ -82,7 +82,10 @@ foreach(t
         "check;../../scripted/tgg.legal-stages;: display"
         "check;../../scripted/tgg.unlocks;: display"
         "check;../../scripted/tgg.quick-start;: display"
-        "check;../../examples/script-template;: display"
+        "check;../../examples/script-hud;: display"
+        "check;../../examples/script-screen;: display"
+        "check;../../examples/script-rule;: gameplay \\(changes fighter_damage"
+        "pack;../../examples/script-rule;\"class\":\"gameplay\".*\"needs\":\"0\\.9\".*\"sim_writes\":\\[\"event fighter_damage\"\\]"
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:20\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
@@ -115,18 +118,20 @@ if(TGG_LUAU_LSP)
             WORKING_DIRECTORY ${TGG_SCRIPT_TESTS})
         set_tests_properties(script-types-wrong-${what} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
     endforeach()
-    # The script versions of mods (scripted/) and the template a script mod starts from
+    # The script versions of mods (scripted/) and the templates a script mod starts from
     file(GLOB TGG_SCRIPTED_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR}/scripted
         ${CMAKE_CURRENT_SOURCE_DIR}/scripted/*/scripts/*.luau)
     add_test(NAME script-types-scripted
         COMMAND ${TGG_LUAU_LSP} analyze --platform standard ${TGG_SCRIPTED_FILES}
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/scripted)
-    add_test(NAME script-types-template
-        COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}
-            -D template=${CMAKE_CURRENT_SOURCE_DIR}/examples/script-template
-            -D types=${CMAKE_CURRENT_SOURCE_DIR}/api/tgg.luau
-            -D work=${CMAKE_CURRENT_BINARY_DIR}/script-template-types
-            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/script-template-types.cmake)
+    foreach(template script-rule script-hud script-screen)
+        add_test(NAME script-types-${template}
+            COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}
+                -D template=${CMAKE_CURRENT_SOURCE_DIR}/examples/${template}
+                -D types=${CMAKE_CURRENT_SOURCE_DIR}/api/tgg.luau
+                -D work=${CMAKE_CURRENT_BINARY_DIR}/${template}-types
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/script-template-types.cmake)
+    endforeach()
 endif()
 # The script UCF against the C one on every raw stick value (tests/ucf-compare/).
 # The C one is texturesgg/mods' ucf/src/mod.c, beside this repository by default.
