@@ -98,6 +98,10 @@ void tgg_emit_fighter_spawn(Fighter_GObj* gobj)
 void tgg_emit_fighter_input(Fighter_GObj* gobj, tgg_input* input)
 {
     tgg_run_fighter_input(tgg_fighter_of(gobj), input);
+    input->stick_x = host_clamp(input->stick_x, 1);
+    input->stick_y = host_clamp(input->stick_y, 1);
+    input->cstick_x = host_clamp(input->cstick_x, 1);
+    input->cstick_y = host_clamp(input->cstick_y, 1);
 }
 
 void tgg_emit_fighter_update(Fighter_GObj* gobj)
@@ -181,6 +185,8 @@ void tgg_emit_player_spawn(int port, float* pos, int teams)
     host_spawning_players = 1;
     tgg_run_player_spawn(&spawn);
     host_spawning_players = 0;
+    spawn.x = host_clamp(spawn.x, HOST_POSITION_LIMIT);
+    spawn.y = host_clamp(spawn.y, HOST_POSITION_LIMIT);
     if (spawn.x != pos[0] || spawn.y != pos[1]) {
         pos[0] = spawn.x;
         pos[1] = spawn.y;

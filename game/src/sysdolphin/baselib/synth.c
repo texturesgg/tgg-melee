@@ -1941,6 +1941,11 @@ int HSD_SynthPStreamStart(int entrynum, u8 vol, u8 vol2, int channel)
     PAD_STACK(8);
 
     do {
+#ifdef TARGET_PC
+        // A stream still loading its first header clears this from a disc
+        // read's completion, which runs when interrupts are re-enabled
+        OSRestoreInterrupts(OSDisableInterrupts());
+#endif
     } while (HSD_Synth_804D7778 != 0);
 
     HSD_Synth_804D7778 = 1;

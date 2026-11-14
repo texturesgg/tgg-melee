@@ -92,8 +92,10 @@ harness_pack() {
 
 # One replay: replay OUT SLP [ALWAYS] [EXTRA]. Prints one result line. A replay that matches on
 # every frame keeps only its result line: its log (unless KEEP=1) and scratch home are deleted.
+# It stops at the first frame that differs, or plays to the end with NOSTOP=1.
 harness_replay() {
-  local out=$1 slp=$2 always=${3:-} extra=${4:-}
+  local out=$1 slp=$2 always=${3:-} extra=${4:-} stop=TGG_REPLAY_STOP=1
+  [ -n "${NOSTOP:-}" ] && stop=
   local name h mods rules m d start rc secs head res first
   name=$(basename "$slp" .slp); h=$out/home/$name; mods=$out/mods/$name
   mkdir -p "$h/data/tgg-melee" "$out/logs"
@@ -112,7 +114,7 @@ harness_replay() {
   start=$(date +%s)
   env -u WAYLAND_DISPLAY -u XDG_RUNTIME_DIR -u TGG_MELEE_ISO -u DISPLAY TGG_HEADLESS=1 HOME=$h \
     XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config TGG_NATIVE_PACK=$PACK \
-    SDL_AUDIODRIVER=dummy TGG_UNPACED=1 TGG_REPLAY="$slp" TGG_REPLAY_STOP=1 \
+    SDL_AUDIODRIVER=dummy TGG_UNPACED=1 TGG_REPLAY="$slp" $stop \
     TGG_MODS_DIR=$mods $sums $reads $extra \
     timeout -s ABRT ${TMO:-3600} bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
     --tmpfs /run/udev --tmpfs /run/user/$(id -u) "$EXE" "$ISO" > "$out/logs/$name.log" 2>&1

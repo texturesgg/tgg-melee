@@ -714,14 +714,14 @@ static int bind_tgg_boot_mode(lua_State* L)
 
 static int bind_tgg_pause(lua_State* L)
 {
-    const int a0 = tgg_script_check_int(L, 1, "paused");
+    const int a0 = tgg_script_check_bool(L, 1, "paused");
     tgg_pause(a0);
     return 0;
 }
 
 static int bind_tgg_paused(lua_State* L)
 {
-    lua_pushnumber(L, (double) tgg_paused());
+    lua_pushboolean(L, tgg_paused() != 0);
     return 1;
 }
 
@@ -761,14 +761,14 @@ static int bind_tgg_fast_forwarding(lua_State* L)
 static int bind_tgg_key_down(lua_State* L)
 {
     const int a0 = tgg_script_check_int(L, 1, "key");
-    lua_pushnumber(L, (double) tgg_key_down(a0));
+    lua_pushboolean(L, tgg_key_down(a0) != 0);
     return 1;
 }
 
 static int bind_tgg_key_pressed(lua_State* L)
 {
     const int a0 = tgg_script_check_int(L, 1, "key");
-    lua_pushnumber(L, (double) tgg_key_pressed(a0));
+    lua_pushboolean(L, tgg_key_pressed(a0) != 0);
     return 1;
 }
 
@@ -801,7 +801,7 @@ static int bind_tgg_has_suffix(lua_State* L)
 {
     const char* a0 = tgg_script_check_string(L, 1, "name");
     const char* a1 = tgg_script_check_string(L, 2, "suffix");
-    lua_pushnumber(L, (double) tgg_has_suffix(a0, a1));
+    lua_pushboolean(L, tgg_has_suffix(a0, a1) != 0);
     return 1;
 }
 

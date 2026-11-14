@@ -166,21 +166,24 @@ int tgg_fighter_cpu(tgg_fighter fighter);
 int tgg_fighter_out_of_play(tgg_fighter fighter);
 
 /**
- * Moves the fighter to `x`, as if it had moved there itself this frame.
+ * Moves the fighter to `x`, as if it had moved there itself this frame. Held
+ * to -10000 to 10000.
  * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
  * since 0.9)
  */
 void tgg_fighter_set_x(tgg_fighter fighter, float x);
 
 /**
- * Moves the fighter to `y`, as if it had moved there itself this frame.
+ * Moves the fighter to `y`, as if it had moved there itself this frame. Held
+ * to -10000 to 10000.
  * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
  * since 0.9)
  */
 void tgg_fighter_set_y(tgg_fighter fighter, float y);
 
 /**
- * Sets the fighter's own horizontal speed (not knockback), in units a frame.
+ * Sets the fighter's own horizontal speed (not knockback), in units a frame,
+ * held to -1000 to 1000.
  * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
  * since 0.9)
  */
@@ -188,7 +191,7 @@ void tgg_fighter_set_speed_x(tgg_fighter fighter, float speed);
 
 /**
  * Sets the fighter's own vertical speed (not knockback), in units a frame, up
- * positive.
+ * positive, held to -1000 to 1000.
  * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
  * since 0.9)
  */

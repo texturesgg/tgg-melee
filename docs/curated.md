@@ -61,10 +61,10 @@ What a fighter is doing, by handle ([tiers](tiers.md#fighters)). A handle whose 
 | `tgg_fighter_intangible(fighter)` | read, sim | `fighter.intangible` | 0.9 | Frames left of the intangibility a ledge grab gives. |
 | `tgg_fighter_cpu(fighter)` | read, sim | `fighter.cpu` | 0.9 | Nonzero while a computer player controls it. |
 | `tgg_fighter_out_of_play(fighter)` | read, sim | `fighter.out_of_play` | 0.9 | Nonzero while it's out of play: KO'd and not back yet, or still entering the stage. |
-| `tgg_fighter_set_x(fighter, x)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_x` (sim only) | 0.9 | Moves the fighter to `x`, as if it had moved there itself this frame. |
-| `tgg_fighter_set_y(fighter, y)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_y` (sim only) | 0.9 | Moves the fighter to `y`, as if it had moved there itself this frame. |
-| `tgg_fighter_set_speed_x(fighter, speed)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_speed_x` (sim only) | 0.9 | Sets the fighter's own horizontal speed (not knockback), in units a frame. |
-| `tgg_fighter_set_speed_y(fighter, speed)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_speed_y` (sim only) | 0.9 | Sets the fighter's own vertical speed (not knockback), in units a frame, up positive. |
+| `tgg_fighter_set_x(fighter, x)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_x` (sim only) | 0.9 | Moves the fighter to `x`, as if it had moved there itself this frame. Held to -10000 to 10000. |
+| `tgg_fighter_set_y(fighter, y)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_y` (sim only) | 0.9 | Moves the fighter to `y`, as if it had moved there itself this frame. Held to -10000 to 10000. |
+| `tgg_fighter_set_speed_x(fighter, speed)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_speed_x` (sim only) | 0.9 | Sets the fighter's own horizontal speed (not knockback), in units a frame, held to -1000 to 1000. |
+| `tgg_fighter_set_speed_y(fighter, speed)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_speed_y` (sim only) | 0.9 | Sets the fighter's own vertical speed (not knockback), in units a frame, up positive, held to -1000 to 1000. |
 | `tgg_fighter_set_percent(fighter, percent)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_percent` (sim only) | 0.9 | Sets the fighter's percent, 0 to 999, and the HUD's with it. |
 | `tgg_fighter_set_facing(fighter, facing)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_facing` (sim only) | 0.9 | Turns the fighter: 1 faces right, -1 left (the sign is what counts). |
 | `tgg_fighter_set_stocks(fighter, stocks)` | write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged | `fighter:set_stocks` (sim only) | 0.9 | Sets the stocks left of the fighter's player, 0 to 99. |
@@ -170,11 +170,11 @@ The controllers as the simulation reads them, and the game's own thresholds for 
 | `tgg_pad_stick_y(port)` | read, sim | `tgg.pad.stick_y` | 0.9 | The control stick of controller `port` in this frame's input, raw, up positive. |
 | `tgg_pad_cstick_x(port)` | read, sim | `tgg.pad.cstick_x` | 0.9 | The C-stick of controller `port` in this frame's input, raw. |
 | `tgg_pad_cstick_y(port)` | read, sim | `tgg.pad.cstick_y` | 0.9 | The C-stick of controller `port` in this frame's input, raw, up positive. |
-| `tgg_pad_dash_threshold()` | read, sim | `tgg.pad.dash_threshold` | 0.9 | How far the stick must point, -1 to 1, for a turn to become a dash back. |
-| `tgg_pad_sdi_threshold()` | read, sim | `tgg.pad.sdi_threshold` | 0.9 | How far the stick must point for smash DI. |
-| `tgg_pad_tumble_threshold()` | read, sim | `tgg.pad.tumble_threshold` | 0.9 | How far the stick must point sideways to get out of tumble. |
-| `tgg_pad_spot_dodge_threshold()` | read, sim | `tgg.pad.spot_dodge_threshold` | 0.9 | How far down the stick (or C-stick) must point for a spot dodge (a negative number). |
-| `tgg_pad_roll_frames()` | read, sim | `tgg.pad.roll_frames` | 0.9 | Frames within which a sideways stick counts as a roll rather than a hold. |
+| `tgg_pad_dash_threshold()` | read, sim | `tgg.pad.dash_threshold` | 0.9 | How far the stick must point, -1 to 1, for a turn to become a dash back. 0 before the game has read its fighter data (PlCo.dat). |
+| `tgg_pad_sdi_threshold()` | read, sim | `tgg.pad.sdi_threshold` | 0.9 | How far the stick must point for smash DI. 0 before the game has read its fighter data (PlCo.dat). |
+| `tgg_pad_tumble_threshold()` | read, sim | `tgg.pad.tumble_threshold` | 0.9 | How far the stick must point sideways to get out of tumble. 0 before the game has read its fighter data (PlCo.dat). |
+| `tgg_pad_spot_dodge_threshold()` | read, sim | `tgg.pad.spot_dodge_threshold` | 0.9 | How far down the stick (or C-stick) must point for a spot dodge (a negative number). 0 before the game has read its fighter data (PlCo.dat). |
+| `tgg_pad_roll_frames()` | read, sim | `tgg.pad.roll_frames` | 0.9 | Frames within which a sideways stick counts as a roll rather than a hold. 0 before the game has read its fighter data (PlCo.dat). |
 
 ## `tgg/draw.h`
 

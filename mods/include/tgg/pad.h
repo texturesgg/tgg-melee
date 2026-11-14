@@ -34,32 +34,36 @@ int tgg_pad_cstick_x(int port);
 int tgg_pad_cstick_y(int port);
 
 /**
- * How far the stick must point, -1 to 1, for a turn to become a dash back.
+ * How far the stick must point, -1 to 1, for a turn to become a dash back. 0
+ * before the game has read its fighter data (PlCo.dat).
  * (read, sim, since 0.9)
  */
 float tgg_pad_dash_threshold(void);
 
 /**
- * How far the stick must point for smash DI.
+ * How far the stick must point for smash DI. 0 before the game has read its
+ * fighter data (PlCo.dat).
  * (read, sim, since 0.9)
  */
 float tgg_pad_sdi_threshold(void);
 
 /**
- * How far the stick must point sideways to get out of tumble.
+ * How far the stick must point sideways to get out of tumble. 0 before the
+ * game has read its fighter data (PlCo.dat).
  * (read, sim, since 0.9)
  */
 float tgg_pad_tumble_threshold(void);
 
 /**
  * How far down the stick (or C-stick) must point for a spot dodge (a negative
- * number).
+ * number). 0 before the game has read its fighter data (PlCo.dat).
  * (read, sim, since 0.9)
  */
 float tgg_pad_spot_dodge_threshold(void);
 
 /**
- * Frames within which a sideways stick counts as a roll rather than a hold.
+ * Frames within which a sideways stick counts as a roll rather than a hold. 0
+ * before the game has read its fighter data (PlCo.dat).
  * (read, sim, since 0.9)
  */
 int tgg_pad_roll_frames(void);

@@ -459,6 +459,22 @@ if(TGG_MODS)
     if(TGG_TEST_DIFFER)
         target_compile_definitions(tgg_script_api PRIVATE TGG_TEST_DIFFER)
     endif()
+    # The fuzz build (tools/script-fuzz/): AddressSanitizer and UBSan on what a
+    # script reaches (Luau, the script runtime and bindings, the curated layer,
+    # the bridge, drawing, the loader), not on the game itself
+    option(TGG_SANITIZE "Build the script layer with ASan and UBSan, for fuzzing" OFF)
+    if(TGG_SANITIZE)
+        set(tgg_san -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
+            -fno-omit-frame-pointer)
+        foreach(t tgg_luau tgg_script tgg_script_api tgg_mods)
+            target_compile_options(${t} PRIVATE ${tgg_san})
+        endforeach()
+        set_source_files_properties(host/curated.c host/bridge.c host/draw.c host/mods.c
+            TARGET_DIRECTORY tgg-melee PROPERTIES COMPILE_OPTIONS "${tgg_san}")
+        foreach(t tgg-melee tgg-script)
+            target_link_options(${t} PRIVATE -fsanitize=address,undefined)
+        endforeach()
+    endif()
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"

@@ -176,7 +176,9 @@ static int list_visible(const char* dir, char*** names)
         list[n++] = name;
     }
     closedir(d);
-    qsort(list, (size_t) n, sizeof(*list), by_bytes);
+    if (n > 1) {
+        qsort(list, (size_t) n, sizeof(*list), by_bytes);
+    }
     *names = list;
     return n;
 }
@@ -888,7 +890,9 @@ void host_mods_load(const TggConvert* ctx)
     }
     scan.count = kept;
     free(rank);
-    qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
+    if (scan.count > 1) {
+        qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
+    }
     kept = 0;
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];

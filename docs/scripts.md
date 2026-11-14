@@ -215,7 +215,8 @@ scores, a drill's progress. `view.luau` only.
   1 MB.
 - `tgg.data.list()` and `tgg.data.remove(name)`.
 
-Names are a-z, 0-9, '.', '-' and '_', up to 64 characters.
+Names are a-z, 0-9, '.', '-' and '_', up to 64 characters, not ending in '.' and not a
+Windows device name (`con`, `nul`, `com1.txt`). The folder holds up to 16 MB in 1024 files.
 
 ## Hot reload
 

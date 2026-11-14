@@ -142,6 +142,7 @@ struct State {
     lua_State* T = nullptr; /* the scripts' sandboxed thread */
     size_t memory = 0, peak = 0, cap = 0, allocs = 0;
     bool over_memory = false;
+    bool capped = false; /* the script's code is running (Capped) */
     /* The budget: safepoints this logic frame (sim), or the clock (view) */
     uint32_t safepoints = 0, limit = 0;
     bool over_budget = false;
@@ -214,7 +215,7 @@ void* alloc(void* ud, void* ptr, size_t osize, size_t nsize)
         s->memory -= osize;
         return nullptr;
     }
-    if (nsize > osize && s->memory - osize + nsize > s->cap) {
+    if (s->capped && nsize > osize && s->memory - osize + nsize > s->cap) {
         s->over_memory = true;
         return nullptr; /* Luau raises "not enough memory" */
     }
@@ -227,6 +228,24 @@ void* alloc(void* ud, void* ptr, size_t osize, size_t nsize)
     s->allocs++;
     return p;
 }
+
+/* The memory cap holds while the script's own code runs. The port's work on a script's
+ * values outside it (state rebuilt from the block, an event's arguments, a view's copy of
+ * state) has nowhere to fail to: an error there would unwind through the game's frames. It
+ * goes over the cap by what that takes, which the state's size bounds, and the script's next
+ * allocation faults it. */
+struct Capped {
+    State* s;
+    bool was;
+    Capped(State* state, bool on) : s(state), was(state->capped)
+    {
+        s->capped = on;
+    }
+    ~Capped()
+    {
+        s->capped = was;
+    }
+};
 
 void on_interrupt(lua_State* L, int gc)
 {
@@ -637,6 +656,7 @@ void flush(Script* sc)
 void rebuild(Script* sc)
 {
     State* s = sc->sim.get();
+    Capped uncapped(s, false);
     lua_State* L = s->L;
     lua_getref(L, s->state_ref);
     const int idx = lua_gettop(L);
@@ -1071,6 +1091,7 @@ bool run_file(State* s, lua_State* T, const std::string& file)
     if (rc != 0) {
         return false;
     }
+    Capped capped(s, true);
     return lua_pcall(T, 0, 1, 0) == 0;
 }
 
@@ -1833,6 +1854,7 @@ bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const
     if (k == s->kept.end()) {
         return false;
     }
+    Capped uncapped(s, false);
     refresh_view(sc);
     lua_State* T = s->T;
     const int base = lua_gettop(T);
@@ -1852,7 +1874,11 @@ bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const
         }
         nargs = 1;
     }
-    const int rc = lua_pcall(T, nargs, out != nullptr ? 1 : 0, 0);
+    int rc;
+    {
+        Capped capped(s, true);
+        rc = lua_pcall(T, nargs, out != nullptr ? 1 : 0, 0);
+    }
     bool ok = rc == 0 && !s->over_budget && !s->over_memory;
     if (ok && out != nullptr) {
         const char* r = lua_tostring(T, -1);
@@ -2044,6 +2070,7 @@ bool tgg_script_event_end(void)
     State* s = r.state;
     bool changed = false;
     if (s != nullptr) {
+        Capped uncapped(s, false);
         const Clock::time_point t = Clock::now();
         if (!s->sim) {
             s->safepoints = 0;
@@ -2081,7 +2108,11 @@ bool tgg_script_event_end(void)
                 }
             }
             s->in_on = !h.change;
-            const int rc = lua_pcall(T, (int) r.args.size(), 0, 0);
+            int rc;
+            {
+                Capped capped(s, true);
+                rc = lua_pcall(T, (int) r.args.size(), 0, 0);
+            }
             s->in_on = false;
             std::string bad;
             if (rc == 0 && h.change && tbl != 0 && !s->over_budget && !s->over_memory) {

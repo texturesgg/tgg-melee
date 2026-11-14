@@ -4,5 +4,6 @@
 /build-release/
 /dist/
 /build-win/
+/build-asan/
 build-release-*/
 /local-mirror/

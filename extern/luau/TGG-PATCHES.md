@@ -17,6 +17,7 @@ marked `tgg` in the source. Each one closes a way two machines could disagree in
 | 9 | `Bytecode/src/BytecodeBuilder.cpp` | A NaN constant is stored as one pattern: x86 folds `0/0` to a negative NaN, arm64 to a positive one, so the bytecode differed |
 | 10 | `Common/include/Luau/TggMath.h` (`tgg_num2i64`, `tgg_num2int`), `VM/src/lbuiltins.cpp`, `VM/src/lvmexecute.cpp`, `VM/src/lmathlib.cpp`, `Compiler/src/BuiltinFolding.cpp` | Number to integer in `math.noise`'s lattice, in the fastcalls (`math.ldexp`, the `bit32` shifts, rotates, `extract` and `replace`, `string.sub`, `byte`, `char`, `table.unpack`, `select`), the table index fast path and the compiler's folding uses patch 2's conversion. They used C's cast, which x86 and arm64 answer differently out of range and for NaN |
 | 11 | `VM/src/lstrlib.cpp`, `VM/src/lnumutils.h` (`tgg_luau_fmt_fp`) | `string.format`'s `%e`, `%f`, `%g` (finite values) print through the port's formatter, musl's `fmt_fp` (`extern/musl-math/src/fmt_fp.c`), not the C library's: macOS keeps a trailing zero in some `%g` output (`2.06160e+06`) |
+| 12 | `Ast/src/Parser.cpp` | A hex or binary literal near 2^64 (`0xffffffffffffffff`) checked its precision by casting the rounded double back to an integer, out of range, which x86 and arm64 answer differently. Only the linter reads that check |
 
 Not patches, done by the port when it makes a sim state (`mods/src/script.cpp`): no `os`,
 `debug`, `coroutine`, `buffer`, `vector` or `integer` libraries; no `math.random`,

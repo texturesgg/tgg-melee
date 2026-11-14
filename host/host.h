@@ -681,4 +681,13 @@ void host_frame_stats_report(void);
  * source the game never set (host/bridge.c). */
 void host_check_fighters(void);
 
+/* The limits on what a mod writes into the game, past which the game's own checks stop it
+ * (a position past 50000 asserts in the camera): v within -limit to limit, NaN as 0 */
+#define HOST_POSITION_LIMIT 10000.0f /* stage units, far past every blast zone */
+#define HOST_SPEED_LIMIT 1000.0f     /* stage units a frame */
+static inline float host_clamp(float v, float limit)
+{
+    return v != v ? 0.0f : v < -limit ? -limit : v > limit ? limit : v;
+}
+
 #endif

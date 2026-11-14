@@ -238,7 +238,7 @@ void tgg_fighter_set_x(tgg_fighter fighter, float x)
     MAY_WRITE(tgg_fighter_set_x);
     Fighter_GObj* gobj = writable(fighter);
     if (gobj != NULL) {
-        GET_FIGHTER(gobj)->cur_pos.x = x;
+        GET_FIGHTER(gobj)->cur_pos.x = host_clamp(x, HOST_POSITION_LIMIT);
     }
 }
 
@@ -247,7 +247,7 @@ void tgg_fighter_set_y(tgg_fighter fighter, float y)
     MAY_WRITE(tgg_fighter_set_y);
     Fighter_GObj* gobj = writable(fighter);
     if (gobj != NULL) {
-        GET_FIGHTER(gobj)->cur_pos.y = y;
+        GET_FIGHTER(gobj)->cur_pos.y = host_clamp(y, HOST_POSITION_LIMIT);
     }
 }
 
@@ -256,7 +256,7 @@ void tgg_fighter_set_speed_x(tgg_fighter fighter, float speed)
     MAY_WRITE(tgg_fighter_set_speed_x);
     Fighter_GObj* gobj = writable(fighter);
     if (gobj != NULL) {
-        GET_FIGHTER(gobj)->self_vel.x = speed;
+        GET_FIGHTER(gobj)->self_vel.x = host_clamp(speed, HOST_SPEED_LIMIT);
     }
 }
 
@@ -265,7 +265,7 @@ void tgg_fighter_set_speed_y(tgg_fighter fighter, float speed)
     MAY_WRITE(tgg_fighter_set_speed_y);
     Fighter_GObj* gobj = writable(fighter);
     if (gobj != NULL) {
-        GET_FIGHTER(gobj)->self_vel.y = speed;
+        GET_FIGHTER(gobj)->self_vel.y = host_clamp(speed, HOST_SPEED_LIMIT);
     }
 }
 
@@ -390,6 +390,9 @@ static const PADStatus* pad_now(int port)
         return NULL;
     }
     const PadLibData* lib = &HSD_PadLibData;
+    if (lib->queue == NULL || lib->qnum == 0) {
+        return NULL;
+    }
     return &lib->queue[lib->qread == 0 ? lib->qnum - 1 : lib->qread - 1].stat[port];
 }
 
@@ -409,27 +412,27 @@ PAD(cstick_y, substickY)
 
 float tgg_pad_dash_threshold(void)
 {
-    return p_ftCommonData->dash_smash_stick_threshold;
+    return p_ftCommonData != NULL ? p_ftCommonData->dash_smash_stick_threshold : 0;
 }
 
 float tgg_pad_sdi_threshold(void)
 {
-    return p_ftCommonData->sdi_min_stick_mag;
+    return p_ftCommonData != NULL ? p_ftCommonData->sdi_min_stick_mag : 0;
 }
 
 float tgg_pad_tumble_threshold(void)
 {
-    return p_ftCommonData->x210;
+    return p_ftCommonData != NULL ? p_ftCommonData->x210 : 0;
 }
 
 float tgg_pad_spot_dodge_threshold(void)
 {
-    return p_ftCommonData->x314;
+    return p_ftCommonData != NULL ? p_ftCommonData->x314 : 0;
 }
 
 int tgg_pad_roll_frames(void)
 {
-    return p_ftCommonData->x320;
+    return p_ftCommonData != NULL ? p_ftCommonData->x320 : 0;
 }
 
 /* ---- tgg/player.h -------------------------------------------------------- */

@@ -451,25 +451,61 @@ int menu_keyboard(lua_State* L)
 /* ---- The mod's data folder: mod-data/<id> in the port's ----------------------------- */
 
 const size_t DATA_MAX = 1u << 20;
+/* A mod's whole folder, so a runaway script can't fill the disk */
+const uintmax_t DATA_FOLDER_MAX = 16u << 20;
+const size_t DATA_FILES_MAX = 1024;
 
 std::filesystem::path data_folder(lua_State* L)
 {
     return std::filesystem::u8path(std::string(tgg_data_dir()) + "/mod-data/" + tgg_script_id(L));
 }
 
+/* Windows opens these as devices whatever the extension: con, nul, com1.txt */
+bool device_name(const char* name)
+{
+    const size_t stem = strcspn(name, ".");
+    static const char* const devices[] = { "con", "prn", "aux", "nul" };
+    for (const char* d : devices) {
+        if (stem == 3 && strncmp(name, d, 3) == 0) {
+            return true;
+        }
+    }
+    return stem == 4 && (strncmp(name, "com", 3) == 0 || strncmp(name, "lpt", 3) == 0) &&
+           name[3] >= '0' && name[3] <= '9';
+}
+
 std::filesystem::path data_file(lua_State* L)
 {
-    const char* name = luaL_checkstring(L, 1);
-    const size_t n = strlen(name);
-    bool ok = n > 0 && n <= 64 && name[0] != '.';
+    size_t n;
+    const char* name = luaL_checklstring(L, 1, &n);
+    /* Windows drops a trailing '.', so "a." would be "a" there */
+    bool ok = n > 0 && n <= 64 && name[0] != '.' && name[n - 1] != '.' && !device_name(name);
     for (size_t i = 0; ok && i < n; i++) {
         const char ch = name[i];
         ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '_';
     }
     if (!ok) {
-        luaL_error(L, "\"%s\" isn't a data file's name: a-z, 0-9, '.', '-' and '_', up to 64", name);
+        luaL_error(L, "\"%s\" isn't a data file's name: a-z, 0-9, '.', '-' and '_', up to 64, not a "
+                      "Windows device name", name);
     }
     return data_folder(L) / name;
+}
+
+/* Whether the folder has room for `len` bytes as `path`, which it replaces */
+bool data_room(const std::filesystem::path& path, size_t len)
+{
+    uintmax_t total = len;
+    size_t files = 1;
+    std::error_code ec;
+    for (const auto& e : std::filesystem::directory_iterator(path.parent_path(), ec)) {
+        if (e.path().filename() == path.filename() || !e.is_regular_file(ec)) {
+            continue;
+        }
+        const uintmax_t size = e.file_size(ec);
+        total += ec ? 0 : size;
+        files++;
+    }
+    return total <= DATA_FOLDER_MAX && files <= DATA_FILES_MAX;
 }
 
 int data_read(lua_State* L)
@@ -504,6 +540,9 @@ int data_write(lua_State* L)
     }
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
+    if (!data_room(path, len)) {
+        luaL_error(L, "a mod's data folder is up to 16 MB in 1024 files");
+    }
     /* Whole or not at all: a new file, then renamed over the old */
     const std::filesystem::path tmp = path.string() + ".~new";
     FILE* f = fopen(tmp.string().c_str(), "wb");

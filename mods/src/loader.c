@@ -1446,7 +1446,9 @@ int tgg_mods_scan(const char* dir)
     if (n < 0) {
         return g_n_mods; /* no mods directory: the game runs without mods */
     }
-    qsort(names, (size_t) n, sizeof *names, by_name);
+    if (n > 1) {
+        qsort(names, (size_t) n, sizeof *names, by_name);
+    }
     for (int i = 0; i < n; i++) {
         /* A folder starting with a dot is turned off. */
         char* path = names[i][0] != '.' ? xasprintf("%s/%s", dir, names[i]) : NULL;
@@ -1967,7 +1969,9 @@ static void compute_set_id(void)
         tgg_sha256_update(&v, m->source, strlen(m->source) + 1);
         hash_settings(&v, g_order[i]);
     }
-    qsort(g_files, (size_t) g_n_files, sizeof *g_files, by_path);
+    if (g_n_files > 1) {
+        qsort(g_files, (size_t) g_n_files, sizeof *g_files, by_path);
+    }
     for (int i = 0; i < g_n_files; i++) {
         tgg_sha256_update(&s, g_files[i].path, strlen(g_files[i].path) + 1);
         tgg_sha256_update(&s, g_files[i].sha256, 32);

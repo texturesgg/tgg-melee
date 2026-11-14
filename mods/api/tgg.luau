@@ -90,18 +90,21 @@ export type Fighter = {
 	--- True while it's out of play: KO'd and not back yet, or still entering the stage. (read; sim;
 	--- since 0.9)
 	out_of_play: boolean,
-	--- Moves the fighter to `x`, as if it had moved there itself this frame. (write; sim; changes a
-	--- match; from tick, fighter_spawn, fighter_update, fighter_damaged; sim.luau only; since 0.9)
+	--- Moves the fighter to `x`, as if it had moved there itself this frame. Held to -10000 to 10000.
+	--- (write; sim; changes a match; from tick, fighter_spawn, fighter_update, fighter_damaged;
+	--- sim.luau only; since 0.9)
 	set_x: (self: Fighter, x: number) -> (),
-	--- Moves the fighter to `y`, as if it had moved there itself this frame. (write; sim; changes a
-	--- match; from tick, fighter_spawn, fighter_update, fighter_damaged; sim.luau only; since 0.9)
+	--- Moves the fighter to `y`, as if it had moved there itself this frame. Held to -10000 to 10000.
+	--- (write; sim; changes a match; from tick, fighter_spawn, fighter_update, fighter_damaged;
+	--- sim.luau only; since 0.9)
 	set_y: (self: Fighter, y: number) -> (),
-	--- Sets the fighter's own horizontal speed (not knockback), in units a frame. (write; sim; changes
-	--- a match; from tick, fighter_spawn, fighter_update, fighter_damaged; sim.luau only; since 0.9)
+	--- Sets the fighter's own horizontal speed (not knockback), in units a frame, held to -1000 to
+	--- 1000. (write; sim; changes a match; from tick, fighter_spawn, fighter_update, fighter_damaged;
+	--- sim.luau only; since 0.9)
 	set_speed_x: (self: Fighter, speed: number) -> (),
-	--- Sets the fighter's own vertical speed (not knockback), in units a frame, up positive. (write;
-	--- sim; changes a match; from tick, fighter_spawn, fighter_update, fighter_damaged; sim.luau only;
-	--- since 0.9)
+	--- Sets the fighter's own vertical speed (not knockback), in units a frame, up positive, held to
+	--- -1000 to 1000. (write; sim; changes a match; from tick, fighter_spawn, fighter_update,
+	--- fighter_damaged; sim.luau only; since 0.9)
 	set_speed_y: (self: Fighter, speed: number) -> (),
 	--- Sets the fighter's percent, 0 to 999, and the HUD's with it. (write; sim; changes a match; from
 	--- tick, fighter_spawn, fighter_update, fighter_damaged; sim.luau only; since 0.9)
@@ -209,13 +212,17 @@ export type Advance = {
 --- on your values. UCF's cardinal snapping is done here.
 --- See https://textures.gg/docs/mods/latest/events#fighter_input
 export type Input = {
-	--- The control stick, -1 to 1 on each axis. Changeable with tgg.change.
+	--- The control stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
+	--- tgg.change.
 	stick_x: number,
-	--- The control stick, -1 to 1 on each axis. Changeable with tgg.change.
+	--- The control stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
+	--- tgg.change.
 	stick_y: number,
-	--- The C-stick, -1 to 1 on each axis. Changeable with tgg.change.
+	--- The C-stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
+	--- tgg.change.
 	cstick_x: number,
-	--- The C-stick, -1 to 1 on each axis. Changeable with tgg.change.
+	--- The C-stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
+	--- tgg.change.
 	cstick_y: number,
 }
 
@@ -277,9 +284,11 @@ export type Landing = {
 export type Spawn = {
 	--- The player slot (0 is port 1).
 	port: number,
-	--- Where the player appears, in stage units. Changeable with tgg.change.
+	--- Where the player appears, in stage units; a change is held to -10000 to 10000. Changeable with
+	--- tgg.change.
 	x: number,
-	--- Where the player appears, in stage units. Changeable with tgg.change.
+	--- Where the player appears, in stage units; a change is held to -10000 to 10000. Changeable with
+	--- tgg.change.
 	y: number,
 	--- 1 facing right, -1 facing left. Changeable with tgg.change.
 	facing: number,
@@ -618,20 +627,24 @@ function pad.cstick_x(port: number): number return nil :: any end
 --- The C-stick of controller `port` in this frame's input, raw, up positive. (read; sim; since 0.9)
 function pad.cstick_y(port: number): number return nil :: any end
 
---- How far the stick must point, -1 to 1, for a turn to become a dash back. (read; sim; since 0.9)
+--- How far the stick must point, -1 to 1, for a turn to become a dash back. 0 before the game has
+--- read its fighter data (PlCo.dat). (read; sim; since 0.9)
 function pad.dash_threshold(): number return nil :: any end
 
---- How far the stick must point for smash DI. (read; sim; since 0.9)
+--- How far the stick must point for smash DI. 0 before the game has read its fighter data
+--- (PlCo.dat). (read; sim; since 0.9)
 function pad.sdi_threshold(): number return nil :: any end
 
---- How far the stick must point sideways to get out of tumble. (read; sim; since 0.9)
+--- How far the stick must point sideways to get out of tumble. 0 before the game has read its
+--- fighter data (PlCo.dat). (read; sim; since 0.9)
 function pad.tumble_threshold(): number return nil :: any end
 
---- How far down the stick (or C-stick) must point for a spot dodge (a negative number). (read; sim;
---- since 0.9)
+--- How far down the stick (or C-stick) must point for a spot dodge (a negative number). 0 before
+--- the game has read its fighter data (PlCo.dat). (read; sim; since 0.9)
 function pad.spot_dodge_threshold(): number return nil :: any end
 
---- Frames within which a sideways stick counts as a roll rather than a hold. (read; sim; since 0.9)
+--- Frames within which a sideways stick counts as a roll rather than a hold. 0 before the game has
+--- read its fighter data (PlCo.dat). (read; sim; since 0.9)
 function pad.roll_frames(): number return nil :: any end
 
 local draw = {}
@@ -706,10 +719,10 @@ function control.boot_mode(mode: number): () end
 --- nothing in the game moves, but the game keeps drawing the scene and the frame event keeps
 --- running, once per displayed frame. Not the game's own pause: no pause screen, and nothing a
 --- replay or a peer could see. (write; present; view.luau only; since 0.9)
-function control.pause(paused: number): () end
+function control.pause(paused: boolean): () end
 
---- Nonzero while tgg.control.pause holds the simulation. (read; present; view.luau only; since 0.9)
-function control.paused(): number return nil :: any end
+--- True while tgg.control.pause holds the simulation. (read; present; view.luau only; since 0.9)
+function control.paused(): boolean return nil :: any end
 
 --- While paused, runs `frames` more logic frames, one per displayed frame, then holds again. Steps
 --- add up. Does nothing while not paused. (write; present; view.luau only; since 0.9)
@@ -749,13 +762,13 @@ function input.pad(port: number): Pad? return nil :: any end
 --- pace, so a list scrolls the way the game's menus do. (read; present; view.luau only; since 0.9)
 function input.menu(): number return nil :: any end
 
---- Nonzero while `key` is held, when the game's window has the keyboard. (read; present; view.luau
+--- True while `key` is held, when the game's window has the keyboard. (read; present; view.luau
 --- only; since 0.9)
-function input.key_down(key: number): number return nil :: any end
+function input.key_down(key: number): boolean return nil :: any end
 
---- Nonzero when `key` went down since the last displayed frame. (read; present; view.luau only;
---- since 0.9)
-function input.key_pressed(key: number): number return nil :: any end
+--- True when `key` went down since the last displayed frame. (read; present; view.luau only; since
+--- 0.9)
+function input.key_pressed(key: number): boolean return nil :: any end
 
 local menu = {}
 
@@ -821,9 +834,9 @@ function screen.add(id: string, screen: ScreenSpec): Screen return nil :: any en
 
 local files = {}
 
---- Nonzero when `name` ends with `suffix`, letter case aside (".slp"). (read; present; view.luau
---- only; since 0.9)
-function files.has_suffix(name: string, suffix: string): number return nil :: any end
+--- True when `name` ends with `suffix`, letter case aside (".slp"). (read; present; view.luau only;
+--- since 0.9)
+function files.has_suffix(name: string, suffix: string): boolean return nil :: any end
 
 local content = {}
 

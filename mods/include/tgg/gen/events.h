@@ -137,7 +137,10 @@ typedef struct tgg_landing {
 typedef struct tgg_spawn {
     /** The player slot (0 is port 1). */
     int port;
-    /** Where the player appears, in stage units. */
+    /**
+     * Where the player appears, in stage units; a change is held to -10000 to
+     * 10000.
+     */
     float x, y;
     /** 1 facing right, -1 facing left. */
     float facing;
@@ -165,9 +168,12 @@ typedef struct tgg_results {
  * See https://textures.gg/docs/mods/latest/events#fighter_input
  */
 typedef struct tgg_input {
-    /** The control stick, -1 to 1 on each axis. */
+    /**
+     * The control stick, -1 to 1 on each axis; a change past that is held to
+     * it.
+     */
     float stick_x, stick_y;
-    /** The C-stick, -1 to 1 on each axis. */
+    /** The C-stick, -1 to 1 on each axis; a change past that is held to it. */
     float cstick_x, cstick_y;
 } tgg_input;
 
