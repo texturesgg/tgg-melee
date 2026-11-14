@@ -93,6 +93,11 @@
    "file": "tgg/files.h",
    "hand_written": true,
    "doc": "Files outside the game: folders on this machine, the mod's data folder, and adding or replacing the game's own files."
+  },
+  "rollback": {
+   "file": "tgg/rollback.h",
+   "hand_written": true,
+   "doc": "Rollback: running earlier frames again with corrected input, the frames that are final, and a frame's checksum. Netplay and replay mods drive it; any mod can read which frame is running and which are final."
   }
  },
  "constants": [
@@ -1838,6 +1843,13 @@
    ]
   },
   {
+   "header": "player",
+   "prefix": "TGG_PLAYER_",
+   "hand_written": true,
+   "file": "tgg/match.h",
+   "script": "both"
+  },
+  {
    "header": "draw",
    "prefix": "TGG_ALIGN_",
    "hand_written": true,
@@ -1896,6 +1908,60 @@
    "since": "0.9",
    "doc": "Nonzero while a match is on its pause screen.",
    "script": "both"
+  },
+  {
+   "name": "tgg_fighter_at",
+   "header": "fighter",
+   "returns": "fighter",
+   "params": [
+    [
+     "port",
+     "int"
+    ],
+    [
+     "follower",
+     "bool"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The fighter in player slot `port` (0 to 5), the follower of the pair when `follower` is nonzero, or `TGG_NO_FIGHTER` when there isn't one now.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_port",
+   "header": "fighter",
+   "returns": "int",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The fighter's player slot (0 to 5), or -1 for `TGG_NO_FIGHTER`.",
+   "script": "both",
+   "dump": false
+  },
+  {
+   "name": "tgg_fighter_follower",
+   "header": "fighter",
+   "returns": "bool",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero for the follower of a pair (Nana).",
+   "script": "both",
+   "dump": false
   },
   {
    "name": "tgg_fighter_character",
@@ -3692,7 +3758,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "script": "view"
+   "script": "view",
+   "script_name": "input.pad"
   },
   {
    "name": "tgg_menu_input",
@@ -3702,7 +3769,8 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "script": "view"
+   "script": "view",
+   "script_name": "input.menu"
   },
   {
    "name": "tgg_key_down",
@@ -3878,7 +3946,8 @@
    "phase": "present",
    "since": "0.9",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_name": "menu.sound"
   },
   {
    "name": "tgg_setting_store_",
@@ -4053,11 +4122,107 @@
    "phase": "present",
    "since": "0.9",
    "script": "no"
+  },
+  {
+   "name": "tgg_in_match",
+   "header": "events",
+   "returns": "bool",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Nonzero from the `match_start` event until the `match_end` event, so while a match scene is running. Use it in `tick` to skip the menus.",
+   "script": "both",
+   "script_name": "in_match"
+  },
+  {
+   "name": "tgg_rollback_init",
+   "header": "rollback",
+   "returns": "int",
+   "params": [
+    [
+     "frames",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_frame",
+   "header": "rollback",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both"
+  },
+  {
+   "name": "tgg_rollback",
+   "header": "rollback",
+   "returns": "int",
+   "params": [
+    [
+     "frame",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_rollback_confirm",
+   "header": "rollback",
+   "returns": "void",
+   "params": [
+    [
+     "frame",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_frame_final",
+   "header": "rollback",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_frame_checksum",
+   "header": "rollback",
+   "returns": "int",
+   "params": [
+    [
+     "frame",
+     "int"
+    ],
+    [
+     "sum",
+     "c:uint64_t*"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
   }
  ],
- "sim_writes_elsewhere": [
-  "tgg_rollback"
- ],
+ "sim_writes_elsewhere": [],
  "structs": {
   "damage": {
    "c": "tgg_damage",
@@ -4572,7 +4737,8 @@
    ],
    "summary": "Before each logic frame runs, in every scene, outside the simulation: the frame may be held, and earlier frames rolled back.",
    "doc": "Before each logic frame runs, in every scene, once per frame and never during a re-run. Nothing a subscriber does here is part of the simulation. Set `adv->hold` to keep the frame from running until the next displayed frame; call tgg_rollback (tgg/rollback.h) to run earlier frames again first. Netplay reads the network here. With the game running behind, several logic frames run per displayed frame, each with its own advance.",
-   "script": "no"
+   "script": "view",
+   "script_change": false
   },
   {
    "name": "quit",

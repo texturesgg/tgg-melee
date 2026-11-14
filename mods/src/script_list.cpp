@@ -243,6 +243,15 @@ struct Lister : AstVisitor {
             use(path, at);
             return;
         }
+        if (first == "settings") {
+            /* The manifest's settings: the port checks the keys when it starts the script */
+            if (dot == std::string::npos) {
+                refuse(at, "tgg.settings is used as tgg.settings.<key>, so the port can list what the script uses");
+            } else {
+                use(path, at);
+            }
+            return;
+        }
         const Call* c = find_call(path);
         if (c != nullptr && strcmp(c->kind, "function") == 0) {
             if (!side_ok(c->side)) {

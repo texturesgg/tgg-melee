@@ -76,6 +76,26 @@ int tgg_in_match(void)
 {
     return 1;
 }
+
+/* Screens and menus are the port's: a script's are taken and not shown */
+const char* tgg_mods_script_content(int mod, const char* symbol, const void* desc)
+{
+    (void) mod;
+    (void) symbol;
+    (void) desc;
+    return nullptr;
+}
+
+/* The manifest isn't read here: every setting is there, as empty text */
+bool tgg_mods_script_setting(int mod, const char* key, int* kind, int* value, const char** text)
+{
+    (void) mod;
+    (void) key;
+    *kind = 4;
+    *value = 0;
+    *text = "";
+    return true;
+}
 }
 
 static void fire(const char* event)

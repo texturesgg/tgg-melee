@@ -239,6 +239,7 @@ void VIWaitForRetrace(void)
     host_in_logic_frame = 0;
     host_viewer_input_update();
     host_screens_frame();
+    host_scripts_present();
     tgg_emit_frame();
     host_in_logic_frame = in_logic;
     if (in_frame) {

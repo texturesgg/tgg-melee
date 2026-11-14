@@ -561,4 +561,19 @@ typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
  */
 typedef void tgg_event_stage_offered_fn(tgg_stage_offered* stage);
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Nonzero from the `match_start` event until the `match_end` event, so while a
+ * match scene is running. Use it in `tick` to skip the menus.
+ * (read, sim, since 0.9)
+ */
+int tgg_in_match(void);
+
+#ifdef __cplusplus
+}
+#endif
+
 #endif

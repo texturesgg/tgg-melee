@@ -309,6 +309,10 @@ typedef struct {
     tgg_mods_stage* stages;
     int n_stages;
     char content_error[160]; /* why "content" can't be read, or "" */
+    /* A script mod's "settings": the records a C mod's TGG_SETTING_* would make */
+    tgg_decl* settings;
+    int n_settings;
+    bool has_settings;
 } manifest;
 
 /* Calls field(key) for each member of the object at j->p; field reads the
@@ -603,6 +607,145 @@ static int content_field(json* j, const char* key, void* user)
     return 1;
 }
 
+/* ---- A script mod's settings ------------------------------------------------
+ * "settings": [{"key", "label", "default", "choices", "min", "max", "local"}]:
+ * choices make a choice, a true or false default a yes or no, min and max a
+ * whole number, and a string default text. Each becomes the record and the
+ * variable TGG_SETTING_* makes, so the Mods page, settings.json, TGG_SET and
+ * the mod-set id treat it as a C mod's. */
+
+#define SCRIPT_TEXT_SIZE 512
+
+typedef struct {
+    char key[TGG_DECL_SYMBOL_SIZE];
+    char label[64];
+    char def_text[SCRIPT_TEXT_SIZE];
+    double def, min, max;
+    bool def_bool, has_def, def_is_text, def_is_bool, has_min, has_max, local;
+    char** choices;
+    int n_choices;
+    bool bad;
+} setting_spec;
+
+static int choice_element(json* j, void* user)
+{
+    setting_spec* sp = user;
+    char text[64];
+    if (json_string(j, text, sizeof text) != 0) {
+        return -1;
+    }
+    sp->choices = xrealloc(sp->choices, (size_t) (sp->n_choices + 1) * sizeof *sp->choices);
+    sp->choices[sp->n_choices++] = xstrdup(text);
+    return 0;
+}
+
+static int setting_spec_field(json* j, const char* key, void* user)
+{
+    setting_spec* sp = user;
+    if (strcmp(key, "key") == 0) {
+        return json_string(j, sp->key, sizeof sp->key);
+    } else if (strcmp(key, "label") == 0) {
+        return json_string(j, sp->label, sizeof sp->label);
+    } else if (strcmp(key, "choices") == 0) {
+        return json_array(j, choice_element, sp);
+    } else if (strcmp(key, "local") == 0) {
+        return json_bool(j, &sp->local);
+    } else if (strcmp(key, "min") == 0) {
+        sp->has_min = true;
+        return json_number(j, &sp->min);
+    } else if (strcmp(key, "max") == 0) {
+        sp->has_max = true;
+        return json_number(j, &sp->max);
+    } else if (strcmp(key, "default") == 0) {
+        sp->has_def = true;
+        if (j->p < j->end && *j->p == '"') {
+            sp->def_is_text = true;
+            return json_string(j, sp->def_text, sizeof sp->def_text);
+        } else if (j->p < j->end && (*j->p == 't' || *j->p == 'f')) {
+            sp->def_is_bool = true;
+            return json_bool(j, &sp->def_bool);
+        }
+        return json_number(j, &sp->def);
+    }
+    return 1;
+}
+
+static bool whole(double v)
+{
+    return v == (double) (int) v;
+}
+
+static int setting_element(json* j, void* user)
+{
+    manifest* mf = user;
+    setting_spec sp;
+    memset(&sp, 0, sizeof sp);
+    if (json_object(j, setting_spec_field, &sp) != 0) {
+        snprintf(mf->content_error, sizeof mf->content_error,
+            "setting %d in its \"settings\" can't be read (a key over %d characters, or a label over "
+            "%d?)", mf->n_settings + 1, TGG_DECL_SYMBOL_SIZE - 1, 63);
+        return -1;
+    }
+    tgg_setting* d = xrealloc(NULL, sizeof *d);
+    memset(d, 0, sizeof *d);
+    d->label = xstrdup(sp.label[0] != '\0' ? sp.label : sp.key);
+    const char* why = NULL;
+    if (sp.n_choices > 0) {
+        d->kind = TGG_SETTING_KIND_CHOICE;
+        d->choices = (const char* const*) sp.choices;
+        d->n_choices = sp.n_choices;
+        d->max = sp.n_choices - 1;
+        if (sp.has_def) {
+            int c = 0;
+            while (c < sp.n_choices && (!sp.def_is_text || strcmp(sp.choices[c], sp.def_text) != 0)) {
+                c++;
+            }
+            if (c == sp.n_choices) {
+                why = "a \"default\" that is one of its \"choices\"";
+            }
+            d->def = c;
+        }
+    } else if (sp.def_is_bool) {
+        d->kind = TGG_SETTING_KIND_BOOL;
+        d->def = sp.def_bool;
+        d->max = 1;
+    } else if (sp.has_min || sp.has_max) {
+        d->kind = TGG_SETTING_KIND_INT;
+        d->min = (int) sp.min;
+        d->max = (int) sp.max;
+        d->def = sp.has_def ? (int) sp.def : d->min;
+        if (!sp.has_min || !sp.has_max || !whole(sp.min) || !whole(sp.max) || sp.min > sp.max ||
+            (sp.has_def && (sp.def_is_text || !whole(sp.def) || sp.def < sp.min || sp.def > sp.max))) {
+            why = "a whole \"min\" and \"max\", and a \"default\" between them";
+        }
+    } else if (sp.def_is_text) {
+        d->kind = TGG_SETTING_KIND_TEXT;
+        d->def_text = xstrdup(sp.def_text);
+    } else {
+        why = "\"choices\", a true or false \"default\", a \"min\" and \"max\", or a text "
+              "\"default\"";
+    }
+    if (why != NULL) {
+        snprintf(mf->content_error, sizeof mf->content_error, "setting \"%s\" in its \"settings\" "
+            "needs %s", sp.key, why);
+        return -1;
+    }
+    d->size = d->kind == TGG_SETTING_KIND_TEXT ? SCRIPT_TEXT_SIZE : sizeof(int);
+    d->var = xrealloc(NULL, d->size);
+    memset(d->var, 0, d->size);
+    if (sp.local) {
+        d->kind |= TGG_SETTING_LOCAL;
+    }
+    mf->settings = xrealloc(mf->settings, (size_t) (mf->n_settings + 1) * sizeof *mf->settings);
+    tgg_decl* r = &mf->settings[mf->n_settings++];
+    memset(r, 0, sizeof *r);
+    r->magic = TGG_DECL_MAGIC;
+    r->kind = TGG_KIND_SETTING;
+    snprintf(r->symbol, sizeof r->symbol, "%s", sp.key);
+    r->fn = d;
+    return 0;
+}
+
 static int manifest_field(json* j, const char* key, void* user)
 {
     manifest* m = user;
@@ -630,6 +773,9 @@ static int manifest_field(json* j, const char* key, void* user)
         m->has_netplay = true;
     } else if (strcmp(key, "script") == 0) {
         return json_bool(j, &m->script);
+    } else if (strcmp(key, "settings") == 0) {
+        m->has_settings = true;
+        return json_array(j, setting_element, m);
     }
     if (field == NULL || j->p >= j->end || *j->p != '"') {
         return 1;
@@ -1076,6 +1222,25 @@ static void open_script(mod* m, const manifest* mf)
         refuse_at(m, DOC_MANIFEST, "a script mod ships no library (%s)", tgg_plat_library_name());
         return;
     }
+    for (int i = 0; i < mf->n_settings; i++) {
+        const char* key = mf->settings[i].symbol;
+        if (!valid_id(key)) {
+            refuse_at(m, DOC_SETTINGS, "has a setting with the key \"%s\"; keys use a-z, 0-9, '.', '-' "
+                "and '_'", key);
+            return;
+        }
+        for (int e = 0; e < i; e++) {
+            if (strcmp(mf->settings[e].symbol, key) == 0) {
+                refuse_at(m, DOC_SETTINGS, "has the setting %s twice", key);
+                return;
+            }
+        }
+    }
+    m->records = mf->settings;
+    m->n_records = mf->n_settings;
+    m->live = m->records;
+    m->pads = xrealloc(NULL, (size_t) (m->n_records + 1) * sizeof *m->pads);
+    memset(m->pads, 0, (size_t) (m->n_records + 1) * sizeof *m->pads);
     tgg_script_opened so;
     tgg_script_open(index, m->id, m->path, &so);
     if (so.refused[0] != '\0') {
@@ -1210,6 +1375,11 @@ static bool open_mod(const char* dir, const char* name, mod* m)
 
     if (mf.script) {
         open_script(m, &mf);
+        return true;
+    }
+    if (mf.has_settings) {
+        refuse_at(m, DOC_SETTINGS, "has \"settings\" in its manifest, which are a script mod's: C "
+            "declares its own with TGG_SETTING_*");
         return true;
     }
 
@@ -1708,7 +1878,7 @@ void tgg_mods_load(void)
                 m->stable ? "stable tier, " : "", m->why_counted, m->needed_by);
         } else {
             tgg_mods_log("%s %s (%sfree: %s)", m->id, m->version,
-                m->stable && m->n_records > 0 ? "stable tier, " : "", m->free_note[0] != '\0' ? m->free_note : "data only");
+                m->stable && !m->script && m->n_records > 0 ? "stable tier, " : "", m->free_note[0] != '\0' ? m->free_note : "data only");
         }
     }
     tgg_hooks_apply(g_skippable);
@@ -1925,6 +2095,76 @@ bool tgg_mods_is_off(int mod)
 }
 
 /* ---- Records the host reads -------------------------------------------------- */
+
+const char* tgg_mods_script_content(int mod, const char* symbol, const void* desc)
+{
+    static char why[200];
+    struct mod* m = &g_mods[mod];
+    if (!m->script || m->loaded) {
+        return m->loaded ? "a new screen or menu entry needs the game restarted" : "a screen or menu entry is made while the script loads";
+    }
+    if (strlen(symbol) >= TGG_DECL_SYMBOL_SIZE) {
+        return "its id is too long";
+    }
+    const char* colon = strchr(symbol, ':');
+    const bool menu = strncmp(symbol, "menu-", 5) == 0;
+    if (colon == NULL || (menu ? !valid_menu_id(colon + 1) : !valid_id(colon + 1))) {
+        snprintf(why, sizeof why, "\"%s\" isn't a valid id: %s", colon != NULL ? colon + 1 : symbol,
+                 menu ? "<menu>/<entry>, each a-z, 0-9, '.', '-' and '_'" : "a-z, 0-9, '.', '-' and '_'");
+        return why;
+    }
+    for (int r = 0; r < m->n_records; r++) {
+        if (m->records[r].kind == TGG_KIND_CONTENT && strcmp(m->records[r].symbol, symbol) == 0) {
+            snprintf(why, sizeof why, "it makes %s twice", symbol);
+            return why;
+        }
+    }
+    if (strncmp(symbol, "menu-change:", 12) == 0) {
+        for (int k = 0; k < g_n_order; k++) {
+            const struct mod* o = &g_mods[g_order[k]];
+            for (int r = 0; o != m && r < o->n_records; r++) {
+                if (o->records[r].kind == TGG_KIND_CONTENT && strcmp(o->records[r].symbol, symbol) == 0) {
+                    snprintf(why, sizeof why, "%s changes %s already", o->id, symbol + 12);
+                    return why;
+                }
+            }
+        }
+    }
+    m->records = xrealloc(m->records, (size_t) (m->n_records + 1) * sizeof *m->records);
+    m->pads = xrealloc(m->pads, (size_t) (m->n_records + 1) * sizeof *m->pads);
+    tgg_decl* d = &m->records[m->n_records];
+    memset(d, 0, sizeof *d);
+    d->magic = TGG_DECL_MAGIC;
+    d->kind = TGG_KIND_CONTENT;
+    snprintf(d->symbol, sizeof d->symbol, "%s", symbol);
+    d->fn = desc;
+    m->pads[m->n_records] = NULL;
+    m->n_records++;
+    m->live = m->records;
+    return NULL;
+}
+
+bool tgg_mods_script_setting(int mod, const char* key, int* kind, int* value, const char** text)
+{
+    const struct mod* m = &g_mods[mod];
+    for (int r = 0; m->script && r < m->n_records; r++) {
+        if (m->records[r].kind != TGG_KIND_SETTING || strcmp(m->records[r].symbol, key) != 0) {
+            continue;
+        }
+        const tgg_setting* d = m->records[r].fn;
+        *kind = d->kind & ~TGG_SETTING_LOCAL;
+        if (*kind == TGG_SETTING_KIND_TEXT) {
+            *value = 0;
+            *text = d->var;
+        } else {
+            *value = *(const int*) d->var;
+            *text = *kind == TGG_SETTING_KIND_CHOICE && *value >= 0 && *value < d->n_choices
+                        ? d->choices[*value] : NULL;
+        }
+        return true;
+    }
+    return false;
+}
 
 void tgg_mods_each_record(uint32_t kind, tgg_mods_record_fn* fn, void* user)
 {

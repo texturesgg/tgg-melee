@@ -7,6 +7,7 @@
 #   tgg-game-sdk.json     what a mod is compiled with (docs/package-format.md)
 #   TggMod.cmake          tgg_use_sdk and tgg_add_mod, for CMake projects
 #   sim-writes.txt        what changes the simulation (mods/api/gen.py), for a mod's build
+#   luau/tgg.luau         the script API's types (mods/api/gen.py), for editors
 #   TggCheck.cmake        the check tgg_add_mod runs on each mod it builds
 #   TggKindCheck.cmake    the warning where a mod compares a fighter's own kind
 #   tools/tgg_fnaddr.c    the check for game function addresses, built for the host
@@ -275,6 +276,8 @@ copy_with_docs("${mod_cmake}" "${sdk}/TggMod.cmake")
 copy_with_docs("${check_cmake}" "${sdk}/TggCheck.cmake")
 file(COPY_FILE "${imports_cmake}" "${sdk}/TggImports.cmake" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${mods_root}/api/sim-writes.txt" "${sdk}/sim-writes.txt" ONLY_IF_DIFFERENT)
+file(MAKE_DIRECTORY "${sdk}/luau")
+file(COPY_FILE "${mods_root}/api/tgg.luau" "${sdk}/luau/tgg.luau" ONLY_IF_DIFFERENT)
 file(COPY_FILE "${kindcheck_cmake}" "${sdk}/TggKindCheck.cmake" ONLY_IF_DIFFERENT)
 file(MAKE_DIRECTORY "${sdk}/tools")
 copy_with_docs("${fnaddr_source}" "${sdk}/tools/tgg_fnaddr.c")

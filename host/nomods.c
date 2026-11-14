@@ -173,6 +173,17 @@ void tgg_scripts_stats(void)
 {
 }
 
+void tgg_scripts_dev_frame(bool netplay, bool replay)
+{
+    (void) netplay;
+    (void) replay;
+}
+
+const char* tgg_scripts_dev_error(void)
+{
+    return NULL;
+}
+
 void host_script_api_init(void)
 {
 }

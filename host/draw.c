@@ -193,6 +193,26 @@ void tgg_text_fit_end(char* out, int cap, float size, float width, const char* t
 enum { MODE_NONE, MODE_COLOR, MODE_GLYPH, MODE_IMAGE };
 static int g_mode;
 
+/* TGG_DRAW_TRACE=<file>: every draw call in hud_draw, a line each, floats exact
+ * (%a), each shown frame's after a "--": for checking that two versions of a mod
+ * draw the same (a C mod and its script) */
+static FILE* trace_file(void)
+{
+    static int opened;
+    static FILE* f;
+    if (!opened) {
+        opened = 1;
+        const char* path = getenv("TGG_DRAW_TRACE");
+        f = path != NULL && path[0] != '\0' ? fopen(path, "w") : NULL;
+    }
+    return f;
+}
+
+static void trace_color(FILE* f, tgg_color c)
+{
+    fprintf(f, " %u,%u,%u,%u", c.r, c.g, c.b, c.a);
+}
+
 static int outside(const char* what)
 {
     if (hud.active) {
@@ -307,6 +327,12 @@ void tgg_draw_rect(float x, float y, float w, float h, tgg_color color)
     if (outside("tgg_draw_rect") || w <= 0 || h <= 0) {
         return;
     }
+    FILE* trace = trace_file();
+    if (trace != NULL) {
+        fprintf(trace, "rect %a %a %a %a", x, y, w, h);
+        trace_color(trace, color);
+        fputc('\n', trace);
+    }
     set_mode(MODE_COLOR);
     GXSetTevColor(GX_TEVREG0, (GXColor) { color.r, color.g, color.b, color.a });
     quad(x, y, x + w, y + h, 0, 0, 0, 0, 0);
@@ -318,6 +344,12 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
         return 0;
     }
     const float width = tgg_text_width(size, text);
+    FILE* trace = hud.active ? trace_file() : NULL;
+    if (trace != NULL) {
+        fprintf(trace, "text %a %a %a %d", x, y, size, align);
+        trace_color(trace, color);
+        fprintf(trace, " %s\n", text);
+    }
     if (outside("tgg_draw_text")) {
         return width;
     }
@@ -720,6 +752,12 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
     if (outside("tgg_draw_image") || image == NULL || w <= 0 || h <= 0) {
         return;
     }
+    FILE* trace = trace_file();
+    if (trace != NULL) {
+        fprintf(trace, "image %a %a %a %a", x, y, w, h);
+        trace_color(trace, tint);
+        fputc('\n', trace);
+    }
     const HSD_ImageDesc* d = image->image;
     GXTexObj tex;
     switch (d->format) {
@@ -812,12 +850,31 @@ static void sss_page_line(void)
     tgg_draw_text(455.0f, 361.0f, 16.0f, (tgg_color) { 255, 255, 255, 230 }, TGG_ALIGN_CENTER, line);
 }
 
+/* A script that didn't reload (tgg mod dev): why, over everything, until it does */
+static void dev_error(void)
+{
+    const char* error = host_scripts_dev_error();
+    if (error == NULL) {
+        return;
+    }
+    const tgg_rect b = tgg_draw_bounds();
+    char line[160];
+    tgg_text_fit(line, (int) sizeof line, 16.0f, b.w - 24.0f, error);
+    tgg_draw_rect(b.x, b.y, b.w, 28.0f, (tgg_color) { 120, 20, 20, 230 });
+    tgg_draw_text(b.x + 12.0f, b.y + 6.0f, 16.0f, (tgg_color) { 255, 235, 235, 255 }, TGG_ALIGN_LEFT, line);
+}
+
 void host_hud_draw(void)
 {
+    if (trace_file() != NULL) {
+        fputs("--\n", trace_file());
+        fflush(trace_file()); /* the game can end without closing it */
+    }
     begin();
     host_screens_draw();
     sss_page_line();
     tgg_emit_hud_draw();
+    dev_error();
     /* A character select's panels: each one's name strip, as the select lays
      * them out (the four doors 141 apart) */
     for (int port = 0; port < 4; port++) {

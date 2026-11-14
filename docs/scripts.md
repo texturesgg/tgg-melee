@@ -47,8 +47,8 @@ here), made from the same table:
   fields; in a `tgg.on` handler it's read-only.
 - **Handles:** fighters, players and items are handles, not numbers. A handle's reads are
   properties (`fighter.percent`, `fighter.grounded`) and its writes are methods
-  (`fighter:set_percent(0)`). `fighter.number` is the number C has, and
-  `tgg.fighter.at(n)` the handle for a number. Handles compare with `==`, work as table keys,
+  (`fighter:set_percent(0)`). `tgg.fighter.at(port, follower)` is the fighter in a slot,
+  and `fighter.number` the number C has. Handles compare with `==`, work as table keys,
   and go in `state`. No fighter is `nil`.
 - **The rest** is in namespaces: `tgg.stage.camera_left()`, `tgg.mode.current()`,
   `tgg.random(6)`.
@@ -102,6 +102,119 @@ mods: me.combo-counter: display
 - `math.random`, `os`, `debug`, `coroutine`, `collectgarbage` and the clock aren't there. Math
   gives the same bits on every platform.
 
+## View scripts
+
+`view.luau` runs once per shown frame and never in a re-run, so its own variables are its own:
+counters, timers and animations live in plain locals.
+
+- `tgg.state(defaults)` in `view.luau` is a read-only copy of `sim.luau`'s state, as of the
+  last logic frame. Give it the same defaults (a module both files `require`) so the editor
+  types it. It's copied only on a frame that reads it after the sim ran.
+- `tgg.on.advance` runs before each logic frame, including the re-run ones of a rollback.
+  `tgg.frame()` is the frame being run and `tgg.frame_final()` the newest frame no rollback
+  can change: count something once by waiting for its frame to be final. The L-cancel
+  trainer (`mods/scripted/tgg.lcancel-trainer`) keeps a sequence number in `state` and counts
+  each landing when `frame <= tgg.frame_final()`.
+- `tgg.on.frame` runs once per shown frame, and `tgg.on.hud_draw` draws over the match.
+
+## Settings
+
+A script mod's settings are in its manifest, and show on the Mods page as a C mod's do:
+
+```json
+"settings": [
+  { "key": "where", "label": "Show it", "choices": ["Training Mode", "Every match"],
+    "default": "Training Mode", "local": true },
+  { "key": "rate", "label": "Show the rate", "default": true, "local": true },
+  { "key": "size", "label": "Size", "default": 20, "min": 10, "max": 40 }
+]
+```
+
+A default that's a boolean makes a switch, a number a value between `min` and `max`, and
+`choices` a list. `tgg.settings.<key>` reads one: a boolean, a number, or the choice's text.
+`"local": true` keeps a setting out of the mod-set id, for one that is the player's own and
+never changes how a match plays. A key the manifest doesn't have is refused when the
+script starts.
+
+## Drawing
+
+`tgg.draw.*` is for `view.luau`, in the game's 640 by 480 coordinates (`tgg.draw.bounds()` is
+the part the window shows).
+
+- A color is `{ r = 255, g = 120, b = 100, a = 255 }`: whole channels, `a` 255 when left out.
+- A rect is `{ x = 0, y = 0, w = 100, h = 20 }`; `tgg.draw.clip(rect)` clips what's drawn
+  after it, and `tgg.draw.clip()` ends it.
+- `tgg.draw.text(x, y, size, color, align, text)` returns the width drawn;
+  `tgg.draw.text_width` measures, and `text_fit` and `text_fit_end` cut text to a width.
+- `tgg.draw.image_stock_icon("fox", 0)`, `image_stage("battlefield")` and
+  `image_stage_name(...)` give an image, or nil; `tgg.draw.image(img, x, y, w, h, tint)` draws
+  it.
+
+`TGG_DRAW_TRACE=<file>` writes every draw call with its exact numbers, a `--` line per shown
+frame; `tools/replay-harness/draw-compare.sh` uses it to check that two versions of a mod
+draw the same on a set of replays.
+
+## Screens, menus and input
+
+These are for `view.luau`, and are made while it loads:
+
+```lua
+local drills = tgg.screen.add("drills", {
+    title = "Drills", -- a row on the Mods page
+    enter = function() end,
+    frame = function() end, -- once per shown frame while it's up
+    draw = function() end,
+    leave = function() end,
+})
+
+tgg.menu.add("main/drills", {
+    label = "Drills",
+    description = "Practice one thing at a time.",
+    after = "main/vs",
+    screen = drills, -- or action = function() ... end, or submenu = "..."
+})
+```
+
+`tgg.menu.change("main/vs", {...})` changes one of the game's own entries, and
+`tgg.screen.open(screen)` shows a screen from code. On a screen, `tgg.input.menu()` is the
+menu buttons pressed this frame (`tgg.menu.ACCEPT`, `tgg.menu.UP`, ...), `tgg.input.pad(port)`
+a controller's whole state (`held`, `pressed`, `released`, `stick_x`, ... or nil),
+`tgg.menu.sound(tgg.sound.MOVE)` plays a menu sound, and `tgg.menu.keyboard(fn)` asks for
+text and calls `fn` with it, or nil when the player backs out.
+
+## The data folder
+
+`tgg.data` keeps a mod's own files in `mod-data/<id>/` in the game's data folder: high
+scores, a drill's progress. `view.luau` only.
+
+- `tgg.data.read(name)` is the text, or nil.
+- `tgg.data.write(name, text)` replaces the file whole (a crash leaves the old one), up to
+  1 MB.
+- `tgg.data.list()` and `tgg.data.remove(name)`.
+
+Names are a-z, 0-9, '.', '-' and '_', up to 64 characters.
+
+## Hot reload
+
+`tgg mod dev` runs the game with `TGG_SCRIPT_DEV=<id>`, and the game checks that mod's
+`scripts/` once per shown frame:
+
+- **A view script** is replaced by the new code on the next shown frame, its own variables
+  starting over.
+- **A sim script** takes over at the next logic frame. `state` carries over: keys the new
+  defaults add take their defaults, and keys it no longer has go.
+- A file that doesn't compile or load keeps the old code running and shows the error on
+  screen until a save fixes it.
+- A new screen or menu entry, a file added or removed, or a change of class needs the game
+  restarted, and the log says so. A gameplay script doesn't reload during netplay.
+
+The log gives each reload's time and how long after the save it ran:
+
+```text
+mods: me.combo-counter: view.luau reloaded
+mods: me.combo-counter: reloaded in 0.3 ms, 11.1 ms after the file was saved
+```
+
 ## Faults and budgets
 
 When a sim script errors, runs past its budget or past its memory, its mod is switched off
@@ -116,8 +229,8 @@ faults the same way.
 | A view script, per event | 2 ms by the clock |
 | Memory | 4 MB per sim state, 16 MB per view state |
 
-`TGG_SCRIPT_STATS=1` logs each script mod's time per frame, save and restore, its safepoints
-and its state's size when the game quits.
+`TGG_SCRIPT_STATS=1` logs each script mod's time per frame, save, restore and view state
+copy, its safepoints and its state's size when the game quits.
 
 ## Refused
 
@@ -134,9 +247,11 @@ A script mod is refused, with the line, when:
 
 ## The editor
 
-`mods/api/tgg.luau` is the API as Luau declarations with the reference's docs, made from the
-same table. With [luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and a `.luaurc` that
-points `@tgg` at it:
+`tgg.luau` is the API as Luau declarations with the reference's docs, made from the same
+table (`mods/api/tgg.luau`; in the SDK, `luau/tgg.luau`). `tgg mod new --script` starts a mod
+from the SDK's `script-template`, whose `.luaurc` names `build/tgg.luau`, and `tgg mod new`
+and `tgg mod dev` copy the SDK's file there. With
+[luau-lsp](https://github.com/JohnnyMorganz/luau-lsp) and a `.luaurc` that points `@tgg` at it:
 
 ```json
 { "languageMode": "strict", "aliases": { "tgg": "path/to/tgg" } }
@@ -152,7 +267,7 @@ The editor doesn't know which file is sim and which is view: a sim-only call in 
 type-checks, and the game and `tgg-script check` refuse it.
 
 In Zed, install the Luau extension; it uses `luau-lsp` from the PATH. Turn its Roblox
-features off and use the standard platform (`mods/tests/scripts/.zed/settings.json`):
+features off and use the standard platform (the template's `.zed/settings.json`):
 
 ```json
 {

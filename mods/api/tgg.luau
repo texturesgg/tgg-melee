@@ -3,12 +3,44 @@
 -- What scripts get as tgg, for the editor: `local tgg = require("@tgg")` with this file
 -- as the @tgg alias in .luaurc. The port gives the same require its real table.
 
+--- A color: 0 to 255 a channel; `a` is 255 (opaque) when left out.
+export type Color = { r: number, g: number, b: number, a: number? }
+
+--- A rectangle in the 640 by 480 screen.
+export type Rect = { x: number, y: number, w: number, h: number }
+
+--- An image from the game's files, from tgg.draw.image_*.
+export type Image = typeof(newproxy())
+
+--- A controller at this machine, outside the simulation (tgg.input.pad): its buttons as tgg.button
+--- bits held now, pressed and released since the last shown frame, its sticks -1 to 1 (up positive)
+--- and triggers 0 to 1.
+export type Pad = { held: number, pressed: number, released: number, stick_x: number, stick_y: number, cstick_x: number, cstick_y: number, trigger_l: number, trigger_r: number }
+
+--- A screen tgg.screen.add made.
+export type Screen = typeof(newproxy())
+
+--- A screen's description for tgg.screen.add: its row on the Mods page (none keeps it off), and
+--- what runs while it's shown. `enter` gets true when it's back after a match it started; `frame`
+--- runs each shown frame, `draw` in hud_draw, `leave` when it stops being shown.
+export type ScreenSpec = { title: string?, enter: ((from_match: boolean) -> ())?, frame: (() -> ())?, draw: (() -> ())?, leave: (() -> ())? }
+
+--- A menu entry for tgg.menu.add and tgg.menu.change: its label (about 16 characters fit), the line
+--- under the menu while it's selected (or `describe`, worked out each frame), the entry it comes
+--- after, and what A does: open a screen, call `action`, or open the submenu named `submenu`.
+--- `picture` is the game's entry whose picture shows beside it.
+export type MenuEntry = { label: string?, description: string?, after: string?, hidden: boolean?, screen: Screen?, action: (() -> ())?, submenu: string?, describe: (() -> string)?, leave: (() -> ())?, picture: string? }
+
 --- A fighter: player slot * 2 + 1 for the follower of a pair (Nana). The same number on every
 --- machine, and safe to keep in state. A handle whose fighter is gone is no fighter: the calls that
 --- take one check it.
 export type Fighter = {
 	--- The handle's number, as C has it (0 to 11).
 	number: number,
+	--- The fighter's player slot (0 to 5), or -1 for `nil`. (read; sim; since 0.9)
+	port: number,
+	--- True for the follower of a pair (Nana). (read; sim; since 0.9)
+	follower: boolean,
 	--- The fighter's character as a content id (`"melee/fox"`). The follower of a pair has the pair's.
 	--- (read; sim; since 0.9)
 	character: string?,
@@ -131,7 +163,7 @@ export type Fighter = {
 export type Player = {
 	--- The handle's number, as C has it (0 to 5).
 	number: number,
-	--- Who plays player `player` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE`
+	--- Who plays player `player` in the match now: `tgg.player.HUMAN`, `_CPU`, `_DEMO` or `_NONE`
 	--- (`tgg/match.h`). (read; sim; since 0.9)
 	kind: number,
 	--- The player's team in a team match: 0 red, 1 blue, 2 green. (read; sim; since 0.9)
@@ -160,6 +192,16 @@ export type Item = {
 	y: number,
 	--- The fighter holding or that last threw the item, or nil. (read; sim; since 0.9)
 	owner: Fighter?,
+}
+
+--- The next logic frame, about to run, as the advance event passes it.
+--- See https://textures.gg/docs/mods/latest/events#advance
+export type Advance = {
+	--- The frame about to run (tgg.frame(): -1 outside a match, or when rollback is off).
+	frame: number,
+	--- Set it to true to hold the frame: it doesn't run now, the game draws the scene again, and
+	--- advance comes again for the same frame on the next displayed frame.
+	hold: boolean,
 }
 
 --- A fighter's control stick and C-stick this frame, as the game read them from the controller (or
@@ -266,7 +308,7 @@ export type StageOffered = {
 local on = {}
 
 --- Event `tick` (sim, sim.luau): Each logic frame, before the game's objects run, in every scene,
---- menus included. Check tgg_in_match() if you only care about matches.
+--- menus included. Check tgg.in_match() if you only care about matches.
 function on.tick(fn: () -> ()) end
 
 --- Event `tick_end` (sim, sim.luau): Each logic frame, after the game's objects ran, in every
@@ -281,6 +323,13 @@ function on.tick_end(fn: () -> ()) end
 --- never runs during a re-run, so it's the place for logging, timing and anything that must happen
 --- once.
 function on.frame(fn: () -> ()) end
+
+--- Event `advance` (present, view.luau): Before each logic frame runs, in every scene, once per
+--- frame and never during a re-run. Nothing a subscriber does here is part of the simulation. Set
+--- `adv->hold` to keep the frame from running until the next displayed frame; call tgg_rollback
+--- (tgg/rollback.h) to run earlier frames again first. Netplay reads the network here. With the
+--- game running behind, several logic frames run per displayed frame, each with its own advance.
+function on.advance(fn: (adv: Advance) -> ()) end
 
 --- Event `quit` (present, view.luau): The game is about to exit (the window closed, the replay
 --- check or TGG_EXIT_FRAME ended the run). The last chance to save or say goodbye; keep it short.
@@ -308,7 +357,7 @@ function on.state_loaded(fn: () -> ()) end
 --- Event `match_setup` (sim, sim.luau): A match's setup starts (the matches match_start reports),
 --- before the stage and the players draw from the game's RNG: where a replay or netplay sets the
 --- seed the match starts from (tgg/game/). `match` is the setup the match is made from, to read: a
---- mod chooses a match with tgg.control.boot_match. tgg_in_match() is still 0.
+--- mod chooses a match with tgg.control.boot_match. tgg.in_match() is still 0.
 function on.match_setup(fn: (match: nil) -> ()) end
 
 --- Event `match_start` (sim, sim.luau): A match of any mode is set up, before its first frame.
@@ -316,7 +365,7 @@ function on.match_setup(fn: (match: nil) -> ()) end
 function on.match_start(fn: (match: nil) -> ()) end
 
 --- Event `match_end` (sim, sim.luau): A match scene is leaving, after GAME! or a quit.
---- tgg_in_match() is still nonzero while it runs.
+--- tgg.in_match() is still nonzero while it runs.
 function on.match_end(fn: () -> ()) end
 
 --- Event `fighter_spawn` (sim, sim.luau): A fighter appears, at the start of a match and after each
@@ -479,6 +528,12 @@ mode.CAMERA_VS = 42
 mode.EVENT = 43
 mode.SINGLE_BUTTON_VS = 44
 
+local fighter = {}
+
+--- The fighter in player slot `port` (0 to 5), the follower of the pair when `follower` is nonzero,
+--- or `nil` when there isn't one now. (read; sim; since 0.9)
+function fighter.at(port: number, follower: boolean): Fighter? return nil :: any end
+
 local stage = {}
 
 --- The stage being played, as a content id ("melee/battlefield"), or NULL outside a match. (read;
@@ -577,9 +632,60 @@ function pad.roll_frames(): number return nil :: any end
 
 local draw = {}
 
+--- The part of the screen the player sees, in the game's 640 by 480 coordinates: (0, 0, 640, 480)
+--- in a 4:3 window, and wider on both sides in a wider one (x below 0 and past 640). Lay out
+--- against it to use a widescreen window's edges; anything kept inside 0 to 640 is seen in every
+--- window. (read; present; view.luau only; since 0.9)
+function draw.bounds(): Rect return nil :: any end
+
+--- Fills a rectangle; alpha below 255 blends with what's under it. (write; present; view.luau only;
+--- since 0.9)
+function draw.rect(x: number, y: number, w: number, h: number, color: Color): () end
+
+--- Draws one line of text in the game's font (the one its menus and HUD use). `size` is the line's
+--- height in screen units (the menus' text is about 20 to 30); `y` is the line's top. Characters
+--- the font has no glyph for are left out. Returns the width drawn. (write; present; view.luau
+--- only; since 0.9)
+function draw.text(x: number, y: number, size: number, color: Color, align: number, text: string): number return nil :: any end
+
 --- The width `text` takes at `size`, without drawing it. Works anywhere. (read; present; view.luau
 --- only; since 0.9)
 function draw.text_width(size: number, text: string): number return nil :: any end
+
+--- Like tgg.draw.text_fit, but keeps the end of `text` and cuts its start (".../Slippi/2026-08"):
+--- for paths. (read; present; view.luau only; since 0.9)
+function draw.text_fit_end(size: number, width: number, text: string): string return nil :: any end
+
+--- Text cut to fit `width`: the longest start of `text` that fits, with "..." when it was cut,
+--- written to `out` (`cap` bytes). Works anywhere. (read; present; view.luau only; since 0.9)
+function draw.text_fit(size: number, width: number, text: string): string return nil :: any end
+
+--- Limits the drawing that follows to a rectangle (a scrolling list, say); NULL draws everywhere
+--- again. Set it back to NULL when done: a clip lasts until the frame's drawing ends. (write;
+--- present; view.luau only; since 0.9)
+function draw.clip(rect: Rect?): () end
+
+--- The stock icon of a fighter in a costume, as the game's HUD shows it: `character` is its content
+--- id ("melee/fox") and `costume` its color, 0 to 5. NULL when the game has none. Works anywhere;
+--- the first call for an image reads it from the disc. (read; present; view.luau only; since 0.9)
+function draw.image_stock_icon(character: string, costume: number): Image? return nil :: any end
+
+--- A stage's icon from the stage select (the picture on its button, 64 by 56), by its content id
+--- ("melee/battlefield"), or NULL for a stage the stage select doesn't show. (read; present;
+--- view.luau only; since 0.9)
+function draw.image_stage(stage: string): Image? return nil :: any end
+
+--- A stage's name as the stage select shows it under the grid, as an image (white letters, 224 by
+--- 56), by its content id, or NULL. (read; present; view.luau only; since 0.9)
+function draw.image_stage_name(stage: string): Image? return nil :: any end
+
+--- The image's size in its own pixels. (read; present; view.luau only; since 0.9)
+function draw.image_size(image: Image): (number, number) return 0, 0 end
+
+--- Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255,
+--- 255, 255) leaves them as they are). NULL draws nothing. (write; present; view.luau only; since
+--- 0.9)
+function draw.image(image: Image, x: number, y: number, w: number, h: number, tint: Color?): () end
 
 local control = {}
 
@@ -629,6 +735,16 @@ function control.fast_forwarding(): number return nil :: any end
 
 local input = {}
 
+--- Port `port`'s controller (0 is port 1) this displayed frame. Returns its `connected`; a port
+--- with nothing plugged in reads as all zeros. (read; present; view.luau only; since 0.9)
+function input.pad(port: number): Pad? return nil :: any end
+
+--- This displayed frame's menu input from every controller and the keyboard together, as tgg.menu.*
+--- bits. A button counts on the frame it goes down. A direction (the control stick, the D-pad, the
+--- arrow keys) counts when it goes down and then repeats while it is held, at the game's own menu
+--- pace, so a list scrolls the way the game's menus do. (read; present; view.luau only; since 0.9)
+function input.menu(): number return nil :: any end
+
 --- Nonzero while `key` is held, when the game's window has the keyboard. (read; present; view.luau
 --- only; since 0.9)
 function input.key_down(key: number): number return nil :: any end
@@ -643,7 +759,45 @@ local menu = {}
 --- calling `leave`). (write; present; view.luau only; since 0.9)
 function menu.back(): () end
 
+--- From an entry's action in a submenu: opens the game's own Name Entry keyboard, for up to four
+--- characters (a room code). `done` gets what was typed, in ASCII, or NULL when the player backs
+--- out, on the next displayed frame; the submenu is back on the entry. 0, or -1 outside a submenu.
+--- (write; present; view.luau only; since 0.9)
+function menu.keyboard(done: (text: string?) -> ()): boolean return nil :: any end
+
+--- Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going
+--- back, or a choice that can't be made. Does nothing while a match is running. (write; present;
+--- view.luau only; since 0.9)
+function menu.sound(sound: number): () end
+
+--- Adds an entry to one of the game's menus, by its id ("main/drills": the menu, then the entry's
+--- own name). Called while view.luau loads. (view.luau)
+function menu.add(id: string, entry: MenuEntry): () end
+
+--- Changes one of the game's own entries ("main/vs"): what's given replaces it. Called while
+--- view.luau loads; one mod changes an entry. (view.luau)
+function menu.change(id: string, entry: MenuEntry): () end
+
+menu.UP = 1
+menu.DOWN = 2
+menu.LEFT = 4
+menu.RIGHT = 8
+menu.ACCEPT = 16
+menu.BACK = 32
+menu.X = 64
+menu.Y = 128
+menu.Z = 256
+menu.L = 512
+menu.R = 1024
+menu.START = 2048
+
 local screen = {}
+
+--- Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from the main
+--- menu, the Mods page or another screen. The switch happens at the end of the displayed frame.
+--- Returns 0, or -1 when the game isn't on one of those (in a match, say) and nothing happens.
+--- (write; present; view.luau only; since 0.9)
+function screen.open(screen: Screen): boolean return nil :: any end
 
 --- Leaves the shown screen for where the player came from: the Mods page for a screen opened from
 --- it, else the main menu. Does nothing when no screen is shown. (write; present; view.luau only;
@@ -656,10 +810,10 @@ function screen.close(): () end
 --- present; view.luau only; since 0.9)
 function screen.end_match(): number return nil :: any end
 
---- Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going
---- back, or a choice that can't be made. Does nothing while a match is running. (write; present;
---- view.luau only; since 0.9)
-function screen.menu_sound(sound: number): () end
+--- Adds a screen, `id` a-z, 0-9, '.', '-' and '_'. Called while view.luau loads. With a `title`
+--- it's a row on the Mods page; open it from code with tgg.screen.open, or from a menu entry.
+--- (view.luau)
+function screen.add(id: string, screen: ScreenSpec): Screen return nil :: any end
 
 local files = {}
 
@@ -667,20 +821,36 @@ local files = {}
 --- only; since 0.9)
 function files.has_suffix(name: string, suffix: string): number return nil :: any end
 
-local fighter = {}
-
---- The fighter with this number (0 to 11), or nil out of that range.
-function fighter.at(n: number): Fighter? return nil :: any end
-
 local player = {}
 
 --- The player with this number (0 to 5), or nil out of that range.
 function player.at(n: number): Player? return nil :: any end
 
+player.HUMAN = 0
+player.CPU = 1
+player.DEMO = 2
+player.NONE = 3
+
 local item = {}
 
 --- The item with this number (1 to 2147483647), or nil out of that range.
 function item.at(n: number): Item? return nil :: any end
+
+local data = {}
+
+--- A file from the mod's data folder (`mod-data/<id>` in the port's data folder), or nil when
+--- there's none. Names are a-z, 0-9, '.', '-' and '_', up to 64 characters. (view.luau)
+function data.read(name: string): string? return nil :: any end
+
+--- Writes a file to the mod's data folder, whole, replacing it: false when it can't. Up to 1 MB.
+--- (view.luau)
+function data.write(name: string, text: string): boolean return nil :: any end
+
+--- The names of the files in the mod's data folder, sorted. (view.luau)
+function data.list(): { string } return nil :: any end
+
+--- Removes a file from the mod's data folder: false when there was none. (view.luau)
+function data.remove(name: string): boolean return nil :: any end
 
 local action = {}
 
@@ -1086,6 +1256,73 @@ check.SPOT_DODGE = 7
 --- A spot dodge from the shield, with the stick or C-stick down.
 check.SPOT_DODGE_SHIELD = 8
 
+local align = {}
+
+align.LEFT = 0
+align.CENTER = 1
+align.RIGHT = 2
+
+local snapshot = {}
+
+snapshot.OK = 0
+snapshot.ONLINE = 1
+snapshot.OTHER_MATCH = 2
+snapshot.INVALID = 3
+
+local button = {}
+
+button.LEFT = 1
+button.RIGHT = 2
+button.DOWN = 4
+button.UP = 8
+button.Z = 16
+button.R = 32
+button.L = 64
+button.A = 256
+button.B = 512
+button.X = 1024
+button.Y = 2048
+button.START = 4096
+
+local key = {}
+
+key.A = 4
+key.DIGIT_1 = 30
+key.DIGIT_0 = 39
+key.RETURN = 40
+key.ESCAPE = 41
+key.BACKSPACE = 42
+key.TAB = 43
+key.SPACE = 44
+key.MINUS = 45
+key.EQUALS = 46
+key.COMMA = 54
+key.PERIOD = 55
+key.SLASH = 56
+key.F1 = 58
+key.HOME = 74
+key.PAGEUP = 75
+key.DELETE = 76
+key.END = 77
+key.PAGEDOWN = 78
+key.RIGHT = 79
+key.LEFT = 80
+key.DOWN = 81
+key.UP = 82
+key.LCTRL = 224
+key.LSHIFT = 225
+key.LALT = 226
+key.RCTRL = 228
+key.RSHIFT = 229
+key.RALT = 230
+
+local sound = {}
+
+sound.BACK = 0
+sound.ACCEPT = 1
+sound.MOVE = 2
+sound.ERROR = 3
+
 --- A roll of the game's random numbers: 0 to `n` - 1 (`n` from 1). Rolls back with the match.
 --- (write; sim; changes a match; from any sim event; sim.luau only; since 0.9)
 local function random(n: number): number return nil :: any end
@@ -1094,10 +1331,35 @@ local function random(n: number): number return nil :: any end
 --- sim; changes a match; from any sim event; sim.luau only; since 0.9)
 local function random_float(): number return nil :: any end
 
+--- True from the `match_start` event until the `match_end` event, so while a match scene is
+--- running. Use it in `tick` to skip the menus. (read; sim; since 0.9)
+local function in_match(): boolean return nil :: any end
+
+--- The current match's frame: how many logic frames the match ran before this one, so 0 is its
+--- first. In simulation code it's the frame being run, re-runs included; in the advance event (and
+--- other presentation code) it's the next frame to run. -1 outside a match, or when rollback is
+--- off. It counts every logic frame, the game's own pause included, and is the same on every
+--- machine that plays the match. (read; sim; since 0.9)
+local function frame(): number return nil :: any end
+
+--- The newest frame that is final: it and every frame before it will never run again, either
+--- confirmed (tgg_rollback_confirm) or older than the frames kept. INT_MAX when rollback isn't on
+--- in this match, or outside a match: then every frame is final once it has run. For presentation
+--- code that reports on frames for good, such as a mod that writes a replay: call it from the
+--- advance event, before the next frame runs. (read; present; view.luau only; since 0.9)
+local function frame_final(): number return nil :: any end
+
 --- sim.luau's state: everything that changes between frames. Called once, at the top of sim.luau,
 --- with the starting values; numbers, booleans, strings, handles and tables of those, up to 64 KB.
---- The port writes it out at every save and rebuilds it after every restore.
+--- The port writes it out at every save and rebuilds it after every restore. In view.luau, called
+--- once at the top with the same defaults, it's a read-only copy of sim.luau's, as it is on each
+--- shown frame.
 local function state<T>(defaults: T): T return defaults end
+
+--- The mod's settings, by key, as its manifest's "settings" declares them: a yes or no is a
+--- boolean, a whole number a number, a choice its text, and text a string. They change only between
+--- matches.
+local settings: { [string]: any } = {}
 
 --- A line in the game's log, under the mod's id. Dropped while frames are re-run.
 local function log(text: string): () end
@@ -1109,6 +1371,7 @@ return {
 	on = on,
 	change = change,
 	mode = mode,
+	fighter = fighter,
 	stage = stage,
 	save = save,
 	pad = pad,
@@ -1118,17 +1381,26 @@ return {
 	menu = menu,
 	screen = screen,
 	files = files,
-	fighter = fighter,
 	player = player,
 	item = item,
+	data = data,
 	action = action,
 	rule = rule,
 	rule_mode = rule_mode,
 	source = source,
 	check = check,
+	align = align,
+	snapshot = snapshot,
+	button = button,
+	key = key,
+	sound = sound,
 	random = random,
 	random_float = random_float,
+	in_match = in_match,
+	frame = frame,
+	frame_final = frame_final,
 	state = state,
+	settings = settings,
 	log = log,
 	f32 = f32,
 }

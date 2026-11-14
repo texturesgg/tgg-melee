@@ -49,15 +49,50 @@ void tgg_scripts_flush(void);
 void tgg_scripts_restored(void);
 /* TGG_SCRIPT_STATS=1: each script mod's costs, once */
 void tgg_scripts_stats(void);
+/* Hot reload, for tgg mod dev: TGG_SCRIPT_DEV=<mod id> watches that script
+ * mod's files. Called once per shown frame, before the frame event: a changed
+ * view.luau runs in a fresh state from now, a changed sim.luau from the next
+ * logic frame with its state carried over. A gameplay script waits while
+ * `netplay` is on; during a replay its reload is logged. A file that doesn't
+ * load leaves the old code running, and tgg_scripts_dev_error says why. */
+void tgg_scripts_dev_frame(bool netplay, bool replay);
+const char* tgg_scripts_dev_error(void);
 
 /* A function the port gives scripts by its name in the list
  * (script_list.inc): "random", "stage.camera_left", a handle's read
  * "fighter.percent" or method "fighter:set_x" */
+/* The loader's (loader.c): mod `mod`'s manifest setting `key`, false when it
+ * has none. *kind is a TGG_SETTING_KIND_*; *value holds a yes or no, a whole
+ * number or a choice's index, *text a text's value or a choice's text. */
+bool tgg_mods_script_setting(int mod, const char* key, int* kind, int* value, const char** text);
+/* The loader's: a screen or menu record ("screen:<id>", "menu-add:<menu>/<entry>",
+ * "menu-change:<menu>/<entry>") a script mod makes while it loads, pointing at
+ * `desc` (a tgg_screen or tgg_menu_entry), checked as a C mod's record is. NULL,
+ * or why it can't. */
+const char* tgg_mods_script_content(int mod, const char* symbol, const void* desc);
+
 typedef int (*tgg_script_fn)(lua_State* L);
 void tgg_script_bind(const char* name, tgg_script_fn fn);
 
 /* The handles' kinds: the tag of the light userdata a handle is */
 enum { TGG_SCRIPT_FIGHTER = 1, TGG_SCRIPT_PLAYER = 2, TGG_SCRIPT_ITEM = 3 };
+/* A view's image (tgg/draw.h), the pointer itself: never in a sim state */
+enum { TGG_SCRIPT_IMAGE = 4 };
+
+/* For the port's adapters (host/script_api.cpp): the mod a state is, its id, and
+ * whether its file is still loading. A function a view keeps by a key (a screen's
+ * draw, a menu entry's action) is called later with tgg_script_view_call: with an
+ * argument when has_arg (a boolean or a string, as arg_kind says), and its string
+ * result copied to out when out isn't NULL. False when the view has no such
+ * function or it faulted. A reload's view keeps its own under the same keys. */
+int tgg_script_mod(lua_State* L);
+const char* tgg_script_id(lua_State* L);
+bool tgg_script_loading(lua_State* L);
+void tgg_script_keep(lua_State* L, const char* key, int idx);
+enum { TGG_SCRIPT_ARG_NONE, TGG_SCRIPT_ARG_BOOL, TGG_SCRIPT_ARG_STRING };
+bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap);
+/* A screen tgg.screen.add made, as scripts hold it */
+enum { TGG_SCRIPT_SCREEN = 5 };
 
 /* The generated bindings' one way of taking arguments and giving results
  * (script_bind.inc): each check raises a Luau error for a wrong argument */

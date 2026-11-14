@@ -2,6 +2,7 @@
 TGG_SCRIPT_ON(tick, (void), {  }, {  })
 TGG_SCRIPT_ON(tick_end, (void), {  }, {  })
 TGG_SCRIPT_ON(frame, (void), {  }, {  })
+TGG_SCRIPT_ON(advance, (tgg_advance* adv), { tgg_script_arg_struct("adv"); tgg_script_field("frame", 1, (double) adv->frame, 0); tgg_script_field("hold", 2, (double) adv->hold, 0); }, {  })
 TGG_SCRIPT_ON(quit, (void), {  }, {  })
 TGG_SCRIPT_ON(hud_draw, (void), {  }, {  })
 TGG_SCRIPT_ON(css_panel_draw, (int port, float x, float y, float w, float h), { tgg_script_arg_number(port); tgg_script_arg_number(x); tgg_script_arg_number(y); tgg_script_arg_number(w); tgg_script_arg_number(h); }, {  })

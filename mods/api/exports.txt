@@ -1,5 +1,8 @@
 tgg_mode
 tgg_pause_screen
+tgg_fighter_at
+tgg_fighter_port
+tgg_fighter_follower
 tgg_fighter_character
 tgg_fighter_action
 tgg_fighter_action_frame
@@ -128,3 +131,10 @@ tgg_files_add
 tgg_costume_add_
 tgg_files_replace
 tgg_file_looks_only
+tgg_in_match
+tgg_rollback_init
+tgg_frame
+tgg_rollback
+tgg_rollback_confirm
+tgg_frame_final
+tgg_frame_checksum

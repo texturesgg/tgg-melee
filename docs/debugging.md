@@ -175,6 +175,7 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_ROLLBACK_TEST=<n>` | rolls back n frames before every frame of a match and compares the re-runs ([rollback](rollback.md#testing)) |
 | `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file ([rollback](rollback.md#testing)) |
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
+| `TGG_DRAW_TRACE=<file>` | writes every draw call in `hud_draw` to the file, a line each with its floats exact, each shown frame's after a `--`: to check two versions of a mod draw the same |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
 | `TGG_HEADLESS=1` | no window, no display server and no GPU (below) |
 | `TGG_UNPACED=1` | runs frames as fast as they go instead of at 60 a second; outside a replay check, add `TGG_SYNC_DISC=1`, or the game's own clock still waits on real time |

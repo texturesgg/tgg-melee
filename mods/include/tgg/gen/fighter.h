@@ -10,6 +10,25 @@ extern "C" {
 #endif
 
 /**
+ * The fighter in player slot `port` (0 to 5), the follower of the pair when
+ * `follower` is nonzero, or `TGG_NO_FIGHTER` when there isn't one now.
+ * (read, sim, since 0.9)
+ */
+tgg_fighter tgg_fighter_at(int port, int follower);
+
+/**
+ * The fighter's player slot (0 to 5), or -1 for `TGG_NO_FIGHTER`.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_port(tgg_fighter fighter);
+
+/**
+ * Nonzero for the follower of a pair (Nana).
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_follower(tgg_fighter fighter);
+
+/**
  * The fighter's character as a content id (`"melee/fox"`). The follower of a
  * pair has the pair's.
  * (read, sim, since 0.9)

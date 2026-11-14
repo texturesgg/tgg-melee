@@ -201,6 +201,14 @@ void tgg_scripts_frame(void);
 void tgg_scripts_flush(void);
 void tgg_scripts_restored(void);
 void tgg_scripts_stats(void);
+/* Hot reload, for tgg mod dev: TGG_SCRIPT_DEV=<mod id> watches that script
+ * mod's files. Called once per shown frame, before the frame event: a changed
+ * view.luau runs in a fresh state from now, a changed sim.luau from the next
+ * logic frame with its state carried over. A gameplay script waits while
+ * `netplay` is on; during a replay its reload is logged. A file that doesn't
+ * load leaves the old code running, and tgg_scripts_dev_error says why. */
+void tgg_scripts_dev_frame(bool netplay, bool replay);
+const char* tgg_scripts_dev_error(void);
 /* A port function scripts get by its name in the list
  * (src/script_list.inc), such as "random" */
 typedef struct lua_State lua_State;

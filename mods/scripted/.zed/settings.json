@@ -1,0 +1,12 @@
+// Zed with the Luau extension: luau-lsp as a plain Luau project, not Roblox. The
+// @tgg alias that types tgg (mods/api/tgg.luau) is in ../.luaurc.
+{
+  "lsp": {
+    "luau-lsp": {
+      "settings": {
+        "roblox": { "enabled": false },
+        "luau-lsp": { "platform": { "type": "standard" } }
+      }
+    }
+  }
+}

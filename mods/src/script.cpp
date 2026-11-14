@@ -37,6 +37,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <climits>
+#include <filesystem>
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <time.h>
+#endif
 #include <cfloat>
 #include <map>
 #include <memory>
@@ -157,8 +162,19 @@ struct State {
     std::map<int, int> methods_ref;
     bool in_on = false; /* running a tgg.on handler: its event is to read */
     std::map<std::string, int> modules;                /* require's results */
+    std::map<std::string, int> kept;                   /* a view's functions by key (tgg_script_keep) */
     std::set<std::string> requiring;
     int state_ref = LUA_NOREF;
+    ~State()
+    {
+        if (L != nullptr) {
+            lua_close(L);
+        }
+    }
+    /* A view's copy of the sim's state: the bytes it was made from, and the
+     * logic frame count it was made at */
+    std::vector<uint8_t> copied;
+    uint64_t copied_at = ~0ull;
 };
 
 struct Script {
@@ -169,8 +185,15 @@ struct Script {
     tgg_script_block_t* block = nullptr; /* the sim state's */
     std::string refused;
     /* Stats */
-    Stat frame, rerun, save, restore, canon;
+    Stat frame, rerun, save, restore, canon, copy;
     uint64_t frame_ns = 0;
+    uint64_t sim_runs = 0; /* logic frames begun and restores: when the view's copy is old */
+    bool gameplay = false;          /* its class as it loaded: a reload keeps it */
+    std::set<std::string> subscribed; /* the events the bridge is subscribed to for it */
+    /* Hot reload (TGG_SCRIPT_DEV): each file's time and size as last loaded, and a sim
+     * state loaded from changed files, to take over at the next logic frame */
+    std::map<std::string, std::pair<int64_t, uint64_t>> stamps;
+    std::unique_ptr<State> next_sim;
 };
 
 std::map<int, std::unique_ptr<Script>> g_scripts;
@@ -300,6 +323,12 @@ void push_handle(lua_State* L, int tag, int32_t v)
 
 const char* kind_name(int tag)
 {
+    if (tag == TGG_SCRIPT_IMAGE) {
+        return "image";
+    }
+    if (tag == TGG_SCRIPT_SCREEN) {
+        return "screen";
+    }
     for (const tgg_script::Handle& h : tgg_script::handles()) {
         if (h.tag == tag) {
             return h.name;
@@ -659,18 +688,75 @@ int api_change(lua_State* L)
     return subscribe(L, true);
 }
 
+/* Freezes every table in the value at idx, as a view's copy is */
+void freeze(lua_State* L, int idx)
+{
+    lua_checkstack(L, 4);
+    lua_pushnil(L);
+    while (lua_next(L, idx) != 0) {
+        if (lua_istable(L, -1)) {
+            freeze(L, lua_gettop(L));
+        }
+        lua_pop(L, 1);
+    }
+    lua_setreadonly(L, idx, 1);
+}
+
+/* The view's state: the sim's as it is now, once each time a logic frame
+ * has run or been restored since. Read from the sim's live table, so the
+ * block rollback keeps isn't touched from presentation code. Same bytes, the
+ * same table. A sim state that can't be written leaves the last copy. */
+void refresh_view(Script* sc)
+{
+    State* v = sc->view.get();
+    State* sim = sc->sim.get();
+    if (v == nullptr || sim == nullptr || v->state_ref == LUA_NOREF || v->copied_at == sc->sim_runs ||
+        sim->state_ref == LUA_NOREF) {
+        return;
+    }
+    v->copied_at = sc->sim_runs;
+    const Clock::time_point t = Clock::now();
+    const char* error = nullptr;
+    const size_t n = sim_faulted(sc) ? 0 : serialize(sim, g_scratch, sizeof g_scratch, &error);
+    if (n == 0 || error != nullptr ||
+        (v->copied.size() == n && memcmp(v->copied.data(), g_scratch, n) == 0)) {
+        return;
+    }
+    v->copied.assign(g_scratch, g_scratch + n);
+    lua_State* L = v->L;
+    lua_getref(L, v->state_ref);
+    const int idx = lua_gettop(L);
+    lua_setreadonly(L, idx, 0);
+    lua_tggresettable(L, idx);
+    Reader r = {v->copied.data(), 1};
+    read_table_into(L, idx, &r);
+    freeze(L, idx);
+    lua_pop(L, 1);
+    if (g_stats) {
+        sc->copy.add(ns_since(t));
+    }
+}
+
 int api_state(lua_State* L)
 {
     State* s = state_of(L);
-    if (!s->sim) {
-        luaL_error(L, "tgg.state in view.luau comes with views");
-    }
     luaL_checktype(L, 1, LUA_TTABLE);
     if (!s->loading || s->state_ref != LUA_NOREF) {
-        luaL_error(L, "tgg.state is called once, at the top of sim.luau");
+        luaL_error(L, "tgg.state is called once, at the top of %s", s->sim ? "sim.luau" : "view.luau");
     }
-    s->state_ref = lua_ref(L, 1);
-    lua_settop(L, 1);
+    if (s->sim) {
+        s->state_ref = lua_ref(L, 1);
+        lua_settop(L, 1);
+        return 1;
+    }
+    /* view.luau: a read-only copy of sim.luau's, kept up to date; the
+     * defaults only give it its type */
+    if (s->script->sim == nullptr) {
+        luaL_error(L, "tgg.state in view.luau reads sim.luau's state, and this mod has no sim.luau");
+    }
+    lua_createtable(L, 0, 0);
+    s->state_ref = lua_ref(L, -1);
+    refresh_view(s->script);
     return 1;
 }
 
@@ -699,6 +785,9 @@ int handle_index(lua_State* L)
     const char* key = lua_tostring(L, 2);
     if (key == nullptr) {
         luaL_error(L, "a %s's fields are named", kind_name(tag));
+    }
+    if (tag == TGG_SCRIPT_IMAGE || tag == TGG_SCRIPT_SCREEN) {
+        luaL_error(L, "a %s has no %s", kind_name(tag), key);
     }
     if (strcmp(key, "number") == 0) {
         lua_pushnumber(L, handle_value(L, 1));
@@ -742,6 +831,8 @@ void handle_metatable(lua_State* L)
     for (const tgg_script::Handle& h : tgg_script::handles()) {
         lua_setlightuserdataname(L, h.tag, h.name);
     }
+    lua_setlightuserdataname(L, TGG_SCRIPT_IMAGE, "image");
+    lua_setlightuserdataname(L, TGG_SCRIPT_SCREEN, "screen");
     lua_pushlightuserdatatagged(L, (void*) 1, tgg_script::handles().front().tag);
     lua_createtable(L, 0, 4);
     lua_pushcfunction(L, handle_index, "__index");
@@ -755,6 +846,31 @@ void handle_metatable(lua_State* L)
     lua_setreadonly(L, -1, 1);
     lua_setmetatable(L, -2);
     lua_pop(L, 1);
+}
+
+/* tgg.settings.<key>: a yes or no as a boolean, a whole number, a choice as
+ * its text, text as a string */
+int settings_index(lua_State* L)
+{
+    State* s = state_of(L);
+    const char* key = luaL_checkstring(L, 2);
+    int kind = 0, value = 0;
+    const char* text = nullptr;
+    if (!tgg_mods_script_setting(s->script->mod, key, &kind, &value, &text)) {
+        luaL_error(L, "the manifest has no setting %s", key);
+    }
+    switch (kind) {
+    case 1: /* TGG_SETTING_KIND_BOOL */
+        lua_pushboolean(L, value);
+        break;
+    case 2: /* TGG_SETTING_KIND_INT */
+        lua_pushinteger(L, value);
+        break;
+    default: /* a choice's text, or text */
+        lua_pushstring(L, text != nullptr ? text : "");
+        break;
+    }
+    return 1;
 }
 
 /* tgg.<kind>.at(n): the handle with that number, nil out of its range */
@@ -822,6 +938,9 @@ std::string push_tgg(State* s)
         }
     }
     for (const tgg_script::Use& u : s->listing.names) {
+        if (u.name.compare(0, 9, "settings.") == 0) {
+            continue; /* tgg.settings, below */
+        }
         /* A handle's method: in its kind's table */
         const size_t colon = u.name.find(':');
         if (colon != std::string::npos) {
@@ -861,7 +980,10 @@ std::string push_tgg(State* s)
         }
         lua_CFunction fn = nullptr;
         int at_tag = 0;
-        if (dot != std::string::npos && leaf == "at" && (at_tag = tag_of(u.name.substr(0, dot))) != 0) {
+        auto bound = g_bindings.find(u.name);
+        if (bound != g_bindings.end()) {
+            fn = bound->second;
+        } else if (dot != std::string::npos && leaf == "at" && (at_tag = tag_of(u.name.substr(0, dot))) != 0) {
             fn = api_at;
         } else if (u.name == "state") {
             fn = api_state;
@@ -870,12 +992,8 @@ std::string push_tgg(State* s)
         } else if (u.name == "log") {
             fn = api_log;
         } else {
-            auto b = g_bindings.find(u.name);
-            if (b == g_bindings.end()) {
-                missing += (missing.empty() ? "" : ", ") + u.name;
-                continue;
-            }
-            fn = b->second;
+            missing += (missing.empty() ? "" : ", ") + u.name;
+            continue;
         }
         if (dot != std::string::npos) {
             const std::string ns = u.name.substr(0, dot);
@@ -897,6 +1015,22 @@ std::string push_tgg(State* s)
         }
         lua_setfield(L, -2, leaf.c_str());
         lua_pop(L, 1);
+    }
+    /* The manifest's settings, read as they are now: they change only between matches */
+    bool settings = false;
+    for (const tgg_script::Use& u : s->listing.names) {
+        settings = settings || u.name.compare(0, 9, "settings.") == 0;
+    }
+    if (settings) {
+        lua_createtable(L, 0, 0);
+        lua_createtable(L, 0, 2);
+        lua_pushcfunction(L, settings_index, "settings");
+        lua_setfield(L, -2, "__index");
+        lua_pushstring(L, "locked");
+        lua_setfield(L, -2, "__metatable");
+        lua_setreadonly(L, -1, 1);
+        lua_setmetatable(L, -2);
+        lua_setfield(L, tgg, "settings");
     }
     for (auto& [tag, ref] : s->methods_ref) {
         lua_getref(L, ref);
@@ -1335,6 +1469,7 @@ void tgg_script_open(int mod, const char* id, const char* dir, tgg_script_opened
         }
         if (!s->listing.gameplay.empty() && !out->gameplay) {
             out->gameplay = true;
+            sc->gameplay = true;
             snprintf(out->why, sizeof out->why, "%s", s->listing.gameplay.c_str());
         }
         (sim ? sc->sim : sc->view) = std::move(s);
@@ -1359,6 +1494,19 @@ void tgg_script_each_file(int mod, void (*fn)(const char* name, const void* data
 bool tgg_script_start(int mod, char* why, size_t cap)
 {
     Script* sc = script_of(mod);
+    for (State* s : {sc->sim.get(), sc->view.get()}) {
+        for (const tgg_script::Use& u : s != nullptr ? s->listing.names : std::vector<tgg_script::Use>()) {
+            int kind, value;
+            const char* text;
+            if (u.name.compare(0, 9, "settings.") == 0 &&
+                !tgg_mods_script_setting(mod, u.name.c_str() + 9, &kind, &value, &text)) {
+                snprintf(why, cap, "%s:%d: its manifest has no setting %s", u.file.c_str(), u.line,
+                         u.name.c_str() + 9);
+                g_scripts.erase(mod);
+                return false;
+            }
+        }
+    }
     for (State* s : {sc->sim.get(), sc->view.get()}) {
         if (s == nullptr) {
             continue;
@@ -1403,7 +1551,9 @@ void tgg_script_subscribe(int mod)
     events.insert("match_setup");
     events.insert("match_end");
     for (const std::string& e : events) {
-        tgg_event_subscribe(tgg_event_id(e.c_str()), tgg_script_event_fn(e.c_str()), mod);
+        if (sc->subscribed.insert(e).second) {
+            tgg_event_subscribe(tgg_event_id(e.c_str()), tgg_script_event_fn(e.c_str()), mod);
+        }
     }
 }
 
@@ -1414,11 +1564,316 @@ void* tgg_script_block(int mod, size_t* len)
     return sc != nullptr ? sc->block : nullptr;
 }
 
+/* ---- Hot reload (tgg mod dev) -----------------------------------------------------
+ * TGG_SCRIPT_DEV=<mod id>: that mod's files are checked once per shown frame. */
+
+namespace {
+
+std::string g_dev_error;
+
+int64_t file_ns(std::filesystem::file_time_type t)
+{
+    return (int64_t) std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+}
+
+/* The time and size of each file the mod has, and of sim.luau and view.luau */
+std::map<std::string, std::pair<int64_t, uint64_t>> stamps_of(const Script* sc)
+{
+    std::map<std::string, std::pair<int64_t, uint64_t>> out;
+    std::set<std::string> names = {"sim.luau", "view.luau"};
+    for (const auto& [name, source] : sc->files) {
+        names.insert(name);
+    }
+    for (const std::string& name : names) {
+        std::error_code ec;
+        const std::filesystem::path path = std::filesystem::u8path(sc->dir + "/scripts/" + name);
+        const auto when = std::filesystem::last_write_time(path, ec);
+        if (ec) {
+            continue;
+        }
+        const uint64_t size = std::filesystem::file_size(path, ec);
+        out[name] = std::make_pair(file_ns(when), ec ? (uint64_t) 0 : size);
+    }
+    return out;
+}
+
+/* The new sim state takes over at a logic frame's start: state carries over, the new
+ * defaults filling the keys that are new and the keys it no longer has dropped */
+void take_over(Script* sc)
+{
+    std::unique_ptr<State> next = std::move(sc->next_sim);
+    State* old = sc->sim.get();
+    const char* error = nullptr;
+    const size_t n = old != nullptr && !sim_faulted(sc) ? serialize(old, g_scratch, sizeof g_scratch, &error) : 0;
+    lua_State* L = next->L;
+    lua_getref(L, next->state_ref);
+    const int state = lua_gettop(L);
+    if (n != 0 && error == nullptr) {
+        lua_createtable(L, 0, 0);
+        const int was = lua_gettop(L);
+        Reader r = {g_scratch, 1};
+        read_table_into(L, was, &r);
+        lua_pushnil(L);
+        while (lua_next(L, state) != 0) {
+            lua_pop(L, 1);
+            lua_pushvalue(L, -1);
+            lua_rawget(L, was);
+            if (lua_isnil(L, -1)) {
+                lua_pop(L, 1);
+            } else {
+                lua_pushvalue(L, -2);
+                lua_insert(L, -2);
+                lua_rawset(L, state);
+            }
+        }
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+    sc->sim = std::move(next);
+    if (sim_faulted(sc)) {
+        sc->block->fault = 0;
+    }
+    flush(sc);
+    if (!sim_faulted(sc)) {
+        rebuild(sc);
+    }
+    tgg_script_subscribe(sc->mod);
+    tgg_mods_log("%s: sim.luau reloaded, its state carried over", sc->id.c_str());
+}
+
+/* Reads and lists the mod's files again, and loads what changed: a view at once, a
+ * sim for the next logic frame. "" or why it can't. */
+std::string reload(Script* sc, bool netplay, bool replay, bool sim_changed, bool view_changed)
+{
+    Script fresh;
+    fresh.mod = sc->mod;
+    fresh.id = sc->id;
+    fresh.dir = sc->dir;
+    std::string refused;
+    bool gameplay = false;
+    std::unique_ptr<State> states[2];
+    for (bool sim : {true, false}) {
+        const std::string file = sim ? "sim.luau" : "view.luau";
+        if (!std::filesystem::exists(std::filesystem::u8path(sc->dir + "/scripts/" + file))) {
+            continue;
+        }
+        auto s = std::make_unique<State>();
+        s->script = sc;
+        s->sim = sim;
+        std::set<std::string> done;
+        list_file(&fresh, file, sim, &s->listing, &done, &refused);
+        for (const std::string& r : s->listing.refusals) {
+            refused += (refused.empty() ? "" : "; ") + r;
+        }
+        for (const tgg_script::Use& u : s->listing.names) {
+            int kind, value;
+            const char* text;
+            if (u.name.compare(0, 9, "settings.") == 0 &&
+                !tgg_mods_script_setting(sc->mod, u.name.c_str() + 9, &kind, &value, &text)) {
+                refused += (refused.empty() ? "" : "; ") + u.file + ":" + std::to_string(u.line) +
+                           ": its manifest has no setting " + u.name.substr(9);
+            }
+        }
+        gameplay = gameplay || !s->listing.gameplay.empty();
+        states[sim ? 0 : 1] = std::move(s);
+    }
+    if (!refused.empty()) {
+        return refused;
+    }
+    if (gameplay != sc->gameplay) {
+        return std::string("it would be ") + (gameplay ? "gameplay" : "display") +
+               " now: restart the game to load it as that";
+    }
+    if ((states[0] == nullptr) != (sc->sim == nullptr) || (states[1] == nullptr) != (sc->view == nullptr)) {
+        return "a file was added or removed: restart the game to load it";
+    }
+    if (gameplay && netplay && sim_changed) {
+        return "a gameplay script reloads once the netplay session ends";
+    }
+    std::map<std::string, std::string> files = sc->files;
+    sc->files = fresh.files;
+    std::string error;
+    if (view_changed && states[1] != nullptr) {
+        error = start_state(states[1].get(), "view.luau");
+    }
+    if (error.empty() && sim_changed && states[0] != nullptr) {
+        error = start_state(states[0].get(), "sim.luau");
+    }
+    if (!error.empty()) {
+        sc->files = files;
+        return error;
+    }
+    if (view_changed && states[1] != nullptr) {
+        sc->view = std::move(states[1]);
+        tgg_script_subscribe(sc->mod);
+        tgg_mods_log("%s: view.luau reloaded", sc->id.c_str());
+    }
+    if (sim_changed && states[0] != nullptr) {
+        sc->next_sim = std::move(states[0]);
+        if (replay) {
+            tgg_mods_log("%s: sim.luau changed during a replay: from the next frame the check runs the new code",
+                         sc->id.c_str());
+        }
+    }
+    return "";
+}
+
+} // namespace
+
+void tgg_scripts_dev_frame(bool netplay, bool replay)
+{
+    static const char* dev = getenv("TGG_SCRIPT_DEV");
+    if (dev == nullptr || *dev == '\0') {
+        return;
+    }
+    for (auto& [mod, sc] : g_scripts) {
+        if (sc->id != dev) {
+            continue;
+        }
+        if (sc->stamps.empty()) {
+            sc->stamps = stamps_of(sc.get());
+            tgg_mods_log("%s: watching scripts/ for changes (TGG_SCRIPT_DEV)", sc->id.c_str());
+            return;
+        }
+        const auto now = stamps_of(sc.get());
+        if (now == sc->stamps) {
+            return;
+        }
+        const Clock::time_point t = Clock::now();
+        /* Which file changed: a module either file requires reloads both */
+        bool sim_changed = false, view_changed = false;
+        double since_save = -1; /* ms from the newest changed file's save to now, where the OS says */
+        for (const auto& [name, stamp] : now) {
+            auto was = sc->stamps.find(name);
+            if (was != sc->stamps.end() && was->second == stamp) {
+                continue;
+            }
+#ifndef _WIN32
+            struct stat st;
+            struct timespec ts;
+            if (stat((sc->dir + "/scripts/" + name).c_str(), &st) == 0 && clock_gettime(CLOCK_REALTIME, &ts) == 0) {
+#ifdef __APPLE__
+                const struct timespec m = st.st_mtimespec;
+#else
+                const struct timespec m = st.st_mtim;
+#endif
+                const double ms = (double) (ts.tv_sec - m.tv_sec) * 1e3 + (double) (ts.tv_nsec - m.tv_nsec) / 1e6;
+                since_save = since_save < 0 ? ms : std::min(since_save, ms);
+            }
+#endif
+            sim_changed = sim_changed || name != "view.luau";
+            view_changed = view_changed || name != "sim.luau";
+        }
+        const std::string error = reload(sc.get(), netplay, replay, sim_changed && sc->sim != nullptr,
+                                         view_changed && sc->view != nullptr);
+        if (error.empty()) {
+            sc->stamps = now;
+            if (since_save >= 0) {
+                tgg_mods_log("%s: reloaded in %.1f ms, %.1f ms after the file was saved", sc->id.c_str(),
+                             ns_since(t) / 1e6, since_save);
+            } else {
+                tgg_mods_log("%s: reloaded in %.1f ms", sc->id.c_str(), ns_since(t) / 1e6);
+            }
+            g_dev_error.clear();
+        } else if (g_dev_error != sc->id + ": " + error) {
+            g_dev_error = sc->id + ": " + error;
+            tgg_mods_log("%s; the old code keeps running", g_dev_error.c_str());
+        }
+        return;
+    }
+}
+
+int tgg_script_mod(lua_State* L)
+{
+    return state_of(L)->script->mod;
+}
+
+const char* tgg_script_id(lua_State* L)
+{
+    return state_of(L)->script->id.c_str();
+}
+
+bool tgg_script_loading(lua_State* L)
+{
+    return state_of(L)->loading;
+}
+
+void tgg_script_keep(lua_State* L, const char* key, int idx)
+{
+    State* s = state_of(L);
+    auto old = s->kept.find(key);
+    if (old != s->kept.end()) {
+        lua_unref(L, old->second);
+    }
+    lua_pushvalue(L, idx);
+    s->kept[key] = lua_ref(L, -1);
+    lua_pop(L, 1);
+}
+
+bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap)
+{
+    Script* sc = script_of(mod);
+    State* s = sc != nullptr ? sc->view.get() : nullptr;
+    if (s == nullptr || s->faulted) {
+        return false;
+    }
+    auto k = s->kept.find(key);
+    if (k == s->kept.end()) {
+        return false;
+    }
+    refresh_view(sc);
+    lua_State* T = s->T;
+    const int base = lua_gettop(T);
+    s->safepoints = 0;
+    s->deadline = Clock::now() + VIEW_TIME;
+    lua_checkstack(T, 3);
+    lua_getref(T, k->second);
+    int nargs = 0;
+    if (arg_kind == TGG_SCRIPT_ARG_BOOL) {
+        lua_pushboolean(T, arg);
+        nargs = 1;
+    } else if (arg_kind == TGG_SCRIPT_ARG_STRING) {
+        if (text != nullptr) {
+            lua_pushstring(T, text);
+        } else {
+            lua_pushnil(T);
+        }
+        nargs = 1;
+    }
+    const int rc = lua_pcall(T, nargs, out != nullptr ? 1 : 0, 0);
+    bool ok = rc == 0 && !s->over_budget && !s->over_memory;
+    if (ok && out != nullptr) {
+        const char* r = lua_tostring(T, -1);
+        if (r == nullptr) {
+            lua_pushfstring(T, "%s gives a string", key);
+            ok = false;
+        } else {
+            snprintf(out, cap, "%s", r);
+        }
+    }
+    if (!ok) {
+        const char* why = rc != 0 || out != nullptr ? lua_tostring(T, -1) : nullptr;
+        fault(s, key, why != nullptr ? why : s->over_budget ? "over its budget" : "over its memory cap");
+        s->over_budget = false;
+        s->over_memory = false;
+    }
+    lua_settop(T, base);
+    return ok;
+}
+
+const char* tgg_scripts_dev_error(void)
+{
+    return g_dev_error.empty() ? nullptr : g_dev_error.c_str();
+}
+
 /* ---- The host's hooks ------------------------------------------------------------- */
 
 void tgg_scripts_frame(void)
 {
     for (auto& [mod, sc] : g_scripts) {
+        if (sc->next_sim) {
+            take_over(sc.get());
+        }
         State* s = sc->sim.get();
         if (s == nullptr) {
             continue;
@@ -1427,6 +1882,7 @@ void tgg_scripts_frame(void)
             (tgg_resim() ? sc->rerun : sc->frame).add(sc->frame_ns);
         }
         sc->frame_ns = 0;
+        sc->sim_runs++;
         s->worst_frame = std::max(s->worst_frame, s->safepoints);
         s->safepoints = 0;
         if (!sim_faulted(sc.get())) {
@@ -1458,6 +1914,7 @@ void tgg_scripts_flush(void)
 void tgg_scripts_restored(void)
 {
     for (auto& [mod, sc] : g_scripts) {
+        sc->sim_runs++;
         if (sc->sim && !sim_faulted(sc.get())) {
             const Clock::time_point t = Clock::now();
             sc->sim->safepoints = sc->block->safepoints;
@@ -1495,6 +1952,7 @@ void tgg_scripts_stats(void)
         sc->save.print(id, "save (write state)");
         sc->restore.print(id, "restore (rebuild)");
         sc->canon.print(id, "frame start (write, rebuild)");
+        sc->copy.print(id, "view state copy");
     }
 }
 
@@ -1517,6 +1975,9 @@ bool tgg_script_event_begin(const char* event)
     }
     if (s == nullptr && strcmp(event, "match_end") != 0) {
         return false;
+    }
+    if (s != nullptr && !s->sim) {
+        refresh_view(sc);
     }
     g_running.push_back({sc, s, event, {}});
     return true;

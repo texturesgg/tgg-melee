@@ -73,13 +73,6 @@ TGG_EVENT_LIST(TGG_EVENT_TYPE_)
         #event " event");                                                      \
     TGG_RECORD_(TGG_KIND_EVENT, #event, fn)
 
-/**
- * Nonzero from the match_start event until the match_end event, so while a
- * match scene is running. Use it in `tick` to skip the menus.
- * See https://textures.gg/docs/mods/latest/events#match_end
- */
-int tgg_in_match(void);
-
 #ifdef __cplusplus
 }
 #endif

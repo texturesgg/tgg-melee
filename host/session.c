@@ -38,6 +38,18 @@ static int in_session(void)
     return ses.provider != NULL && ses.provider->players() > 1;
 }
 
+/* Script hot reload (tgg mod dev), once per shown frame: a gameplay script's
+ * waits out a netplay session */
+void host_scripts_present(void)
+{
+    tgg_scripts_dev_frame(in_session(), host_replay_enabled());
+}
+
+const char* host_scripts_dev_error(void)
+{
+    return tgg_scripts_dev_error();
+}
+
 int tgg_session_players(void)
 {
     if (!in_session()) {

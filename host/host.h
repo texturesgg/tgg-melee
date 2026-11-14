@@ -260,6 +260,10 @@ void host_session_screen_entered(void);
 /* The provider's post and offer_match, while a session is on; -1 without one */
 struct StartMeleeData;
 int host_session_post(const void* data, int len);
+/* Script hot reload (tgg mod dev, mods/src/script.h): once per shown frame,
+ * and the reload's error to show, or NULL */
+void host_scripts_present(void);
+const char* host_scripts_dev_error(void);
 int host_session_offer_match(const struct StartMeleeData* data);
 int host_session_match_seed(uint32_t* seed);
 

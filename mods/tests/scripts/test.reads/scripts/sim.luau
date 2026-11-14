@@ -31,9 +31,9 @@ end
 
 tgg.on.tick_end(function()
 	for n = 0, 7 do
-		local fighter = tgg.fighter.at(n)
+		local fighter = tgg.fighter.at(n // 2, n % 2 == 1)
 		if fighter ~= nil and fighter.character ~= nil then
-			local line = { "reads", tostring(n) }
+			local line = { "reads", tostring(fighter.number) }
 			for _, read in READS do
 				table.insert(line, `{read[1]}={show((fighter :: any)[read[1]], read[2])}`)
 			end

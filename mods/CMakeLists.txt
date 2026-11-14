@@ -72,6 +72,8 @@ endif()
 set(TGG_SCRIPT_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts)
 foreach(t
         "check;test.display;^test.display: display"
+        "check;../../scripted/tgg.lcancel-trainer;: display"
+        "check;../../examples/script-template;: display"
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:20\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
@@ -83,8 +85,9 @@ foreach(t
     list(GET t 0 verb)
     list(GET t 1 id)
     list(GET t 2 expect)
-    add_test(NAME script-${verb}-${id} COMMAND tgg-script ${verb} ${TGG_SCRIPT_TESTS}/${id})
-    set_tests_properties(script-${verb}-${id} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
+    get_filename_component(name "${id}" NAME)
+    add_test(NAME script-${verb}-${name} COMMAND tgg-script ${verb} ${TGG_SCRIPT_TESTS}/${id})
+    set_tests_properties(script-${verb}-${name} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
 endforeach()
 # The editor's type file (api/tgg.luau): scripts written to it check clean
 # under --!strict, and the mistakes it's there for are errors
@@ -103,11 +106,23 @@ if(TGG_LUAU_LSP)
             WORKING_DIRECTORY ${TGG_SCRIPT_TESTS})
         set_tests_properties(script-types-wrong-${what} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
     endforeach()
+    # The script versions of mods (scripted/) and the template a script mod starts from
+    add_test(NAME script-types-scripted
+        COMMAND ${TGG_LUAU_LSP} analyze --platform standard
+            tgg.lcancel-trainer/scripts/sim.luau tgg.lcancel-trainer/scripts/view.luau
+            tgg.lcancel-trainer/scripts/landings.luau
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/scripted)
+    add_test(NAME script-types-template
+        COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}
+            -D template=${CMAKE_CURRENT_SOURCE_DIR}/examples/script-template
+            -D types=${CMAKE_CURRENT_SOURCE_DIR}/api/tgg.luau
+            -D work=${CMAKE_CURRENT_BINARY_DIR}/script-template-types
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/script-template-types.cmake)
 endif()
 # The determinism battery: everything a sim script can compute, into one hash
 # that must be the same on Linux, Windows and macOS (CI runs it on all three)
 add_test(NAME script-battery COMMAND tgg-script battery ${TGG_SCRIPT_TESTS}/battery.luau
-    --expect 83cb0792adc0005d)
+    --expect e0d373815fdb811e)
 set_target_properties(tgg_mods PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
 add_subdirectory(tests)

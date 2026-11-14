@@ -1,0 +1,6 @@
+{
+	"languageMode": "strict",
+	"aliases": {
+		"tgg": "../api/tgg"
+	}
+}

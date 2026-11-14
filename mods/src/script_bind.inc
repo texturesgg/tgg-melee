@@ -3,6 +3,9 @@
 
 int tgg_mode(void);
 int tgg_pause_screen(void);
+tgg_fighter tgg_fighter_at(int port, int follower);
+int tgg_fighter_port(tgg_fighter fighter);
+int tgg_fighter_follower(tgg_fighter fighter);
 const char* tgg_fighter_character(tgg_fighter fighter);
 int tgg_fighter_action(tgg_fighter fighter);
 float tgg_fighter_action_frame(tgg_fighter fighter);
@@ -98,6 +101,9 @@ void tgg_screen_close(void);
 int tgg_end_match(void);
 void tgg_menu_sound(int sound);
 int tgg_has_suffix(const char* name, const char* suffix);
+int tgg_in_match(void);
+int tgg_frame(void);
+int tgg_frame_final(void);
 
 static int bind_tgg_mode(lua_State* L)
 {
@@ -108,6 +114,28 @@ static int bind_tgg_mode(lua_State* L)
 static int bind_tgg_pause_screen(lua_State* L)
 {
     lua_pushboolean(L, tgg_pause_screen() != 0);
+    return 1;
+}
+
+static int bind_tgg_fighter_at(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "port");
+    const int a1 = tgg_script_check_bool(L, 2, "follower");
+    tgg_script_push_handle(L, 1, tgg_fighter_at(a0, a1));
+    return 1;
+}
+
+static int bind_tgg_fighter_port(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    lua_pushnumber(L, (double) tgg_fighter_port(a0));
+    return 1;
+}
+
+static int bind_tgg_fighter_follower(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    lua_pushboolean(L, tgg_fighter_follower(a0) != 0);
     return 1;
 }
 
@@ -769,9 +797,30 @@ static int bind_tgg_has_suffix(lua_State* L)
     return 1;
 }
 
+static int bind_tgg_in_match(lua_State* L)
+{
+    lua_pushboolean(L, tgg_in_match() != 0);
+    return 1;
+}
+
+static int bind_tgg_frame(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_frame());
+    return 1;
+}
+
+static int bind_tgg_frame_final(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_frame_final());
+    return 1;
+}
+
 #define TGG_SCRIPT_BINDINGS(X) \
     X("mode.current", bind_tgg_mode) \
     X("mode.pause_screen", bind_tgg_pause_screen) \
+    X("fighter.at", bind_tgg_fighter_at) \
+    X("fighter.port", bind_tgg_fighter_port) \
+    X("fighter.follower", bind_tgg_fighter_follower) \
     X("fighter.character", bind_tgg_fighter_character) \
     X("fighter.action", bind_tgg_fighter_action) \
     X("fighter.action_frame", bind_tgg_fighter_action_frame) \
@@ -865,6 +914,9 @@ static int bind_tgg_has_suffix(lua_State* L)
     X("menu.back", bind_tgg_menu_back) \
     X("screen.close", bind_tgg_screen_close) \
     X("screen.end_match", bind_tgg_end_match) \
-    X("screen.menu_sound", bind_tgg_menu_sound) \
+    X("menu.sound", bind_tgg_menu_sound) \
     X("files.has_suffix", bind_tgg_has_suffix) \
+    X("in_match", bind_tgg_in_match) \
+    X("frame", bind_tgg_frame) \
+    X("frame_final", bind_tgg_frame_final) \
 

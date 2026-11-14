@@ -20,26 +20,6 @@
 /* tgg_fighter, tgg_player and tgg_item */
 #include "tgg/gen/handles.h"
 
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/**
- * The fighter in player slot `port` (0 to 5), the follower of the pair when
- * `follower` is nonzero, or TGG_NO_FIGHTER when there isn't one now.
- */
-tgg_fighter tgg_fighter_at(int port, int follower);
-
-/** The fighter's player slot (0 to 5), or -1 for TGG_NO_FIGHTER. */
-int tgg_fighter_port(tgg_fighter fighter);
-
-/** Nonzero for the follower of a pair (Nana). */
-int tgg_fighter_follower(tgg_fighter fighter);
-
-#ifdef __cplusplus
-}
-#endif
-
 /* What the fighter is doing: the curated layer's reads (docs/curated.md) */
 #include "tgg/gen/fighter.h"
 

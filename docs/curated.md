@@ -36,6 +36,9 @@ What a fighter is doing, by handle ([tiers](tiers.md#fighters)). A handle whose 
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
+| `tgg_fighter_at(port, follower)` | read, sim | `tgg.fighter.at` | 0.9 | The fighter in player slot `port` (0 to 5), the follower of the pair when `follower` is nonzero, or `TGG_NO_FIGHTER` when there isn't one now. |
+| `tgg_fighter_port(fighter)` | read, sim | `fighter.port` | 0.9 | The fighter's player slot (0 to 5), or -1 for `TGG_NO_FIGHTER`. |
+| `tgg_fighter_follower(fighter)` | read, sim | `fighter.follower` | 0.9 | Nonzero for the follower of a pair (Nana). |
 | `tgg_fighter_character(fighter)` | read, sim | `fighter.character` | 0.9 | The fighter's character as a content id (`"melee/fox"`). The follower of a pair has the pair's. |
 | `tgg_fighter_action(fighter)` | read, sim | `fighter.action` | 0.9 | The action state, a `TGG_ACTION_*` (`tgg/action.h`). |
 | `tgg_fighter_action_frame(fighter)` | read, sim | `fighter.action_frame` | 0.9 | The frame of the action state's animation. |
@@ -125,39 +128,9 @@ The save's settings and unlocks: the VS rules the rules screen starts from, the 
 
 Named points in the game where it calls into mods ([events](events.md)). A struct argument is passed to read, or to change where its fields say so; each subscriber sees the previous one's change.
 
-| Event | | Script | What a subscriber may change |
-|---|---|---|---|
-| `tick` | sim | `tgg.on.tick` (sim.luau) | - |
-| `tick_end` | sim | `tgg.on.tick_end` (sim.luau) | - |
-| `frame` | present | `tgg.on.frame` (view.luau) | - |
-| `advance` | present | no | `hold` (never reaches a match) |
-| `quit` | present | `tgg.on.quit` (view.luau) | - |
-| `hud_draw` | present | `tgg.on.hud_draw` (view.luau) | - |
-| `css_panel_draw` | present | `tgg.on.css_panel_draw` (view.luau) | - |
-| `state_loaded` | present | `tgg.on.state_loaded` (view.luau) | - |
-| `match_setup` | sim | `tgg.on.match_setup` (sim.luau) | - |
-| `match_start` | sim | `tgg.on.match_start` (sim.luau) | - |
-| `match_end` | sim | `tgg.on.match_end` (sim.luau) | - |
-| `fighter_spawn` | sim | `tgg.on.fighter_spawn` (sim.luau) | - |
-| `fighter_input` | sim | `tgg.on.fighter_input`, `tgg.change.fighter_input` (sim.luau) | `stick_x`, `stick_y`, `cstick_x`, `cstick_y` |
-| `fighter_update` | sim | `tgg.on.fighter_update` (sim.luau) | - |
-| `fighter_turn` | sim | `tgg.on.fighter_turn`, `tgg.change.fighter_turn` (sim.luau) | `smash`, `follower_too` |
-| `fighter_check` | sim | `tgg.on.fighter_check`, `tgg.change.fighter_check` (sim.luau) | `pass` |
-| `fighter_damage` | sim | `tgg.on.fighter_damage`, `tgg.change.fighter_damage` (sim.luau) | `amount` |
-| `fighter_damaged` | sim | `tgg.on.fighter_damaged` (sim.luau) | - |
-| `fighter_land` | sim | `tgg.on.fighter_land` (sim.luau) | - |
-| `player_spawn` | sim | `tgg.on.player_spawn`, `tgg.change.player_spawn` (sim.luau) | `x`, `y`, `facing` |
-| `results_enter` | sim | `tgg.on.results_enter`, `tgg.change.results_enter` (sim.luau) | `skip` |
-| `save_loaded` | present | `tgg.on.save_loaded` (view.luau) | - |
-| `rules_defaults` | present | `tgg.on.rules_defaults` (view.luau) | - |
-| `costume_file` | present | no | `file` (never reaches a match) |
-| `stage_offered` | present | `tgg.on.stage_offered`, `tgg.change.stage_offered` (view.luau) | `state` (never reaches a match) |
-
-`TGG_SOURCE_*`: What dealt damage: `tgg_damage`'s `source_kind`. 4 names, from `TGG_SOURCE_NONE`, `TGG_SOURCE_FIGHTER`, `TGG_SOURCE_ITEM`, `TGG_SOURCE_STAGE`.
-
-`TGG_CHECK_*`: Which of the game's checks a fighter_check event is about: `tgg_check`'s `kind`. Each is a yes or no the game decides; a mod may overrule it by changing `pass`, whose meaning depends on the kind. 9 names, from `TGG_CHECK_SDI`, `TGG_CHECK_SHIELD_SDI`, `TGG_CHECK_TUMBLE_FALL`, `TGG_CHECK_SQUAT_RELEASE`, `TGG_CHECK_PLATFORM_DROP`, `TGG_CHECK_OFFSCREEN_DAMAGE`.
-
-`TGG_STAGE_*`: What the stage select does with a stage: `tgg_stage_offered`'s `state`. 3 names, from `TGG_STAGE_ON`, `TGG_STAGE_OFF`, `TGG_STAGE_HIDDEN`.
+| Call | | Script | Since | |
+|---|---|---|---|---|
+| `tgg_in_match()` | read, sim | `tgg.in_match` | 0.9 | Nonzero from the `match_start` event until the `match_end` event, so while a match scene is running. Use it in `tick` to skip the menus. |
 
 ## `tgg/fighter.h`
 
@@ -264,8 +237,8 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_viewer_pad_read(port, out)` | read, present | `tgg.input.viewer_pad_read` (view only), with views | 0.9 | Port `port`'s controller (0 is port 1) this displayed frame. Returns its `connected`; a port with nothing plugged in reads as all zeros. |
-| `tgg_menu_input()` | read, present | `tgg.input.menu_input` (view only), with views | 0.9 | This displayed frame's menu input from every controller and the keyboard together, as TGG_MENU_* bits. A button counts on the frame it goes down. A direction (the control stick, the D-pad, the arrow keys) counts when it goes down and then repeats while it is held, at the game's own menu pace, so a list scrolls the way the game's menus do. |
+| `tgg_viewer_pad_read(port, out)` | read, present | `tgg.input.pad` (view only), with views | 0.9 | Port `port`'s controller (0 is port 1) this displayed frame. Returns its `connected`; a port with nothing plugged in reads as all zeros. |
+| `tgg_menu_input()` | read, present | `tgg.input.menu` (view only), with views | 0.9 | This displayed frame's menu input from every controller and the keyboard together, as TGG_MENU_* bits. A button counts on the frame it goes down. A direction (the control stick, the D-pad, the arrow keys) counts when it goes down and then repeats while it is held, at the game's own menu pace, so a list scrolls the way the game's menus do. |
 | `tgg_key_down(key)` | read, present | `tgg.input.key_down` (view only) | 0.9 | Nonzero while `key` is held, when the game's window has the keyboard. |
 | `tgg_key_pressed(key)` | read, present | `tgg.input.key_pressed` (view only) | 0.9 | Nonzero when `key` went down since the last displayed frame. |
 
@@ -295,7 +268,7 @@ Written by hand; the table describes it, and its comments are the docs.
 | `tgg_screen_play_match(match)` | write, present, never reaches a match | `tgg.screen.play_match` (view only), with views | 0.9 | From a screen: leaves it for a VS match set up as `match` says (as tgg_boot_match takes one: rules, stage, players), loading its fighters and stage as the character and stage selects would. After the match ends (GAME!, a quit, or tgg_end_match) the screen is shown again, with no results screen in between, and its `enter` gets from_match nonzero. The port copies `match`. Returns 0, or -1 when no screen is shown. |
 | `tgg_choose_match(how, done)` | write, present, never reaches a match | `tgg.screen.choose_match` (view only), with views | 0.9 | From a screen: the players choose a match on the game's own character select, then its stage select unless `how` fixes the stage, and the screen comes back with `done` called once with what they chose (a match to play with tgg_screen_play_match, or to read the fighters from), or NULL if they backed out. In a session every game calls it from the shared screen: each player picks on their own select, as online VS mode does, the host picks the stage, and every game gets the same match. Returns 0, or -1 when no screen is shown. |
 | `tgg_end_match()` | write, present, never reaches a match | `tgg.screen.end_match` (view only) | 0.9 | Ends the match that's running, as if it had reached its end: the game leaves it at the end of this displayed frame and goes on to what follows (back to the screen that started it, or the results). Call it from presentation code. Returns 0, or -1 when no match is running. |
-| `tgg_menu_sound(sound)` | write, present, never reaches a match | `tgg.screen.menu_sound` (view only) | 0.9 | Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going back, or a choice that can't be made. Does nothing while a match is running. |
+| `tgg_menu_sound(sound)` | write, present, never reaches a match | `tgg.menu.sound` (view only) | 0.9 | Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going back, or a choice that can't be made. Does nothing while a match is running. |
 
 ## `tgg/settings.h`
 
@@ -331,3 +304,18 @@ Written by hand; the table describes it, and its comments are the docs.
 | `tgg_costume_add_(self, costume)` | write, present, never reaches a match | no | 0.9 |  |
 | `tgg_files_replace(disc_path, host_path)` | write, present | no | 0.9 | Serve the file at `host_path` in place of the disc's `disc_path`, for the files that never affect a match: the menus and the trophy gallery (`MnSlChr.usd`, `TyMario.dat`). A later call or mod wins, as with `files/`. Only from TGG_INIT. Returns 0, or -1 for another path or a file that can't be read or doesn't convert. |
 | `tgg_file_looks_only(disc_path)` | read, present | no | 0.9 | Whether the disc file `disc_path` changes nothing but looks: 1 for the disc's own files, menu and trophy files, and costumes whose joint tree matches the disc's (see files-and-assets#files-and-netplay in the docs); 0 for anything else the game knows; -1 for a path it doesn't. |
+
+## `tgg/rollback.h`
+
+Rollback: running earlier frames again with corrected input, the frames that are final, and a frame's checksum. Netplay and replay mods drive it; any mod can read which frame is running and which are final.
+
+Written by hand; the table describes it, and its comments are the docs.
+
+| Call | | Script | Since | |
+|---|---|---|---|---|
+| `tgg_rollback_init(frames)` | write, present, never reaches a match | no | 0.9 | Turns rollback on: from the next match on, the port saves the simulation's state before every logic frame of a match and keeps the last `frames` (1 to TGG_ROLLBACK_MAX), so a rollback can go back that far. 0 turns it off from the next match on. A frame is saved by the pages of the game's memory it writes, about 200 (800 KB), in about 0.15 ms. Call it from TGG_INIT, or any time outside a match, such as when a netplay session starts, so matches without it run as they always do. The last call wins. Returns the frames kept. |
+| `tgg_frame()` | read, sim | `tgg.frame` | 0.9 | The current match's frame: how many logic frames the match ran before this one, so 0 is its first. In simulation code it's the frame being run, re-runs included; in the advance event (and other presentation code) it's the next frame to run. -1 outside a match, or when rollback is off. It counts every logic frame, the game's own pause included, and is the same on every machine that plays the match. |
+| `tgg_rollback(frame)` | write, present | no | 0.9 | Rolls back to `frame`: before the next frame runs, the port restores the state saved before `frame` ran and runs `frame` and every frame after it again, up to the frame before the next one, within the same displayed frame. Each re-run calls pad_read, with tgg_resim() nonzero, where the mod gives the frame its corrected input. Call it from the advance event; if it is called more than once before a frame, the oldest frame wins. Returns 0, or a TGG_ROLLBACK_* value when it can't (and nothing happens). |
+| `tgg_rollback_confirm(frame)` | write, present, never reaches a match | no | 0.9 | Says the input of every frame up to `frame` is final: they will never be rolled back. The port can then report on them for good (the replay check compares a frame with the console only once it's final), and holds the end of a match until its last frame is confirmed, since a corrected input could still change how it ends. A mod that turns rollback on confirms frames as it learns their input. Calls with an older frame do nothing. |
+| `tgg_frame_final()` | read, present | `tgg.frame_final` (view only) | 0.9 | The newest frame that is final: it and every frame before it will never run again, either confirmed (tgg_rollback_confirm) or older than the frames kept. INT_MAX when rollback isn't on in this match, or outside a match: then every frame is final once it has run. For presentation code that reports on frames for good, such as a mod that writes a replay: call it from the advance event, before the next frame runs. |
+| `tgg_frame_checksum(frame, sum)` | read, present | no | 0.9 | The checksum of the simulation after `frame` ran, from its latest run, for two machines to compare: the frame counter, the RNG seed, each fighter's and each item's state, and every TGG_STATE variable (as synctest checks). Sets `*sum` and returns 0 while the port still has it (the last 256 frames), else returns -1. Compare a frame's checksum once it's confirmed: before that, a rollback can still change it. |
