@@ -265,5 +265,5 @@ match over a network.
 Windows build does: it can't watch pages yet.
 `TGG_ROLLBACK_SUMS=<file>` writes each confirmed frame's checksum, part by part and with each
 `TGG_STATE` variable's own, one line per frame: run two machines with it and the first line
-that differs says what desynced first. With rollback off it writes every frame of the first
+that differs says what desynced first. Each match's frames count from 0. With rollback off it writes every frame of every
 match, for comparing two offline runs (an input script with and without `TGG_JITTER`).

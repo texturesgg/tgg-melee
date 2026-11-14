@@ -2,8 +2,8 @@
 # gate.sh [-j N] [--changed REV] OUT: the check for a change, as one pool of jobs N at a time
 # (default 16), the longest first: the console build (main.dol must match), ctest, the menu crawl
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
-# one synctest (Ice Climbers on Stadium, with every new object poisoned: TGG_POISON_ALLOC) and one
-# rollback test (Kirby and Link on Yoshi's Story).
+# one synctest (Ice Climbers on Stadium, with every new object poisoned: TGG_POISON_ALLOC), one
+# rollback test (Kirby and Link on Yoshi's Story), and two runs of several matches in a row.
 # The clones runs, the synctest and the rollback test also load two test script mods
 # (harness_script_mods); a script that faults fails the run it was in.
 # One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
@@ -72,15 +72,15 @@ gate_crawl() {
 }
 # Synctest and the rollback test, with null clones. A 10-minute match keeps all 9000 frames in
 # one: the rollback test fails once a match ends and the next loads. TGG_SYNC_DISC lets the game's
-# clock follow the frames, so they run unpaced.
+# clock follow the frames, so they run unpaced. Extra settings after the match override these.
 gate_sync() { local name=$1 match=$2; shift 2
   local h=$OUT/$name; mkdir -p "$h/mods"
   cp -r "$HERE/null-clones/"* $(harness_script_mods) "$h/mods/"
-  (cd "$TREE" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_RUNTIME_DIR "$@" TGG_HEADLESS=1 HOME=$h \
+  (cd "$TREE" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_RUNTIME_DIR TGG_HEADLESS=1 HOME=$h \
     XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config \
     TGG_MODS_DIR="$h/mods" TGG_CLONE_SWAP=012345 TGG_NATIVE_PACK="$PACK" \
     SDL_AUDIODRIVER=dummy TGG_BOOT_MATCH=$match TGG_VS_TIME=600 TGG_RNG_SEED=0x5eed TGG_INPUT_SCRIPT="$OUT/in.txt" \
-    TGG_UNPACED=1 TGG_SYNC_DISC=1 TGG_EXIT_FRAME=9000 timeout -s ABRT 1800 bwrap --dev-bind / / --tmpfs /dev/input \
+    TGG_UNPACED=1 TGG_SYNC_DISC=1 TGG_EXIT_FRAME=9000 "$@" timeout -s ABRT 1800 bwrap --dev-bind / / --tmpfs /dev/input \
     --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") \
     > "$OUT/$name.log" 2>&1
   echo $? > "$OUT/$name.rc"
@@ -91,11 +91,22 @@ awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
   for (f = 60; f < 9000; f += 9) { for (p = 1; p <= 2; p++) { line = f (p == 2 ? " P2" : "");
     if (rand() < 0.5) line = line " " b[int(rand() * 7) + 1];
     print line " SX=" int(rand() * 255) - 127 " SY=" int(rand() * 255) - 127 } } }' > "$OUT/in.txt"
+# Several matches in one run: two CPUs, 10-second matches, Start pressed now and then from the
+# first match's end, through its sudden death, the results, the character and stage select, into
+# the next match and the one after. Once as it is and once with the GPU thread slowed now and then
+# (TGG_JITTER site 2; the other site would move the presses against the menus' frames), every
+# match's sums the same both times, with every new object poisoned (TGG_POISON_ALLOC).
+awk 'BEGIN { for (f = 700; f < 4400; f += 40) { print f " START"; print f + 5 } }' > "$OUT/two.txt"
 
 # Costs are in replay bytes, about 0.6 MB a second of run
 {
   echo "50000000 gate_sync rollback-kirby-link-ys kirby,link,8 TGG_ROLLBACK_TEST=7,guess"
   echo "12000000 gate_sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1 TGG_POISON_ALLOC=1"
+  for name in matches matches-jitter; do
+    jitter=TGG_JITTER=; [ $name = matches-jitter ] && jitter="TGG_JITTER=1 TGG_JITTER_SITES=2"
+    echo "3000000 gate_sync $name kirby:cpu,link:cpu,8 TGG_VS_TIME=10 TGG_INPUT_SCRIPT=$OUT/two.txt" \
+      "TGG_EXIT_FRAME=4400 TGG_POISON_ALLOC=1 TGG_ROLLBACK_SUMS=$OUT/$name.sums $jitter"
+  done
   echo "9000000 gate_console"
   echo "7000000 gate_crawl"
   echo "2000000 gate_ctest"
@@ -145,6 +156,20 @@ for name in synctest-ics-stadium rollback-kirby-link-ys; do
     fail
   fi
 done
+
+# The matches runs: both to the end, several matches each, the same sums
+rc=$(cat "$OUT/matches.rc" "$OUT/matches-jitter.rc" 2>/dev/null | tr '\n' ' ')
+n=$(grep -c '^0 ' "$OUT/matches.sums" 2>/dev/null)
+differ=$(sums_first_difference "$OUT/matches.sums" "$OUT/matches-jitter.sums")
+fault=$(grep -ahm1 -oE '[a-z0-9.-]+: [a-z]+\.luau faulted in .*' "$OUT/matches.log" "$OUT/matches-jitter.log")
+echo "matches exit ${rc:-?}: ${n:-0} matches, $(wc -l < "$OUT/matches.sums" 2>/dev/null || echo 0) frames, ${differ:-the same with the GPU slowed}"
+[ -n "$fault" ] && echo "  FAILED: $fault"
+if [ "$rc" = "0 0 " ] && [ "${n:-0}" -ge 3 ] && [ -z "$differ" ] && [ -z "$fault" ] &&
+  [ "$(wc -l < "$OUT/matches.sums")" = "$(wc -l < "$OUT/matches-jitter.sums")" ]; then
+  rm -rf "$OUT"/matches "$OUT"/matches-jitter "$OUT"/matches*.rc "$OUT"/matches*.sums "$OUT/two.txt"
+else
+  fail
+fi
 
 echo "gate: $([ $status = 0 ] && echo PASS || echo FAIL) in $(( $(date +%s) - start ))s at -j $J, load $load0 -> $(cut -d' ' -f1 /proc/loadavg)"
 exit $status

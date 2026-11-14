@@ -716,6 +716,7 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
         rb.barrier = 0;
         rb.confirmed = -1;
         rb.request = INT_MAX;
+        sums_written = -1; /* each match's frames count from 0 */
         /* In a session every game starts the first frame from the match's
          * seed, whatever its setup drew: the setup reads this game's save
          * (a stage's alternate music is rolled for only where the save has
