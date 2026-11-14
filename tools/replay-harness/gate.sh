@@ -2,7 +2,8 @@
 # gate.sh [-j N] [--changed REV] OUT: the check for a change, as one pool of jobs N at a time
 # (default 16), the longest first: the console build (main.dol must match), ctest, the menu crawl
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
-# one synctest (Ice Climbers on Stadium) and one rollback test (Kirby and Link on Yoshi's Story).
+# one synctest (Ice Climbers on Stadium, with every new object poisoned: TGG_POISON_ALLOC) and one
+# rollback test (Kirby and Link on Yoshi's Story).
 # The clones runs, the synctest and the rollback test also load two test script mods
 # (harness_script_mods); a script that faults fails the run it was in.
 # One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
@@ -94,7 +95,7 @@ awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
 # Costs are in replay bytes, about 0.6 MB a second of run
 {
   echo "50000000 gate_sync rollback-kirby-link-ys kirby,link,8 TGG_ROLLBACK_TEST=7,guess"
-  echo "12000000 gate_sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1"
+  echo "12000000 gate_sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1 TGG_POISON_ALLOC=1"
   echo "9000000 gate_console"
   echo "7000000 gate_crawl"
   echo "2000000 gate_ctest"

@@ -672,5 +672,8 @@ void host_vi_flush_unshown(void);
 bool host_unpaced(void);
 /* Prints the TGG_FRAME_STATS summary so far, if any. */
 void host_frame_stats_report(void);
+/* Under TGG_POISON_ALLOC=1, stops the game when a fighter holds a damage
+ * source the game never set (host/bridge.c). */
+void host_check_fighters(void);
 
 #endif

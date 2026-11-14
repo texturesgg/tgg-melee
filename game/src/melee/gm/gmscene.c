@@ -284,6 +284,7 @@ static void pc_sim_step(void)
     tgg_emit_tick();
     HSD_GObj_RunProcs();
     tgg_emit_tick_end();
+    host_check_fighters();
 }
 
 /* One logic frame of the scene loop below, from reading the controllers to

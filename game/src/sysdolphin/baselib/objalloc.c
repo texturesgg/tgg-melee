@@ -1,5 +1,6 @@
 #include "objalloc.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "initialize.h"
@@ -113,6 +114,22 @@ void* HSD_ObjAlloc(HSD_ObjAllocData* data)
     if (data->used > data->peak) {
         data->peak = data->used;
     }
+#ifdef TARGET_PC
+    {
+        // TGG_POISON_ALLOC=1 (the gate's synctest): every object starts as
+        // 0xA5 bytes, so a field read before the game sets it is the same
+        // bad value every run instead of whatever the heap last held, and
+        // host_check_fighters looks for it.
+        static int poison = -1;
+        if (poison < 0) {
+            const char* env = getenv("TGG_POISON_ALLOC");
+            poison = env != NULL && env[0] == '1';
+        }
+        if (poison) {
+            memset(cur, 0xA5, data->size);
+        }
+    }
+#endif
     return cur;
 }
 

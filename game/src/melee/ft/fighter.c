@@ -338,6 +338,15 @@ void Fighter_UnkInitReset_80067C98(Fighter* fp)
     fp->dmg.x18C0 = 0;
 
     fp->dmg.x18c4_source_ply = 6;
+#ifdef TARGET_PC
+    /* Nothing else sets these before the first hit, and the fighter_damage
+     * event reads x1868_source for every damage taken (pc_damage_source):
+     * left alone they'd hold whatever the heap last held, which in a sudden
+     * death is the last match's data, not a pointer. The game's own reads
+     * wait for a hit or a grab to set them. */
+    fp->dmg.x1868_source = NULL;
+    fp->dmg.x1894 = NULL;
+#endif
     fp->dmg.x18C8 = -1;
     fp->dmg.x18F0 = 0;
     fp->dmg.x18CC = 0;

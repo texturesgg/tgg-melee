@@ -20,6 +20,7 @@
 #include <sysdolphin/baselib/gobj.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "host.h"
@@ -328,4 +329,29 @@ void tgg_emit_match_start(const StartMeleeData* data)
     tgg_match match;
     tgg_match_from_game(&match, data);
     tgg_run_match_start(&match);
+}
+
+/* Under TGG_POISON_ALLOC=1 every object the game allocates starts as 0xA5
+ * bytes (HSD_ObjAlloc). A fighter's damage sources are read by the port for
+ * every hit it takes (tgg_damage_from), so one the game never set is a crash
+ * waiting for the right hit: stop on the frame it's seen instead. */
+void host_check_fighters(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char* env = getenv("TGG_POISON_ALLOC");
+        on = env != NULL && env[0] == '1';
+    }
+    if (!on) {
+        return;
+    }
+    const uintptr_t poison = (uintptr_t) 0xA5A5A5A5A5A5A5A5ULL;
+    for (HSD_GObj* gobj = HSD_GObjPLinkHead[HSD_GOBJ_PLINK_FIGHTER]; gobj != NULL; gobj = gobj->next) {
+        const Fighter* fp = GET_FIGHTER(gobj);
+        if ((uintptr_t) fp->dmg.x1868_source == poison || (uintptr_t) fp->dmg.x1894 == poison) {
+            fprintf(stderr, "host: a fighter (player %d) has a damage source the game never set\n",
+                fp->player_idx);
+            abort();
+        }
+    }
 }
