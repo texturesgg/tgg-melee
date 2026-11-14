@@ -91,6 +91,11 @@ typedef struct Sum {
     uint64_t part[HOST_SUM_PARTS];
     /* TGG_ROLLBACK_SUMS: each TGG_STATE variable's own hash */
     uint64_t state[16];
+    /* The mod state part by mod (tgg_frame_checksum_parts) */
+    int mods;
+    const char* mod_id[TGG_FRAME_PARTS_MODS];
+    size_t mod_id_len[TGG_FRAME_PARTS_MODS];
+    uint64_t mod_sum[TGG_FRAME_PARTS_MODS];
 } Sum;
 
 static struct {
@@ -267,6 +272,22 @@ int tgg_frame_checksum(int frame, uint64_t* sum)
     return 0;
 }
 
+int tgg_frame_checksum_parts(int frame, tgg_frame_parts* out)
+{
+    const Sum* s = &rb.sums[(unsigned) frame % SUMS];
+    if (!rb.active || frame < 0 || s->frame != frame) {
+        return -1;
+    }
+    _Static_assert(TGG_FRAME_PARTS == HOST_SUM_PARTS, "the parts are the checksum's");
+    memcpy(out->part, s->part, sizeof out->part);
+    out->mods = s->mods;
+    for (int i = 0; i < s->mods; i++) {
+        snprintf(out->mod_id[i], sizeof out->mod_id[i], "%.*s", (int) s->mod_id_len[i], s->mod_id[i]);
+        out->mod_sum[i] = s->mod_sum[i];
+    }
+    return 0;
+}
+
 int host_rollback_final_frame(void)
 {
     if (rb.window == 0 || !rb.active) {
@@ -417,6 +438,7 @@ static void keep_sum(Sum* sums, int frame)
     Sum* s = &sums[(unsigned) frame % SUMS];
     s->frame = frame;
     host_state_checksum(s->part, NULL);
+    s->mods = host_state_checksum_by_mod(s->mod_id, s->mod_id_len, s->mod_sum, TGG_FRAME_PARTS_MODS);
     if (sums_file != NULL) {
         const tgg_state_region* state;
         const int n = tgg_mods_state(&state);

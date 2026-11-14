@@ -14,6 +14,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <memory>
@@ -545,6 +546,22 @@ int data_remove(lua_State* L)
     return 1;
 }
 
+#ifdef TGG_TEST_DIFFER
+/* The call TGG_TEST_DIFFER names, answering one more than it should */
+tgg_script_fn g_differ;
+
+int differ(lua_State* L)
+{
+    const int n = g_differ(L);
+    if (n == 1 && lua_isnumber(L, -1)) {
+        const double v = lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        lua_pushnumber(L, v + 1);
+    }
+    return n;
+}
+#endif
+
 } // namespace
 
 void host_script_api_init(void)
@@ -552,6 +569,17 @@ void host_script_api_init(void)
 #define X(name, fn) tgg_script_bind(name, fn);
     TGG_SCRIPT_BINDINGS(X)
 #undef X
+#ifdef TGG_TEST_DIFFER
+    if (const char* name = getenv("TGG_TEST_DIFFER")) {
+#define X(n, fn)                                                                                   \
+    if (strcmp(name, n) == 0) {                                                                    \
+        g_differ = fn;                                                                             \
+        tgg_script_bind(n, differ);                                                                \
+    }
+        TGG_SCRIPT_BINDINGS(X)
+#undef X
+    }
+#endif
     tgg_script_bind("draw.bounds", draw_bounds);
     tgg_script_bind("draw.rect", draw_rect);
     tgg_script_bind("draw.text", draw_text);

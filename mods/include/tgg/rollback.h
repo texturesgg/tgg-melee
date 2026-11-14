@@ -134,6 +134,31 @@ int tgg_frame_final(void);
  */
 int tgg_frame_checksum(int frame, uint64_t* sum);
 
+#define TGG_FRAME_PARTS 5
+#define TGG_FRAME_PARTS_MODS 32
+
+/**
+ * A frame's checksum in its parts, to find where two machines' simulations
+ * differ once their checksums do: `part` holds the frame counter's, the RNG
+ * seed's, the fighters', the items' and every mod's TGG_STATE together, in
+ * that order, and `mod_id` and `mod_sum` the last apart, one per mod that has
+ * state another game compares (display mods' isn't), in the order the mods
+ * registered it.
+ */
+typedef struct tgg_frame_parts {
+    uint64_t part[TGG_FRAME_PARTS];
+    int mods;
+    char mod_id[TGG_FRAME_PARTS_MODS][65];
+    uint64_t mod_sum[TGG_FRAME_PARTS_MODS];
+} tgg_frame_parts;
+
+/**
+ * The parts of the checksum tgg_frame_checksum gives for `frame`. Fills `*out`
+ * and returns 0 while the port still has the frame, else returns -1.
+ * See https://textures.gg/docs/mods/latest/rollback#checksums
+ */
+int tgg_frame_checksum_parts(int frame, tgg_frame_parts* out);
+
 #ifdef __cplusplus
 }
 #endif

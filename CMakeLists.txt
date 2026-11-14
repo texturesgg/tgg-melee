@@ -453,6 +453,12 @@ if(TGG_MODS)
     target_compile_definitions(tgg_script_api PRIVATE TGG_RUNTIME)
     target_link_libraries(tgg_script_api PRIVATE tgg_luau)
     target_link_libraries(tgg-melee PRIVATE tgg_script_api)
+    # A test build only: TGG_TEST_DIFFER=<call> makes that script call answer
+    # one more than it should on this machine, for the netplay desync report
+    option(TGG_TEST_DIFFER "Build the script call skew for the desync blame test" OFF)
+    if(TGG_TEST_DIFFER)
+        target_compile_definitions(tgg_script_api PRIVATE TGG_TEST_DIFFER)
+    endif()
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
@@ -460,7 +466,7 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     PRIVATE_INCLUDES ${PORT_INCLUDES}
     EXPORTS ${TGG_CURATED_EXPORTS}
         tgg_pad_process tgg_rollback_init tgg_frame tgg_rollback tgg_rollback_confirm
-        tgg_frame_final tgg_frame_checksum tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions
+        tgg_frame_final tgg_frame_checksum tgg_frame_checksum_parts tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions
         tgg_mod_set_all tgg_mod_set_display tgg_mod_set_profile tgg_restart_with tgg_restart_poll
         tgg_restart_trust tgg_restart_cancel tgg_restarted tgg_restart_back tgg_game_build
         tgg_play_match tgg_session_players tgg_session_me tgg_session_menu_input tgg_session_name

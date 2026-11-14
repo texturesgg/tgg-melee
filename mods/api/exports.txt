@@ -138,6 +138,7 @@ tgg_rollback
 tgg_rollback_confirm
 tgg_frame_final
 tgg_frame_checksum
+tgg_frame_checksum_parts
 tgg_character_count
 tgg_character_id
 tgg_character_kind

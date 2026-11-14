@@ -4227,6 +4227,25 @@
    "script": "no"
   },
   {
+   "name": "tgg_frame_checksum_parts",
+   "header": "rollback",
+   "returns": "int",
+   "params": [
+    [
+     "frame",
+     "int"
+    ],
+    [
+     "out",
+     "c:tgg_frame_parts*"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
    "name": "tgg_character_count",
    "header": "content",
    "returns": "int",

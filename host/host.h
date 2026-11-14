@@ -434,6 +434,11 @@ enum { HOST_SUM_FRAME, HOST_SUM_RNG, HOST_SUM_FIGHTERS, HOST_SUM_ITEMS, HOST_SUM
 extern const char* const host_sum_names[HOST_SUM_PARTS];
 /* A checksum of the live simulation; skip_id leaves out one mod's TGG_STATE. */
 void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id);
+/* The checksum's mod state part apart by mod: each mod's id (the first
+ * `id_len` characters of a region name) and the hash of its TGG_STATE
+ * variables, in the order they're registered. Returns how many, at most
+ * `max`. */
+int host_state_checksum_by_mod(const char* id[], size_t id_len[], uint64_t sum[], int max);
 
 /* synctest.c */
 /* Runs one logic frame of the simulation. Under TGG_SYNCTEST=1, in a

@@ -180,6 +180,20 @@ Compare a frame once it's confirmed and has run on its final input. A rollback a
 this `advance` hasn't run yet, so a frame you confirm now may still change: compare frames you
 confirmed at an earlier `advance`.
 
+Once two checksums differ, the parts say where:
+
+```c
+tgg_frame_parts parts;
+if (tgg_frame_checksum_parts(frame, &parts) == 0) {
+    ...
+}
+```
+
+`parts.part` holds the frame counter's, the RNG seed's, the fighters', the items' and the mods'
+state hashes, in that order, and `parts.mod_id` and `parts.mod_sum` the mods' state one mod at a
+time (`parts.mods` of them). A desync whose only differing part is one mod's state is that
+mod's: it computed something differently on the two machines.
+
 ## What peers compare
 
 Two games only play the same match if they run the same code and the same mods. Before a match:

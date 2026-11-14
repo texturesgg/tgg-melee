@@ -535,3 +535,37 @@ void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
         }
     }
 }
+
+int host_state_checksum_by_mod(const char* id[], size_t id_len[], uint64_t sum[], int max)
+{
+    tgg_scripts_flush();
+    const tgg_state_region* state;
+    const int n = tgg_mods_state(&state);
+    int mods = 0;
+    for (int i = 0; i < n; i++) {
+        if (state[i].local) {
+            continue;
+        }
+        const char* colon = strchr(state[i].name, ':');
+        const size_t len = colon != NULL ? (size_t) (colon - state[i].name) : strlen(state[i].name);
+        int m = 0;
+        while (m < mods && !(id_len[m] == len && strncmp(id[m], state[i].name, len) == 0)) {
+            m++;
+        }
+        if (m == mods) {
+            if (mods == max) {
+                continue;
+            }
+            id[m] = state[i].name;
+            id_len[m] = len;
+            sum[m] = 0xcbf29ce484222325ull;
+            mods++;
+        }
+        if (state[i].plain) {
+            mix(&sum[m], state[i].ptr, tgg_mods_state_used(&state[i]));
+        } else {
+            mix_state(&sum[m], state[i].ptr, state[i].len);
+        }
+    }
+    return mods;
+}
