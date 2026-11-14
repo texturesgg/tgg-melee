@@ -83,7 +83,7 @@ void host_io_counts(unsigned counts[HOST_IO_KINDS])
     memcpy(counts, io_count, sizeof io_count);
 }
 
-bool host_interrupt_deferred(void (*callback)(void))
+int host_interrupt_deferred(void (*callback)(void))
 {
     BOOL intr = OSDisableInterrupts();
     bool defer = held != 0;

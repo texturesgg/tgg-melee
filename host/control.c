@@ -120,7 +120,7 @@ void tgg_save_hold(int hold)
     }
 }
 
-bool host_save_held(void)
+int host_save_held(void)
 {
     if (saves.holds == 0) {
         return false;

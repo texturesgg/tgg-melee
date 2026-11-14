@@ -30,7 +30,7 @@ extern "C" {
 #include <dolphin/os/OSTime.h>
 u32 VIGetRetraceCount(void);
 void host_clock_init(void);
-bool host_clock_virtual(void);
+int host_clock_virtual(void);
 void host_clock_advance_to(OSTime target);
 OSTime OSGetTime(void);
 }
@@ -76,7 +76,7 @@ void host_clock_init(void)
     }
 }
 
-bool host_clock_virtual(void)
+int host_clock_virtual(void)
 {
     return s_virtual;
 }

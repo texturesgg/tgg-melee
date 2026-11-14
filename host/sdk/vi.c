@@ -220,7 +220,7 @@ static void handle_events(void)
 
 /* TGG_UNPACED=1 runs frames as fast as they go (off-screen checks; with
  * TGG_SYNC_DISC the game's clock follows the retrace count) */
-bool host_unpaced(void)
+int host_unpaced(void)
 {
     static int unpaced = -1;
     if (unpaced < 0) {

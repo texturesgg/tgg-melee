@@ -42,7 +42,13 @@ u64 gm_803DA8C8[2] = { -1, -1 };
 
 bool gm_GetDbPauseFlag(int bit)
 {
+#ifdef TARGET_PC
+    /* 0 or 1, not the flag's bit: the host reads this bool as a one-byte
+     * _Bool, which arm64 tests by its lowest bit */
+    return (gm_80479D58.unk_10.x0 & (1ULL << bit)) != 0;
+#else
     return gm_80479D58.unk_10.x0 & (1ULL << bit);
+#endif
 }
 
 int gm_801A4624(void)

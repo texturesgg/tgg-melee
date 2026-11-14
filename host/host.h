@@ -3,6 +3,9 @@
 #ifndef TGG_HOST_H
 #define TGG_HOST_H
 
+/* The game reads this file with its bool, an int (host/compat/stdbool.h), and
+ * the host with a one-byte _Bool, which leaves the upper bits of a result
+ * unset: what the game or C++ calls returns int, not bool. */
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -12,7 +15,7 @@ void host_os_init(void);
 /* sdk/clock.cpp: with TGG_SYNC_DISC=1 the OS clock follows the retrace count. */
 void host_clock_init(void);
 /* Whether it does (TGG_SYNC_DISC=1). */
-bool host_clock_virtual(void);
+int host_clock_virtual(void);
 /* Under that clock, moves it on to the read that first reaches target (an
  * OSTime), as a loop reading it would. */
 void host_clock_advance_to(int64_t target);
@@ -74,7 +77,7 @@ unsigned host_resim_arq_delivered(void);
 /* For an interrupt callback another thread calls, with interrupts
  * disabled: true when interrupts are held, and the callback is queued to
  * run when the hold ends. */
-bool host_interrupt_deferred(void (*callback)(void));
+int host_interrupt_deferred(void (*callback)(void));
 
 /* track.c */
 /* The simulation's state saved by what changed: pages are read-only until
@@ -333,7 +336,7 @@ int host_screen_match_entering(void);
 
 /* lbCardGame_SaveChanges: a mod holds the saves (tgg_save_hold); the save
  * waits until it lets go */
-bool host_save_held(void);
+int host_save_held(void);
 void host_screen_match_exit(struct GameModeState* state);
 /* As VS mode enters a match (gmvsmelee.c): a screen's match in place of the
  * saved rules, once */
@@ -674,7 +677,7 @@ void host_vi_begin(void);
  * buffers (fast forward). */
 void host_vi_flush_unshown(void);
 /* Whether TGG_UNPACED=1: frames run as fast as they go. */
-bool host_unpaced(void);
+int host_unpaced(void);
 /* Prints the TGG_FRAME_STATS summary so far, if any. */
 void host_frame_stats_report(void);
 /* Under TGG_POISON_ALLOC=1, stops the game when a fighter holds a damage
