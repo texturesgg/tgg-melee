@@ -77,6 +77,7 @@ foreach(t
         "check;../../scripted/tgg.neutral-spawns;: gameplay \\(changes player_spawn"
         "check;../../scripted/tgg.offscreen-damage;: gameplay \\(changes fighter_check"
         "check;../../scripted/tgg.stadium-monitor;: gameplay \\(changes fighter_check"
+        "check;../../scripted/tgg.ucf;: gameplay \\(changes fighter_input"
         "check;../../scripted/tgg.competitive-rules;: display"
         "check;../../scripted/tgg.legal-stages;: display"
         "check;../../scripted/tgg.unlocks;: display"
@@ -126,6 +127,23 @@ if(TGG_LUAU_LSP)
             -D types=${CMAKE_CURRENT_SOURCE_DIR}/api/tgg.luau
             -D work=${CMAKE_CURRENT_BINARY_DIR}/script-template-types
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/script-template-types.cmake)
+endif()
+# The script UCF against the C one on every raw stick value (tests/ucf-compare/).
+# The C one is texturesgg/mods' ucf/src/mod.c, beside this repository by default.
+set(TGG_UCF_C "${CMAKE_SOURCE_DIR}/../mods/ucf/src/mod.c" CACHE FILEPATH
+    "tgg.ucf's C source, for the ucf-compare test")
+if(EXISTS "${TGG_UCF_C}")
+    add_executable(ucf-compare tests/ucf-compare/main.cpp tests/ucf-compare/ucf_c.c)
+    target_link_libraries(ucf-compare PRIVATE tgg_script)
+    # The API headers name the target a mod is built for; this builds none
+    file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/ucf-compare-include/tgg/target.h
+        "#ifndef TGG_TARGET_H\n#define TGG_TARGET_H\n#define TGG_TARGET \"none\"\n#endif\n")
+    target_include_directories(ucf-compare PRIVATE tests/ucf-compare ${CMAKE_CURRENT_BINARY_DIR}/ucf-compare-include)
+    target_compile_definitions(ucf-compare PRIVATE UCF_C_FILE="${TGG_UCF_C}")
+    set_target_properties(ucf-compare PROPERTIES CXX_STANDARD 17 C_STANDARD 17 C_EXTENSIONS ON)
+    target_compile_options(ucf-compare PRIVATE -ffp-contract=off -fno-fast-math)
+    add_test(NAME ucf-compare COMMAND ucf-compare ${CMAKE_CURRENT_SOURCE_DIR}/scripted/tgg.ucf)
+    set_tests_properties(ucf-compare PROPERTIES PASS_REGULAR_EXPRESSION ", 0 differ")
 endif()
 # The determinism battery: everything a sim script can compute, into one hash
 # that must be the same on Linux, Windows and macOS (CI runs it on all three)

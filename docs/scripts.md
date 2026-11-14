@@ -56,7 +56,9 @@ here), made from the same table:
 - Numbers going to the game are checked: a whole number where C takes an `int`, a finite one
   where it takes a `float` (rounded to 32 bits, as the game holds it), a boolean for a
   boolean. A wrong one is an error at that line.
-- `tgg.log(text)`, and `tgg.f32(x)` to round a number the way the game would hold it.
+- `tgg.log(text)`, and `tgg.f32(x)` to round a number the way the game would hold it. UCF
+  (`mods/scripted/tgg.ucf`) does the game's 32-bit arithmetic this way, and `ucf-compare` checks
+  it against the C on every stick value.
 
 `require("@tgg")` gives the same table as the global `tgg`. Use the require: it's what the
 editor types.
