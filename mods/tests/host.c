@@ -61,6 +61,44 @@ static int loaded(const char* id)
     return -1;
 }
 
+/* What o-offers offers scripts, called as a script's call would be */
+static void check_script_api(void)
+{
+    const tgg_mods_script_fn* fns;
+    const int n = tgg_mods_script_api("test.o-offers", &fns);
+    expect(n == 4, "a mod's assets/script-api.json is read: 4 functions");
+    if (n != 4) {
+        return;
+    }
+    expect(strcmp(fns[0].name, "mixed") == 0 && fns[0].returns == 'i' &&
+               strcmp(fns[0].params, "ifbs") == 0 && strcmp(fns[0].param_names[3], "s") == 0 &&
+               fns[3].returns == 'v',
+           "the table's names and types are read");
+    tgg_native_value a[TGG_SCRIPT_API_PARAMS] = {{0}};
+    tgg_native_value out = {0};
+    a[0].i = 7;
+    a[1].f = 2.5f;
+    a[2].i = 1;
+    a[3].s = "abc";
+    expect(tgg_mods_script_call(&fns[0], a, &out) && out.i == 7000 + 2500 + 10 + 3,
+           "an int, float, int and string reach the function in place, and the int comes back");
+    a[0].f = 1.5f;
+    a[1].i = 3;
+    expect(tgg_mods_script_call(&fns[1], a, &out) && out.f == 4.5f, "a float comes back");
+    a[0].i = 1;
+    expect(tgg_mods_script_call(&fns[2], a, &out) && out.s != NULL && strcmp(out.s, "one") == 0,
+           "a string comes back");
+    a[0].i = 5;
+    expect(tgg_mods_script_call(&fns[2], a, &out) && out.s == NULL, "a NULL string comes back");
+    a[0].s = "hi";
+    expect(tgg_mods_script_call(&fns[3], a, &out) && strstr(g_trace, "o.note:hi;") != NULL,
+           "a function with no result runs");
+    expect(tgg_mods_script_api("test.q-badapi", &fns) < 0 && tgg_mods_script_api("test.nobody", &fns) < 0,
+           "a mod with a wrong script-api.json is refused, and a missing mod offers nothing");
+    expect(tgg_mods_script_api("test.e-core", &fns) == 0 && tgg_mods_script_api("test.0-core", &fns) == 0,
+           "a counted mod offers scripts nothing, and a mod without a table offers nothing");
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2) {
@@ -236,6 +274,7 @@ int main(int argc, char** argv)
     tgg_mods_set_skip(-1);
     expect(answer(5) == 16 && mix(1.5f, 2.25, 3, 4.5f) == 1759.75,
         "everything is called again once no mod is skipped");
+    check_script_api();
 
     if (failures == 0) {
         fprintf(stderr, "PASS\n");

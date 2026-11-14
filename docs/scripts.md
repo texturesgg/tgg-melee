@@ -70,6 +70,11 @@ here), made from the same table:
 - **The rest** is in namespaces: `tgg.stage.camera_left()`, `tgg.mode.current()`,
   `tgg.random(6)`.
 - **Constants:** `tgg.mode.VS`, `tgg.action.WAIT`, `tgg.check.OFFSCREEN_DAMAGE`.
+- **Snapshots:** `tgg.snapshot.save()` keeps the match as it is (nil outside a match or
+  online), `tgg.snapshot.load(s)` puts it back (`tgg.snapshot.OK`, or why not), and
+  `tgg.snapshot.free(s)` lets it go; one nothing refers to is freed too, in time. A mod holds
+  up to 32 at once, and saving a 33rd is an error. `view.luau` only;
+  `mods/scripted/tgg.save-states` is the whole feature.
 - Numbers going to the game are checked: a whole number where C takes an `int`, a finite one
   where it takes a `float` (rounded to 32 bits, as the game holds it), a boolean for a
   boolean. A wrong one is an error at that line.
@@ -204,6 +209,54 @@ menu buttons pressed this frame (`tgg.menu.ACCEPT`, `tgg.menu.UP`, ...), `tgg.in
 a controller's whole state (`held`, `pressed`, `released`, `stick_x`, ... or nil),
 `tgg.menu.sound(tgg.sound.MOVE)` plays a menu sound, and `tgg.menu.keyboard(fn)` asks for
 text and calls `fn` with it, or nil when the player backs out.
+
+## Calling a native mod
+
+A native mod can offer functions to scripts, and `tgg.mod(id)` gets them: a table of that
+mod's functions, or nil when it isn't loaded (or is switched off for a netplay session). The
+practice drills start their Training this way:
+
+```lua
+local practice = assert(tgg.mod("tgg.practice-stage"))
+
+tgg.menu.add("practice/lcancel", {
+    label = "L-cancel",
+    action = function()
+        practice.start("tgg.lcancel-drill", "melee/final-destination", false, false)
+    end,
+})
+```
+
+`view.luau` only, and the functions run as presentation code. Only a mod that doesn't count
+for netplay offers them (an offline mod, or a display one): a script could call a gameplay
+mod's function on one side of a netplay session, so a gameplay mod's table is empty. A script that needs the mod lists
+it in its manifest's `"depends"`; one that only uses it when it's there checks for nil, and
+looks it up in `tgg.on.init`, once every mod has loaded. Any loaded mod gives a table, so
+`tgg.mod(id) ~= nil` also asks whether a mod is there.
+
+The native mod describes what it offers in `assets/script-api.json`, each function as
+`mods/api/curated.json` describes the port's own:
+
+```json
+{
+  "functions": [
+    {
+      "name": "reset",
+      "export": "practice_reset@1",
+      "returns": "bool",
+      "params": [["say", "bool"]],
+      "doc": "Puts the match back to the reset point. True if there was one."
+    }
+  ]
+}
+```
+
+`export` is the function's `TGG_EXPORT` name (`TGG_API` exports `name@major`), and `name`
+when left out. Types are `int`, `bool`, `float` and `string`, with `void` for no result, up to
+4 parameters; a `bool` or `int` is a C `int`, a `string` a `const char*`. The table must match
+the C function: the game calls it as the table says. A string a script passes lasts only for
+the call, so copy one you keep; a string the function returns is copied at once, and NULL is
+nil. A wrong table refuses the mod at load, with the reason.
 
 ## The data folder
 

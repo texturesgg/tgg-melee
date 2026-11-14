@@ -12,6 +12,10 @@ export type Rect = { x: number, y: number, w: number, h: number }
 --- An image from the game's files, from tgg.draw.image_*.
 export type Image = typeof(newproxy())
 
+--- A saved moment of the match, from tgg.snapshot.save: kept until tgg.snapshot.free, or until
+--- nothing refers to it.
+export type Snapshot = typeof(newproxy())
+
 --- A controller at this machine, outside the simulation (tgg.input.pad): its buttons as tgg.button
 --- bits held now, pressed and released since the last shown frame, its sticks -1 to 1 (up positive)
 --- and triggers 0 to 1.
@@ -549,7 +553,7 @@ function fighter.at(port: number, follower: boolean): Fighter? return nil :: any
 
 local stage = {}
 
---- The stage being played, as a content id ("melee/battlefield"), or NULL outside a match. (read;
+--- The stage being played, as a content id ("melee/battlefield"), or nil outside a match. (read;
 --- sim; since 0.9)
 function stage.current(): string? return nil :: any end
 
@@ -677,32 +681,60 @@ function draw.text_fit_end(size: number, width: number, text: string): string re
 --- written to `out` (`cap` bytes). Works anywhere. (read; present; view.luau only; since 0.9)
 function draw.text_fit(size: number, width: number, text: string): string return nil :: any end
 
---- Limits the drawing that follows to a rectangle (a scrolling list, say); NULL draws everywhere
---- again. Set it back to NULL when done: a clip lasts until the frame's drawing ends. (write;
+--- Limits the drawing that follows to a rectangle (a scrolling list, say); nil draws everywhere
+--- again. Set it back to nil when done: a clip lasts until the frame's drawing ends. (write;
 --- present; view.luau only; since 0.9)
 function draw.clip(rect: Rect?): () end
 
 --- The stock icon of a fighter in a costume, as the game's HUD shows it: `character` is its content
---- id ("melee/fox") and `costume` its color, 0 to 5. NULL when the game has none. Works anywhere;
+--- id ("melee/fox") and `costume` its color, 0 to 5. nil when the game has none. Works anywhere;
 --- the first call for an image reads it from the disc. (read; present; view.luau only; since 0.9)
 function draw.image_stock_icon(character: string, costume: number): Image? return nil :: any end
 
 --- A stage's icon from the stage select (the picture on its button, 64 by 56), by its content id
---- ("melee/battlefield"), or NULL for a stage the stage select doesn't show. (read; present;
+--- ("melee/battlefield"), or nil for a stage the stage select doesn't show. (read; present;
 --- view.luau only; since 0.9)
 function draw.image_stage(stage: string): Image? return nil :: any end
 
 --- A stage's name as the stage select shows it under the grid, as an image (white letters, 224 by
---- 56), by its content id, or NULL. (read; present; view.luau only; since 0.9)
+--- 56), by its content id, or nil. (read; present; view.luau only; since 0.9)
 function draw.image_stage_name(stage: string): Image? return nil :: any end
 
 --- The image's size in its own pixels. (read; present; view.luau only; since 0.9)
 function draw.image_size(image: Image): (number, number) return 0, 0 end
 
 --- Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255,
---- 255, 255) leaves them as they are). NULL draws nothing. (write; present; view.luau only; since
+--- 255, 255) leaves them as they are). nil draws nothing. (write; present; view.luau only; since
 --- 0.9)
 function draw.image(image: Image, x: number, y: number, w: number, h: number, tint: Color?): () end
+
+local snapshot = {}
+
+--- Saves the simulation at the next boundary between logic frames (before the next one runs, or on
+--- the next displayed frame while paused), from presentation code: `frame`, `advance`, a screen.
+--- Returns the snapshot, which holds the state from then on, or nil (and why in the log) outside a
+--- match or during a netplay session. Free it with tgg.snapshot.free. (read; present; view.luau
+--- only; since 0.9)
+function snapshot.save(): Snapshot? return nil :: any end
+
+--- Loads `s` at the next boundary between logic frames, as tgg.snapshot.save saves: the next logic
+--- frame runs from it, and the `state_loaded` event comes. 0, or a tgg.snapshot.* reason it won't.
+--- A snapshot loads only into the match it was saved in. Loading one saved the same frame is fine:
+--- the save happens first. (write; present; changes a match; view.luau only; since 0.9)
+function snapshot.load(s: Snapshot): number return nil :: any end
+
+--- Frees `s` (nil does nothing), including one not saved yet. (write; present; view.luau only;
+--- since 0.9)
+function snapshot.free(s: Snapshot): () end
+
+--- The memory every live snapshot takes together, in bytes. (read; present; view.luau only; since
+--- 0.9)
+function snapshot.bytes(): number return nil :: any end
+
+snapshot.OK = 0
+snapshot.ONLINE = 1
+snapshot.OTHER_MATCH = 2
+snapshot.INVALID = 3
 
 local control = {}
 
@@ -777,7 +809,7 @@ local menu = {}
 function menu.back(): () end
 
 --- From an entry's action in a submenu: opens the game's own Name Entry keyboard, for up to four
---- characters (a room code). `done` gets what was typed, in ASCII, or NULL when the player backs
+--- characters (a room code). `done` gets what was typed, in ASCII, or nil when the player backs
 --- out, on the next displayed frame; the submenu is back on the entry. 0, or -1 outside a submenu.
 --- (write; present; view.luau only; since 0.9)
 function menu.keyboard(done: (text: string?) -> ()): boolean return nil :: any end
@@ -1305,13 +1337,6 @@ align.LEFT = 0
 align.CENTER = 1
 align.RIGHT = 2
 
-local snapshot = {}
-
-snapshot.OK = 0
-snapshot.ONLINE = 1
-snapshot.OTHER_MATCH = 2
-snapshot.INVALID = 3
-
 local button = {}
 
 button.LEFT = 1
@@ -1392,6 +1417,12 @@ local function frame(): number return nil :: any end
 --- advance event, before the next frame runs. (read; present; view.luau only; since 0.9)
 local function frame_final(): number return nil :: any end
 
+--- The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts (a
+--- native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions are
+--- called as presentation code, from view.luau. A mod that needs another lists it in its manifest's
+--- "depends"; one that only uses it when it's there checks for nil. (view.luau)
+local function mod(id: string): { [string]: (...any) -> any }? return nil :: any end
+
 --- sim.luau's state: everything that changes between frames. Called once, at the top of sim.luau,
 --- with the starting values; numbers, booleans, strings, handles and tables of those, up to 64 KB.
 --- The port writes it out at every save and rebuilds it after every restore. In view.luau, called
@@ -1419,6 +1450,7 @@ return {
 	save = save,
 	pad = pad,
 	draw = draw,
+	snapshot = snapshot,
 	control = control,
 	input = input,
 	menu = menu,
@@ -1434,7 +1466,6 @@ return {
 	source = source,
 	check = check,
 	align = align,
-	snapshot = snapshot,
 	button = button,
 	key = key,
 	sound = sound,
@@ -1443,6 +1474,7 @@ return {
 	in_match = in_match,
 	frame = frame,
 	frame_final = frame_final,
+	mod = mod,
 	state = state,
 	settings = settings,
 	log = log,

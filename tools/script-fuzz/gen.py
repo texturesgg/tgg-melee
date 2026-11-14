@@ -233,6 +233,11 @@ def write_mod(out, seed, idx, data):
             body = handler_body(g, mine, structs, params, rng, per)
             if side == "sim":
                 body += ["state.n += 1"] + state_shapes(g, rng)
+            elif rng.random() < 0.3:
+                # A snapshot freed with its load pending, used after it's freed, and dropped
+                body.append("pcall(function() local s = tgg.snapshot.save(); if s then "
+                            "tgg.snapshot.load(s); tgg.snapshot.free(s); tgg.snapshot.load(s); "
+                            "tgg.snapshot.free(s) end; local _ = tgg.snapshot.save() end)")
             how = "change" if v["change"] and rng.random() < 0.6 else "on"
             lines.append(f"tgg.{how}.{ev}(function({args})")
             lines += ["\t" + b for b in body]

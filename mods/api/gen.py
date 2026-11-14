@@ -715,6 +715,10 @@ ADAPTED = {
     "tgg_menu_input": ("", "number"),
     "tgg_menu_keyboard": ("done: (text: string?) -> ()", "boolean"),
     "tgg_screen_open": ("screen: Screen", "boolean"),
+    "tgg_snapshot_save": ("", "Snapshot?"),
+    "tgg_snapshot_load": ("s: Snapshot", "number"),
+    "tgg_snapshot_free": ("s: Snapshot", "()"),
+    "tgg_snapshot_bytes": ("", "number"),
 }
 
 # What scripts get that isn't a C call: the records C declares (a screen, a menu entry), made
@@ -738,6 +742,11 @@ SCRIPT_ONLY = [
      "The names of the files in the mod's data folder, sorted."),
     ("data.remove", "view", "name: string", "boolean",
      "Removes a file from the mod's data folder: false when there was none."),
+    ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
+     "The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts "
+     "(a native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions "
+     "are called as presentation code, from view.luau. A mod that needs another lists it in its "
+     "manifest's \"depends\"; one that only uses it when it's there checks for nil."),
 ]
 
 
@@ -944,6 +953,7 @@ def luau_words(text, table, boolean=False):
             names[e["name"]] = ("tgg." if kind == "function" else "") + name
     text = re.sub(r"\btgg_[a-z0-9_]+\b", lambda m: names.get(m.group(0), m.group(0)), text)
     text = text.replace("TGG_STATE", "state").replace(" (`tgg/action.h`)", "")
+    text = re.sub(r"\bNULL\b", "nil", text)
     if boolean:
         text = re.sub(r"\bNonzero\b", "True", text)
         text = re.sub(r"\bnonzero\b", "true", text)
@@ -977,6 +987,9 @@ def luau_text(table, mods):
     out.append("export type Rect = { x: number, y: number, w: number, h: number }\n\n")
     out.append(luau_doc("An image from the game's files, from tgg.draw.image_*."))
     out.append("export type Image = typeof(newproxy())\n\n")
+    out.append(luau_doc("A saved moment of the match, from tgg.snapshot.save: kept until tgg.snapshot.free, "
+                        "or until nothing refers to it."))
+    out.append("export type Snapshot = typeof(newproxy())\n\n")
     out.append(luau_doc(
         "A controller at this machine, outside the simulation (tgg.input.pad): its buttons as "
         "tgg.button bits held now, pressed and released since the last shown frame, its sticks -1 to 1 "
@@ -1081,7 +1094,11 @@ def luau_text(table, mods):
             flat.append((name, e))
     for kind in table["handles"]:
         spaces.setdefault(kind, [])
+    flat_only = []
     for name, side, params, ret, doc in SCRIPT_ONLY:
+        if "." not in name:
+            flat_only.append((name, side, params, ret, doc))
+            continue
         ns, leaf = name.split(".")
         spaces.setdefault(ns, []).append((leaf, {"name": name, "doc": doc, "script": side,
                                                  "only": (params, ret)}))
@@ -1120,6 +1137,10 @@ def luau_text(table, mods):
         params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
         out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}"))
         out.append(f"local function {name}({params}): {luau_returns(e['returns'])} return nil :: any end\n\n")
+    for name, side, params, ret, doc in flat_only:
+        out.append(luau_doc(f"{doc} ({side}.luau)"))
+        body = "" if ret == "()" else " return nil :: any"
+        out.append(f"local function {name}({params}): {ret}{body} end\n\n")
     out.append(luau_doc(
         "sim.luau's state: everything that changes between frames. Called once, at the top of "
         "sim.luau, with the starting values; numbers, booleans, strings, handles and tables of those, "
@@ -1137,8 +1158,49 @@ def luau_text(table, mods):
     out.append(luau_doc("The number rounded to a 32-bit float, as the game holds it."))
     out.append("local function f32(x: number): number return x end\n\n")
     names = ["on", "change"] + list(spaces) + [c for c in consts if c not in spaces] + [n for n, _ in flat]
+    names += [n for n, *_ in flat_only]
     names += ["state", "settings", "log", "f32"]
     out.append("return {\n" + "".join(f"\t{n} = {n},\n" for n in names) + "}\n")
+    return "".join(out)
+
+
+# The functions a native mod offers scripts (its assets/script-api.json) take plain types, so the
+# port can call each through one of a fixed set of typed calls: every C shape of up to
+# NATIVE_PARAMS parameters. int and bool are C ints, a string a const char*. The shape's
+# number: its result's class, then each parameter's, two bits each (0 is none / void).
+NATIVE_PARAMS = 4
+NATIVE_CLASS = [None, ("int", "i"), ("float", "f"), ("const char*", "s")]
+
+
+def native_shapes():
+    shapes = [()]
+    for n in range(1, NATIVE_PARAMS + 1):
+        shapes += [s + (c,) for s in shapes if len(s) == n - 1 for c in (1, 2, 3)]
+    return shapes
+
+
+def native_calls_text():
+    out = [
+        "/* Made by mods/api/gen.py: don't edit. */\n",
+        "/* Calls a function a native mod offers scripts as the C function its table describes\n",
+        " * (mods/src/loader.c, assets/script-api.json). `shape` is the result's class, then each\n",
+        " * parameter's, two bits each: 0 none, 1 int, 2 float, 3 string. 0 when it isn't one. */\n",
+        f"_Static_assert(TGG_SCRIPT_API_PARAMS == {NATIVE_PARAMS}, \"gen.py makes calls of up to {NATIVE_PARAMS} parameters\");\n\n",
+        "static int tgg_native_call(const void* fn, unsigned shape, const tgg_native_value* a, "
+        "tgg_native_value* out)\n{\n    switch (shape) {\n",
+    ]
+    for result in range(4):
+        for params in native_shapes():
+            number = result
+            for k, c in enumerate(params):
+                number |= c << (2 * (k + 1))
+            ret = NATIVE_CLASS[result][0] if result else "void"
+            types = ", ".join(NATIVE_CLASS[c][0] for c in params) or "void"
+            args = ", ".join(f"a[{k}].{NATIVE_CLASS[c][1]}" for k, c in enumerate(params))
+            call = f"(({ret} (*)({types})) fn)({args})"
+            body = f"out->{NATIVE_CLASS[result][1]} = {call}" if result else call
+            out.append(f"    case {number}: {body}; return 1;\n")
+    out.append("    default: return 0;\n    }\n}\n")
     return "".join(out)
 
 
@@ -1166,6 +1228,7 @@ def main():
     write(os.path.join(mods, "src", "script_list.inc"), script_list_text(table, mods))
     write(os.path.join(mods, "src", "script_events.inc"), script_events_text(table))
     write(os.path.join(mods, "src", "script_bind.inc"), script_bind_text(table))
+    write(os.path.join(mods, "src", "script_native.inc"), native_calls_text())
     write(os.path.join(mods, "api", "tgg.luau"), luau_text(table, mods))
     write(os.path.join(mods, "..", "docs", "curated.md"), doc_text(table, mods))
 

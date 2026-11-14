@@ -70,6 +70,9 @@ typedef struct mod {
     int n_costumes;
     tgg_mods_stage* stages;
     int n_stages;
+    /* What it offers scripts: assets/script-api.json */
+    tgg_mods_script_fn* script_fns;
+    int n_script_fns;
 } mod;
 
 static mod* g_mods;
@@ -938,6 +941,7 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
 #define DOC_NETPLAY "manifest#what-counts-for-netplay"
 #define DOC_API "writing-mods#mods-that-build-on-each-other"
 #define DOC_SCRIPTS "scripts"
+#define DOC_SCRIPT_API "scripts#calling-a-native-mod"
 #define DOC_SCREENS "screens"
 #define DOC_MENUS "menus"
 #define DOC_SETTINGS "settings"
@@ -1737,6 +1741,218 @@ static const void* live_export(const mod* m, const char* name)
     return NULL;
 }
 
+/* ---- What a native mod offers scripts ----------------------------------------
+ * assets/script-api.json, each function as the curated table (mods/api/curated.json)
+ * describes one:
+ *
+ *     {"functions": [{"name": "drill", "export": "practice_drill@1",
+ *                     "returns": "string", "params": [], "doc": "..."}]}
+ *
+ * "export" is the TGG_EXPORT name (TGG_API's "name@major"), "name" when left
+ * out. Plain types only (int, bool, float, string; void for no result), up to
+ * TGG_SCRIPT_API_PARAMS parameters. The port calls each with its own typed
+ * call (script_native.inc), so the table must match the C function. */
+
+#define SCRIPT_API_MAX 64
+
+typedef struct {
+    tgg_mods_script_fn* fn;
+    char export_[96];
+    char returns[16];
+    int n_params;
+    const char* why;
+} script_fn_read;
+
+static char script_type(const char* t, bool result)
+{
+    return strcmp(t, "int") == 0      ? 'i'
+           : strcmp(t, "bool") == 0   ? 'b'
+           : strcmp(t, "float") == 0  ? 'f'
+           : strcmp(t, "string") == 0 ? 's'
+           : result && strcmp(t, "void") == 0 ? 'v'
+                                              : 0;
+}
+
+/* ["name", "type"] */
+static int script_param(json* j, void* user)
+{
+    script_fn_read* r = user;
+    char name[32], type[16];
+    if (r->n_params == TGG_SCRIPT_API_PARAMS) {
+        r->why = "takes more than 4 parameters";
+        return -1;
+    }
+    json_ws(j);
+    if (j->p >= j->end || *j->p++ != '[') {
+        return -1;
+    }
+    json_ws(j);
+    if (json_string(j, name, sizeof name) != 0) {
+        return -1;
+    }
+    json_ws(j);
+    if (j->p >= j->end || *j->p++ != ',') {
+        return -1;
+    }
+    json_ws(j);
+    if (json_string(j, type, sizeof type) != 0) {
+        return -1;
+    }
+    json_ws(j);
+    if (j->p >= j->end || *j->p++ != ']') {
+        return -1;
+    }
+    const char t = script_type(type, false);
+    if (t == 0) {
+        r->why = "has a parameter that isn't an int, bool, float or string";
+        return -1;
+    }
+    r->fn->params[r->n_params] = t;
+    snprintf(r->fn->param_names[r->n_params], sizeof r->fn->param_names[0], "%s", name);
+    r->n_params++;
+    return 0;
+}
+
+static int script_fn_field(json* j, const char* key, void* user)
+{
+    script_fn_read* r = user;
+    if (strcmp(key, "name") == 0) {
+        return json_string(j, r->fn->name, sizeof r->fn->name);
+    }
+    if (strcmp(key, "export") == 0) {
+        return json_string(j, r->export_, sizeof r->export_);
+    }
+    if (strcmp(key, "returns") == 0) {
+        return json_string(j, r->returns, sizeof r->returns);
+    }
+    if (strcmp(key, "params") == 0) {
+        return json_array(j, script_param, r);
+    }
+    return 1;
+}
+
+typedef struct {
+    mod* m;
+    const char* why;
+    char name[48]; /* the function the error is in */
+} script_api_read;
+
+static int script_fn(json* j, void* user)
+{
+    script_api_read* a = user;
+    mod* m = a->m;
+    if (m->n_script_fns == SCRIPT_API_MAX) {
+        a->why = "offers more than 64 functions";
+        return -1;
+    }
+    m->script_fns = xrealloc(m->script_fns, (size_t) (m->n_script_fns + 1) * sizeof *m->script_fns);
+    tgg_mods_script_fn* fn = &m->script_fns[m->n_script_fns];
+    memset(fn, 0, sizeof *fn);
+    script_fn_read r = {.fn = fn};
+    snprintf(r.returns, sizeof r.returns, "void");
+    if (json_object(j, script_fn_field, &r) != 0) {
+        a->why = r.why;
+        snprintf(a->name, sizeof a->name, "%s", fn->name);
+        return -1;
+    }
+    snprintf(a->name, sizeof a->name, "%s", fn->name);
+    bool ok = fn->name[0] >= 'a' && fn->name[0] <= 'z';
+    for (const char* c = fn->name; *c != '\0'; c++) {
+        ok = ok && ((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_');
+    }
+    if (!ok) {
+        a->why = "has a function name that isn't a-z, 0-9 and '_', starting with a letter";
+        return -1;
+    }
+    for (int i = 0; i < m->n_script_fns; i++) {
+        if (strcmp(m->script_fns[i].name, fn->name) == 0) {
+            a->why = "names a function twice";
+            return -1;
+        }
+    }
+    fn->returns = script_type(r.returns, true);
+    if (fn->returns == 0) {
+        a->why = "has a result that isn't an int, bool, float, string or void";
+        return -1;
+    }
+    fn->fn = live_export(m, r.export_[0] != '\0' ? r.export_ : fn->name);
+    if (fn->fn == NULL) {
+        a->why = "names a function the library doesn't export";
+        return -1;
+    }
+    m->n_script_fns++;
+    return 0;
+}
+
+static int script_api_field(json* j, const char* key, void* user)
+{
+    return strcmp(key, "functions") == 0 ? json_array(j, script_fn, user) : 1;
+}
+
+/* Reads assets/script-api.json, if the mod has one; false (refused) when it's wrong */
+static bool read_script_api(mod* m)
+{
+    char* file = xasprintf("%s/assets/script-api.json", m->path);
+    size_t size;
+    uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
+    free(file);
+    if (text == NULL) {
+        return true;
+    }
+    script_api_read a = {.m = m};
+    json j = {(const char*) text, (const char*) text + size};
+    const int rc = json_object(&j, script_api_field, &a);
+    free(text);
+    if (rc != 0) {
+        free(m->script_fns);
+        m->script_fns = NULL;
+        m->n_script_fns = 0;
+        if (a.name[0] != '\0') {
+            refuse_at(m, DOC_SCRIPT_API, "its assets/script-api.json %s (%s)",
+                      a.why != NULL ? a.why : "is not valid JSON", a.name);
+        } else {
+            refuse_at(m, DOC_SCRIPT_API, "its assets/script-api.json %s",
+                      a.why != NULL ? a.why : "is not valid JSON");
+        }
+        return false;
+    }
+    return true;
+}
+
+int tgg_mods_script_api(const char* id, const tgg_mods_script_fn** fns)
+{
+    for (int i = 0; id != NULL && i < g_n_order; i++) {
+        const int k = g_order[i];
+        const mod* m = &g_mods[k];
+        if (m->loaded && strcmp(m->id, id) == 0) {
+            if (tgg_mods_is_off(k)) {
+                return -1;
+            }
+            /* A counted mod can change the match, and a display script that called it would
+             * too, on one side of a netplay session: only free mods offer scripts functions */
+            *fns = m->script_fns;
+            return m->counted ? 0 : m->n_script_fns;
+        }
+    }
+    return -1;
+}
+
+#include "script_native.inc"
+
+static unsigned native_class(char t)
+{
+    return t == 'i' || t == 'b' ? 1u : t == 'f' ? 2u : t == 's' ? 3u : 0u;
+}
+
+int tgg_mods_script_call(const tgg_mods_script_fn* f, const tgg_native_value* args, tgg_native_value* out)
+{
+    unsigned shape = native_class(f->returns);
+    for (int k = 0; k < TGG_SCRIPT_API_PARAMS && f->params[k] != '\0'; k++) {
+        shape |= native_class(f->params[k]) << (2 * (k + 1));
+    }
+    return tgg_native_call(f->fn, shape, args, out);
+}
+
 static bool load_one(mod* m)
 {
     if (m->refused != NULL) {
@@ -1791,6 +2007,9 @@ static bool load_one(mod* m)
         } else if (d->kind == TGG_KIND_SYMBOL) {
             *(const void**) d->fn = tgg_game_symbol(d->symbol, &why);
         }
+    }
+    if (!read_script_api(m)) {
+        return false;
     }
     m->loaded = true;
     return true;

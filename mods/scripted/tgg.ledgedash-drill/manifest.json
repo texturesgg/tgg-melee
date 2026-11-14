@@ -1,0 +1,16 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.ledgedash-drill",
+  "name": "Ledge dash drill",
+  "version": "0.2.0",
+  "description": "Practice > Ledge dash: hang on the ledge once, and every try puts you back there.",
+  "icon": "icon.png",
+  "class": "offline",
+  "depends": {
+    "tgg.practice-stage": "^0.1.4"
+  },
+  "tags": [
+    "training"
+  ],
+  "script": true
+}

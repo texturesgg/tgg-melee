@@ -1,0 +1,16 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.lcancel-drill",
+  "name": "L-cancel drill",
+  "version": "0.2.0",
+  "description": "Practice > L-cancel: just you on the stage, with your L-cancel timing after every aerial.",
+  "icon": "icon.png",
+  "class": "offline",
+  "depends": {
+    "tgg.practice-stage": "^0.1.4"
+  },
+  "tags": [
+    "training"
+  ],
+  "script": true
+}

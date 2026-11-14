@@ -100,6 +100,31 @@ int tgg_mods_state(const tgg_state_region** regions);
  * and the data it says it uses */
 size_t tgg_mods_state_used(const tgg_state_region* region);
 
+/* A function a native mod offers scripts, from its assets/script-api.json
+ * (docs/scripts.md, "Calling a native mod"). Types are 'i' int, 'b' bool,
+ * 'f' float, 's' string, and 'v' for a result of none. */
+#define TGG_SCRIPT_API_PARAMS 4
+typedef struct tgg_mods_script_fn {
+    char name[48]; /* what scripts call it */
+    char returns;
+    char params[TGG_SCRIPT_API_PARAMS + 1]; /* NUL-ended */
+    char param_names[TGG_SCRIPT_API_PARAMS][32];
+    const void* fn;
+} tgg_mods_script_fn;
+/* The functions mod `id` offers scripts (none for most, and none for a
+ * counted mod), or -1 when it isn't loaded or is switched off for a netplay
+ * session */
+int tgg_mods_script_api(const char* id, const tgg_mods_script_fn** fns);
+/* Calls `f` with its arguments, as many as f->params names, as the C function
+ * its table describes; the result in *out. 0 when the shape isn't one the
+ * port has (it always is, for a table the loader read). */
+typedef union tgg_native_value {
+    int i;
+    float f;
+    const char* s;
+} tgg_native_value;
+int tgg_mods_script_call(const tgg_mods_script_fn* f, const tgg_native_value* args, tgg_native_value* out);
+
 /* Calls fn for each record of `kind` of the accepted mods, in load order:
  * the mod, the record's symbol, and what its fn points at (relocated).
  * Valid after tgg_mods_load. */

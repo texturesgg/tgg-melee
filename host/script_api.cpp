@@ -25,6 +25,7 @@
 extern "C" {
 #include "script.h"
 #include "script_bind.inc"
+#include "tgg_mods.h"
 /* The API's headers are C: C++ spells their _Static_assert static_assert */
 #define _Static_assert static_assert
 #include "tgg/draw.h"
@@ -32,6 +33,7 @@ extern "C" {
 #include "tgg/input.h"
 #include "tgg/menu.h"
 #include "tgg/screen.h"
+#include "tgg/snapshot.h"
 #undef _Static_assert
 
 void host_script_api_init(void);
@@ -585,6 +587,163 @@ int data_remove(lua_State* L)
     return 1;
 }
 
+/* A snapshot is a userdata of its own, so a script can't make one up: freed by tgg.snapshot.free,
+ * or when it's collected. The collector doesn't see a snapshot's memory, which is outside the
+ * script's heap, so a mod holds at most SNAPSHOTS_MAX at once: at the cap, a save collects the
+ * ones dropped first. */
+constexpr uint64_t SNAPSHOT_MAGIC = 0x7467677361766531ull; /* "tggsave1" */
+constexpr int SNAPSHOTS_MAX = 32;
+
+struct snapshot_box {
+    uint64_t magic;
+    tgg_snapshot* s;
+    int* live; /* the mod's count */
+};
+
+/* Live snapshots per script state (its main thread), for the cap */
+std::vector<std::pair<lua_State*, std::unique_ptr<int>>> g_live;
+
+int* live_count(lua_State* L)
+{
+    lua_State* main = lua_mainthread(L);
+    for (auto& [state, n] : g_live) {
+        if (state == main) {
+            return n.get();
+        }
+    }
+    g_live.emplace_back(main, std::make_unique<int>(0));
+    return g_live.back().second.get();
+}
+
+void snapshot_release(snapshot_box* box)
+{
+    if (box->s != nullptr) {
+        tgg_snapshot_free(box->s);
+        box->s = nullptr;
+        --*box->live;
+    }
+}
+
+void snapshot_dtor(lua_State*, void* p)
+{
+    auto* box = (snapshot_box*) p;
+    if (box->magic == SNAPSHOT_MAGIC) {
+        snapshot_release(box);
+    }
+}
+
+snapshot_box* check_snapshot(lua_State* L, int idx)
+{
+    auto* box = lua_type(L, idx) == LUA_TUSERDATA ? (snapshot_box*) lua_touserdata(L, idx) : nullptr;
+    if (box == nullptr || lua_objlen(L, idx) < sizeof(snapshot_box) || box->magic != SNAPSHOT_MAGIC) {
+        luaL_error(L, "argument #%d is a snapshot", idx);
+    }
+    return box;
+}
+
+int snapshot_save(lua_State* L)
+{
+    int* live = live_count(L);
+    if (*live >= SNAPSHOTS_MAX) {
+        lua_gc(L, LUA_GCCOLLECT, 0);
+    }
+    if (*live >= SNAPSHOTS_MAX) {
+        luaL_error(L, "a mod holds up to %d snapshots: free one with tgg.snapshot.free", SNAPSHOTS_MAX);
+    }
+    auto* box = (snapshot_box*) lua_newuserdatadtor(L, sizeof(snapshot_box), snapshot_dtor);
+    box->magic = SNAPSHOT_MAGIC;
+    box->s = nullptr;
+    box->live = live;
+    tgg_snapshot* s = tgg_snapshot_save();
+    if (s == nullptr) {
+        lua_pop(L, 1);
+        lua_pushnil(L);
+        return 1;
+    }
+    box->s = s;
+    ++*live;
+    return 1;
+}
+
+int snapshot_load(lua_State* L)
+{
+    const snapshot_box* box = check_snapshot(L, 1);
+    lua_pushinteger(L, box->s != nullptr ? tgg_snapshot_load(box->s) : TGG_SNAPSHOT_INVALID);
+    return 1;
+}
+
+int snapshot_free(lua_State* L)
+{
+    snapshot_release(check_snapshot(L, 1));
+    return 0;
+}
+
+int snapshot_bytes(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_snapshot_bytes());
+    return 1;
+}
+
+/* tgg.mod(id): a table of the functions mod `id` offers scripts (loader.c), each a closure over
+ * the mod's id and the function's index. Each call looks the mod up again: while it's switched
+ * off for a netplay session, its functions do nothing and give nil. */
+int native_call(lua_State* L)
+{
+    const char* id = lua_tostring(L, lua_upvalueindex(1));
+    const int index = (int) lua_tointeger(L, lua_upvalueindex(2));
+    const tgg_mods_script_fn* fns;
+    if (tgg_mods_script_api(id, &fns) <= index) {
+        return 0;
+    }
+    const tgg_mods_script_fn* f = &fns[index];
+    tgg_native_value a[TGG_SCRIPT_API_PARAMS] = {};
+    for (int k = 0; f->params[k] != '\0'; k++) {
+        const char* name = f->param_names[k];
+        switch (f->params[k]) {
+        case 'i': a[k].i = tgg_script_check_int(L, k + 1, name); break;
+        case 'b': a[k].i = tgg_script_check_bool(L, k + 1, name); break;
+        case 'f': a[k].f = tgg_script_check_float(L, k + 1, name); break;
+        default: a[k].s = tgg_script_check_string(L, k + 1, name); break;
+        }
+    }
+    tgg_native_value out = {};
+    if (!tgg_mods_script_call(f, a, &out)) {
+        luaL_error(L, "%s.%s: no call of that shape", id, f->name);
+    }
+    switch (f->returns) {
+    case 'i': lua_pushinteger(L, out.i); return 1;
+    case 'b': lua_pushboolean(L, out.i != 0); return 1;
+    case 'f': lua_pushnumber(L, (double) out.f); return 1;
+    case 's':
+        if (out.s != nullptr) {
+            lua_pushstring(L, out.s);
+        } else {
+            lua_pushnil(L);
+        }
+        return 1;
+    default: return 0;
+    }
+}
+
+int mod(lua_State* L)
+{
+    const char* id = luaL_checkstring(L, 1);
+    const tgg_mods_script_fn* fns;
+    const int n = tgg_mods_script_api(id, &fns);
+    if (n < 0) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, n);
+    for (int i = 0; i < n; i++) {
+        lua_pushstring(L, id);
+        lua_pushinteger(L, i);
+        lua_pushcclosure(L, native_call, fns[i].name, 2);
+        lua_setfield(L, -2, fns[i].name);
+    }
+    return 1;
+}
+
 #ifdef TGG_TEST_DIFFER
 /* The call TGG_TEST_DIFFER names, answering one more than it should */
 tgg_script_fn g_differ;
@@ -641,4 +800,9 @@ void host_script_api_init(void)
     tgg_script_bind("data.write", data_write);
     tgg_script_bind("data.list", data_list);
     tgg_script_bind("data.remove", data_remove);
+    tgg_script_bind("mod", mod);
+    tgg_script_bind("snapshot.save", snapshot_save);
+    tgg_script_bind("snapshot.load", snapshot_load);
+    tgg_script_bind("snapshot.free", snapshot_free);
+    tgg_script_bind("snapshot.bytes", snapshot_bytes);
 }

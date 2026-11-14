@@ -61,6 +61,7 @@ that explains it (this one, or the page for what went wrong). What the messages 
 | `depends on X ^1.0, and 2.1.0 is installed` | Install a version in range, or change the range. |
 | `depends on X, which was refused` | Fix X first. |
 | `imports X without depending on Y` | Add Y to `depends`. |
+| `its assets/script-api.json ... (F)` | The table of what the mod offers scripts is wrong at function F: a type that isn't plain, more than 4 parameters, or an `export` the library doesn't have ([scripts](scripts.md#calling-a-native-mod)). |
 | `subscribes to X, which isn't an event of this game` | Built against another SDK. Rebuild. |
 | `the folder must be named by the mod's id, "X"` | Rename the folder, or fix the `id`. |
 | `an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'` | Fix the `id` in `manifest.json`. |

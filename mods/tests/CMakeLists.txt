@@ -30,6 +30,8 @@
 #   x-identity:  compares a game function with a pointer the game stored: == is false,
 #                TGG_GAME_FN is true; passes a callback to the game
 #   y-stable:    built for the stable tier, with no game layout -> loads on any
+#   o-offers:    offline; offers scripts functions of mixed shapes (assets/script-api.json)
+#   q-badapi:    its script-api.json names a function it doesn't export -> refused whole
 #   0-core:      replaces answer, keeps state, has an init, loads first (its id
 #                sorts first)
 add_library(test-game STATIC game.c game2.c)
@@ -50,6 +52,7 @@ endif()
 set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/mods")
 set(depends_aa-user "\"test.e-core\": \"^1.0\"")
 set(depends_f-orphan "\"test.e-core\": \"^1.0\"")
+set(class_o-offers ", \"class\": \"offline\"")
 set(depends_i-dependent "\"test.b-conflict\": \"*\"")
 set(depends_k-events "\"test.p-art\": \"*\"")
 # c-layout stands for another layout: its id, before the SDK's force-included
@@ -58,17 +61,33 @@ set_source_files_properties(mod_c-layout.c PROPERTIES COMPILE_DEFINITIONS
     "TGG_GAME_LAYOUT_H;TGG_GAME_LAYOUT=\"0000000000000000\"")
 foreach(name 0-core a-stack aa-user b-conflict c-layout d-stack e-core f-orphan g-static h-ambiguous
         i-dependent k-events l-noevent m-answer s-sret t-sretrep u-inlined v-gone w-imports
-        x-identity y-stable)
+        x-identity y-stable o-offers q-badapi)
     set(manifest "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.
     file(WRITE "${manifest}"
         "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.2.0\", "
-        "\"depends\": {${depends_${name}}}, "
+        "\"depends\": {${depends_${name}}}${class_${name}}, "
         "\"hooks\": {\"before\": [\"id\"]}}\n")
     tgg_add_mod(${name} SOURCES mod_${name}.c MANIFEST "${manifest}")
     add_dependencies(tgg-mods-test tgg-mod-${name})
 endforeach()
+
+# What o-offers and q-badapi offer scripts
+file(WRITE "${TGG_MODS_DIR}/test.o-offers/assets/script-api.json" [=[
+{"functions": [
+  {"name": "mixed", "export": "mixed@1", "returns": "int",
+   "params": [["a", "int"], ["b", "float"], ["c", "bool"], ["s", "string"]]},
+  {"name": "scale", "returns": "float", "params": [["x", "float"], ["by", "int"]]},
+  {"name": "pick", "returns": "string", "params": [["i", "int"]]},
+  {"name": "note", "params": [["s", "string"]], "doc": "Traces s."}
+]}
+]=])
+# e-core is counted (it has code and no class): what it offers, scripts don't get
+file(WRITE "${TGG_MODS_DIR}/test.e-core/assets/script-api.json"
+    "{\"functions\": [{\"name\": \"triple\", \"export\": \"triple@1\", \"params\": []}]}\n")
+file(WRITE "${TGG_MODS_DIR}/test.q-badapi/assets/script-api.json"
+    "{\"functions\": [{\"name\": \"gone\", \"returns\": \"int\", \"params\": []}]}\n")
 
 # A mod of files alone: no library, no layout.
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/manifest.json"
