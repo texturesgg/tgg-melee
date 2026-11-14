@@ -942,9 +942,19 @@ static void report_scene(Text* out)
     }
 }
 
+static int ended_early = INT32_MIN; /* the frame the match ended on before the replay did */
+
 static void finish(void)
 {
     const int frames = rs.frame - FIRST_FRAME;
+    if (ended_early != INT32_MIN) {
+        fprintf(stderr, "replay: the match ended at frame %d, before the replay's last frame\n",
+                ended_early);
+        rp.frames_differing++;
+        if (rp.first_diff == INT32_MIN) {
+            rp.first_diff = ended_early;
+        }
+    }
     fprintf(stderr, "replay: %d frames run, %d differ", frames, rp.frames_differing);
     if (rp.first_diff != INT32_MIN) {
         fprintf(stderr, ", the first at frame %d", rp.first_diff);
@@ -1145,6 +1155,14 @@ void host_replay_frame_end(void)
         return;
     }
     const Frame* f = current();
+    if (f != NULL && !tgg_in_match()) {
+        /* The match ended first (the game went its own way): the scene after
+         * it has no match to compare */
+        if (ended_early == INT32_MIN) {
+            ended_early = rs.frame;
+        }
+        f = NULL;
+    }
     if (f == NULL) {
         /* Past the replay's last frame: done once every frame counts */
         end_frame = rs.frame;
