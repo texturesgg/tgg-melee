@@ -1,10 +1,15 @@
 # Making mods for tgg-melee
 
-tgg-melee has a mod loader built in. Mods are C code written against its API, or
-against the game's own source ([tiers](tiers.md)), plus game files if they need them, and they load when the game starts. Start with
-[getting started](getting-started.md): it installs the game with `tgg` and gets a mod of your own running in it.
+tgg-melee has a mod loader built in. Mods are Luau scripts the game runs in a sandbox, or C
+code written against its API or the game's own source ([tiers](tiers.md)), plus game files if
+they need them, and they load when the game starts. Start with
+[getting started](getting-started.md): it installs the game with `tgg`. Then
+[getting started with scripts](scripts-getting-started.md) gets a script mod of your own
+running, or the rest of getting started a C one.
 
-- [Getting started](getting-started.md): install the game and the SDK, make a mod, run it, change it
+- [Getting started](getting-started.md): install the game and the SDK, make a C mod, run it, change it
+- [Getting started with scripts](scripts-getting-started.md): a script mod from nothing, hot reload, drawing, the package
+- [Script mods](scripts.md): Luau mods, `state`, their class, settings, drawing, screens, the data folder, faults and budgets
 - [Writing mods](writing-mods.md): events, hooks and state, and when to use which
 - [Tiers](tiers.md): stable mods that keep loading as the game updates, and game-tier mods that see the game itself
 - [Events](events.md): every event, when it runs, and what you can change
@@ -23,7 +28,6 @@ against the game's own source ([tiers](tiers.md)), plus game files if they need 
 - [The player's account](account.md): a ticket for a textures.gg service, without the player's sign-in
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
-- [Script mods](scripts.md): Luau mods, `state`, their class, faults and budgets
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
 - [Package format](package-format.md): the bytes behind it all, for tools
 - [Building the port](building-the-port.md): for people working on the port itself, not for making mods
@@ -34,8 +38,9 @@ Online, these pages are at `https://textures.gg/docs/mods/<version>/<page>`, whe
 messages and the build's messages link there, and a dev build says `latest`. The SDK's
 headers (`tgg/docs.h` has `TGG_DOCS_URL`) carry the version of the release they came from.
 
-The [examples](../mods/examples) are small mods to read and copy, and `template` is the
-one to start from. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
+The [examples](../mods/examples) are small mods to read and copy: `script-rule`,
+`script-hud` and `script-screen` are what `tgg mod new` starts a script from, and `template` a
+C mod. The API itself is in [`mods/include/tgg`](../mods/include/tgg):
 `mod.h`, `events.h`, `control.h`, `rollback.h`, `screen.h`, `draw.h`, `input.h`,
 `settings.h`, `files.h`, `net.h`, `restart.h`, `fighter.h`, `match.h` and `content.h`, and the game
 tier's `tgg/game/` (`hooks.h`, `bridge.h`, `events.h`, `fighters.h`, `stages.h`).

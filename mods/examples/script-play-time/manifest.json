@@ -1,0 +1,17 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.script-play-time",
+  "name": "Play time",
+  "version": "0.1.0",
+  "description": "Adds up the time you spend in matches and keeps it between sessions. An example of the data folder.",
+  "license": "GPL-3.0-or-later",
+  "script": true,
+  "settings": [
+    {
+      "key": "show",
+      "label": "Show it in matches",
+      "default": true,
+      "local": true
+    }
+  ]
+}

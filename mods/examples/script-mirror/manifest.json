@@ -1,0 +1,17 @@
+{
+  "api": "tgg-melee/0",
+  "id": "tgg.script-mirror",
+  "name": "Mirror",
+  "version": "0.1.0",
+  "description": "Left is right and right is left. An example of a rule with a setting.",
+  "license": "GPL-3.0-or-later",
+  "script": true,
+  "settings": [
+    {
+      "key": "who",
+      "label": "Mirrored",
+      "choices": ["Everyone", "Player 1"],
+      "default": "Everyone"
+    }
+  ]
+}
