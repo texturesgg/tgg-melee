@@ -42,6 +42,10 @@ target_include_directories(test-game BEFORE PUBLIC ${PROJECT_SOURCE_DIR}/host/co
 add_executable(tgg-mods-test host.c)
 target_link_libraries(tgg-mods-test PRIVATE test-game)
 tgg_mod_game(test-game tgg-mods-test NAME test)
+if(WIN32)
+    # The script runtime is C++: link the GNU runtime in so Wine runs it alone
+    target_link_options(tgg-mods-test PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
 
 set(TGG_MODS_DIR "${CMAKE_CURRENT_BINARY_DIR}/mods")
 set(depends_aa-user "\"test.e-core\": \"^1.0\"")
