@@ -19,6 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "script.h"
+
 #define TGG_MANIFEST_MAX (64 * 1024)
 #define TGG_LIB_MAX (64 * 1024 * 1024)
 #define TGG_ID_MAX 64
@@ -38,6 +40,7 @@ typedef struct mod {
     bool offline; /* manifest class "offline": off during netplay, never counted */
     char* path;
     char* lib; /* the library's path, or NULL for a mod of files alone */
+    bool script; /* manifest "script": its code is Luau in scripts/ (script.cpp) */
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
     bool counted;
     bool stable; /* built against the stable tier alone: no game layout */
@@ -296,6 +299,7 @@ typedef struct {
     char source[48]; /* the registry's reviewed commit, or "" */
     char class_[16]; /* the class the registry's review gave it, or "" */
     bool has_netplay; /* the removed field: refused */
+    bool script;
     dep* deps;
     int n_deps;
     tgg_mods_fighter* fighters;
@@ -624,6 +628,8 @@ static int manifest_field(json* j, const char* key, void* user)
         field = m->class_, cap = sizeof m->class_;
     } else if (strcmp(key, "netplay") == 0) {
         m->has_netplay = true;
+    } else if (strcmp(key, "script") == 0) {
+        return json_bool(j, &m->script);
     }
     if (field == NULL || j->p >= j->end || *j->p != '"') {
         return 1;
@@ -785,6 +791,7 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
 #define DOC_DEPENDS "manifest#dependencies"
 #define DOC_NETPLAY "manifest#what-counts-for-netplay"
 #define DOC_API "writing-mods#mods-that-build-on-each-other"
+#define DOC_SCRIPTS "scripts"
 #define DOC_SCREENS "screens"
 #define DOC_MENUS "menus"
 #define DOC_SETTINGS "settings"
@@ -1043,6 +1050,57 @@ static int by_name(const void* a, const void* b)
 }
 
 /* Reads one folder; returns false when it isn't a mod at all. */
+static void hash_script_file(const char* name, const void* data, size_t len, void* user)
+{
+    tgg_sha256_update(user, name, strlen(name) + 1);
+    tgg_sha256_update(user, data, len);
+}
+
+/* A script mod (script.cpp): its files are listed, not yet run. Its class
+ * follows from the list: a gameplay script counts, others are free. */
+static void open_script(mod* m, const manifest* mf)
+{
+    m->script = true;
+    m->stable = true;
+    const int index = (int) (m - g_mods);
+    if (mf->entry[0] != '\0') {
+        refuse_at(m, DOC_MANIFEST, "a script mod has no \"entry\": its code is scripts/sim.luau and "
+                  "scripts/view.luau");
+        return;
+    }
+    char* lib = xasprintf("%s/%s", m->path, tgg_plat_library_name());
+    FILE* probe = fopen(lib, "rb");
+    free(lib);
+    if (probe != NULL) {
+        fclose(probe);
+        refuse_at(m, DOC_MANIFEST, "a script mod ships no library (%s)", tgg_plat_library_name());
+        return;
+    }
+    tgg_script_opened so;
+    tgg_script_open(index, m->id, m->path, &so);
+    if (so.refused[0] != '\0') {
+        refuse_at(m, DOC_SCRIPTS, "%s", so.refused);
+        return;
+    }
+    tgg_sha256 s;
+    tgg_sha256_init(&s);
+    tgg_script_each_file(index, hash_script_file, &s);
+    tgg_sha256_final(&s, m->lib_sha256);
+    if (strcmp(mf->class_, "offline") == 0) {
+        m->offline = true;
+        snprintf(m->free_note, sizeof m->free_note, "an offline script: off in netplay");
+        tgg_mods_log("%s: offline", m->id);
+    } else if (so.gameplay) {
+        /* Not why_buf: g_mods moves while the folder is scanned */
+        count(m, xasprintf("a gameplay script: %s", so.why));
+        tgg_mods_log("%s: gameplay (%s)", m->id, so.why);
+    } else {
+        m->display = true;
+        snprintf(m->free_note, sizeof m->free_note, "a display script");
+        tgg_mods_log("%s: display", m->id);
+    }
+}
+
 static bool open_mod(const char* dir, const char* name, mod* m)
 {
     memset(m, 0, sizeof *m);
@@ -1148,6 +1206,11 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     }
     if (m->n_stages > 0) {
         count(m, "adds stages");
+    }
+
+    if (mf.script) {
+        open_script(m, &mf);
+        return true;
     }
 
     /* The library: the entry the manifest names, else mod.so (mod.dll on Windows) if there is
@@ -1514,6 +1577,15 @@ static bool load_one(mod* m)
             return false;
         }
     }
+    if (m->script) {
+        char why[640];
+        if (!tgg_script_start((int) (m - g_mods), why, sizeof why)) {
+            refuse_at(m, DOC_SCRIPTS, "%s", why);
+            return false;
+        }
+        m->loaded = true;
+        return true;
+    }
     if (m->lib == NULL) {
         m->loaded = true;
         return true;
@@ -1557,7 +1629,19 @@ static void add_state(const char* owner, const tgg_state_decl* s, bool local)
 {
     char* name = xasprintf("%s:%s", owner, s->name);
     g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
-    g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size, local};
+    g_state[g_n_state++] = (tgg_state_region) {name, s->var, (size_t) s->size, local, false};
+}
+
+/* A script's state block (script.cpp): compared as the bytes it uses */
+static void add_script_state(const mod* m, int index)
+{
+    size_t len;
+    void* block = tgg_script_block(index, &len);
+    if (block != NULL) {
+        char* name = xasprintf("%s:state", m->id);
+        g_state = xrealloc(g_state, (size_t) (g_n_state + 1) * sizeof *g_state);
+        g_state[g_n_state++] = (tgg_state_region) {name, block, len, m->display || m->offline, true};
+    }
 }
 
 /* Which mods enter the mod-set id. Every mod with code does, since native code
@@ -1604,6 +1688,10 @@ void tgg_mods_load(void)
     add_state("tgg", tgg_events_state(), false);
     for (int i = 0; i < g_n_order; i++) {
         mod* m = &g_mods[g_order[i]];
+        if (m->script) {
+            tgg_script_subscribe(g_order[i]);
+            add_script_state(m, g_order[i]);
+        }
         for (int r = 0; r < m->n_records; r++) {
             const tgg_decl* d = &m->live[r];
             if (d->kind == TGG_KIND_BEFORE || d->kind == TGG_KIND_AFTER ||
@@ -1776,6 +1864,12 @@ int tgg_mods_state(const tgg_state_region** regions)
 {
     *regions = g_state;
     return g_n_state;
+}
+
+size_t tgg_mods_state_used(const tgg_state_region* region)
+{
+    const tgg_script_block_t* b = region->ptr;
+    return offsetof(tgg_script_block_t, data) + b->len;
 }
 
 /* ---- Skipping one mod --------------------------------------------------------

@@ -3,6 +3,8 @@
 # (default 16), the longest first: the console build (main.dol must match), ctest, the menu crawl
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
 # one synctest (Ice Climbers on Stadium) and one rollback test (Kirby and Link on Yoshi's Story).
+# The clones runs, the synctest and the rollback test also load two test script mods
+# (harness_script_mods).
 # One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
 # one fails like a bad one. TREE, MODS, TGG_CORPUS and the rest as lib.sh. Run it in the
 # worktree's dev shell.
@@ -71,10 +73,11 @@ gate_crawl() {
 # one: the rollback test fails once a match ends and the next loads. TGG_SYNC_DISC lets the game's
 # clock follow the frames, so they run unpaced.
 gate_sync() { local name=$1 match=$2; shift 2
-  local h=$OUT/$name; mkdir -p "$h"
+  local h=$OUT/$name; mkdir -p "$h/mods"
+  cp -r "$HERE/null-clones/"* $(harness_script_mods) "$h/mods/"
   (cd "$TREE" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_RUNTIME_DIR "$@" TGG_HEADLESS=1 HOME=$h \
     XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config \
-    TGG_MODS_DIR="$HERE/null-clones" TGG_CLONE_SWAP=012345 TGG_NATIVE_PACK="$PACK" \
+    TGG_MODS_DIR="$h/mods" TGG_CLONE_SWAP=012345 TGG_NATIVE_PACK="$PACK" \
     SDL_AUDIODRIVER=dummy TGG_BOOT_MATCH=$match TGG_VS_TIME=600 TGG_RNG_SEED=0x5eed TGG_INPUT_SCRIPT="$OUT/in.txt" \
     TGG_UNPACED=1 TGG_SYNC_DISC=1 TGG_EXIT_FRAME=9000 timeout -s ABRT 1800 bwrap --dev-bind / / --tmpfs /dev/input \
     --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") \

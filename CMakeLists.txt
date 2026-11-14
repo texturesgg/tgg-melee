@@ -442,7 +442,16 @@ if(TGG_MODS)
         "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/curated.json" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py")
     file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/exports.txt" TGG_CURATED_EXPORTS)
     target_sources(tgg-melee PRIVATE host/curated.c)
+    # Script mods run on Luau (extern/luau, with our patches) and musl's
+    # math (extern/musl-math): mods/src/script.cpp, docs/scripts.md
+    add_subdirectory(extern/luau)
+    add_subdirectory(extern/musl-math)
     add_subdirectory(mods)
+    # The port's functions for scripts, apart from the game's compat headers
+    add_library(tgg_script_api OBJECT host/script_api.cpp)
+    target_include_directories(tgg_script_api PRIVATE mods/include)
+    target_link_libraries(tgg_script_api PRIVATE tgg_luau)
+    target_link_libraries(tgg-melee PRIVATE tgg_script_api)
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"

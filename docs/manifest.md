@@ -23,10 +23,11 @@ Every mod has a `manifest.json` in its folder:
 | `depends` | the mods this one needs, each with a version range |
 | `entry` | the library's file name, when it isn't `mod.so` (`mod.dll` on Windows). Leave it out |
 | `class` | optional: `offline` for a mod that's off in netplay (see [offline mods](#offline-mods)). `display` is given by textures.gg's review, not written by hand |
+| `script` | `true` for a [script mod](scripts.md): Luau in `scripts/`, no library |
 | `description`, `license` | optional |
 | `icon`, `screenshots`, `tags`, `homepage` | optional: what a mod store shows. See [store listing](#store-listing) |
 
-The game reads `api`, `id`, `version`, `entry` and `depends`, and ignores any other
+The game reads `api`, `id`, `version`, `entry`, `script` and `depends`, and ignores any other
 field, except `netplay`: that field is gone, and a manifest that still has it is refused
 (see [below](#what-counts-for-netplay)).
 

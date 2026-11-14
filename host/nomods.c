@@ -151,3 +151,28 @@ int tgg_mods_of(const void* addr)
     (void) addr;
     return -1;
 }
+
+size_t tgg_mods_state_used(const tgg_state_region* region)
+{
+    return region->len;
+}
+
+void tgg_scripts_frame(void)
+{
+}
+
+void tgg_scripts_flush(void)
+{
+}
+
+void tgg_scripts_restored(void)
+{
+}
+
+void tgg_scripts_stats(void)
+{
+}
+
+void host_script_api_init(void)
+{
+}

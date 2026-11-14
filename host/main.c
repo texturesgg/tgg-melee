@@ -12,6 +12,7 @@
 #include "platform.h"
 #include "convert/tgg_convert.h"
 #include "tgg/emit.h"
+#include "tgg_mods.h"
 
 /* gmmain.c: the game's main(), renamed on the PC */
 int melee_main(void);
@@ -35,6 +36,7 @@ const char* tgg_game_build(void)
 void host_quit(void)
 {
     host_in_logic_frame = 0;
+    tgg_scripts_stats();
     tgg_emit_quit();
     host_net_close_all();
 }
@@ -293,6 +295,7 @@ int main(int argc, char* argv[])
                 host_pack_path(convert));
         return 1;
     }
+    host_script_api_init();
     host_mods_load(convert);
 
     if (!host_dol_load()) {

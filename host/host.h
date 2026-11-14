@@ -558,6 +558,8 @@ bool host_headless(void);
  * leaves from inside a logic frame (a replay's end, TGG_EXIT_FRAME), then the
  * sockets mods left open are closed. */
 void host_quit(void);
+/* The port's functions for script mods (script_api.cpp) */
+void host_script_api_init(void);
 /* registry.c: `--registry-check`, 0 when the registries read the game's own
  * tables and counts */
 int host_registry_check(void);

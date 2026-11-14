@@ -23,6 +23,7 @@ against the game's own source ([tiers](tiers.md)), plus game files if they need 
 - [The player's account](account.md): a ticket for a textures.gg service, without the player's sign-in
 - [Files and assets](files-and-assets.md): replacing the game's files, adding new ones, DAT conversion
 - [Manifest and packaging](manifest.md): ids, versions, dependencies, what counts for netplay
+- [Script mods](scripts.md): Luau mods, `state`, their class, faults and budgets
 - [Debugging](debugging.md): the log, refused mods, gdb, test controls
 - [Package format](package-format.md): the bytes behind it all, for tools
 - [Building the port](building-the-port.md): for people working on the port itself, not for making mods

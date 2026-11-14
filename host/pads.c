@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "tgg_mods.h"
 #include "tgg/emit.h"
 
 static void redo_edges(HSD_PadStatus* mp, s32 count_before)
@@ -44,6 +45,8 @@ static void redo_edges(HSD_PadStatus* mp, s32 count_before)
 
 void host_pads_read(void)
 {
+    /* A logic frame starts here: scripts' state as its bytes would rebuild it */
+    tgg_scripts_frame();
     s32 count_before[4];
     for (int port = 0; port < 4; port++) {
         count_before[port] = HSD_PadMasterStatus[port].repeat_count;

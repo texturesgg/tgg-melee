@@ -422,7 +422,8 @@ static void keep_sum(Sum* sums, int frame)
         const int n = tgg_mods_state(&state);
         for (int i = 0; i < n && i < 16; i++) {
             uint64_t h = 0xcbf29ce484222325ull;
-            for (size_t b = 0; b < state[i].len; b++) {
+            const size_t len = state[i].plain ? tgg_mods_state_used(&state[i]) : state[i].len;
+            for (size_t b = 0; b < len; b++) {
                 h = (h ^ ((const uint8_t*) state[i].ptr)[b]) * 0x100000001b3ull;
             }
             s->state[i] = h;

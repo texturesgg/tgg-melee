@@ -82,6 +82,8 @@ TGG_HIDDEN void tgg_game_hookinfo(const char* symbol, bool* sret, unsigned* site
 /* The id of the event named name, or -1. */
 TGG_HIDDEN int tgg_event_id(const char* name);
 TGG_HIDDEN void tgg_event_subscribe(int id, const void* fn, int mod);
+/* The loader's index of the mod whose subscriber is running, or -1 */
+TGG_HIDDEN int tgg_event_mod(void);
 /* The runtime's own simulation state, which rolls back with the game. */
 TGG_HIDDEN const tgg_state_decl* tgg_events_state(void);
 

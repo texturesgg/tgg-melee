@@ -162,6 +162,12 @@ golden_replays() {
     grep -vxF -f <(grep -v '^#' "$HERE/golden-skip.txt" | awk 'NF { print $1 }') | sed "s|^|$CORPUS/|"
 }
 
+# The test script mods the clones run and the gate's synctest and rollback test load beside the
+# null clones: a display script and a gameplay one that changes nothing (mods/tests/scripts)
+harness_script_mods() {
+  echo "$TREE/mods/tests/scripts/test.display $TREE/mods/tests/scripts/test.gameplay"
+}
+
 # Job lines for the golden set, vanilla and with every player a null clone, into OUT/<run>/
 golden_jobs() {
   local out=$1 slp size
@@ -179,7 +185,8 @@ golden_job() {
   local SUMS=1
   case $run in
     vanilla) harness_replay "$out/vanilla" "$slp" ;;
-    clones) harness_replay "$out/clones" "$slp" "$HERE/null-clones/test.null-clones" "TGG_CLONE_SWAP=012345" ;;
+    clones) harness_replay "$out/clones" "$slp" "$HERE/null-clones/test.null-clones $(harness_script_mods)" \
+      "TGG_CLONE_SWAP=012345" ;;
   esac >> "$out/$run/results.unsorted"
 }
 
@@ -287,4 +294,4 @@ golden_sums() {
   return $status
 }
 
-export -f harness_replay golden_job
+export -f harness_replay golden_job harness_script_mods

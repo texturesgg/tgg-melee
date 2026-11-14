@@ -27,6 +27,7 @@
 
 #include "host.h"
 #include "platform.h"
+#include "tgg_mods.h"
 
 #define PAGE HOST_PAGE_SIZE
 #define LOG_PAGES (128u * 1024 * 1024 / PAGE) /* 128 MB of reserved log, used a page at a time */
@@ -347,6 +348,7 @@ HostTrackSave* host_track_save_new(void)
 
 void host_track_save(HostTrackSave* s)
 {
+    tgg_scripts_flush();
     lock();
     for (int i = 0; i < tk.n_dirty; i++) {
         host_pages_protect((void*) tk.dirty[i], PAGE, false);
@@ -421,6 +423,7 @@ void host_track_restore(const HostTrackSave* s)
         at += tk.pieces[i].len;
     }
     unlock();
+    tgg_scripts_restored();
 }
 
 void host_track_forget(const HostTrackSave* s)

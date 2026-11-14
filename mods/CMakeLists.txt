@@ -49,6 +49,47 @@ endif()
 target_include_directories(tgg_mods PUBLIC include src)
 target_include_directories(tgg_mods PRIVATE src/${TGG_MODS_BACKEND})
 target_link_libraries(tgg_mods INTERFACE ${CMAKE_DL_LIBS})
+# Script mods (src/script.cpp, docs/scripts.md): the runtime, the lister and
+# the event bridge, on Luau and musl's math from the port's extern/. The port
+# links them through tgg_mods; tgg-script, the SDK's tool, is them without
+# the game.
+add_library(tgg_script STATIC src/script.cpp src/script_list.cpp src/script_events.c)
+target_include_directories(tgg_script PUBLIC include src)
+target_link_libraries(tgg_script PUBLIC tgg_luau tgg_libm)
+set_target_properties(tgg_script PROPERTIES CXX_STANDARD 17 C_STANDARD 17 C_EXTENSIONS ON)
+target_compile_options(tgg_script PRIVATE -ffp-contract=off -fno-fast-math)
+target_link_libraries(tgg_mods PUBLIC tgg_script)
+
+add_executable(tgg-script tools/tgg-script.cpp)
+target_link_libraries(tgg-script PRIVATE tgg_script)
+set_target_properties(tgg-script PROPERTIES CXX_STANDARD 17)
+if(WIN32)
+    # One file to run, as the port is: the GNU runtime linked in
+    target_link_options(tgg-script PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# What each refusal of a script looks like, and the two classes (tests/scripts/)
+set(TGG_SCRIPT_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts)
+foreach(t
+        "check;test.display;^test.display: display"
+        "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:12\\)"
+        "run;test.gameplay;ran 600 frames twice each, the same"
+        "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
+        "check;test.top-level;sim.luau:7: changes the top-level variable count from a function: sim scripts keep changing data in state"
+        "check;test.not-listed;sim.luau:4: tgg is used only as tgg.<name>"
+        "run;test.frozen;faulted in tick: .*attempt to modify a readonly table \\(a frozen table: sim scripts keep changing data in state\\)"
+        "run;test.budget;faulted in tick: .*over its budget of 5000 safepoints in a logic frame"
+        "run;test.memory;faulted in tick: .*not enough memory")
+    list(GET t 0 verb)
+    list(GET t 1 id)
+    list(GET t 2 expect)
+    add_test(NAME script-${verb}-${id} COMMAND tgg-script ${verb} ${TGG_SCRIPT_TESTS}/${id})
+    set_tests_properties(script-${verb}-${id} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
+endforeach()
+# The determinism battery: everything a sim script can compute, into one hash
+# that must be the same on Linux, Windows and macOS (CI runs it on all three)
+add_test(NAME script-battery COMMAND tgg-script battery ${TGG_SCRIPT_TESTS}/battery.luau
+    --expect e7bb807d3dfe9aad)
 set_target_properties(tgg_mods PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
 add_subdirectory(tests)

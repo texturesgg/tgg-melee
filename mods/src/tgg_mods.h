@@ -91,8 +91,14 @@ typedef struct tgg_state_region {
     /* A display or offline mod's: this game's alone. Saved and restored,
      * but not in the netplay checksum, since another game may not have it */
     bool local;
+    /* A script's state block (script.h): its header and the bytes it says
+     * it uses are compared as they are */
+    bool plain;
 } tgg_state_region;
 int tgg_mods_state(const tgg_state_region** regions);
+/* How many of a plain region's bytes are compared: a script block's header
+ * and the data it says it uses */
+size_t tgg_mods_state_used(const tgg_state_region* region);
 
 /* Calls fn for each record of `kind` of the accepted mods, in load order:
  * the mod, the record's symbol, and what its fn points at (relocated).
@@ -187,5 +193,17 @@ void tgg_mods_set_skip(int mod);
  * `mod`'s hooks, events, screens and menu entries are off now */
 void tgg_mods_set_online(bool online);
 bool tgg_mods_is_off(int mod);
+
+/* Script mods (src/script.h): the host calls these at the start of each
+ * logic frame, before anything reads the state regions (a save, a snapshot,
+ * a checksum), and after a restore; stats once at exit (TGG_SCRIPT_STATS) */
+void tgg_scripts_frame(void);
+void tgg_scripts_flush(void);
+void tgg_scripts_restored(void);
+void tgg_scripts_stats(void);
+/* A port function scripts get by its name in the list
+ * (src/script_list.inc), such as "random" */
+typedef struct lua_State lua_State;
+void tgg_script_bind(const char* name, int (*fn)(lua_State* L));
 
 #endif

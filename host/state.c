@@ -166,6 +166,7 @@ void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), voi
 
 void host_state_save(HostState* s)
 {
+    tgg_scripts_flush();
     s->count = 0;
     s->bytes = 0;
     void* fixed[2] = { s, NULL };
@@ -227,6 +228,7 @@ void host_state_restore(const HostState* s)
             }
         }
     }
+    tgg_scripts_restored();
 }
 
 /* ---- Snapshots: the state kept for minutes (snapshot.c) -----------------------
@@ -332,6 +334,7 @@ static void snap_region(uint8_t* ptr, size_t len, void* user)
 
 HostSnapshot* host_snapshot_take(const HostSnapshot* like)
 {
+    tgg_scripts_flush();
     HostSnapshot* s = calloc(1, sizeof *s);
     if (s == NULL) {
         abort();
@@ -393,6 +396,7 @@ void host_snapshot_put(const HostSnapshot* s)
             }
         }
     }
+    tgg_scripts_restored();
 }
 
 void host_snapshot_drop(HostSnapshot* s)
@@ -486,6 +490,7 @@ static int owned_by(const char* name, const char* id)
 
 void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
 {
+    tgg_scripts_flush();
     for (int i = 0; i < HOST_SUM_PARTS; i++) {
         out[i] = 0xcbf29ce484222325ull;
     }
@@ -520,7 +525,12 @@ void host_state_checksum(uint64_t out[HOST_SUM_PARTS], const char* skip_id)
         /* A display or offline mod's state is this game's alone: another game
          * may not have the mod, so it can't be compared (rollback still saves
          * it) */
-        if (!owned_by(state[i].name, skip_id) && !state[i].local) {
+        if (owned_by(state[i].name, skip_id) || state[i].local) {
+            continue;
+        }
+        if (state[i].plain) {
+            mix(&out[HOST_SUM_MODS], state[i].ptr, tgg_mods_state_used(&state[i]));
+        } else {
             mix_state(&out[HOST_SUM_MODS], state[i].ptr, state[i].len);
         }
     }

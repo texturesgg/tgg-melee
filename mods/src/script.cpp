@@ -1,0 +1,1351 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The script runtime (script.h, docs/scripts.md). Each script mod gets a Luau
+ * state for scripts/sim.luau, which runs in the simulation, and another for
+ * scripts/view.luau, which runs once per shown frame.
+ *
+ * A sim script keeps everything that changes between frames in one table,
+ * `state`. The runtime writes it into a byte block (tgg_script_block_t) in a
+ * fixed order before anything reads the state regions, and the block is
+ * registered like a TGG_STATE variable, so saves, restores and checksums
+ * cover it. After a restore it rebuilds the table from the block, and at the
+ * start of every logic frame it writes and rebuilds it too: a table's layout,
+ * and the order pairs walks it in, depends on its history, which a restore
+ * can't give back.
+ *
+ * What makes a sim script the same on every machine is in Luau's patches
+ * (extern/luau/TGG-PATCHES.md) and here: the libraries that could see the
+ * machine are gone, tables reachable from the script's functions other than
+ * `state` are frozen after it loads, and its time budget is counted in
+ * interpreter safepoints. A script error, the budget or the memory cap
+ * switches the mod off until the match ends, in its rolled-back block.
+ */
+#include "script.h"
+
+#include "script_list.h"
+
+#include "lua.h"
+#include "luacode.h"
+#include "lualib.h"
+#include "tgg_libm.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdarg>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+/* The runtime's own (internal.h, events.c), which C++ can't include */
+extern "C" {
+int tgg_event_id(const char* name);
+void tgg_event_subscribe(int id, const void* fn, int mod);
+int tgg_event_mod(void);
+void tgg_mods_log(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
+int tgg_resim(void);
+int tgg_in_match(void);
+}
+
+/* ---- The math Luau's patches route here (Luau/TggMath.h) --------------------
+ * musl's double functions, built with no fused multiply-adds
+ * (extern/musl-math), so every platform computes the same bits. */
+
+extern "C" {
+double tgg_luau_sin(double x) { return tgg_libm_sin(x); }
+double tgg_luau_cos(double x) { return tgg_libm_cos(x); }
+double tgg_luau_tan(double x) { return tgg_libm_tan(x); }
+double tgg_luau_asin(double x) { return tgg_libm_asin(x); }
+double tgg_luau_acos(double x) { return tgg_libm_acos(x); }
+double tgg_luau_atan(double x) { return tgg_libm_atan(x); }
+double tgg_luau_atan2(double y, double x) { return tgg_libm_atan2(y, x); }
+double tgg_luau_sinh(double x) { return tgg_libm_sinh(x); }
+double tgg_luau_cosh(double x) { return tgg_libm_cosh(x); }
+double tgg_luau_tanh(double x) { return tgg_libm_tanh(x); }
+double tgg_luau_exp(double x) { return tgg_libm_exp(x); }
+double tgg_luau_log(double x) { return tgg_libm_log(x); }
+double tgg_luau_log2(double x) { return tgg_libm_log2(x); }
+double tgg_luau_log10(double x) { return tgg_libm_log10(x); }
+double tgg_luau_pow(double x, double y) { return tgg_libm_pow(x, y); }
+/* C leaves the exponent of infinity and NaN unspecified, and musl doesn't
+ * write it */
+double tgg_luau_frexp(double x, int* e)
+{
+    *e = 0;
+    return tgg_libm_frexp(x, e);
+}
+size_t tgg_luau_fmt_fp(char* buf, size_t cap, double y, int width, int precision, unsigned fl, int t)
+{
+    return tgg_libm_fmt_fp(buf, cap, y, width, precision, fl, t);
+}
+}
+
+namespace {
+
+/* ---- Budgets ---------------------------------------------------------------- */
+
+const size_t SIM_MEMORY = 4u << 20;
+const size_t VIEW_MEMORY = 16u << 20;
+/* Safepoints a sim script may take in one logic frame: about 0.25 ms on the
+ * machines step 0 measured (19.5 a microsecond on an M4). Counted, not timed,
+ * so it runs out at the same instruction everywhere. */
+const uint32_t SIM_SAFEPOINTS = 5000;
+/* Loading a file's top level */
+const uint32_t LOAD_SAFEPOINTS = 2000000;
+/* A view script's handlers for one event, by the clock: it isn't simulation */
+const auto VIEW_TIME = std::chrono::milliseconds(2);
+
+typedef std::chrono::steady_clock Clock;
+
+uint64_t ns_since(Clock::time_point t)
+{
+    return (uint64_t) std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - t).count();
+}
+
+struct Stat {
+    uint64_t n = 0, total = 0, worst = 0;
+    void add(uint64_t v)
+    {
+        n++;
+        total += v;
+        worst = std::max(worst, v);
+    }
+    void print(const char* id, const char* what) const
+    {
+        if (n != 0) {
+            tgg_mods_log("%s: %-28s %8llu, average %7.2f us, worst %8.2f us", id, what, (unsigned long long) n,
+                         total / 1000.0 / n, worst / 1000.0);
+        }
+    }
+};
+
+/* ---- A state ---------------------------------------------------------------- */
+
+struct Script;
+
+struct State {
+    Script* script = nullptr;
+    bool sim = false;
+    lua_State* L = nullptr; /* the main state */
+    lua_State* T = nullptr; /* the scripts' sandboxed thread */
+    size_t memory = 0, peak = 0, cap = 0, allocs = 0;
+    bool over_memory = false;
+    /* The budget: safepoints this logic frame (sim), or the clock (view) */
+    uint32_t safepoints = 0, limit = 0;
+    bool over_budget = false;
+    Clock::time_point deadline;
+    uint64_t all_safepoints = 0;
+    uint32_t worst_frame = 0;
+    bool loading = false;
+    bool faulted = false; /* a view state's; a sim state's is in the block */
+    tgg_script::Listing listing;
+    std::map<std::string, std::vector<int>> handlers; /* by event, in the order given */
+    std::map<std::string, int> modules;                /* require's results */
+    std::set<std::string> requiring;
+    int state_ref = LUA_NOREF;
+};
+
+struct Script {
+    int mod = -1;
+    std::string id, dir;
+    std::map<std::string, std::string> files; /* name ("sim.luau") to source */
+    std::unique_ptr<State> sim, view;
+    tgg_script_block_t* block = nullptr; /* the sim state's */
+    std::string refused;
+    /* Stats */
+    Stat frame, rerun, save, restore, canon;
+    uint64_t frame_ns = 0;
+};
+
+std::map<int, std::unique_ptr<Script>> g_scripts;
+std::map<std::string, tgg_script_fn> g_bindings;
+bool g_stats;
+
+Script* script_of(int mod)
+{
+    auto it = g_scripts.find(mod);
+    return it != g_scripts.end() ? it->second.get() : nullptr;
+}
+
+void* alloc(void* ud, void* ptr, size_t osize, size_t nsize)
+{
+    State* s = (State*) ud;
+    if (nsize == 0) {
+        free(ptr);
+        s->memory -= osize;
+        return nullptr;
+    }
+    if (nsize > osize && s->memory - osize + nsize > s->cap) {
+        s->over_memory = true;
+        return nullptr; /* Luau raises "not enough memory" */
+    }
+    void* p = realloc(ptr, nsize);
+    if (p == nullptr) {
+        return nullptr;
+    }
+    s->memory = s->memory - osize + nsize;
+    s->peak = std::max(s->peak, s->memory);
+    s->allocs++;
+    return p;
+}
+
+void on_interrupt(lua_State* L, int gc)
+{
+    if (gc >= 0) {
+        return; /* the collector's: its timing isn't the script's */
+    }
+    State* s = (State*) lua_callbacks(L)->userdata;
+    s->all_safepoints++;
+    if (s->sim) {
+        if (++s->safepoints > s->limit) {
+            s->over_budget = true;
+            luaL_error(L, "over its budget of %u safepoints in a logic frame", (unsigned) s->limit);
+        }
+    } else if ((++s->safepoints & 255) == 0 && Clock::now() > s->deadline) {
+        s->over_budget = true;
+        luaL_error(L, "over its budget of 2 ms");
+    }
+}
+
+void remove_field(lua_State* L, const char* table, const char* name)
+{
+    lua_getglobal(L, table);
+    lua_pushnil(L);
+    lua_setfield(L, -2, name);
+    lua_pop(L, 1);
+}
+
+/* ---- state, as bytes ----------------------------------------------------------
+ * A value: 'F' false, 'T' true, 'N' a number (8 bytes, little-endian, NaN one
+ * pattern, -0 as 0), 'S' a string (4-byte length, the bytes), '{' a table:
+ * 4-byte count of its list part 1..n, those values, 4-byte count of the rest,
+ * then each key and value with the keys sorted (numbers, then strings, then
+ * booleans). The same bytes on every machine for the same table. */
+
+struct Writer {
+    uint8_t* p;
+    size_t len, cap;
+    std::vector<const void*> seen;
+    const char* error;
+    void byte(uint8_t b)
+    {
+        if (len < cap) {
+            p[len] = b;
+        }
+        len++;
+    }
+    void u32(uint32_t v)
+    {
+        for (int i = 0; i < 4; i++) {
+            byte((uint8_t) (v >> (8 * i)));
+        }
+    }
+    void num(double d)
+    {
+        uint64_t bits;
+        if (d != d) {
+            bits = 0x7ff8000000000000ull;
+        } else {
+            if (d == 0) {
+                d = 0;
+            }
+            memcpy(&bits, &d, 8);
+        }
+        for (int i = 0; i < 8; i++) {
+            byte((uint8_t) (bits >> (8 * i)));
+        }
+    }
+};
+
+struct Key {
+    int kind; /* 0 number, 1 string, 2 boolean */
+    double n;
+    std::string s;
+    bool b;
+};
+
+bool key_less(const Key& a, const Key& b)
+{
+    if (a.kind != b.kind) {
+        return a.kind < b.kind;
+    }
+    switch (a.kind) {
+    case 0:
+        return a.n < b.n;
+    case 1:
+        return a.s < b.s;
+    default:
+        return a.b < b.b;
+    }
+}
+
+void write_value(lua_State* L, int idx, Writer* w);
+
+void push_key(lua_State* L, const Key& k)
+{
+    switch (k.kind) {
+    case 0:
+        lua_pushnumber(L, k.n);
+        break;
+    case 1:
+        lua_pushlstring(L, k.s.data(), k.s.size());
+        break;
+    default:
+        lua_pushboolean(L, k.b);
+        break;
+    }
+}
+
+void write_table(lua_State* L, int idx, Writer* w)
+{
+    const void* t = lua_topointer(L, idx);
+    if (std::find(w->seen.begin(), w->seen.end(), t) != w->seen.end()) {
+        w->error = "a table is in state twice";
+        return;
+    }
+    if (w->seen.size() > 200) {
+        w->error = "state's tables are nested over 200 deep";
+        return;
+    }
+    w->seen.push_back(t);
+    lua_checkstack(L, 4);
+    w->byte('{');
+    int n = 0;
+    while (lua_rawgeti(L, idx, n + 1) != LUA_TNIL) {
+        lua_pop(L, 1);
+        n++;
+    }
+    lua_pop(L, 1);
+    w->u32((uint32_t) n);
+    for (int i = 1; i <= n && w->error == nullptr; i++) {
+        lua_rawgeti(L, idx, i);
+        write_value(L, lua_gettop(L), w);
+        lua_pop(L, 1);
+    }
+    std::vector<Key> keys;
+    lua_pushnil(L);
+    while (lua_next(L, idx) != 0) {
+        lua_pop(L, 1);
+        Key k = {};
+        switch (lua_type(L, -1)) {
+        case LUA_TNUMBER:
+            k.kind = 0;
+            k.n = lua_tonumber(L, -1);
+            if (k.n >= 1 && k.n <= n && std::floor(k.n) == k.n) {
+                continue; /* the list part */
+            }
+            break;
+        case LUA_TSTRING: {
+            size_t len;
+            const char* s = lua_tolstring(L, -1, &len);
+            k.kind = 1;
+            k.s.assign(s, len);
+            break;
+        }
+        case LUA_TBOOLEAN:
+            k.kind = 2;
+            k.b = lua_toboolean(L, -1);
+            break;
+        default:
+            w->error = "state's keys are strings, numbers or booleans";
+            break;
+        }
+        keys.push_back(std::move(k));
+    }
+    std::sort(keys.begin(), keys.end(), key_less);
+    w->u32((uint32_t) keys.size());
+    for (const Key& k : keys) {
+        if (w->error != nullptr) {
+            break;
+        }
+        push_key(L, k);
+        write_value(L, lua_gettop(L), w);
+        lua_rawget(L, idx);
+        write_value(L, lua_gettop(L), w);
+        lua_pop(L, 1);
+    }
+    w->seen.pop_back();
+}
+
+void write_value(lua_State* L, int idx, Writer* w)
+{
+    switch (lua_type(L, idx)) {
+    case LUA_TBOOLEAN:
+        w->byte(lua_toboolean(L, idx) ? 'T' : 'F');
+        break;
+    case LUA_TNUMBER:
+        w->byte('N');
+        w->num(lua_tonumber(L, idx));
+        break;
+    case LUA_TSTRING: {
+        size_t len;
+        const char* s = lua_tolstring(L, idx, &len);
+        w->byte('S');
+        w->u32((uint32_t) len);
+        for (size_t i = 0; i < len; i++) {
+            w->byte((uint8_t) s[i]);
+        }
+        break;
+    }
+    case LUA_TTABLE:
+        write_table(L, idx, w);
+        break;
+    default:
+        w->error = "state holds numbers, booleans, strings and tables of those";
+        break;
+    }
+}
+
+/* A table, written twice, is in state twice; a table nested in itself too */
+size_t serialize(State* s, uint8_t* p, size_t cap, const char** error)
+{
+    lua_State* L = s->L;
+    Writer w = {p, 0, cap, {}, nullptr};
+    lua_getref(L, s->state_ref);
+    write_value(L, lua_gettop(L), &w);
+    lua_pop(L, 1);
+    if (w.error == nullptr && w.len > cap) {
+        w.error = "state is over 64 KB";
+    }
+    *error = w.error;
+    return w.error != nullptr ? 0 : w.len;
+}
+
+struct Reader {
+    const uint8_t* p;
+    size_t at;
+    uint32_t u32()
+    {
+        uint32_t v = 0;
+        for (int i = 0; i < 4; i++) {
+            v |= (uint32_t) p[at++] << (8 * i);
+        }
+        return v;
+    }
+};
+
+void read_value(lua_State* L, Reader* r);
+
+void read_table_into(lua_State* L, int idx, Reader* r)
+{
+    lua_checkstack(L, 4);
+    const uint32_t n = r->u32();
+    for (uint32_t i = 1; i <= n; i++) {
+        read_value(L, r);
+        lua_rawseti(L, idx, (int) i);
+    }
+    const uint32_t rest = r->u32();
+    for (uint32_t i = 0; i < rest; i++) {
+        read_value(L, r);
+        read_value(L, r);
+        lua_rawset(L, idx);
+    }
+}
+
+void read_value(lua_State* L, Reader* r)
+{
+    const uint8_t tag = r->p[r->at++];
+    switch (tag) {
+    case 'T':
+    case 'F':
+        lua_pushboolean(L, tag == 'T');
+        break;
+    case 'N': {
+        uint64_t bits = 0;
+        for (int i = 0; i < 8; i++) {
+            bits |= (uint64_t) r->p[r->at++] << (8 * i);
+        }
+        double d;
+        memcpy(&d, &bits, 8);
+        lua_pushnumber(L, d);
+        break;
+    }
+    case 'S': {
+        const uint32_t len = r->u32();
+        lua_pushlstring(L, (const char*) r->p + r->at, len);
+        r->at += len;
+        break;
+    }
+    default: /* '{' */
+        lua_createtable(L, 0, 0);
+        read_table_into(L, lua_gettop(L), r);
+        break;
+    }
+}
+
+/* ---- Faults ------------------------------------------------------------------ */
+
+bool sim_faulted(const Script* sc)
+{
+    return sc->block != nullptr && sc->block->fault != 0;
+}
+
+void fault(State* s, const char* where, const char* why)
+{
+    Script* sc = s->script;
+    std::string text = why;
+    if (text.find("attempt to modify a readonly table") != std::string::npos) {
+        text += " (a frozen table: sim scripts keep changing data in state)";
+    }
+    if (s->sim) {
+        if (sc->block->fault == 0) {
+            sc->block->fault = tgg_in_match() ? 1 : 2;
+        }
+    } else {
+        s->faulted = true;
+    }
+    if (!tgg_resim()) {
+        tgg_mods_log("%s: %s faulted in %s: %s; it's off until the match ends", sc->id.c_str(),
+                     s->sim ? "sim.luau" : "view.luau", where, text.c_str());
+    }
+}
+
+/* ---- Writing and rebuilding state ---------------------------------------------- */
+
+uint8_t g_scratch[TGG_SCRIPT_STATE_MAX];
+
+/* The live state into the block, writing only bytes that differ, so page
+ * tracking copies only pages that changed */
+void flush(Script* sc)
+{
+    State* s = sc->sim.get();
+    if (s == nullptr || sim_faulted(sc)) {
+        return;
+    }
+    const char* error = nullptr;
+    const size_t n = serialize(s, g_scratch, sizeof g_scratch, &error);
+    if (error != nullptr) {
+        fault(s, "writing state", error);
+        return;
+    }
+    tgg_script_block_t* b = sc->block;
+    for (size_t at = 0; at < n; at += 256) {
+        const size_t k = std::min<size_t>(256, n - at);
+        if (memcmp(b->data + at, g_scratch + at, k) != 0) {
+            memcpy(b->data + at, g_scratch + at, k);
+        }
+    }
+    if (b->len > n) {
+        memset(b->data + n, 0, b->len - n);
+    }
+    if (b->len != n) {
+        b->len = (uint32_t) n;
+    }
+    if (b->safepoints != s->safepoints) {
+        b->safepoints = s->safepoints;
+    }
+}
+
+/* state from the block: into the same top table, which the script holds,
+ * emptied to a new table's sizes, so its layout depends only on the bytes */
+void rebuild(Script* sc)
+{
+    State* s = sc->sim.get();
+    lua_State* L = s->L;
+    lua_getref(L, s->state_ref);
+    const int idx = lua_gettop(L);
+    lua_setreadonly(L, idx, 0);
+    lua_tggresettable(L, idx);
+    Reader r = {sc->block->data, 1}; /* past the top table's '{' */
+    read_table_into(L, idx, &r);
+    lua_pop(L, 1);
+}
+
+/* ---- The script's tgg ------------------------------------------------------------ */
+
+State* state_of(lua_State* L)
+{
+    return (State*) lua_callbacks(L)->userdata;
+}
+
+bool listed(const std::vector<tgg_script::Use>& uses, const char* name)
+{
+    for (const tgg_script::Use& u : uses) {
+        if (u.name == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int subscribe(lua_State* L, bool change)
+{
+    State* s = state_of(L);
+    const char* what = change ? "tgg.change" : "tgg.on";
+    const char* event = luaL_checkstring(L, 1);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (!s->loading) {
+        luaL_error(L, "%s is called while the script loads", what);
+    }
+    if (!listed(change ? s->listing.change : s->listing.on, event)) {
+        luaL_error(L, "%s(\"%s\") isn't in the script's list: name the event as a literal string", what, event);
+    }
+    s->handlers[event].push_back(lua_ref(L, 2));
+    return 0;
+}
+
+int api_on(lua_State* L)
+{
+    return subscribe(L, false);
+}
+
+int api_change(lua_State* L)
+{
+    return subscribe(L, true);
+}
+
+int api_state(lua_State* L)
+{
+    State* s = state_of(L);
+    if (!s->sim) {
+        luaL_error(L, "tgg.state in view.luau comes with views");
+    }
+    luaL_checktype(L, 1, LUA_TTABLE);
+    if (!s->loading || s->state_ref != LUA_NOREF) {
+        luaL_error(L, "tgg.state is called once, at the top of sim.luau");
+    }
+    s->state_ref = lua_ref(L, 1);
+    lua_settop(L, 1);
+    return 1;
+}
+
+int api_f32(lua_State* L)
+{
+    lua_pushnumber(L, (double) (float) luaL_checknumber(L, 1));
+    return 1;
+}
+
+int api_log(lua_State* L)
+{
+    State* s = state_of(L);
+    const char* text = luaL_checkstring(L, 1);
+    if (!tgg_resim()) {
+        tgg_mods_log("%s: %s", s->script->id.c_str(), text);
+    }
+    return 0;
+}
+
+/* The script's tgg: the port's own functions, and what its files list,
+ * nothing more. "" if made, else what isn't there. */
+std::string push_tgg(State* s)
+{
+    lua_State* L = s->L;
+    lua_createtable(L, 0, 8);
+    const int tgg = lua_gettop(L);
+    std::string missing;
+    for (const tgg_script::Use& u : s->listing.names) {
+        lua_CFunction fn = nullptr;
+        if (u.name == "on") {
+            fn = api_on;
+        } else if (u.name == "change") {
+            fn = api_change;
+        } else if (u.name == "state") {
+            fn = api_state;
+        } else if (u.name == "f32") {
+            fn = api_f32;
+        } else if (u.name == "log") {
+            fn = api_log;
+        } else {
+            auto b = g_bindings.find(u.name);
+            if (b == g_bindings.end()) {
+                missing += (missing.empty() ? "" : ", ") + u.name;
+                continue;
+            }
+            fn = b->second;
+        }
+        const size_t dot = u.name.find('.');
+        const std::string leaf = dot == std::string::npos ? u.name : u.name.substr(dot + 1);
+        if (dot != std::string::npos) {
+            const std::string ns = u.name.substr(0, dot);
+            lua_getfield(L, tgg, ns.c_str());
+            if (lua_isnil(L, -1)) {
+                lua_pop(L, 1);
+                lua_createtable(L, 0, 4);
+                lua_pushvalue(L, -1);
+                lua_setfield(L, tgg, ns.c_str());
+            }
+        } else {
+            lua_pushvalue(L, tgg);
+        }
+        lua_pushcfunction(L, fn, leaf.c_str());
+        lua_setfield(L, -2, leaf.c_str());
+        lua_pop(L, 1);
+    }
+    lua_pushnil(L);
+    while (lua_next(L, tgg) != 0) {
+        if (lua_istable(L, -1)) {
+            lua_setreadonly(L, -1, 1);
+        }
+        lua_pop(L, 1);
+    }
+    lua_setreadonly(L, tgg, 1);
+    lua_setglobal(L, "tgg");
+    return missing;
+}
+
+/* ---- Loading files --------------------------------------------------------------- */
+
+std::string chunk_name(const std::string& file)
+{
+    return "=" + file;
+}
+
+/* Compiles and runs `file` on the thread T, leaving its one result on T;
+ * false with the error on T if it fails */
+bool run_file(State* s, lua_State* T, const std::string& file)
+{
+    const std::string& source = s->script->files[file];
+    lua_CompileOptions opts = {};
+    opts.optimizationLevel = 2;
+    opts.debugLevel = 1;
+    size_t size = 0;
+    char* bytecode = luau_compile(source.data(), source.size(), &opts, &size);
+    const int rc = luau_load(T, chunk_name(file).c_str(), bytecode, size, 0);
+    free(bytecode);
+    if (rc != 0) {
+        return false;
+    }
+    return lua_pcall(T, 0, 1, 0) == 0;
+}
+
+int api_require(lua_State* L)
+{
+    State* s = state_of(L);
+    const std::string path = luaL_checkstring(L, 1);
+    const std::string file = path.substr(2) + ".luau";
+    auto done = s->modules.find(file);
+    if (done != s->modules.end()) {
+        lua_getref(L, done->second);
+        return 1;
+    }
+    if (path.compare(0, 2, "./") != 0 || s->script->files.count(file) == 0) {
+        luaL_error(L, "require(\"%s\"): no %s in the mod's scripts", path.c_str(), file.c_str());
+    }
+    if (!s->loading) {
+        luaL_error(L, "require is called while the script loads");
+    }
+    if (s->requiring.count(file) != 0) {
+        luaL_error(L, "require(\"%s\") requires itself", path.c_str());
+    }
+    s->requiring.insert(file);
+    if (!run_file(s, L, file)) {
+        lua_error(L);
+    }
+    s->requiring.erase(file);
+    s->modules[file] = lua_ref(L, -1);
+    return 1;
+}
+
+/* Makes every table reachable from the value at idx read-only, except
+ * `state` and what's inside it */
+void freeze(lua_State* L, int idx, const void* state, std::set<const void*>* seen)
+{
+    const int type = lua_type(L, idx);
+    if (type != LUA_TTABLE && type != LUA_TFUNCTION) {
+        return;
+    }
+    const void* p = lua_topointer(L, idx);
+    if (p == state || !seen->insert(p).second) {
+        return;
+    }
+    lua_checkstack(L, 4);
+    idx = lua_absindex(L, idx);
+    if (type == LUA_TTABLE) {
+        lua_setreadonly(L, idx, 1);
+        lua_pushnil(L);
+        while (lua_next(L, idx) != 0) {
+            freeze(L, -2, state, seen);
+            freeze(L, -1, state, seen);
+            lua_pop(L, 1);
+        }
+        if (lua_getmetatable(L, idx)) {
+            freeze(L, -1, state, seen);
+            lua_pop(L, 1);
+        }
+    } else {
+        for (int n = 1; lua_getupvalue(L, idx, n) != nullptr; n++) {
+            freeze(L, -1, state, seen);
+            lua_pop(L, 1);
+        }
+    }
+}
+
+/* A state for one of the mod's files: the libraries that are the same
+ * everywhere, without what can see the machine (a sim state) */
+std::string start_state(State* s, const std::string& file, void (*extra)(lua_State* L) = nullptr)
+{
+    if (s->cap == 0) {
+        s->cap = s->sim ? SIM_MEMORY : VIEW_MEMORY;
+    }
+    lua_State* L = lua_newstate(alloc, s);
+    s->L = L;
+    lua_callbacks(L)->userdata = s;
+    if (s->sim) {
+        lua_tggsetdeterministic(L, 1);
+    }
+    luaL_openlibs(L);
+    for (const char* name : {"collectgarbage", "gcinfo", "getfenv", "setfenv", "newproxy", "loadstring", "os",
+                             "debug", "buffer", "vector"}) {
+        lua_pushnil(L);
+        lua_setglobal(L, name);
+    }
+    if (s->sim) {
+        for (const char* name : {"coroutine", "integer"}) {
+            lua_pushnil(L);
+            lua_setglobal(L, name);
+        }
+        remove_field(L, "math", "random");
+        remove_field(L, "math", "randomseed");
+        remove_field(L, "string", "pack");
+        remove_field(L, "string", "packsize");
+        remove_field(L, "string", "unpack");
+    }
+    const std::string missing = push_tgg(s);
+    if (!missing.empty()) {
+        return "the script uses what isn't there for scripts yet: " + missing;
+    }
+    lua_pushcfunction(L, api_require, "require");
+    lua_setglobal(L, "require");
+    if (extra != nullptr) {
+        extra(L);
+    }
+    luaL_sandbox(L);
+    lua_callbacks(L)->interrupt = on_interrupt;
+    s->T = lua_newthread(L);
+    lua_ref(L, -1); /* kept */
+    lua_pop(L, 1);
+    luaL_sandboxthread(s->T);
+
+    s->loading = true;
+    s->safepoints = 0;
+    if (s->limit == 0) {
+        s->limit = LOAD_SAFEPOINTS;
+    }
+    s->deadline = Clock::now() + std::chrono::seconds(1);
+    const bool ok = run_file(s, s->T, file);
+    s->loading = false;
+    if (!ok) {
+        std::string why = lua_tostring(s->T, -1) != nullptr ? lua_tostring(s->T, -1) : "an error";
+        if (why.find("attempt to modify a readonly table") != std::string::npos) {
+            why += " (a frozen table)";
+        }
+        return file + " didn't load: " + why;
+    }
+    lua_settop(s->T, 0);
+    s->limit = SIM_SAFEPOINTS;
+    s->safepoints = 0;
+
+    if (s->sim) {
+        if (s->state_ref == LUA_NOREF) {
+            lua_createtable(L, 0, 0);
+            s->state_ref = lua_ref(L, -1);
+            lua_pop(L, 1);
+        }
+        /* Everything the script's functions can reach, but state */
+        lua_getref(L, s->state_ref);
+        const void* state = lua_topointer(L, -1);
+        lua_pop(L, 1);
+        std::set<const void*> seen;
+        lua_pushvalue(s->T, LUA_GLOBALSINDEX);
+        freeze(s->T, -1, state, &seen);
+        lua_pop(s->T, 1);
+        for (auto& [event, refs] : s->handlers) {
+            for (int ref : refs) {
+                lua_getref(L, ref);
+                freeze(L, -1, state, &seen);
+                lua_pop(L, 1);
+            }
+        }
+        for (auto& [name, ref] : s->modules) {
+            lua_getref(L, ref);
+            freeze(L, -1, state, &seen);
+            lua_pop(L, 1);
+        }
+    }
+    return "";
+}
+
+/* ---- Running handlers -------------------------------------------------------------- */
+
+struct Arg {
+    int kind; /* 0 nil, 1 number, 2 boolean */
+    double n;
+};
+
+struct Running {
+    Script* script;
+    State* state; /* NULL: the mod has no handlers for it, only the runtime's own */
+    const char* event;
+    std::vector<Arg> args;
+};
+std::vector<Running> g_running;
+
+void unfault(Script* sc)
+{
+    if (sim_faulted(sc)) {
+        sc->block->fault = 0;
+        rebuild(sc);
+    }
+    if (sc->view) {
+        sc->view->faulted = false;
+    }
+}
+
+} // namespace
+
+/* ---- The loader's side ------------------------------------------------------------------ */
+
+void tgg_script_bind(const char* name, tgg_script_fn fn)
+{
+    g_bindings[name] = fn;
+}
+
+static bool read_text(const std::string& path, std::string* out)
+{
+    FILE* f = fopen(path.c_str(), "rb");
+    if (f == nullptr) {
+        return false;
+    }
+    char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof buf, f)) != 0 && out->size() <= tgg_script::MAX_SOURCE) {
+        out->append(buf, n);
+    }
+    fclose(f);
+    return true;
+}
+
+/* Lists `file` and what it requires into *listing, reading each file once */
+static void list_file(Script* sc, const std::string& file, bool sim, tgg_script::Listing* listing,
+                      std::set<std::string>* done, std::string* refused)
+{
+    if (!done->insert(file).second) {
+        return;
+    }
+    if (sc->files.count(file) == 0) {
+        std::string source;
+        if (!read_text(sc->dir + "/scripts/" + file, &source)) {
+            *refused = "can't read scripts/" + file;
+            return;
+        }
+        sc->files[file] = source;
+    }
+    const size_t first = listing->requires_.size();
+    tgg_script::list(file, sc->files[file], sim, listing);
+    const std::vector<tgg_script::Use> required(listing->requires_.begin() + (long) first, listing->requires_.end());
+    for (const tgg_script::Use& r : required) {
+        list_file(sc, r.name.substr(2) + ".luau", sim, listing, done, refused);
+    }
+}
+
+void tgg_script_open(int mod, const char* id, const char* dir, tgg_script_opened* out)
+{
+    memset(out, 0, sizeof *out);
+    g_stats = getenv("TGG_SCRIPT_STATS") != nullptr;
+    auto sc = std::make_unique<Script>();
+    sc->mod = mod;
+    sc->id = id;
+    sc->dir = dir;
+    std::string refused;
+    bool any = false;
+    for (bool sim : {true, false}) {
+        const std::string file = sim ? "sim.luau" : "view.luau";
+        FILE* probe = fopen((sc->dir + "/scripts/" + file).c_str(), "rb");
+        if (probe == nullptr) {
+            continue;
+        }
+        fclose(probe);
+        any = true;
+        auto s = std::make_unique<State>();
+        s->script = sc.get();
+        s->sim = sim;
+        std::set<std::string> done;
+        list_file(sc.get(), file, sim, &s->listing, &done, &refused);
+        for (const std::string& r : s->listing.refusals) {
+            refused += (refused.empty() ? "" : "; ") + r;
+        }
+        if (!s->listing.gameplay.empty() && !out->gameplay) {
+            out->gameplay = true;
+            snprintf(out->why, sizeof out->why, "%s", s->listing.gameplay.c_str());
+        }
+        (sim ? sc->sim : sc->view) = std::move(s);
+    }
+    if (!any) {
+        refused = "its manifest says \"script\": true, but it has no scripts/sim.luau or scripts/view.luau";
+    }
+    snprintf(out->refused, sizeof out->refused, "%s", refused.c_str());
+    sc->refused = refused;
+    g_scripts[mod] = std::move(sc);
+}
+
+void tgg_script_each_file(int mod, void (*fn)(const char* name, const void* data, size_t len, void* user),
+                          void* user)
+{
+    Script* sc = script_of(mod);
+    for (const auto& [name, source] : sc->files) {
+        fn(name.c_str(), source.data(), source.size(), user);
+    }
+}
+
+bool tgg_script_start(int mod, char* why, size_t cap)
+{
+    Script* sc = script_of(mod);
+    for (State* s : {sc->sim.get(), sc->view.get()}) {
+        if (s == nullptr) {
+            continue;
+        }
+        if (s->sim) {
+            sc->block = (tgg_script_block_t*) calloc(1, sizeof *sc->block);
+            if (sc->block == nullptr) {
+                abort();
+            }
+        }
+        const std::string error = start_state(s, s->sim ? "sim.luau" : "view.luau");
+        if (!error.empty()) {
+            snprintf(why, cap, "%s", error.c_str());
+            g_scripts.erase(mod);
+            return false;
+        }
+        if (s->sim) {
+            flush(sc);
+            if (sim_faulted(sc)) {
+                snprintf(why, cap, "its state can't be saved as it loads");
+                g_scripts.erase(mod);
+                return false;
+            }
+            rebuild(sc);
+        }
+    }
+    return true;
+}
+
+void tgg_script_subscribe(int mod)
+{
+    Script* sc = script_of(mod);
+    std::set<std::string> events;
+    for (State* s : {sc->sim.get(), sc->view.get()}) {
+        if (s != nullptr) {
+            for (auto& [event, refs] : s->handlers) {
+                events.insert(event);
+            }
+        }
+    }
+    /* The runtime's own: a fault lasts until the match ends */
+    events.insert("match_setup");
+    events.insert("match_end");
+    for (const std::string& e : events) {
+        tgg_event_subscribe(tgg_event_id(e.c_str()), tgg_script_event_fn(e.c_str()), mod);
+    }
+}
+
+void* tgg_script_block(int mod, size_t* len)
+{
+    Script* sc = script_of(mod);
+    *len = sizeof(tgg_script_block_t);
+    return sc != nullptr ? sc->block : nullptr;
+}
+
+/* ---- The host's hooks ------------------------------------------------------------- */
+
+void tgg_scripts_frame(void)
+{
+    for (auto& [mod, sc] : g_scripts) {
+        State* s = sc->sim.get();
+        if (s == nullptr) {
+            continue;
+        }
+        if (g_stats && sc->frame_ns != 0) {
+            (tgg_resim() ? sc->rerun : sc->frame).add(sc->frame_ns);
+        }
+        sc->frame_ns = 0;
+        s->worst_frame = std::max(s->worst_frame, s->safepoints);
+        s->safepoints = 0;
+        if (!sim_faulted(sc.get())) {
+            const Clock::time_point t = Clock::now();
+            flush(sc.get());
+            if (!sim_faulted(sc.get())) {
+                rebuild(sc.get());
+            }
+            if (g_stats) {
+                sc->canon.add(ns_since(t));
+            }
+        }
+    }
+}
+
+void tgg_scripts_flush(void)
+{
+    for (auto& [mod, sc] : g_scripts) {
+        if (sc->sim) {
+            const Clock::time_point t = Clock::now();
+            flush(sc.get());
+            if (g_stats) {
+                sc->save.add(ns_since(t));
+            }
+        }
+    }
+}
+
+void tgg_scripts_restored(void)
+{
+    for (auto& [mod, sc] : g_scripts) {
+        if (sc->sim && !sim_faulted(sc.get())) {
+            const Clock::time_point t = Clock::now();
+            sc->sim->safepoints = sc->block->safepoints;
+            rebuild(sc.get());
+            if (g_stats) {
+                sc->restore.add(ns_since(t));
+            }
+        }
+    }
+}
+
+void tgg_scripts_stats(void)
+{
+    static bool printed;
+    if (!g_stats || printed) {
+        return;
+    }
+    printed = true;
+    for (auto& [mod, sc] : g_scripts) {
+        const char* id = sc->id.c_str();
+        for (State* s : {sc->sim.get(), sc->view.get()}) {
+            if (s == nullptr) {
+                continue;
+            }
+            tgg_mods_log("%s: %s %s, memory %zu bytes, %zu peak, %llu safepoints, worst logic frame %u", id,
+                         s->sim ? "sim.luau" : "view.luau",
+                         (s->sim ? sim_faulted(sc.get()) : s->faulted) ? "faulted" : "ran", s->memory, s->peak,
+                         (unsigned long long) s->all_safepoints, (unsigned) std::max(s->worst_frame, s->safepoints));
+        }
+        if (sc->block != nullptr) {
+            tgg_mods_log("%s: state %u bytes", id, (unsigned) sc->block->len);
+        }
+        sc->frame.print(id, "logic frame");
+        sc->rerun.print(id, "re-run frame");
+        sc->save.print(id, "save (write state)");
+        sc->restore.print(id, "restore (rebuild)");
+        sc->canon.print(id, "frame start (write, rebuild)");
+    }
+}
+
+/* ---- The event bridge (script_events.c) ------------------------------------------- */
+
+bool tgg_script_event_begin(const char* event)
+{
+    Script* sc = script_of(tgg_event_mod());
+    if (sc == nullptr) {
+        return false;
+    }
+    const tgg_script::Event* e = tgg_script::find_event(event);
+    const bool sim = e == nullptr || strcmp(e->side, "sim") == 0;
+    if (strcmp(event, "match_setup") == 0 && sim_faulted(sc) && sc->block->fault == 2) {
+        unfault(sc); /* faulted outside a match: the next one starts clean */
+    }
+    State* s = sim ? sc->sim.get() : sc->view.get();
+    if (s != nullptr && (s->handlers.count(event) == 0 || (sim ? sim_faulted(sc) : s->faulted))) {
+        s = nullptr;
+    }
+    if (s == nullptr && strcmp(event, "match_end") != 0) {
+        return false;
+    }
+    g_running.push_back({sc, s, event, {}});
+    return true;
+}
+
+void tgg_script_arg_number(double v)
+{
+    g_running.back().args.push_back({1, v});
+}
+
+void tgg_script_arg_bool(int v)
+{
+    g_running.back().args.push_back({2, v != 0 ? 1.0 : 0.0});
+}
+
+/* Handles are numbers until the generated API gives them their shape */
+void tgg_script_arg_handle(const char* kind, int32_t v)
+{
+    (void) kind;
+    g_running.back().args.push_back({1, (double) v});
+}
+
+void tgg_script_arg_nil(void)
+{
+    g_running.back().args.push_back({0, 0});
+}
+
+void tgg_script_event_end(void)
+{
+    Running r = g_running.back();
+    Script* sc = r.script;
+    State* s = r.state;
+    if (s != nullptr) {
+        const Clock::time_point t = Clock::now();
+        if (!s->sim) {
+            s->safepoints = 0;
+            s->deadline = t + VIEW_TIME;
+        }
+        lua_State* T = s->T;
+        for (int ref : s->handlers[r.event]) {
+            lua_checkstack(T, (int) r.args.size() + 2);
+            lua_getref(T, ref);
+            for (const Arg& a : r.args) {
+                if (a.kind == 1) {
+                    lua_pushnumber(T, a.n);
+                } else if (a.kind == 2) {
+                    lua_pushboolean(T, a.n != 0);
+                } else {
+                    lua_pushnil(T);
+                }
+            }
+            const int rc = lua_pcall(T, (int) r.args.size(), 0, 0);
+            if (rc != 0 || s->over_budget || s->over_memory) {
+                const char* why = rc != 0 ? lua_tostring(T, -1) : nullptr;
+                fault(s, r.event,
+                      why != nullptr ? why : s->over_budget ? "over its budget" : s->over_memory ? "over its memory cap" : "an error");
+                s->over_budget = false;
+                s->over_memory = false;
+                lua_settop(T, 0);
+                break;
+            }
+        }
+        if (s->sim) {
+            sc->frame_ns += ns_since(t);
+        }
+    }
+    if (strcmp(r.event, "match_end") == 0) {
+        unfault(sc);
+    }
+    g_running.pop_back();
+}
+
+/* ---- The battery (tgg-script battery): one hash of everything a sim script
+ * can compute, which must be the same on every platform ---------------------- */
+
+namespace {
+
+uint64_t fnv(uint64_t h, const void* data, size_t len)
+{
+    const uint8_t* p = (const uint8_t*) data;
+    for (size_t i = 0; i < len; i++) {
+        h = (h ^ p[i]) * 0x100000001b3ull;
+    }
+    return h;
+}
+
+uint64_t g_values = 0xcbf29ce484222325ull, g_emits;
+State* g_battery;
+
+int battery_emit(lua_State* L)
+{
+    const int n = lua_gettop(L);
+    for (int i = 1; i <= n; i++) {
+        const int type = lua_type(L, i);
+        g_values = fnv(g_values, &type, 1);
+        switch (type) {
+        case LUA_TNUMBER: {
+            /* NaN's sign isn't something a script can see, so it isn't hashed */
+            double d = lua_tonumber(L, i);
+            uint64_t bits;
+            if (d != d) {
+                bits = 0x7ff8000000000000ull;
+            } else {
+                memcpy(&bits, &d, 8);
+            }
+            g_values = fnv(g_values, &bits, 8);
+            break;
+        }
+        case LUA_TSTRING: {
+            size_t len;
+            const char* str = lua_tolstring(L, i, &len);
+            g_values = fnv(g_values, str, len);
+            break;
+        }
+        case LUA_TBOOLEAN: {
+            const uint8_t b = lua_toboolean(L, i);
+            g_values = fnv(g_values, &b, 1);
+            break;
+        }
+        default:
+            break;
+        }
+        g_emits++;
+    }
+    return 0;
+}
+
+int battery_say(lua_State* L)
+{
+    printf("battery: %s (%llu safepoints, %zu bytes, values %016llx)\n", luaL_checkstring(L, 1),
+           (unsigned long long) g_battery->all_safepoints, g_battery->memory, (unsigned long long) g_values);
+    return 0;
+}
+
+const char* g_battery_arg;
+
+void battery_globals(lua_State* L)
+{
+    lua_pushcfunction(L, battery_emit, "emit");
+    lua_setglobal(L, "emit");
+    lua_pushcfunction(L, battery_say, "say");
+    lua_setglobal(L, "say");
+    lua_pushstring(L, g_battery_arg);
+    lua_setglobal(L, "ARG");
+}
+
+} // namespace
+
+extern "C" int tgg_script_battery(const char* path, const char* arg, const char* expect)
+{
+    Script sc;
+    sc.id = "battery";
+    std::string source;
+    if (!read_text(path, &source)) {
+        fprintf(stderr, "battery: can't read %s\n", path);
+        return 2;
+    }
+    sc.files["battery.luau"] = source;
+    State s;
+    s.script = &sc;
+    s.sim = true;
+    s.cap = 256u << 20;
+    s.limit = 0xffffffffu;
+    s.listing.names.push_back({"f32", "battery.luau", 1});
+    g_battery = &s;
+    g_battery_arg = arg != nullptr ? arg : "";
+    lua_CompileOptions opts = {};
+    opts.optimizationLevel = 2;
+    opts.debugLevel = 1;
+    size_t size = 0;
+    char* bytecode = luau_compile(source.data(), source.size(), &opts, &size);
+    const uint64_t bytecode_hash = fnv(0xcbf29ce484222325ull, bytecode, size);
+    free(bytecode);
+    const Clock::time_point t = Clock::now();
+    const std::string error = start_state(&s, "battery.luau", battery_globals);
+    if (!error.empty()) {
+        fprintf(stderr, "battery: %s\n", error.c_str());
+        return 2;
+    }
+    /* Everything the port counts must match too: the budget is safepoints
+     * and the cap is bytes */
+    const uint64_t counts[4] = {s.all_safepoints, s.memory, s.peak, s.allocs};
+    const uint64_t total = fnv(fnv(g_values, &bytecode_hash, 8), counts, sizeof counts);
+    char hash[17];
+    snprintf(hash, sizeof hash, "%016llx", (unsigned long long) total);
+    printf("battery: values %016llx, bytecode %016llx, %llu emitted, %llu safepoints, memory %zu bytes "
+           "now, %zu peak, %zu allocations, %.1f ms\n",
+           (unsigned long long) g_values, (unsigned long long) bytecode_hash, (unsigned long long) g_emits,
+           (unsigned long long) s.all_safepoints, s.memory, s.peak, s.allocs, ns_since(t) / 1e6);
+    printf("battery: hash %s\n", hash);
+    if (expect != nullptr && strcmp(expect, hash) != 0) {
+        printf("battery: FAILED, expected %s\n", expect);
+        return 1;
+    }
+    return 0;
+}

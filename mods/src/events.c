@@ -85,10 +85,17 @@ unsigned host_match_number(void)
 
 /* The event whose subscribers are running, or NULL (tgg_event_running) */
 static const char* g_running;
+/* The mod whose subscriber is running, or -1 */
+static int g_running_mod = -1;
 
 const char* tgg_event_running(void)
 {
     return g_running;
+}
+
+int tgg_event_mod(void)
+{
+    return g_running_mod;
 }
 
 /* match_start and match_end also keep tgg_in_match, subscribers or not:
@@ -103,13 +110,16 @@ const char* tgg_event_running(void)
         }                                                                      \
         if (g_subscribers[id].n != 0 && !(k_events[id].present && tgg_resim())) { \
             const char* outer = g_running;                                     \
+            const int outer_mod = g_running_mod;                               \
             g_running = #name;                                                 \
             for (int i = 0; i < g_subscribers[id].n; i++) {                    \
                 if (!tgg_mod_skipped(g_subscribers[id].mods[i])) {             \
+                    g_running_mod = g_subscribers[id].mods[i];                 \
                     ((tgg_event_##name##_fn*) g_subscribers[id].fns[i]) args;  \
                 }                                                              \
             }                                                                  \
             g_running = outer;                                                 \
+            g_running_mod = outer_mod;                                         \
         }                                                                      \
         if (id == TGG_EVENT_match_end) {                                       \
             g_in_match = 0;                                                    \

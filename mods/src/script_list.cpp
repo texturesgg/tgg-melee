@@ -1,0 +1,351 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * The lister (script_list.h): walks a file's syntax tree and lists every
+ * tgg name, event and require it uses, refusing what would hide a use from
+ * the list or keep changing data outside `state`.
+ */
+#include "script_list.h"
+
+#include "Luau/Allocator.h"
+#include "Luau/Ast.h"
+#include "Luau/Lexer.h"
+#include "Luau/Parser.h"
+
+#include <cstring>
+#include <set>
+
+namespace tgg_script {
+
+const std::vector<Call>& calls()
+{
+    static const std::vector<Call> k_calls = {
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since) {#kind, name, c_name, side, gameplay != 0, since},
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
+#include "script_list.inc"
+#undef TGG_SCRIPT_CALL
+#undef TGG_SCRIPT_EVENT
+    };
+    return k_calls;
+}
+
+const std::vector<Event>& events()
+{
+    static const std::vector<Event> k_events = {
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay) {name, side, changeable != 0, gameplay != 0},
+#include "script_list.inc"
+#undef TGG_SCRIPT_CALL
+#undef TGG_SCRIPT_EVENT
+    };
+    return k_events;
+}
+
+const Event* find_event(const std::string& name)
+{
+    for (const Event& e : events()) {
+        if (name == e.name) {
+            return &e;
+        }
+    }
+    return nullptr;
+}
+
+bool builtin(const std::string& name, bool sim)
+{
+    if (name == "on" || name == "change" || name == "log" || name == "f32" || name == "state") {
+        return true;
+    }
+    (void) sim;
+    return false;
+}
+
+static const Call* find_call(const std::string& name)
+{
+    for (const Call& c : calls()) {
+        if (name == c.name) {
+            return &c;
+        }
+    }
+    return nullptr;
+}
+
+static bool is_namespace(const std::string& name)
+{
+    for (const Call& c : calls()) {
+        if (strncmp(c.name, name.c_str(), name.size()) == 0 && c.name[name.size()] == '.' &&
+            strcmp(c.kind, "function") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::string not_source(const std::string& source)
+{
+    if (source.size() > MAX_SOURCE) {
+        return "is over 1 MB";
+    }
+    /* Luau bytecode starts with its version, a small byte; source never has
+     * control characters other than whitespace */
+    for (unsigned char c : source) {
+        if (c == 0 || (c < 0x20 && c != '\t' && c != '\n' && c != '\r' && c != '\f' && c != '\v')) {
+            return "isn't source text (bytecode is refused)";
+        }
+    }
+    return "";
+}
+
+namespace {
+
+using namespace Luau;
+
+struct Lister : AstVisitor {
+    const std::string& file;
+    bool sim;
+    Listing* out;
+    int depth = 0;
+    std::set<const AstExprGlobal*> allowed;
+    std::set<const AstExprIndexName*> handled;
+
+    Lister(const std::string& file, bool sim, Listing* out)
+        : file(file)
+        , sim(sim)
+        , out(out)
+    {
+    }
+
+    std::string where(const Location& at) const
+    {
+        return file + ":" + std::to_string(at.begin.line + 1);
+    }
+
+    void refuse(const Location& at, const std::string& why)
+    {
+        out->refusals.push_back(where(at) + ": " + why);
+    }
+
+    void use(const std::string& name, const Location& at)
+    {
+        bool seen = false;
+        for (const Use& u : out->names) {
+            seen = seen || u.name == name;
+        }
+        if (!seen) {
+            out->names.push_back({name, file, (int) at.begin.line + 1});
+        }
+        const Call* c = find_call(name);
+        if (c != nullptr && c->gameplay && out->gameplay.empty()) {
+            out->gameplay = (strcmp(c->kind, "method") == 0 ? "calls " : "uses tgg.") + name + ", " + where(at);
+        }
+    }
+
+    bool side_ok(const char* side) const
+    {
+        return strcmp(side, "both") == 0 || strcmp(side, sim ? "sim" : "view") == 0;
+    }
+
+    void name(const std::string& path, const Location& at)
+    {
+        const size_t dot = path.find('.');
+        const std::string first = path.substr(0, dot);
+        if (dot == std::string::npos && builtin(path, sim)) {
+            use(path, at);
+            return;
+        }
+        const Call* c = find_call(path);
+        if (c != nullptr && strcmp(c->kind, "function") == 0) {
+            if (!side_ok(c->side)) {
+                refuse(at, "tgg." + path + " is for " + (strcmp(c->side, "sim") == 0 ? "sim.luau" : "view.luau") +
+                               " and what it requires");
+                return;
+            }
+            use(path, at);
+            return;
+        }
+        if (dot == std::string::npos && is_namespace(path)) {
+            refuse(at, "tgg." + path + " is used as tgg." + path + ".<name>, so the port can list what the script uses");
+            return;
+        }
+        refuse(at, "there's no tgg." + path);
+    }
+
+    static const AstExprGlobal* tgg_global(AstExpr* e)
+    {
+        const AstExprGlobal* g = e->as<AstExprGlobal>();
+        return g != nullptr && strcmp(g->name.value, "tgg") == 0 ? g : nullptr;
+    }
+
+    bool visit(AstExprFunction* node) override
+    {
+        depth++;
+        node->body->visit(this);
+        depth--;
+        return false;
+    }
+
+    bool visit(AstExprIndexName* node) override
+    {
+        if (handled.count(node) != 0) {
+            return true;
+        }
+        if (AstExprIndexName* inner = node->expr->as<AstExprIndexName>()) {
+            if (const AstExprGlobal* g = tgg_global(inner->expr)) {
+                handled.insert(inner);
+                allowed.insert(g);
+                name(std::string(inner->index.value) + "." + node->index.value, node->location);
+                return true;
+            }
+        }
+        if (const AstExprGlobal* g = tgg_global(node->expr)) {
+            allowed.insert(g);
+            name(node->index.value, node->location);
+        }
+        return true;
+    }
+
+    bool visit(AstExprGlobal* node) override
+    {
+        const char* n = node->name.value;
+        if (strcmp(n, "tgg") == 0 && allowed.count(node) == 0) {
+            refuse(node->location, "tgg is used only as tgg.<name>, so the port can list what the script uses");
+        } else if (strcmp(n, "_G") == 0 || strcmp(n, "getfenv") == 0 || strcmp(n, "setfenv") == 0) {
+            refuse(node->location, std::string(n) + " isn't there for scripts");
+        } else if (strcmp(n, "require") == 0 && allowed.count(node) == 0) {
+            refuse(node->location, "require is called as require(\"./file\")");
+        }
+        return true;
+    }
+
+    static bool literal(AstExpr* e, std::string* out)
+    {
+        const AstExprConstantString* s = e->as<AstExprConstantString>();
+        if (s == nullptr) {
+            return false;
+        }
+        out->assign(s->value.data, s->value.size);
+        return true;
+    }
+
+    void event(AstExprCall* node, bool change)
+    {
+        const char* what = change ? "tgg.change" : "tgg.on";
+        std::string ev;
+        if (node->args.size < 1 || !literal(node->args.data[0], &ev)) {
+            refuse(node->location, std::string(what) + " takes the event's name as a literal string");
+            return;
+        }
+        const Event* e = find_event(ev);
+        if (e == nullptr) {
+            refuse(node->location, "there's no event " + ev + " for scripts");
+            return;
+        }
+        if (strcmp(e->side, sim ? "sim" : "view") != 0) {
+            refuse(node->location, ev + " is watched from " + (sim ? "view.luau" : "sim.luau"));
+            return;
+        }
+        if (change && !e->changeable) {
+            refuse(node->location, ev + " has nothing to change: watch it with tgg.on");
+            return;
+        }
+        (change ? out->change : out->on).push_back({ev, file, (int) node->location.begin.line + 1});
+        if (change && e->gameplay && out->gameplay.empty()) {
+            out->gameplay = "changes " + ev + ", " + where(node->location);
+        }
+    }
+
+    bool visit(AstExprCall* node) override
+    {
+        if (AstExprIndexName* f = node->func->as<AstExprIndexName>()) {
+            if (tgg_global(f->expr) != nullptr) {
+                if (strcmp(f->index.value, "on") == 0 || strcmp(f->index.value, "change") == 0) {
+                    event(node, strcmp(f->index.value, "change") == 0);
+                }
+            } else if (node->self) {
+                /* obj:set_x(...): any handle's write by that name */
+                const std::string method = std::string(":") + f->index.value;
+                for (const Call& c : calls()) {
+                    const std::string n = c.name;
+                    if (strcmp(c.kind, "method") == 0 && n.size() > method.size() &&
+                        n.compare(n.size() - method.size(), method.size(), method) == 0) {
+                        if (side_ok(c.side)) {
+                            use(n, node->location);
+                        }
+                    }
+                }
+            }
+        }
+        if (const AstExprGlobal* g = node->func->as<AstExprGlobal>()) {
+            if (strcmp(g->name.value, "require") == 0) {
+                allowed.insert(g);
+                std::string path;
+                if (node->args.size != 1 || !literal(node->args.data[0], &path) || path.compare(0, 2, "./") != 0 ||
+                    path.find('/', 2) != std::string::npos || path.find('\\') != std::string::npos ||
+                    path.size() == 2 || path.find("..") != std::string::npos) {
+                    refuse(node->location, "require takes \"./file\", a file beside it in scripts/");
+                } else {
+                    out->requires_.push_back({path, file, (int) node->location.begin.line + 1});
+                }
+            }
+        }
+        return true;
+    }
+
+    void target(AstExpr* var)
+    {
+        if (AstExprGlobal* g = var->as<AstExprGlobal>()) {
+            allowed.insert(g);
+            refuse(var->location, std::string("assigns to the global ") + g->name.value + ": make it a local");
+        } else if (AstExprLocal* l = var->as<AstExprLocal>()) {
+            if (sim && depth > 0 && l->local->functionDepth == 0) {
+                refuse(var->location, std::string("changes the top-level variable ") + l->local->name.value +
+                                          " from a function: sim scripts keep changing data in state");
+            }
+        }
+    }
+
+    bool visit(AstStatAssign* node) override
+    {
+        for (AstExpr* var : node->vars) {
+            target(var);
+        }
+        return true;
+    }
+
+    bool visit(AstStatCompoundAssign* node) override
+    {
+        target(node->var);
+        return true;
+    }
+
+    bool visit(AstStatFunction* node) override
+    {
+        if (AstExprGlobal* g = node->name->as<AstExprGlobal>()) {
+            allowed.insert(g);
+            refuse(node->location, std::string("function ") + g->name.value + " is a global: make it a local function");
+        }
+        return true;
+    }
+};
+
+} // namespace
+
+void list(const std::string& file, const std::string& source, bool sim, Listing* out)
+{
+    const std::string bad = not_source(source);
+    if (!bad.empty()) {
+        out->refusals.push_back(file + " " + bad);
+        return;
+    }
+    Luau::Allocator allocator;
+    Luau::AstNameTable names(allocator);
+    Luau::ParseResult parsed = Luau::Parser::parse(source.data(), source.size(), names, allocator);
+    if (!parsed.errors.empty()) {
+        const Luau::ParseError& e = parsed.errors.front();
+        out->refusals.push_back(file + ":" + std::to_string(e.getLocation().begin.line + 1) + ": " + e.getMessage());
+        return;
+    }
+    Lister lister(file, sim, out);
+    parsed.root->visit(&lister);
+}
+
+} // namespace tgg_script

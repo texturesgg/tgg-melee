@@ -586,6 +586,92 @@ def sim_writes_text(table, mods):
     return "".join(f"call {c}\n" for c in calls) + "".join(f"event {e}\n" for e in events)
 
 
+def script_name(entry, table):
+    """What a call is to a script: ("property", "fighter.percent") for a read of a handle,
+    ("method", "fighter:set_percent") for a write to one, ("function", "random") or
+    ("function", "stage.camera_left") for the rest, in the namespace of its header. A call
+    named for its whole header is that namespace's `current` when it takes nothing
+    (tgg_mode: mode.current) and a function of its own when it takes something (tgg_random:
+    random), with the header's other calls beside it (random_float)."""
+    name = entry["name"][len("tgg_"):]
+    header = entry["header"]
+    params = entry.get("params", [])
+    if header in HANDLES and params and params[0][1] == header and name.startswith(header + "_"):
+        member = name[len(header) + 1:]
+        if entry["access"] == "write":
+            return "method", f"{header}:{member}"
+        return "property", f"{header}.{member}"
+    whole = next((e for e in table["functions"] if e["name"] == "tgg_" + header), None)
+    flat = whole is not None and whole.get("params")
+    if name == header:
+        return "function", name if flat else f"{header}.current"
+    if flat:
+        return "function", name
+    if name.startswith(header + "_"):
+        return "function", f"{header}.{name[len(header) + 1:]}"
+    return "function", f"{header}.{name}"
+
+
+def gameplay(entry):
+    """Whether a call can change a match: as the table marks it, and every sim write"""
+    if "gameplay" in entry:
+        return bool(entry["gameplay"])
+    return entry["access"] == "write" and entry["phase"] == "sim"
+
+
+def script_list_text(table):
+    """The names scripts can use (mods/src/script.cpp's lister): each call scripts get, and
+    each event, with where it runs and whether it changes a match"""
+    out = [
+        "/* Made by mods/api/gen.py from curated.json: don't edit. */\n",
+        "/* TGG_SCRIPT_CALL(kind, name, C name, side, gameplay, since):\n",
+        " * side is \"sim\", \"view\" or \"both\" */\n",
+    ]
+    for e in table["functions"]:
+        side = e.get("script", "no")
+        if side == "no":
+            continue
+        kind, name = script_name(e, table)
+        out.append(
+            f'TGG_SCRIPT_CALL({kind}, "{name}", "{e["name"]}", "{side}", '
+            f'{int(gameplay(e))}, "{e["since"]}")\n'
+        )
+    out.append("/* TGG_SCRIPT_EVENT(name, side, changeable, gameplay) */\n")
+    structs = table["structs"]
+    for e in table["events"]:
+        side = e.get("script", "no")
+        if side == "no":
+            continue
+        fields = changeable(e, structs)
+        changes = int(bool(fields))
+        plays = int(e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields))
+        out.append(f'TGG_SCRIPT_EVENT("{e["name"]}", "{side}", {changes}, {plays})\n')
+    return "".join(out)
+
+
+def script_events_text(table):
+    """The C side of each event scripts can watch (mods/src/script_events.c): its arguments
+    handed to the script runtime one by one. A struct argument is nil for now."""
+    out = ["/* Made by mods/api/gen.py from curated.json: don't edit. */\n"]
+    structs = table["structs"]
+    for e in table["events"]:
+        if e.get("script", "no") == "no":
+            continue
+        params = ", ".join(f"{param_c(kind, structs)} {name}" for name, kind in e["params"]) or "void"
+        pushes = []
+        for name, kind in e["params"]:
+            if kind in HANDLES:
+                pushes.append(f'tgg_script_arg_handle("{kind}", {name});')
+            elif kind == "bool":
+                pushes.append(f"tgg_script_arg_bool({name});")
+            elif kind in ("int", "float"):
+                pushes.append(f"tgg_script_arg_number({name});")
+            else:
+                pushes.append(f"(void) {name}; tgg_script_arg_nil();")
+        out.append(f'TGG_SCRIPT_ON({e["name"]}, ({params}), {{ {" ".join(pushes)} }})\n')
+    return "".join(out)
+
+
 def main():
     mods = sys.argv[1]
     with open(os.path.join(mods, "api", "curated.json"), encoding="utf-8") as f:
@@ -607,6 +693,8 @@ def main():
         "".join(e["name"] + "\n" for e in table["functions"]),
     )
     write(os.path.join(mods, "api", "sim-writes.txt"), sim_writes_text(table, mods))
+    write(os.path.join(mods, "src", "script_list.inc"), script_list_text(table))
+    write(os.path.join(mods, "src", "script_events.inc"), script_events_text(table))
     write(os.path.join(mods, "..", "docs", "curated.md"), doc_text(table, mods))
 
 
