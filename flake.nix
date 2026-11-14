@@ -101,6 +101,8 @@
             # The converter (host/convert) and the melee-dat tool
             rustPkgs.cargo
             rustPkgs.rustc
+            # Checks scripts against the editor's type file (mods/api/tgg.luau)
+            luau-lsp
           ]
           ++ runtimeLibs;
 

@@ -4,7 +4,7 @@
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
 # one synctest (Ice Climbers on Stadium) and one rollback test (Kirby and Link on Yoshi's Story).
 # The clones runs, the synctest and the rollback test also load two test script mods
-# (harness_script_mods).
+# (harness_script_mods); a script that faults fails the run it was in.
 # One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
 # one fails like a bad one. TREE, MODS, TGG_CORPUS and the rest as lib.sh. Run it in the
 # worktree's dev shell.
@@ -133,8 +133,11 @@ for name in synctest-ics-stadium rollback-kirby-link-ys; do
   # The rollback test also says how many re-runs it compared: none compared proves nothing
   compared=$(grep -aoE '^rollback test: .* [0-9]+ compared$' "$OUT/$name.log" | tail -1 | grep -oE '[0-9]+ compared$')
   [ "$name" = rollback-kirby-link-ys ] && echo "  ${compared:-no compared count}"
-  # It ran to the end, re-ran frames, and none mismatched; a pass keeps only its log
-  if [ "$rc" = 0 ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last" &&
+  # A test script that faulted stopped checking anything
+  fault=$(grep -am1 -oE '[a-z0-9.-]+: [a-z]+\.luau faulted in .*' "$OUT/$name.log")
+  [ -n "$fault" ] && echo "  FAILED: $fault"
+  # It ran to the end, re-ran frames, none mismatched and no script faulted; a pass keeps only its log
+  if [ "$rc" = 0 ] && [ -z "$fault" ] && grep -qE '^[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$last" &&
     { [ "$name" != rollback-kirby-link-ys ] || grep -qE '^[1-9][0-9]* compared$' <<< "$compared"; }; then
     rm -rf "$OUT/$name" "$OUT/$name.rc"
   else

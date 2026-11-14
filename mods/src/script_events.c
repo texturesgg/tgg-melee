@@ -11,12 +11,14 @@
 
 #include <string.h>
 
-#define TGG_SCRIPT_ON(name, params, push)                                      \
+#define TGG_SCRIPT_ON(name, params, push, after)                               \
     static void script_on_##name params                                        \
     {                                                                          \
         if (tgg_script_event_begin(#name)) {                                   \
             push                                                               \
-            tgg_script_event_end();                                            \
+            if (tgg_script_event_end()) {                                      \
+                after                                                          \
+            }                                                                  \
         }                                                                      \
     }
 #include "script_events.inc"
@@ -26,7 +28,7 @@ static const struct {
     const char* name;
     const void* fn;
 } k_bridge[] = {
-#define TGG_SCRIPT_ON(name, params, push) {#name, (const void*) script_on_##name},
+#define TGG_SCRIPT_ON(name, params, push, after) {#name, (const void*) script_on_##name},
 #include "script_events.inc"
 #undef TGG_SCRIPT_ON
 };

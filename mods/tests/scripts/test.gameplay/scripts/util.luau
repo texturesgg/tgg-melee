@@ -1,7 +1,10 @@
+--!strict
+local tgg = require("@tgg")
+
 local util = {}
 
-function util.key(frame: number, fighter: number): string
-	return `{fighter}:{frame % 37}`
+function util.key(frame: number, fighter: tgg.Fighter): string
+	return `{fighter.number}:{frame % 37}`
 end
 
 return util

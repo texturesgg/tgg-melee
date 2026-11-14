@@ -10,7 +10,7 @@ marked `tgg` in the source. Each one closes a way two machines could disagree in
 | 2 | `VM/src/lnumutils.h` | `^` (`luai_numpow`) goes to the same `pow`. Number to integer (`luai_num2int`, `num2long`, `num2unsigned`): truncate, then wrap; NaN and anything past 2^63 give 0 |
 | 3 | `VM/src/lstrlib.cpp` | `string.format`'s `%c`, `%d`, `%x` use patch 2's conversion; `%e`, `%f`, `%g` print NaN and infinity as Luau's own printer does (finite values: patch 11) |
 | 4 | `VM/src/lstate.h`, `lstate.cpp`, `VM/include/lua.h`, `VM/src/lapi.cpp` | A flag per state, `lua_tggsetdeterministic`, for sim states; `lua_tggresettable`, a table emptied to a new one's sizes |
-| 5 | `VM/src/ltable.cpp` | In a sim state, a table, function, buffer or userdata as a table key is an error (they hash by address) |
+| 5 | `VM/src/ltable.cpp` | In a sim state, a table, function, buffer, userdata or untagged light userdata as a table key is an error (they hash by address); the port's handles, tagged light userdata holding a small number, are allowed |
 | 6 | `VM/src/laux.cpp` | In a sim state, `tostring` of a table or function prints no address |
 | 8 | `VM/src/lobject.cpp`, `lobject.h`, `lbaselib.cpp` | Strings to integers (`tonumber(s, base)`, hex strings) through one parser of our own, `luaO_tggstrtoull`: Windows' `strtoul` is 32-bit and glibc's takes C23's `0b`. Decimal strings still go to the C library's `strtod`; the battery's hard cases agree on every platform tested |
 | 7 | `VM/src/lgc.cpp` | In a sim state, weak tables are strong. The collector paces itself by bytes, not by the clock (`lua_clock` reads 0), in every state |

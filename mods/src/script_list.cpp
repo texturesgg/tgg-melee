@@ -21,9 +21,13 @@ const std::vector<Call>& calls()
     static const std::vector<Call> k_calls = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since) {#kind, name, c_name, side, gameplay != 0, since},
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
+#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
 #include "script_list.inc"
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
+#undef TGG_SCRIPT_CONST
+#undef TGG_SCRIPT_HANDLE
     };
     return k_calls;
 }
@@ -33,11 +37,57 @@ const std::vector<Event>& events()
     static const std::vector<Event> k_events = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay) {name, side, changeable != 0, gameplay != 0},
+#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
 #include "script_list.inc"
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
+#undef TGG_SCRIPT_CONST
+#undef TGG_SCRIPT_HANDLE
     };
     return k_events;
+}
+
+const std::vector<Const>& consts()
+{
+    static const std::vector<Const> k_consts = {
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
+#define TGG_SCRIPT_CONST(name, value, side) {name, (double) (value), side},
+#define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#include "script_list.inc"
+#undef TGG_SCRIPT_CALL
+#undef TGG_SCRIPT_EVENT
+#undef TGG_SCRIPT_CONST
+#undef TGG_SCRIPT_HANDLE
+    };
+    return k_consts;
+}
+
+const std::vector<Handle>& handles()
+{
+    static const std::vector<Handle> k_handles = {
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
+#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_HANDLE(name, tag, lowest, highest) {name, tag, (double) (lowest), (double) (highest)},
+#include "script_list.inc"
+#undef TGG_SCRIPT_CALL
+#undef TGG_SCRIPT_EVENT
+#undef TGG_SCRIPT_CONST
+#undef TGG_SCRIPT_HANDLE
+    };
+    return k_handles;
+}
+
+const Const* find_const(const std::string& name)
+{
+    for (const Const& c : consts()) {
+        if (name == c.name) {
+            return &c;
+        }
+    }
+    return nullptr;
 }
 
 const Event* find_event(const std::string& name)
@@ -52,7 +102,7 @@ const Event* find_event(const std::string& name)
 
 bool builtin(const std::string& name, bool sim)
 {
-    if (name == "on" || name == "change" || name == "log" || name == "f32" || name == "state") {
+    if (name == "log" || name == "f32" || name == "state") {
         return true;
     }
     (void) sim;
@@ -74,6 +124,11 @@ static bool is_namespace(const std::string& name)
     for (const Call& c : calls()) {
         if (strncmp(c.name, name.c_str(), name.size()) == 0 && c.name[name.size()] == '.' &&
             strcmp(c.kind, "function") == 0) {
+            return true;
+        }
+    }
+    for (const Const& c : consts()) {
+        if (strncmp(c.name, name.c_str(), name.size()) == 0 && c.name[name.size()] == '.') {
             return true;
         }
     }
@@ -104,8 +159,10 @@ struct Lister : AstVisitor {
     bool sim;
     Listing* out;
     int depth = 0;
-    std::set<const AstExprGlobal*> allowed;
-    std::set<const AstExprIndexName*> handled;
+    std::set<const AstExpr*> allowed;          /* uses of tgg that are tgg.<name> */
+    std::set<const AstExprIndexName*> handled; /* tgg.<a> inside tgg.<a>.<b> */
+    std::set<const AstLocal*> tgg_locals;      /* local tgg = require("@tgg") */
+    std::set<const AstExprCall*> tgg_requires;
 
     Lister(const std::string& file, bool sim, Listing* out)
         : file(file)
@@ -144,10 +201,44 @@ struct Lister : AstVisitor {
         return strcmp(side, "both") == 0 || strcmp(side, sim ? "sim" : "view") == 0;
     }
 
+    std::string only(const char* side) const
+    {
+        return strcmp(side, "sim") == 0 ? "sim.luau" : "view.luau";
+    }
+
+    void event(const std::string& ev, bool change, const Location& at)
+    {
+        const Event* e = find_event(ev);
+        if (e == nullptr) {
+            refuse(at, "there's no event " + ev + " for scripts");
+            return;
+        }
+        if (strcmp(e->side, sim ? "sim" : "view") != 0) {
+            refuse(at, ev + " is watched from " + only(e->side));
+            return;
+        }
+        if (change && !e->changeable) {
+            refuse(at, ev + " has nothing to change: watch it with tgg.on." + ev);
+            return;
+        }
+        (change ? out->change : out->on).push_back({ev, file, (int) at.begin.line + 1});
+        if (change && e->gameplay && out->gameplay.empty()) {
+            out->gameplay = "changes " + ev + ", " + where(at);
+        }
+    }
+
     void name(const std::string& path, const Location& at)
     {
         const size_t dot = path.find('.');
         const std::string first = path.substr(0, dot);
+        if (first == "on" || first == "change") {
+            if (dot == std::string::npos) {
+                refuse(at, "tgg." + path + " is used as tgg." + path + ".<event>, so the port can list the events");
+            } else {
+                event(path.substr(dot + 1), first == "change", at);
+            }
+            return;
+        }
         if (dot == std::string::npos && builtin(path, sim)) {
             use(path, at);
             return;
@@ -155,8 +246,15 @@ struct Lister : AstVisitor {
         const Call* c = find_call(path);
         if (c != nullptr && strcmp(c->kind, "function") == 0) {
             if (!side_ok(c->side)) {
-                refuse(at, "tgg." + path + " is for " + (strcmp(c->side, "sim") == 0 ? "sim.luau" : "view.luau") +
-                               " and what it requires");
+                refuse(at, "tgg." + path + " is for " + only(c->side) + " and what it requires");
+                return;
+            }
+            use(path, at);
+            return;
+        }
+        if (const Const* k = find_const(path)) {
+            if (!side_ok(k->side)) {
+                refuse(at, "tgg." + path + " is for " + only(k->side) + " and what it requires");
                 return;
             }
             use(path, at);
@@ -169,10 +267,16 @@ struct Lister : AstVisitor {
         refuse(at, "there's no tgg." + path);
     }
 
-    static const AstExprGlobal* tgg_global(AstExpr* e)
+    /* tgg itself: the global, or the local require("@tgg") gave */
+    const AstExpr* tgg_expr(AstExpr* e) const
     {
-        const AstExprGlobal* g = e->as<AstExprGlobal>();
-        return g != nullptr && strcmp(g->name.value, "tgg") == 0 ? g : nullptr;
+        if (const AstExprGlobal* g = e->as<AstExprGlobal>()) {
+            return strcmp(g->name.value, "tgg") == 0 ? g : nullptr;
+        }
+        if (const AstExprLocal* l = e->as<AstExprLocal>()) {
+            return tgg_locals.count(l->local) != 0 ? l : nullptr;
+        }
+        return nullptr;
     }
 
     bool visit(AstExprFunction* node) override
@@ -189,14 +293,14 @@ struct Lister : AstVisitor {
             return true;
         }
         if (AstExprIndexName* inner = node->expr->as<AstExprIndexName>()) {
-            if (const AstExprGlobal* g = tgg_global(inner->expr)) {
+            if (const AstExpr* g = tgg_expr(inner->expr)) {
                 handled.insert(inner);
                 allowed.insert(g);
                 name(std::string(inner->index.value) + "." + node->index.value, node->location);
                 return true;
             }
         }
-        if (const AstExprGlobal* g = tgg_global(node->expr)) {
+        if (const AstExpr* g = tgg_expr(node->expr)) {
             allowed.insert(g);
             name(node->index.value, node->location);
         }
@@ -216,6 +320,16 @@ struct Lister : AstVisitor {
         return true;
     }
 
+    bool visit(AstExprLocal* node) override
+    {
+        if (tgg_locals.count(node->local) != 0 && allowed.count(node) == 0) {
+            refuse(node->location, std::string(node->local->name.value) +
+                                       " is used only as " + node->local->name.value +
+                                       ".<name>, so the port can list what the script uses");
+        }
+        return true;
+    }
+
     static bool literal(AstExpr* e, std::string* out)
     {
         const AstExprConstantString* s = e->as<AstExprConstantString>();
@@ -226,41 +340,30 @@ struct Lister : AstVisitor {
         return true;
     }
 
-    void event(AstExprCall* node, bool change)
+    static bool is_require(AstExpr* e, std::string* path)
     {
-        const char* what = change ? "tgg.change" : "tgg.on";
-        std::string ev;
-        if (node->args.size < 1 || !literal(node->args.data[0], &ev)) {
-            refuse(node->location, std::string(what) + " takes the event's name as a literal string");
-            return;
+        const AstExprCall* call = e->as<AstExprCall>();
+        const AstExprGlobal* g = call != nullptr ? call->func->as<AstExprGlobal>() : nullptr;
+        return g != nullptr && strcmp(g->name.value, "require") == 0 && call->args.size == 1 &&
+               literal(call->args.data[0], path);
+    }
+
+    bool visit(AstStatLocal* node) override
+    {
+        for (size_t i = 0; i < node->vars.size && i < node->values.size; i++) {
+            std::string path;
+            if (is_require(node->values.data[i], &path) && path == "@tgg") {
+                tgg_locals.insert(node->vars.data[i]);
+                tgg_requires.insert(node->values.data[i]->as<AstExprCall>());
+            }
         }
-        const Event* e = find_event(ev);
-        if (e == nullptr) {
-            refuse(node->location, "there's no event " + ev + " for scripts");
-            return;
-        }
-        if (strcmp(e->side, sim ? "sim" : "view") != 0) {
-            refuse(node->location, ev + " is watched from " + (sim ? "view.luau" : "sim.luau"));
-            return;
-        }
-        if (change && !e->changeable) {
-            refuse(node->location, ev + " has nothing to change: watch it with tgg.on");
-            return;
-        }
-        (change ? out->change : out->on).push_back({ev, file, (int) node->location.begin.line + 1});
-        if (change && e->gameplay && out->gameplay.empty()) {
-            out->gameplay = "changes " + ev + ", " + where(node->location);
-        }
+        return true;
     }
 
     bool visit(AstExprCall* node) override
     {
         if (AstExprIndexName* f = node->func->as<AstExprIndexName>()) {
-            if (tgg_global(f->expr) != nullptr) {
-                if (strcmp(f->index.value, "on") == 0 || strcmp(f->index.value, "change") == 0) {
-                    event(node, strcmp(f->index.value, "change") == 0);
-                }
-            } else if (node->self) {
+            if (node->self && tgg_expr(f->expr) == nullptr) {
                 /* obj:set_x(...): any handle's write by that name */
                 const std::string method = std::string(":") + f->index.value;
                 for (const Call& c : calls()) {
@@ -278,10 +381,14 @@ struct Lister : AstVisitor {
             if (strcmp(g->name.value, "require") == 0) {
                 allowed.insert(g);
                 std::string path;
-                if (node->args.size != 1 || !literal(node->args.data[0], &path) || path.compare(0, 2, "./") != 0 ||
-                    path.find('/', 2) != std::string::npos || path.find('\\') != std::string::npos ||
-                    path.size() == 2 || path.find("..") != std::string::npos) {
-                    refuse(node->location, "require takes \"./file\", a file beside it in scripts/");
+                if (node->args.size == 1 && literal(node->args.data[0], &path) && path == "@tgg") {
+                    if (tgg_requires.count(node) == 0) {
+                        refuse(node->location, "require(\"@tgg\") is kept in a local: local tgg = require(\"@tgg\")");
+                    }
+                } else if (node->args.size != 1 || !literal(node->args.data[0], &path) || path.compare(0, 2, "./") != 0 ||
+                           path.find('/', 2) != std::string::npos || path.find('\\') != std::string::npos ||
+                           path.size() == 2 || path.find("..") != std::string::npos) {
+                    refuse(node->location, "require takes \"./file\", a file beside it in scripts/, or \"@tgg\"");
                 } else {
                     out->requires_.push_back({path, file, (int) node->location.begin.line + 1});
                 }
@@ -296,7 +403,10 @@ struct Lister : AstVisitor {
             allowed.insert(g);
             refuse(var->location, std::string("assigns to the global ") + g->name.value + ": make it a local");
         } else if (AstExprLocal* l = var->as<AstExprLocal>()) {
-            if (sim && depth > 0 && l->local->functionDepth == 0) {
+            if (tgg_locals.count(l->local) != 0) {
+                allowed.insert(l);
+                refuse(var->location, std::string("assigns to ") + l->local->name.value + ", which is tgg");
+            } else if (sim && depth > 0 && l->local->functionDepth == 0) {
                 refuse(var->location, std::string("changes the top-level variable ") + l->local->name.value +
                                           " from a function: sim scripts keep changing data in state");
             }

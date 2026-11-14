@@ -72,7 +72,7 @@ endif()
 set(TGG_SCRIPT_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts)
 foreach(t
         "check;test.display;^test.display: display"
-        "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:12\\)"
+        "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:20\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
         "check;test.top-level;sim.luau:7: changes the top-level variable count from a function: sim scripts keep changing data in state"
@@ -86,10 +86,28 @@ foreach(t
     add_test(NAME script-${verb}-${id} COMMAND tgg-script ${verb} ${TGG_SCRIPT_TESTS}/${id})
     set_tests_properties(script-${verb}-${id} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
 endforeach()
+# The editor's type file (api/tgg.luau): scripts written to it check clean
+# under --!strict, and the mistakes it's there for are errors
+find_program(TGG_LUAU_LSP luau-lsp)
+if(TGG_LUAU_LSP)
+    add_test(NAME script-types-right
+        COMMAND ${TGG_LUAU_LSP} analyze --platform standard test.gameplay/scripts/sim.luau
+            test.gameplay/scripts/util.luau test.reads/scripts/sim.luau
+        WORKING_DIRECTORY ${TGG_SCRIPT_TESTS})
+    foreach(t "field;Key 'press_agee' not found in table 'Landing'"
+              "handle;Table type 'Player' not compatible with type 'Fighter'")
+        list(GET t 0 what)
+        list(GET t 1 expect)
+        add_test(NAME script-types-wrong-${what}
+            COMMAND ${TGG_LUAU_LSP} analyze --platform standard editor/wrong.luau
+            WORKING_DIRECTORY ${TGG_SCRIPT_TESTS})
+        set_tests_properties(script-types-wrong-${what} PROPERTIES PASS_REGULAR_EXPRESSION "${expect}")
+    endforeach()
+endif()
 # The determinism battery: everything a sim script can compute, into one hash
 # that must be the same on Linux, Windows and macOS (CI runs it on all three)
 add_test(NAME script-battery COMMAND tgg-script battery ${TGG_SCRIPT_TESTS}/battery.luau
-    --expect e7bb807d3dfe9aad)
+    --expect 83cb0792adc0005d)
 set_target_properties(tgg_mods PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
 add_subdirectory(tests)

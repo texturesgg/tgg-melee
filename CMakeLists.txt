@@ -449,7 +449,7 @@ if(TGG_MODS)
     add_subdirectory(mods)
     # The port's functions for scripts, apart from the game's compat headers
     add_library(tgg_script_api OBJECT host/script_api.cpp)
-    target_include_directories(tgg_script_api PRIVATE mods/include)
+    target_include_directories(tgg_script_api PRIVATE mods/include mods/src)
     target_link_libraries(tgg_script_api PRIVATE tgg_luau)
     target_link_libraries(tgg-melee PRIVATE tgg_script_api)
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"

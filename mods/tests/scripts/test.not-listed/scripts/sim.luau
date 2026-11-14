@@ -2,6 +2,6 @@
 -- so the port can't list it
 local name = "random"
 local t = tgg
-tgg.on("tick", function()
+tgg.on.tick(function()
 	t[name](6)
 end)

@@ -289,7 +289,7 @@ def declarations(text):
 def header_docs(text):
     """Each declared function's comment in a hand-written header: its first paragraph"""
     docs = {}
-    for comment_text, decl in re.findall(r"/\*\*(.*?)\*/\s*\n([^;/]*?\()", text, flags=re.S):
+    for comment_text, decl in re.findall(r"/\*\*((?:(?!\*/).)*)\*/\s*\n([^;/]*?\()", text, flags=re.S):
         name = re.search(r"(\w+)\s*\($", decl.strip())
         if name:
             lines = [l.strip().lstrip("*").strip() for l in comment_text.strip().splitlines()]
@@ -491,7 +491,10 @@ def doc_text(table, mods):
         "Each call is a **read** or a **write**, and **sim** (part of the game's\n"
         "simulation: call it from simulation code, and a write changes the match) or\n"
         "**present** (what's shown; never changes the match). The build records which sim\n"
-        "writes a mod uses ([package format](package-format.md#manifest)).\n"
+        "writes a mod uses ([package format](package-format.md#manifest)).\n\n"
+        "The Script column is each call's name for script mods ([scripts](scripts.md)): a handle's\n"
+        "read is a property (`fighter.percent`), its write a method (`fighter:set_percent`).\n"
+        "\"with views\" marks a call scripts get once views are in.\n"
     )
     for name, info in table["headers"].items():
         public = info.get("public", info["file"])
@@ -507,7 +510,14 @@ def doc_text(table, mods):
                 params = ", ".join(n for n, _ in e["params"])
                 doc = " ".join((e.get("doc") or docs.get(e["name"], "")).split())
                 marks = marks_text(e)
-                out += f"| `{e['name']}({params})` | {marks} | {e['script']} | {e['since']} | {doc} |\n"
+                script = "no"
+                if scripted(e):
+                    kind, name = script_name(e, table)
+                    shown = name if kind != "function" else "tgg." + name
+                    script = f"`{shown}`" + ("" if e["script"] == "both" else f" ({e['script']} only)")
+                    if not bound(e):
+                        script += ", with views"
+                out += f"| `{e['name']}({params})` | {marks} | {script} | {e['since']} | {doc} |\n"
         if name == "handles":
             for kind, handle in table["handles"].items():
                 out += f"\n- `{handle['c']}` ({kind}; `{handle['none']}` is none): {' '.join(handle['doc'].split())}"
@@ -519,7 +529,11 @@ def doc_text(table, mods):
                     f"`{f['name']}`" + ("" if f.get("gameplay", True) else " (never reaches a match)")
                     for _, f in changeable(e, table["structs"])
                 )
-                out += f"| `{e['name']}` | {e['phase']} | {e['script']} | {fields or '-'} |\n"
+                script = "no"
+                if scripted(e):
+                    script = f"`tgg.on.{e['name']}`" + (f", `tgg.change.{e['name']}`" if fields else "")
+                    script += f" ({e['script']}.luau)"
+                out += f"| `{e['name']}` | {e['phase']} | {script} | {fields or '-'} |\n"
         for record in table.get("records", []):
             if record["header"] == name:
                 out += f"\n`{record['name']}(...)`: a declaration (script: {record['script']}).\n"
@@ -619,56 +633,385 @@ def gameplay(entry):
     return entry["access"] == "write" and entry["phase"] == "sim"
 
 
+# ---- Scripts (docs/scripts.md) ----------------------------------------------------------
+
+# The types the generated bindings take and give; a call with any other type (a color, a
+# callback, a struct) comes with its own adapter, not from here
+SIMPLE = {"int", "float", "bool", "string", "fighter", "player", "item", "void"}
+HANDLE_TAG = {"fighter": 1, "player": 2, "item": 3}
+# The handle's kinds' numbers a script can make a handle from (tgg.<kind>.at)
+HANDLE_RANGE = {"fighter": (0, 11), "player": (0, 5), "item": (1, 2147483647)}
+FIELD_KIND = {"float": 0, "int": 1, "bool": 2, "fighter": 3, "player": 4, "item": 5, "string": 6}
+SCRIPT_SINCE = "0.9"
+
+
+def scripted(entry):
+    return entry.get("script", "no") != "no"
+
+
+def bound(entry):
+    """A call the generated bindings give scripts: one whose types are all plain"""
+    kinds = [entry["returns"]] + [k for _, k in entry["params"]]
+    return scripted(entry) and all(k in SIMPLE for k in kinds)
+
+
+def const_namespace(prefix):
+    """TGG_RULE_MODE_ -> rule_mode: the namespace a constant group's names are in"""
+    return prefix[len("TGG_"):].rstrip("_").lower()
+
+
+def script_constants(table):
+    """(name, value, side, doc) for each constant scripts get: "mode.VS". The hand-written
+    headers' groups come with their calls (views)."""
+    out = []
+    for group in table["constants"]:
+        side = group.get("script") or "both"
+        if side == "no" or group.get("hand_written"):
+            continue
+        ns = const_namespace(group["prefix"])
+        for value in group["values"]:
+            doc = value[2] if len(value) > 2 else ""
+            out.append((f"{ns}.{value[0]}", int(str(value[1]), 0), side, doc))
+    return out
+
+
 def script_list_text(table):
-    """The names scripts can use (mods/src/script.cpp's lister): each call scripts get, and
-    each event, with where it runs and whether it changes a match"""
+    """The names scripts can use (mods/src/script_list.cpp's lister): each call scripts get,
+    the handles' own, each constant, and each event, with where it runs and whether it
+    changes a match"""
     out = [
         "/* Made by mods/api/gen.py from curated.json: don't edit. */\n",
         "/* TGG_SCRIPT_CALL(kind, name, C name, side, gameplay, since):\n",
         " * side is \"sim\", \"view\" or \"both\" */\n",
     ]
     for e in table["functions"]:
-        side = e.get("script", "no")
-        if side == "no":
+        if not scripted(e):
             continue
         kind, name = script_name(e, table)
         out.append(
-            f'TGG_SCRIPT_CALL({kind}, "{name}", "{e["name"]}", "{side}", '
+            f'TGG_SCRIPT_CALL({kind}, "{name}", "{e["name"]}", "{e["script"]}", '
             f'{int(gameplay(e))}, "{e["since"]}")\n'
         )
+    for kind in table["handles"]:
+        out.append(f'TGG_SCRIPT_CALL(function, "{kind}.at", "", "both", 0, "{SCRIPT_SINCE}")\n')
+        out.append(f'TGG_SCRIPT_CALL(property, "{kind}.number", "", "both", 0, "{SCRIPT_SINCE}")\n')
+    out.append("/* TGG_SCRIPT_HANDLE(kind, tag, lowest, highest): the numbers tgg.<kind>.at takes */\n")
+    for kind in table["handles"]:
+        lo, hi = HANDLE_RANGE[kind]
+        out.append(f'TGG_SCRIPT_HANDLE("{kind}", {HANDLE_TAG[kind]}, {lo}, {hi})\n')
+    out.append("/* TGG_SCRIPT_CONST(name, value, side) */\n")
+    for name, value, side, _ in script_constants(table):
+        out.append(f'TGG_SCRIPT_CONST("{name}", {value}, "{side}")\n')
     out.append("/* TGG_SCRIPT_EVENT(name, side, changeable, gameplay) */\n")
     structs = table["structs"]
     for e in table["events"]:
-        side = e.get("script", "no")
-        if side == "no":
+        if not scripted(e):
             continue
         fields = changeable(e, structs)
         changes = int(bool(fields))
         plays = int(e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields))
-        out.append(f'TGG_SCRIPT_EVENT("{e["name"]}", "{side}", {changes}, {plays})\n')
+        out.append(f'TGG_SCRIPT_EVENT("{e["name"]}", "{e["script"]}", {changes}, {plays})\n')
     return "".join(out)
 
 
 def script_events_text(table):
     """The C side of each event scripts can watch (mods/src/script_events.c): its arguments
-    handed to the script runtime one by one. A struct argument is nil for now."""
+    handed to the script runtime, a struct's fields one by one, and after the handlers the
+    fields a tgg.change handler may have changed, back into the struct"""
     out = ["/* Made by mods/api/gen.py from curated.json: don't edit. */\n"]
     structs = table["structs"]
     for e in table["events"]:
-        if e.get("script", "no") == "no":
+        if not scripted(e):
             continue
         params = ", ".join(f"{param_c(kind, structs)} {name}" for name, kind in e["params"]) or "void"
-        pushes = []
+        pushes, after = [], []
         for name, kind in e["params"]:
+            base = kind.removeprefix("const ")
             if kind in HANDLES:
-                pushes.append(f'tgg_script_arg_handle("{kind}", {name});')
+                pushes.append(f"tgg_script_arg_handle({HANDLE_TAG[kind]}, {name});")
             elif kind == "bool":
                 pushes.append(f"tgg_script_arg_bool({name});")
             elif kind in ("int", "float"):
                 pushes.append(f"tgg_script_arg_number({name});")
+            elif base.startswith("struct:"):
+                writable = not kind.startswith("const ")
+                pushes.append(f'tgg_script_arg_struct("{name}");')
+                n = 0
+                for f in structs[base.split(":", 1)[1]]["fields"]:
+                    change = int(writable and bool(f.get("change")))
+                    if f["type"] == "string":
+                        pushes.append(f'tgg_script_field_string("{f["name"]}", {name}->{f["name"]}, {change});')
+                    else:
+                        pushes.append(
+                            f'tgg_script_field("{f["name"]}", {FIELD_KIND[f["type"]]}, '
+                            f'(double) {name}->{f["name"]}, {change});'
+                        )
+                    if change:
+                        if f["type"] == "float":
+                            after.append(f"{name}->{f['name']} = (float) tgg_script_changed({n});")
+                        elif f["type"] in ("int", "bool"):
+                            after.append(f"{name}->{f['name']} = (int) tgg_script_changed({n});")
+                        else:
+                            die(f"{base}.{f['name']}: scripts change numbers and booleans")
+                        n += 1
             else:
                 pushes.append(f"(void) {name}; tgg_script_arg_nil();")
-        out.append(f'TGG_SCRIPT_ON({e["name"]}, ({params}), {{ {" ".join(pushes)} }})\n')
+        out.append(
+            f'TGG_SCRIPT_ON({e["name"]}, ({params}), {{ {" ".join(pushes)} }}, {{ {" ".join(after)} }})\n'
+        )
+    return "".join(out)
+
+
+def script_bind_text(table):
+    """The functions the port gives scripts (host/script_api.cpp), each checking its
+    arguments the one way: TGG_SCRIPT_BINDINGS(X) names them as the list does"""
+    out = [
+        "/* Made by mods/api/gen.py from curated.json: don't edit. */\n",
+    ]
+    # The calls' own declarations, from the table the headers are checked against: the
+    # hand-written headers need a mod's build to include
+    out.append('#include "tgg/gen/handles.h"\n\n')
+    for e in table["functions"]:
+        if bound(e):
+            out.append(signature(e) + ";\n")
+    out.append("\n")
+    names = []
+    for e in table["functions"]:
+        if not bound(e):
+            continue
+        _, name = script_name(e, table)
+        lines, args = [], []
+        for i, (pname, kind) in enumerate(e["params"]):
+            at = i + 1
+            if kind in HANDLES:
+                lines.append(f"    const {C_TYPE[kind]} a{i} = tgg_script_check_handle(L, {at}, {HANDLE_TAG[kind]});")
+            elif kind == "int":
+                lines.append(f'    const int a{i} = tgg_script_check_int(L, {at}, "{pname}");')
+            elif kind == "float":
+                lines.append(f'    const float a{i} = tgg_script_check_float(L, {at}, "{pname}");')
+            elif kind == "bool":
+                lines.append(f'    const int a{i} = tgg_script_check_bool(L, {at}, "{pname}");')
+            else:
+                lines.append(f'    const char* a{i} = tgg_script_check_string(L, {at}, "{pname}");')
+            args.append(f"a{i}")
+        call = f"{e['name']}({', '.join(args)})"
+        r = e["returns"]
+        if r == "void":
+            lines += [f"    {call};", "    return 0;"]
+        elif r in ("int", "float"):
+            lines += [f"    lua_pushnumber(L, (double) {call});", "    return 1;"]
+        elif r == "bool":
+            lines += [f"    lua_pushboolean(L, {call} != 0);", "    return 1;"]
+        elif r == "string":
+            lines += [f"    tgg_script_push_string(L, {call});", "    return 1;"]
+        else:
+            lines += [f"    tgg_script_push_handle(L, {HANDLE_TAG[r]}, {call});", "    return 1;"]
+        out.append(f"static int bind_{e['name']}(lua_State* L)\n{{\n" + "\n".join(lines) + "\n}\n\n")
+        names.append((name, e["name"]))
+    out.append("#define TGG_SCRIPT_BINDINGS(X) \\\n")
+    out += [f'    X("{n}", bind_{c}) \\\n' for n, c in names]
+    out.append("\n")
+    return "".join(out)
+
+
+# ---- tgg.luau: the editor's view of the same surface ----------------------------------------
+
+LUAU_TYPE = {"int": "number", "float": "number", "bool": "boolean", "string": "string",
+             "fighter": "Fighter", "player": "Player", "item": "Item", "match": "nil"}
+
+
+def luau_doc(text, indent=""):
+    lines = []
+    for paragraph in text.strip().split("\n"):
+        lines += textwrap.wrap(paragraph, 96 - len(indent), break_on_hyphens=False) or [""]
+    return "".join(f"{indent}--- {l}".rstrip() + "\n" for l in lines)
+
+
+def luau_struct_name(key):
+    return "".join(p.capitalize() for p in key.split("_"))
+
+
+def luau_returns(kind):
+    """What a call gives: a string or handle can be nil (no fighter, no such stage)"""
+    if kind == "void":
+        return "()"
+    if kind == "string" or kind in HANDLES:
+        return LUAU_TYPE[kind] + "?"
+    return LUAU_TYPE[kind]
+
+
+def luau_marks(e):
+    marks = [e["access"], e["phase"]]
+    if gameplay(e):
+        marks.append("changes a match")
+    if e.get("events"):
+        marks.append("from " + ("any sim event" if "sim" in e["events"] else ", ".join(e["events"])))
+    if e["script"] != "both":
+        marks.append(f"{e['script']}.luau only")
+    marks.append(f"since {e['since']}")
+    return "(" + "; ".join(marks) + ")"
+
+
+def luau_param(kind):
+    if kind.removeprefix("const ").startswith("struct:"):
+        return luau_struct_name(kind.removeprefix("const ").split(":", 1)[1])
+    return LUAU_TYPE[kind]
+
+
+def luau_words(text, table, boolean=False):
+    """A doc line written for C, in a script's names: tgg_fighter_x is fighter.x,
+    TGG_MODE_VS tgg.mode.VS, TGG_NO_FIGHTER nil"""
+    for kind, handle in table["handles"].items():
+        text = text.replace(handle["none"], "nil")
+    for group in sorted(table["constants"], key=lambda g: -len(g["prefix"])):
+        ns = const_namespace(group["prefix"])
+        text = re.sub(rf"\b{group['prefix']}\*", f"tgg.{ns}.*", text)
+        text = re.sub(rf"\b{group['prefix']}([A-Z0-9_]+)\b", rf"tgg.{ns}.\1", text)
+    names = {}
+    for e in table["functions"]:
+        if scripted(e):
+            kind, name = script_name(e, table)
+            names[e["name"]] = ("tgg." if kind == "function" else "") + name
+    text = re.sub(r"\btgg_[a-z0-9_]+\b", lambda m: names.get(m.group(0), m.group(0)), text)
+    text = text.replace("TGG_STATE", "state").replace(" (`tgg/action.h`)", "")
+    if boolean:
+        text = re.sub(r"\bNonzero\b", "True", text)
+        text = re.sub(r"\bnonzero\b", "true", text)
+    return text
+
+
+def luau_text(table, mods):
+    """tgg.luau: the API scripts get, as Luau declarations with the table's docs, for the
+    editor. A script gets it with `local tgg = require("@tgg")` and a .luaurc alias to it;
+    the port gives the same require the real table."""
+    docs = {}
+    for name, info in table["headers"].items():
+        if info.get("hand_written"):
+            with open(os.path.join(mods, "include", info["file"]), encoding="utf-8") as f:
+                docs.update(header_docs(f.read()))
+
+    def doc_of(e):
+        text = " ".join((e.get("doc") or docs.get(e["name"], "")).split())
+        return luau_words(text, table, e["returns"] == "bool")
+
+    out = [
+        "--!strict\n",
+        "-- Written by mods/api/gen.py from mods/api/curated.json: edit the table.\n",
+        "-- What scripts get as tgg, for the editor: `local tgg = require(\"@tgg\")` with this file\n",
+        "-- as the @tgg alias in .luaurc. The port gives the same require its real table.\n\n",
+    ]
+    calls = [e for e in table["functions"] if bound(e)]
+    # The handles: their reads as properties, their writes as methods
+    for kind, handle in table["handles"].items():
+        t = LUAU_TYPE[kind]
+        out.append(luau_doc(luau_words(handle["doc"], table)))
+        out.append(f"export type {t} = {{\n")
+        lo, hi = HANDLE_RANGE[kind]
+        out.append(luau_doc(f"The handle's number, as C has it ({lo} to {hi}).", "\t"))
+        out.append("\tnumber: number,\n")
+        for e in calls:
+            k, name = script_name(e, table)
+            if k == "property" and name.startswith(kind + "."):
+                out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}", "\t"))
+                out.append(f"\t{name.split('.', 1)[1]}: {luau_returns(e['returns'])},\n")
+            elif k == "method" and name.startswith(kind + ":"):
+                params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"][1:])
+                out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}", "\t"))
+                out.append(f"\t{name.split(':', 1)[1]}: (self: {t}{', ' if params else ''}{params}) -> {luau_returns(e['returns'])},\n")
+        out.append("}\n\n")
+    # The structs events pass
+    structs = table["structs"]
+    used = []
+    for e in table["events"]:
+        if scripted(e):
+            for _, kind in e["params"]:
+                base = kind.removeprefix("const ")
+                if base.startswith("struct:") and base.split(":", 1)[1] not in used:
+                    used.append(base.split(":", 1)[1])
+    for key in used:
+        struct = structs[key]
+        out.append(luau_doc(luau_words(struct["doc"], table)))
+        out.append(f"export type {luau_struct_name(key)} = {{\n")
+        for f in struct["fields"]:
+            doc = luau_words(f["doc"], table, f["type"] == "bool")
+            if f.get("change"):
+                doc += " Changeable with tgg.change."
+            out.append(luau_doc(doc, "\t"))
+            t = LUAU_TYPE[f["type"]] + ("?" if f["type"] in HANDLES else "")
+            out.append(f"\t{f['name']}: {t},\n")
+        out.append("}\n\n")
+    # Events
+    for which in ("on", "change"):
+        out.append(f"local {which} = {{}}\n\n")
+        for e in table["events"]:
+            if not scripted(e):
+                continue
+            fields = changeable(e, structs)
+            if which == "change" and not fields:
+                continue
+            text = luau_words(" ".join(e["doc"].split("\nSee ")[0].split()), table)
+            side = "sim.luau" if e["script"] == "sim" else "view.luau"
+            doc = f"Event `{e['name']}` ({e['phase']}, {side}): {text}"
+            if which == "change":
+                doc += " A handler may change " + ", ".join(
+                    f"`{f['name']}`" + ("" if f.get("gameplay", True) else " (never reaches a match)")
+                    for _, f in fields) + "."
+                if e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields):
+                    doc += " Changing it makes the mod gameplay."
+            out.append(luau_doc(doc))
+            params = ", ".join(f"{n}: {luau_param(k)}" for n, k in e["params"])
+            out.append(f"function {which}.{e['name']}(fn: ({params}) -> ()) end\n\n")
+    # Namespaces: their functions and constants
+    spaces = {}
+    flat = []
+    for e in calls:
+        k, name = script_name(e, table)
+        if k != "function":
+            continue
+        if "." in name:
+            spaces.setdefault(name.split(".")[0], []).append((name.split(".", 1)[1], e))
+        else:
+            flat.append((name, e))
+    for kind in table["handles"]:
+        spaces.setdefault(kind, [])
+    consts = {}
+    for name, value, side, cdoc in script_constants(table):
+        consts.setdefault(name.split(".")[0], []).append((name.split(".", 1)[1], value, side, cdoc))
+    for ns in list(spaces) + [c for c in consts if c not in spaces]:
+        out.append(f"local {ns} = {{}}\n\n")
+        if ns in table["handles"]:
+            lo, hi = HANDLE_RANGE[ns]
+            t = LUAU_TYPE[ns]
+            out.append(luau_doc(f"The {ns} with this number ({lo} to {hi}), or nil out of that range."))
+            out.append(f"function {ns}.at(n: number): {t}? return nil :: any end\n\n")
+        for leaf, e in spaces.get(ns, []):
+            params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
+            out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}"))
+            ret = luau_returns(e["returns"])
+            body = "" if ret == "()" else " return nil :: any"
+            out.append(f"function {ns}.{leaf}({params}): {ret}{body} end\n\n")
+        for leaf, value, side, cdoc in consts.get(ns, []):
+            if cdoc:
+                out.append(luau_doc(luau_words(cdoc, table)))
+            out.append(f"{ns}.{leaf} = {value}\n")
+        if ns in consts:
+            out.append("\n")
+    for name, e in flat:
+        params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
+        out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}"))
+        out.append(f"local function {name}({params}): {luau_returns(e['returns'])} return nil :: any end\n\n")
+    out.append(luau_doc(
+        "sim.luau's state: everything that changes between frames. Called once, at the top of "
+        "sim.luau, with the starting values; numbers, booleans, strings, handles and tables of those, "
+        "up to 64 KB. The port writes it out at every save and rebuilds it after every restore."))
+    out.append("local function state<T>(defaults: T): T return defaults end\n\n")
+    out.append(luau_doc("A line in the game's log, under the mod's id. Dropped while frames are re-run."))
+    out.append("local function log(text: string): () end\n\n")
+    out.append(luau_doc("The number rounded to a 32-bit float, as the game holds it."))
+    out.append("local function f32(x: number): number return x end\n\n")
+    names = ["on", "change"] + list(spaces) + [c for c in consts if c not in spaces] + [n for n, _ in flat]
+    names += ["state", "log", "f32"]
+    out.append("return {\n" + "".join(f"\t{n} = {n},\n" for n in names) + "}\n")
     return "".join(out)
 
 
@@ -695,6 +1038,8 @@ def main():
     write(os.path.join(mods, "api", "sim-writes.txt"), sim_writes_text(table, mods))
     write(os.path.join(mods, "src", "script_list.inc"), script_list_text(table))
     write(os.path.join(mods, "src", "script_events.inc"), script_events_text(table))
+    write(os.path.join(mods, "src", "script_bind.inc"), script_bind_text(table))
+    write(os.path.join(mods, "api", "tgg.luau"), luau_text(table, mods))
     write(os.path.join(mods, "..", "docs", "curated.md"), doc_text(table, mods))
 
 

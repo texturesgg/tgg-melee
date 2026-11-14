@@ -3,6 +3,6 @@
 local state = tgg.state({})
 local count = 0
 
-tgg.on("tick", function()
+tgg.on.tick(function()
 	count = count + 1
 end)

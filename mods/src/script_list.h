@@ -29,9 +29,24 @@ struct Event {
     bool changeable;
     bool gameplay;
 };
+/* A constant: "mode.VS" */
+struct Const {
+    const char* name;
+    double value;
+    const char* side;
+};
+/* A handle's kind: its light userdata tag, and the numbers tgg.<kind>.at takes */
+struct Handle {
+    const char* name; /* "fighter" */
+    int tag;
+    double lowest, highest;
+};
 const std::vector<Call>& calls();
 const std::vector<Event>& events();
+const std::vector<Const>& consts();
+const std::vector<Handle>& handles();
 const Event* find_event(const std::string& name);
+const Const* find_const(const std::string& name);
 
 /* The port's own functions in tgg, which every script has */
 bool builtin(const std::string& name, bool sim);
@@ -47,7 +62,7 @@ struct Listing {
     std::vector<std::string> refusals; /* "sim.luau:3: ..." */
     std::vector<Use> names;            /* every tgg name used, once each */
     std::vector<Use> on, change;       /* events watched and changed */
-    std::vector<Use> requires_;        /* "./name", as written */
+    std::vector<Use> requires_;        /* "./name", as written; not "@tgg" */
     /* The first use that changes a match: "changes fighter_damage, sim.luau:2" */
     std::string gameplay;
 };

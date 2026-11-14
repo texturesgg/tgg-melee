@@ -91,7 +91,7 @@ harness_pack() {
 }
 
 # One replay: replay OUT SLP [ALWAYS] [EXTRA]. Prints one result line. A replay that matches on
-# every frame keeps only its result line: its log and scratch home are deleted.
+# every frame keeps only its result line: its log (unless KEEP=1) and scratch home are deleted.
 harness_replay() {
   local out=$1 slp=$2 always=${3:-} extra=${4:-}
   local name h mods rules m d start rc secs head res first
@@ -122,7 +122,10 @@ harness_replay() {
   res=$(grep -m1 -E "^replay: [0-9]+ frames run" "$out/logs/$name.log" | sed 's/^replay: //')
   first=$(grep -E "<--" "$out/logs/$name.log" | head -2 | sed -E 's/ +/ /g; s/^ //' | tr '\n' ';')
   [ -n "$res" ] || res="no result (exit $rc)"
-  case $res in *" frames run, 0 differ") rm -rf "$h" "$mods" "$out/logs/$name.log" ;; esac
+  # A script mod that faulted is a failure the replay's result wouldn't show
+  grep -aq ' faulted in ' "$out/logs/$name.log" && res="$res, a script faulted: $(grep -am1 -oE '[a-z0-9.-]+: [a-z]+\.luau faulted in .*' "$out/logs/$name.log" | cut -c1-120)"
+  # KEEP=1 keeps a matching replay's log too
+  case $res in *" frames run, 0 differ") rm -rf "$h" "$mods"; [ -n "${KEEP:-}" ] || rm -f "$out/logs/$name.log" ;; esac
   printf '%-28s %-22s %4ss %s %s [%s]\n' "$name" "$head" "$secs" "$res" "$first" "$(echo $rules)"
 }
 

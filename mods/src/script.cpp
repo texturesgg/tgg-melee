@@ -36,6 +36,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <climits>
+#include <cfloat>
 #include <map>
 #include <memory>
 #include <set>
@@ -144,7 +146,16 @@ struct State {
     bool loading = false;
     bool faulted = false; /* a view state's; a sim state's is in the block */
     tgg_script::Listing listing;
-    std::map<std::string, std::vector<int>> handlers; /* by event, in the order given */
+    struct Handler {
+        int ref;
+        bool change; /* given by tgg.change: its event's struct is to change */
+    };
+    std::map<std::string, std::vector<Handler>> handlers; /* by event, in the order given */
+    /* The handles' reads, by kind (the light userdata tag) and name, and the
+     * methods the script's files call, a table per kind */
+    std::map<int, std::map<std::string, lua_CFunction, std::less<>>> props;
+    std::map<int, int> methods_ref;
+    bool in_on = false; /* running a tgg.on handler: its event is to read */
     std::map<std::string, int> modules;                /* require's results */
     std::set<std::string> requiring;
     int state_ref = LUA_NOREF;
@@ -222,10 +233,11 @@ void remove_field(lua_State* L, const char* table, const char* name)
 
 /* ---- state, as bytes ----------------------------------------------------------
  * A value: 'F' false, 'T' true, 'N' a number (8 bytes, little-endian, NaN one
- * pattern, -0 as 0), 'S' a string (4-byte length, the bytes), '{' a table:
- * 4-byte count of its list part 1..n, those values, 4-byte count of the rest,
- * then each key and value with the keys sorted (numbers, then strings, then
- * booleans). The same bytes on every machine for the same table. */
+ * pattern, -0 as 0), 'S' a string (4-byte length, the bytes), 'H' a handle (its
+ * kind's tag, a byte, and its number, 4 bytes), '{' a table: 4-byte count of
+ * its list part 1..n, those values, 4-byte count of the rest, then each key
+ * and value with the keys sorted (numbers, then strings, then booleans, then
+ * handles). The same bytes on every machine for the same table. */
 
 struct Writer {
     uint8_t* p;
@@ -263,11 +275,38 @@ struct Writer {
 };
 
 struct Key {
-    int kind; /* 0 number, 1 string, 2 boolean */
+    int kind; /* 0 number, 1 string, 2 boolean, 3 handle */
     double n;
     std::string s;
     bool b;
+    int tag;
+    int32_t h;
 };
+
+/* A handle is light userdata tagged with its kind, holding its number + 1 */
+int32_t handle_value(lua_State* L, int idx)
+{
+    return (int32_t) ((intptr_t) lua_tolightuserdata(L, idx) - 1);
+}
+
+void push_handle(lua_State* L, int tag, int32_t v)
+{
+    if (v < 0) {
+        lua_pushnil(L); /* TGG_NO_FIGHTER and the others */
+    } else {
+        lua_pushlightuserdatatagged(L, (void*) (intptr_t) (v + 1), tag);
+    }
+}
+
+const char* kind_name(int tag)
+{
+    for (const tgg_script::Handle& h : tgg_script::handles()) {
+        if (h.tag == tag) {
+            return h.name;
+        }
+    }
+    return "handle";
+}
 
 bool key_less(const Key& a, const Key& b)
 {
@@ -279,8 +318,10 @@ bool key_less(const Key& a, const Key& b)
         return a.n < b.n;
     case 1:
         return a.s < b.s;
-    default:
+    case 2:
         return a.b < b.b;
+    default:
+        return a.tag != b.tag ? a.tag < b.tag : a.h < b.h;
     }
 }
 
@@ -295,8 +336,11 @@ void push_key(lua_State* L, const Key& k)
     case 1:
         lua_pushlstring(L, k.s.data(), k.s.size());
         break;
-    default:
+    case 2:
         lua_pushboolean(L, k.b);
+        break;
+    default:
+        push_handle(L, k.tag, k.h);
         break;
     }
 }
@@ -351,8 +395,13 @@ void write_table(lua_State* L, int idx, Writer* w)
             k.kind = 2;
             k.b = lua_toboolean(L, -1);
             break;
+        case LUA_TLIGHTUSERDATA:
+            k.kind = 3;
+            k.tag = lua_lightuserdatatag(L, -1);
+            k.h = handle_value(L, -1);
+            break;
         default:
-            w->error = "state's keys are strings, numbers or booleans";
+            w->error = "state's keys are strings, numbers, booleans or handles";
             break;
         }
         keys.push_back(std::move(k));
@@ -392,11 +441,18 @@ void write_value(lua_State* L, int idx, Writer* w)
         }
         break;
     }
+    case LUA_TLIGHTUSERDATA: {
+        const int32_t h = handle_value(L, idx);
+        w->byte('H');
+        w->byte((uint8_t) lua_lightuserdatatag(L, idx));
+        w->u32((uint32_t) h);
+        break;
+    }
     case LUA_TTABLE:
         write_table(L, idx, w);
         break;
     default:
-        w->error = "state holds numbers, booleans, strings and tables of those";
+        w->error = "state holds numbers, booleans, strings, handles and tables of those";
         break;
     }
 }
@@ -471,6 +527,11 @@ void read_value(lua_State* L, Reader* r)
         r->at += len;
         break;
     }
+    case 'H': {
+        const int tag = r->p[r->at++];
+        push_handle(L, tag, (int32_t) r->u32());
+        break;
+    }
     default: /* '{' */
         lua_createtable(L, 0, 0);
         read_table_into(L, lua_gettop(L), r);
@@ -490,7 +551,8 @@ void fault(State* s, const char* where, const char* why)
     Script* sc = s->script;
     std::string text = why;
     if (text.find("attempt to modify a readonly table") != std::string::npos) {
-        text += " (a frozen table: sim scripts keep changing data in state)";
+        text += s->in_on ? " (tgg.on gives the event to read: change it with tgg.change)"
+                         : " (a frozen table: sim scripts keep changing data in state)";
     }
     if (s->sim) {
         if (sc->block->fault == 0) {
@@ -573,19 +635,17 @@ bool listed(const std::vector<tgg_script::Use>& uses, const char* name)
     return false;
 }
 
+/* tgg.on.<event>(fn) and tgg.change.<event>(fn): the event's name is the
+ * function's upvalue */
 int subscribe(lua_State* L, bool change)
 {
     State* s = state_of(L);
-    const char* what = change ? "tgg.change" : "tgg.on";
-    const char* event = luaL_checkstring(L, 1);
-    luaL_checktype(L, 2, LUA_TFUNCTION);
+    const char* event = lua_tostring(L, lua_upvalueindex(1));
+    luaL_checktype(L, 1, LUA_TFUNCTION);
     if (!s->loading) {
-        luaL_error(L, "%s is called while the script loads", what);
+        luaL_error(L, "tgg.%s.%s is called while the script loads", change ? "change" : "on", event);
     }
-    if (!listed(change ? s->listing.change : s->listing.on, event)) {
-        luaL_error(L, "%s(\"%s\") isn't in the script's list: name the event as a literal string", what, event);
-    }
-    s->handlers[event].push_back(lua_ref(L, 2));
+    s->handlers[event].push_back({lua_ref(L, 1), change});
     return 0;
 }
 
@@ -630,6 +690,108 @@ int api_log(lua_State* L)
     return 0;
 }
 
+/* A handle's fields: its reads, by name, its number, and the methods the
+ * script's files call */
+int handle_index(lua_State* L)
+{
+    State* s = state_of(L);
+    const int tag = lua_lightuserdatatag(L, 1);
+    const char* key = lua_tostring(L, 2);
+    if (key == nullptr) {
+        luaL_error(L, "a %s's fields are named", kind_name(tag));
+    }
+    if (strcmp(key, "number") == 0) {
+        lua_pushnumber(L, handle_value(L, 1));
+        return 1;
+    }
+    auto& props = s->props[tag];
+    auto p = props.find(key);
+    if (p != props.end()) {
+        lua_settop(L, 1);
+        return p->second(L);
+    }
+    auto m = s->methods_ref.find(tag);
+    if (m != s->methods_ref.end()) {
+        lua_getref(L, m->second);
+        lua_getfield(L, -1, key);
+        if (!lua_isnil(L, -1)) {
+            return 1;
+        }
+    }
+    luaL_error(L, "a %s has no %s in %s", kind_name(tag), key, s->sim ? "sim.luau" : "view.luau");
+    return 0;
+}
+
+int handle_newindex(lua_State* L)
+{
+    const char* key = lua_tostring(L, 2);
+    luaL_error(L, "a %s's %s is read: change it with its set_ method", kind_name(lua_lightuserdatatag(L, 1)),
+               key != nullptr ? key : "fields");
+    return 0;
+}
+
+int handle_tostring(lua_State* L)
+{
+    lua_pushfstring(L, "%s %d", kind_name(lua_lightuserdatatag(L, 1)), (int) handle_value(L, 1));
+    return 1;
+}
+
+/* Every handle shares one metatable (Luau's light userdata do) */
+void handle_metatable(lua_State* L)
+{
+    for (const tgg_script::Handle& h : tgg_script::handles()) {
+        lua_setlightuserdataname(L, h.tag, h.name);
+    }
+    lua_pushlightuserdatatagged(L, (void*) 1, tgg_script::handles().front().tag);
+    lua_createtable(L, 0, 4);
+    lua_pushcfunction(L, handle_index, "__index");
+    lua_setfield(L, -2, "__index");
+    lua_pushcfunction(L, handle_newindex, "__newindex");
+    lua_setfield(L, -2, "__newindex");
+    lua_pushcfunction(L, handle_tostring, "__tostring");
+    lua_setfield(L, -2, "__tostring");
+    lua_pushstring(L, "a handle");
+    lua_setfield(L, -2, "__metatable");
+    lua_setreadonly(L, -1, 1);
+    lua_setmetatable(L, -2);
+    lua_pop(L, 1);
+}
+
+/* tgg.<kind>.at(n): the handle with that number, nil out of its range */
+int api_at(lua_State* L)
+{
+    const int tag = (int) lua_tonumber(L, lua_upvalueindex(1));
+    const double n = luaL_checknumber(L, 1);
+    for (const tgg_script::Handle& h : tgg_script::handles()) {
+        if (h.tag == tag) {
+            if (std::floor(n) != n) {
+                luaL_error(L, "tgg.%s.at takes a whole number", h.name);
+            }
+            if (n >= h.lowest && n <= h.highest) {
+                push_handle(L, tag, (int32_t) n);
+            } else {
+                lua_pushnil(L);
+            }
+        }
+    }
+    return 1;
+}
+
+int tag_of(const std::string& kind)
+{
+    for (const tgg_script::Handle& h : tgg_script::handles()) {
+        if (kind == h.name) {
+            return h.tag;
+        }
+    }
+    return 0;
+}
+
+bool side_ok(const State* s, const char* side)
+{
+    return strcmp(side, "both") == 0 || strcmp(side, s->sim ? "sim" : "view") == 0;
+}
+
 /* The script's tgg: the port's own functions, and what its files list,
  * nothing more. "" if made, else what isn't there. */
 std::string push_tgg(State* s)
@@ -638,12 +800,69 @@ std::string push_tgg(State* s)
     lua_createtable(L, 0, 8);
     const int tgg = lua_gettop(L);
     std::string missing;
+    for (bool change : {false, true}) {
+        const std::vector<tgg_script::Use>& uses = change ? s->listing.change : s->listing.on;
+        lua_createtable(L, 0, (int) uses.size());
+        for (const tgg_script::Use& u : uses) {
+            lua_pushstring(L, u.name.c_str());
+            lua_pushcclosurek(L, change ? api_change : api_on, u.name.c_str(), 1, nullptr);
+            lua_setfield(L, -2, u.name.c_str());
+        }
+        lua_setfield(L, tgg, change ? "change" : "on");
+    }
+    /* The handles' reads: every one for this file's side */
+    for (const tgg_script::Call& c : tgg_script::calls()) {
+        if (strcmp(c.kind, "property") == 0 && side_ok(s, c.side)) {
+            const std::string name = c.name;
+            const size_t dot = name.find('.');
+            auto b = g_bindings.find(name);
+            if (b != g_bindings.end()) {
+                s->props[tag_of(name.substr(0, dot))][name.substr(dot + 1)] = b->second;
+            }
+        }
+    }
     for (const tgg_script::Use& u : s->listing.names) {
+        /* A handle's method: in its kind's table */
+        const size_t colon = u.name.find(':');
+        if (colon != std::string::npos) {
+            auto b = g_bindings.find(u.name);
+            if (b == g_bindings.end()) {
+                missing += (missing.empty() ? "" : ", ") + u.name;
+                continue;
+            }
+            const int tag = tag_of(u.name.substr(0, colon));
+            if (s->methods_ref.count(tag) == 0) {
+                lua_createtable(L, 0, 4);
+                s->methods_ref[tag] = lua_ref(L, -1);
+                lua_pop(L, 1);
+            }
+            const std::string method = u.name.substr(colon + 1);
+            lua_getref(L, s->methods_ref[tag]);
+            lua_pushcfunction(L, b->second, method.c_str());
+            lua_setfield(L, -2, method.c_str());
+            lua_pop(L, 1);
+            continue;
+        }
+        const size_t dot = u.name.find('.');
+        const std::string leaf = dot == std::string::npos ? u.name : u.name.substr(dot + 1);
+        if (const tgg_script::Const* k = tgg_script::find_const(u.name)) {
+            const std::string ns = u.name.substr(0, dot);
+            lua_getfield(L, tgg, ns.c_str());
+            if (lua_isnil(L, -1)) {
+                lua_pop(L, 1);
+                lua_createtable(L, 0, 4);
+                lua_pushvalue(L, -1);
+                lua_setfield(L, tgg, ns.c_str());
+            }
+            lua_pushnumber(L, k->value);
+            lua_setfield(L, -2, leaf.c_str());
+            lua_pop(L, 1);
+            continue;
+        }
         lua_CFunction fn = nullptr;
-        if (u.name == "on") {
-            fn = api_on;
-        } else if (u.name == "change") {
-            fn = api_change;
+        int at_tag = 0;
+        if (dot != std::string::npos && leaf == "at" && (at_tag = tag_of(u.name.substr(0, dot))) != 0) {
+            fn = api_at;
         } else if (u.name == "state") {
             fn = api_state;
         } else if (u.name == "f32") {
@@ -658,8 +877,6 @@ std::string push_tgg(State* s)
             }
             fn = b->second;
         }
-        const size_t dot = u.name.find('.');
-        const std::string leaf = dot == std::string::npos ? u.name : u.name.substr(dot + 1);
         if (dot != std::string::npos) {
             const std::string ns = u.name.substr(0, dot);
             lua_getfield(L, tgg, ns.c_str());
@@ -672,8 +889,18 @@ std::string push_tgg(State* s)
         } else {
             lua_pushvalue(L, tgg);
         }
-        lua_pushcfunction(L, fn, leaf.c_str());
+        if (at_tag != 0) {
+            lua_pushnumber(L, at_tag);
+            lua_pushcclosurek(L, fn, leaf.c_str(), 1, nullptr);
+        } else {
+            lua_pushcfunction(L, fn, leaf.c_str());
+        }
         lua_setfield(L, -2, leaf.c_str());
+        lua_pop(L, 1);
+    }
+    for (auto& [tag, ref] : s->methods_ref) {
+        lua_getref(L, ref);
+        lua_setreadonly(L, -1, 1);
         lua_pop(L, 1);
     }
     lua_pushnil(L);
@@ -717,6 +944,10 @@ int api_require(lua_State* L)
 {
     State* s = state_of(L);
     const std::string path = luaL_checkstring(L, 1);
+    if (path == "@tgg") {
+        lua_getglobal(L, "tgg");
+        return 1;
+    }
     const std::string file = path.substr(2) + ".luau";
     auto done = s->modules.find(file);
     if (done != s->modules.end()) {
@@ -805,6 +1036,7 @@ std::string start_state(State* s, const std::string& file, void (*extra)(lua_Sta
         remove_field(L, "string", "packsize");
         remove_field(L, "string", "unpack");
     }
+    handle_metatable(L);
     const std::string missing = push_tgg(s);
     if (!missing.empty()) {
         return "the script uses what isn't there for scripts yet: " + missing;
@@ -855,8 +1087,8 @@ std::string start_state(State* s, const std::string& file, void (*extra)(lua_Sta
         freeze(s->T, -1, state, &seen);
         lua_pop(s->T, 1);
         for (auto& [event, refs] : s->handlers) {
-            for (int ref : refs) {
-                lua_getref(L, ref);
+            for (const State::Handler& h : refs) {
+                lua_getref(L, h.ref);
                 freeze(L, -1, state, &seen);
                 lua_pop(L, 1);
             }
@@ -873,8 +1105,19 @@ std::string start_state(State* s, const std::string& file, void (*extra)(lua_Sta
 /* ---- Running handlers -------------------------------------------------------------- */
 
 struct Arg {
-    int kind; /* 0 nil, 1 number, 2 boolean */
+    int kind; /* 0 nil, 1 number, 2 boolean, 3 handle (tag), 4 the struct */
     double n;
+    int tag;
+};
+
+/* A struct argument's field (script_events.inc's tgg_script_field) */
+enum { F_FLOAT, F_INT, F_BOOL, F_FIGHTER, F_PLAYER, F_ITEM, F_STRING };
+struct Field {
+    const char* name;
+    int kind;
+    double n;
+    const char* s;
+    bool change;
 };
 
 struct Running {
@@ -882,8 +1125,70 @@ struct Running {
     State* state; /* NULL: the mod has no handlers for it, only the runtime's own */
     const char* event;
     std::vector<Arg> args;
+    const char* struct_name = nullptr; /* the struct argument's name ("dmg"), if any */
+    std::vector<Field> fields;
 };
 std::vector<Running> g_running;
+std::vector<double> g_changed; /* the last event's changed fields, in order */
+
+void push_field(lua_State* L, const Field& f)
+{
+    switch (f.kind) {
+    case F_FLOAT:
+    case F_INT:
+        lua_pushnumber(L, f.n);
+        break;
+    case F_BOOL:
+        lua_pushboolean(L, f.n != 0);
+        break;
+    case F_STRING:
+        if (f.s != nullptr) {
+            lua_pushstring(L, f.s);
+        } else {
+            lua_pushnil(L);
+        }
+        break;
+    default:
+        push_handle(L, f.kind - F_FIGHTER + 1, (int32_t) f.n);
+        break;
+    }
+}
+
+/* After a tgg.change handler: each field it may change holds a value of the
+ * field's type, and the rest are as they were. "" or what's wrong. */
+std::string check_fields(lua_State* L, int tbl, const Running& r)
+{
+    for (const Field& f : r.fields) {
+        lua_getfield(L, tbl, f.name);
+        const std::string name = std::string(r.struct_name) + "." + f.name;
+        std::string bad;
+        if (!f.change) {
+            push_field(L, f);
+            if (!lua_rawequal(L, -1, -2)) {
+                bad = name + " can't be changed";
+            }
+            lua_pop(L, 1);
+        } else if (f.kind == F_BOOL) {
+            if (!lua_isboolean(L, -1)) {
+                bad = name + " is a boolean";
+            }
+        } else if (!lua_isnumber(L, -1)) {
+            bad = name + " is a number";
+        } else {
+            const double d = lua_tonumber(L, -1);
+            if (f.kind == F_INT && !(std::floor(d) == d && d >= INT_MIN && d <= INT_MAX)) {
+                bad = name + " is a whole number";
+            } else if (f.kind == F_FLOAT && !std::isfinite((float) d)) {
+                bad = name + " is a finite number";
+            }
+        }
+        lua_pop(L, 1);
+        if (!bad.empty()) {
+            return bad;
+        }
+    }
+    return "";
+}
 
 void unfault(Script* sc)
 {
@@ -903,6 +1208,65 @@ void unfault(Script* sc)
 void tgg_script_bind(const char* name, tgg_script_fn fn)
 {
     g_bindings[name] = fn;
+}
+
+int32_t tgg_script_check_handle(lua_State* L, int idx, int kind)
+{
+    void* p = lua_tolightuserdatatagged(L, idx, kind);
+    if (p == nullptr) {
+        luaL_error(L, "argument #%d is a %s", idx, kind_name(kind));
+    }
+    return (int32_t) ((intptr_t) p - 1);
+}
+
+int tgg_script_check_int(lua_State* L, int idx, const char* name)
+{
+    const double d = luaL_checknumber(L, idx);
+    if (!(std::floor(d) == d && d >= INT_MIN && d <= INT_MAX)) {
+        luaL_error(L, "argument #%d (%s) is a whole number", idx, name);
+    }
+    return (int) d;
+}
+
+float tgg_script_check_float(lua_State* L, int idx, const char* name)
+{
+    const float f = (float) luaL_checknumber(L, idx);
+    if (!std::isfinite(f)) {
+        luaL_error(L, "argument #%d (%s) is a finite number", idx, name);
+    }
+    return f;
+}
+
+int tgg_script_check_bool(lua_State* L, int idx, const char* name)
+{
+    if (!lua_isboolean(L, idx)) {
+        luaL_error(L, "argument #%d (%s) is a boolean", idx, name);
+    }
+    return lua_toboolean(L, idx);
+}
+
+const char* tgg_script_check_string(lua_State* L, int idx, const char* name)
+{
+    size_t len;
+    const char* s = luaL_checklstring(L, idx, &len);
+    if (len > 4096 || strlen(s) != len) {
+        luaL_error(L, "argument #%d (%s) is text up to 4096 bytes", idx, name);
+    }
+    return s;
+}
+
+void tgg_script_push_handle(lua_State* L, int kind, int32_t v)
+{
+    push_handle(L, kind, v);
+}
+
+void tgg_script_push_string(lua_State* L, const char* s)
+{
+    if (s != nullptr) {
+        lua_pushstring(L, s);
+    } else {
+        lua_pushnil(L);
+    }
 }
 
 static bool read_text(const std::string& path, std::string* out)
@@ -1168,11 +1532,9 @@ void tgg_script_arg_bool(int v)
     g_running.back().args.push_back({2, v != 0 ? 1.0 : 0.0});
 }
 
-/* Handles are numbers until the generated API gives them their shape */
-void tgg_script_arg_handle(const char* kind, int32_t v)
+void tgg_script_arg_handle(int kind, int32_t v)
 {
-    (void) kind;
-    g_running.back().args.push_back({1, (double) v});
+    g_running.back().args.push_back({3, (double) v, kind});
 }
 
 void tgg_script_arg_nil(void)
@@ -1180,11 +1542,34 @@ void tgg_script_arg_nil(void)
     g_running.back().args.push_back({0, 0});
 }
 
-void tgg_script_event_end(void)
+void tgg_script_arg_struct(const char* name)
 {
-    Running r = g_running.back();
+    g_running.back().args.push_back({4, 0});
+    g_running.back().struct_name = name;
+}
+
+void tgg_script_field(const char* name, int kind, double v, int change)
+{
+    g_running.back().fields.push_back({name, kind, v, nullptr, change != 0});
+}
+
+void tgg_script_field_string(const char* name, const char* v, int change)
+{
+    g_running.back().fields.push_back({name, F_STRING, 0, v, change != 0});
+}
+
+double tgg_script_changed(int i)
+{
+    return i >= 0 && (size_t) i < g_changed.size() ? g_changed[(size_t) i] : 0;
+}
+
+bool tgg_script_event_end(void)
+{
+    Running r = std::move(g_running.back());
+    g_running.pop_back();
     Script* sc = r.script;
     State* s = r.state;
+    bool changed = false;
     if (s != nullptr) {
         const Clock::time_point t = Clock::now();
         if (!s->sim) {
@@ -1192,29 +1577,70 @@ void tgg_script_event_end(void)
             s->deadline = t + VIEW_TIME;
         }
         lua_State* T = s->T;
-        for (int ref : s->handlers[r.event]) {
-            lua_checkstack(T, (int) r.args.size() + 2);
-            lua_getref(T, ref);
+        const int base = lua_gettop(T); /* an event inside a handler runs on top */
+        lua_checkstack(T, (int) r.args.size() + 4);
+        /* The struct argument: one table, which each handler sees after the
+         * last one's change; a tgg.on handler's is read-only */
+        int tbl = 0;
+        if (r.struct_name != nullptr) {
+            lua_createtable(T, 0, (int) r.fields.size());
+            for (const Field& f : r.fields) {
+                push_field(T, f);
+                lua_setfield(T, -2, f.name);
+            }
+            tbl = lua_gettop(T);
+        }
+        bool ok = true;
+        for (const State::Handler& h : s->handlers[r.event]) {
+            lua_getref(T, h.ref);
             for (const Arg& a : r.args) {
                 if (a.kind == 1) {
                     lua_pushnumber(T, a.n);
                 } else if (a.kind == 2) {
                     lua_pushboolean(T, a.n != 0);
+                } else if (a.kind == 3) {
+                    push_handle(T, a.tag, (int32_t) a.n);
+                } else if (a.kind == 4) {
+                    lua_setreadonly(T, tbl, !h.change);
+                    lua_pushvalue(T, tbl);
                 } else {
                     lua_pushnil(T);
                 }
             }
+            s->in_on = !h.change;
             const int rc = lua_pcall(T, (int) r.args.size(), 0, 0);
-            if (rc != 0 || s->over_budget || s->over_memory) {
+            s->in_on = false;
+            std::string bad;
+            if (rc == 0 && h.change && tbl != 0 && !s->over_budget && !s->over_memory) {
+                bad = check_fields(T, tbl, r);
+            }
+            if (rc != 0 || s->over_budget || s->over_memory || !bad.empty()) {
                 const char* why = rc != 0 ? lua_tostring(T, -1) : nullptr;
                 fault(s, r.event,
-                      why != nullptr ? why : s->over_budget ? "over its budget" : s->over_memory ? "over its memory cap" : "an error");
+                      !bad.empty()     ? bad.c_str()
+                      : why != nullptr ? why
+                      : s->over_budget ? "over its budget"
+                      : s->over_memory ? "over its memory cap"
+                                       : "an error");
                 s->over_budget = false;
                 s->over_memory = false;
-                lua_settop(T, 0);
+                ok = false;
                 break;
             }
+            changed = changed || h.change;
         }
+        changed = changed && ok && tbl != 0;
+        if (changed) {
+            g_changed.clear();
+            for (const Field& f : r.fields) {
+                if (f.change) {
+                    lua_getfield(T, tbl, f.name);
+                    g_changed.push_back(f.kind == F_BOOL ? (lua_toboolean(T, -1) ? 1.0 : 0.0) : lua_tonumber(T, -1));
+                    lua_pop(T, 1);
+                }
+            }
+        }
+        lua_settop(T, base);
         if (s->sim) {
             sc->frame_ns += ns_since(t);
         }
@@ -1222,7 +1648,7 @@ void tgg_script_event_end(void)
     if (strcmp(r.event, "match_end") == 0) {
         unfault(sc);
     }
-    g_running.pop_back();
+    return changed;
 }
 
 /* ---- The battery (tgg-script battery): one hash of everything a sim script

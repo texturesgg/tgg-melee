@@ -2,6 +2,6 @@
 local state = tgg.state({})
 local seen = {}
 
-tgg.on("tick", function()
+tgg.on.tick(function()
 	seen.frames = (seen.frames or 0) + 1
 end)

@@ -51,17 +51,40 @@ void tgg_scripts_restored(void);
 void tgg_scripts_stats(void);
 
 /* A function the port gives scripts by its name in the list
- * (script_list.inc), such as "random" */
+ * (script_list.inc): "random", "stage.camera_left", a handle's read
+ * "fighter.percent" or method "fighter:set_x" */
 typedef int (*tgg_script_fn)(lua_State* L);
 void tgg_script_bind(const char* name, tgg_script_fn fn);
 
-/* The event bridge (script_events.c): the running event's mod's handlers */
+/* The handles' kinds: the tag of the light userdata a handle is */
+enum { TGG_SCRIPT_FIGHTER = 1, TGG_SCRIPT_PLAYER = 2, TGG_SCRIPT_ITEM = 3 };
+
+/* The generated bindings' one way of taking arguments and giving results
+ * (script_bind.inc): each check raises a Luau error for a wrong argument */
+int32_t tgg_script_check_handle(lua_State* L, int idx, int kind);
+int tgg_script_check_int(lua_State* L, int idx, const char* name);
+float tgg_script_check_float(lua_State* L, int idx, const char* name);
+int tgg_script_check_bool(lua_State* L, int idx, const char* name);
+const char* tgg_script_check_string(lua_State* L, int idx, const char* name);
+/* A handle, nil for none (TGG_NO_FIGHTER...); a string, nil for NULL */
+void tgg_script_push_handle(lua_State* L, int kind, int32_t v);
+void tgg_script_push_string(lua_State* L, const char* s);
+
+/* The event bridge (script_events.c): the running event's mod's handlers,
+ * given its arguments in order. A struct argument is a table of its fields;
+ * after the handlers, tgg_script_event_end says whether a tgg.change handler
+ * ran, and tgg_script_changed gives the fields it may change, in order. */
 bool tgg_script_event_begin(const char* event);
 void tgg_script_arg_number(double v);
 void tgg_script_arg_bool(int v);
-void tgg_script_arg_handle(const char* kind, int32_t v);
+void tgg_script_arg_handle(int kind, int32_t v);
 void tgg_script_arg_nil(void);
-void tgg_script_event_end(void);
+void tgg_script_arg_struct(const char* name);
+/* kind: 0 float, 1 int, 2 bool, 3 fighter, 4 player, 5 item */
+void tgg_script_field(const char* name, int kind, double v, int change);
+void tgg_script_field_string(const char* name, const char* v, int change);
+bool tgg_script_event_end(void);
+double tgg_script_changed(int i);
 /* The bridge's function for `event`, or NULL */
 const void* tgg_script_event_fn(const char* event);
 

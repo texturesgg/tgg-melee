@@ -1,0 +1,8 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.reads",
+  "version": "1.0.0",
+  "name": "Reads",
+  "description": "The curated layer's golden dump through the script API: every fighter read, each logic frame, to the log.",
+  "script": true
+}

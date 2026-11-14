@@ -1,25 +1,33 @@
+--!strict
 -- A gameplay script: busy state that rolls back, and a changed event, which
 -- makes it count for netplay. The change never happens (damage is never
 -- negative), so the gate's results stay the game's own.
+local tgg = require("@tgg")
 local util = require("./util")
 
-local state = tgg.state({ frames = 0, fighters = {}, recent = {}, total = 0 })
+type Seen = { seen: number, tag: string }
+local state = tgg.state({
+	frames = 0,
+	fighters = {} :: { [tgg.Fighter]: Seen },
+	recent = {} :: { [string]: number },
+	total = 0,
+})
 
-tgg.on("tick", function()
+tgg.on.tick(function()
 	state.frames += 1
 end)
 
-tgg.change("fighter_damage", function(fighter, dmg)
-	if dmg ~= nil and dmg.amount < 0 then
+tgg.change.fighter_damage(function(fighter, dmg)
+	if dmg.amount < 0 then
 		dmg.amount = 0
 		state.total += tgg.random(3)
 	end
 end)
 
-tgg.on("fighter_update", function(fighter)
+tgg.on.fighter_update(function(fighter)
 	local f = state.fighters[fighter]
 	if f == nil then
-		f = { seen = 0, tag = `p{fighter}` }
+		f = { seen = 0, tag = tostring(fighter) }
 		state.fighters[fighter] = f
 	end
 	f.seen += 1
@@ -31,7 +39,7 @@ tgg.on("fighter_update", function(fighter)
 			state.recent[k] = nil
 		end
 	end
-	local sum = 0
+	local sum = math.floor(fighter.percent)
 	for k, v in pairs(state.recent) do
 		sum = (sum * 31 + v + #k) % 1000003
 	end

@@ -1276,9 +1276,12 @@ TValue* luaH_set(lua_State* L, LuaTable* t, const TValue* key)
 
 TValue* luaH_newkey(lua_State* L, LuaTable* t, const TValue* key)
 {
-    // tgg: these hash by address, so their order would differ between machines
-    if (L->global->tggdeterministic && (ttislightuserdata(key) || (iscollectable(key) && !ttisstring(key))))
-        luaG_runerror(L, "a sim script's table keys are strings, numbers or booleans, not a %s", luaT_typenames[ttype(key)]);
+    // tgg: these hash by address, so their order would differ between machines. A handle (light
+    // userdata with a tag) holds a small number, not an address, and hashes the same everywhere.
+    if (L->global->tggdeterministic &&
+        ((ttislightuserdata(key) && lightuserdatatag(key) == 0) || (iscollectable(key) && !ttisstring(key))))
+        luaG_runerror(L, "a sim script's table keys are strings, numbers, booleans or handles, not a %s",
+            luaT_typenames[ttype(key)]);
     switch (ttype(key))
     {
     case LUA_TNIL:
