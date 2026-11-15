@@ -276,7 +276,7 @@ static int pack(const char* dir)
                     if (older(needs, c.since)) {
                         needs = c.since;
                     }
-                    if (c.gameplay) {
+                    if (c.gameplay == 1 || (c.gameplay == 2 && sim)) {
                         writes.insert("call " + u.name);
                     }
                 }

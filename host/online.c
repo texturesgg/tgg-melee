@@ -19,6 +19,8 @@
  * The games tell each other these through the provider's post: one letter,
  * then its values.
  *   'v'                                     the host: to VS mode's character select
+ *   'h' kind seq tick rand n [id hash]...   a game's script state hashes
+ *                                           (host/session.c)
  *   'p' ckind color team ready [costume]    a game's pick on its door; an
  *                                           added costume's content id after
  *                                           (color is its like): a game that
@@ -123,6 +125,7 @@ void host_online_open(const char* id)
     uint8_t msg[96];
     const int n = snprintf((char*) msg + 1, sizeof msg - 1, "%s", id);
     msg[0] = 'o';
+    printf("online: opening %s on every game\n", id);
     post(msg, 1 + n);
 }
 
@@ -135,20 +138,21 @@ int host_online_css(void)
     return css_on && host_online();
 }
 
+/* What the other games post for a select is cleared when this game's leaves,
+ * or when it's used: a slower game's select can open after the host's picks,
+ * choice or match have come */
 void host_online_css_exit(void)
 {
     css_on = 0;
+    memset(on.picks, 0, sizeof on.picks);
+    on.backed = 0;
 }
 
 void host_online_css_enter(void)
 {
     css_on = 1;
-    memset(on.picks, 0, sizeof on.picks);
-    memset(&on.posted, 0, sizeof on.posted);
-    on.have_offer = 0;
+    memset(&on.posted, 0, sizeof on.posted); /* this game's pick goes again */
     on.to_vs = 0;
-    on.have_choice = 0;
-    on.backed = 0;
 }
 
 const host_online_pick* host_online_pick_of(int side)
@@ -190,6 +194,11 @@ int host_online_take_offer(StartMeleeData* out)
 int host_online_offered(void)
 {
     return on.have_offer;
+}
+
+void host_online_offer_used(void)
+{
+    on.have_offer = 0;
 }
 
 void host_online_offer(const StartMeleeData* data)
@@ -258,6 +267,8 @@ void tgg_session_posted(int from, const void* data, int len)
     } else if (m[0] == 'n' && len <= 32) {
         memcpy(nm.names[from], m + 1, (size_t) (len - 1));
         nm.names[from][len - 1] = '\0';
+    } else if (m[0] == 'h') {
+        host_session_hashes_posted(from, m, len);
     } else if (m[0] == 'b' && from == 0) {
         on.backed = 1;
     } else if (m[0] == 'c' && from == 0 && len == 3) {
@@ -304,7 +315,9 @@ int host_online_chosen(void)
 
 int host_online_choice(void)
 {
-    return on.have_choice ? on.choice : -1;
+    const int r = on.have_choice ? on.choice : -1;
+    on.have_choice = 0;
+    return r;
 }
 
 void tgg_session_match_offered(const tgg_match* match)
@@ -317,6 +330,13 @@ void tgg_session_match_offered(const tgg_match* match)
 /* Each displayed frame: the host went to VS mode, so this game goes too */
 static void names_frame(void);
 
+static int following;
+
+int host_online_following(void)
+{
+    return following;
+}
+
 void host_online_frame(void)
 {
     names_frame();
@@ -325,9 +345,17 @@ void host_online_frame(void)
     }
     out.n = 0;
     if (host_online() && !hosting() && on.open[0] != '\0') {
-        /* The host opened a shared entry: this game opens it too */
-        const tgg_screen* s = host_menu_shared_screen(on.open);
-        if (s == NULL || tgg_screen_open(s) == 0) {
+        /* The host opened a shared screen: this game opens it too */
+        const tgg_screen* s = host_screen_by_id(on.open);
+        following = 1;
+        const int opened = s != NULL && tgg_screen_open(s) == 0;
+        following = 0;
+        if (s == NULL) {
+            printf("online: the host opened %s, which isn't installed here\n", on.open);
+        } else if (opened) {
+            printf("online: the host opened %s\n", on.open);
+        }
+        if (s == NULL || opened) {
             on.open[0] = '\0';
         }
         return;

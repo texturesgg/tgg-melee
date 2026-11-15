@@ -234,6 +234,9 @@ void tgg_scripts_stats(void);
  * load leaves the old code running, and tgg_scripts_dev_error says why. */
 void tgg_scripts_dev_frame(bool netplay, bool replay);
 const char* tgg_scripts_dev_error(void);
+/* Each gameplay script's state as a hash, for the games in a session to compare
+ * between matches: up to cap of them, their mods in mods. How many. */
+int tgg_scripts_shared_hashes(int* mods, uint32_t* hashes, int cap);
 /* A port function scripts get by its name in the list
  * (src/script_list.inc), such as "random" */
 typedef struct lua_State lua_State;

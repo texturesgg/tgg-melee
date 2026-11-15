@@ -7,8 +7,10 @@ page is made from `mods/api/curated.json`, as the headers are.
 
 Each call is a **read** or a **write**, and **sim** (part of the game's
 simulation: call it from simulation code, and a write changes the match) or
-**present** (what's shown; never changes the match). The build records which sim
-writes a mod uses ([package format](package-format.md#manifest)).
+**present** (what's shown; never changes the match), or **shared** (a shared
+screen's code, which runs in step on every game in a session and decides what's
+played). The build records which sim writes a mod uses
+([package format](package-format.md#manifest)).
 
 The Script column is each call's name for script mods ([scripts](scripts.md)): a handle's
 read is a property (`fighter.percent`), its write a method (`fighter:set_percent`).
@@ -171,13 +173,13 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_session_players()` | read, present | no | 0.9 | How many games play together: 1 offline. |
-| `tgg_session_me()` | read, present | no | 0.9 | This game's place in the session, from 0; 0 is the host. 0 offline. |
-| `tgg_session_menu_input(player)` | read, present | no | 0.9 | Player `player`'s menu input this tick, as TGG_MENU_* bits (tgg/input.h), the same on every game. In a shared screen's frame. Offline, player 0's is this machine's (tgg_menu_input) and the others' are 0. |
-| `tgg_session_name(player)` | read, present | no | 0.9 | Player `player`'s name, for showing: the Name Tag they picked on the character select, else the name their game set with tgg_session_set_name, else NULL (show "P2" and so on). Each game's own goes to the others. A tag in kana, which the port's font can't draw, counts as none. |
+| `tgg_session_players()` | read, present | `tgg.session.players` | 0.9 | How many games play together: 1 offline. |
+| `tgg_session_me()` | read, present | `tgg.session.me` (view only) | 0.9 | This game's place in the session, from 0; 0 is the host. 0 offline. |
+| `tgg_session_menu_input(player)` | read, shared | `tgg.session.menu_input` (sim only) | 0.9 | Player `player`'s menu input this tick, as TGG_MENU_* bits (tgg/input.h), the same on every game. In a shared screen's frame. Offline, player 0's is this machine's (tgg_menu_input) and the others' are 0. |
+| `tgg_session_name(player)` | read, present | `tgg.session.name` (view only) | 0.9 | Player `player`'s name, for showing: the Name Tag they picked on the character select, else the name their game set with tgg_session_set_name, else NULL (show "P2" and so on). Each game's own goes to the others. A tag in kana, which the port's font can't draw, counts as none. |
 | `tgg_session_set_name(name)` | write, present, never reaches a match | no | 0.9 | This game's player's name when they pick no Name Tag: their textures.gg name, say. NULL or "" for none. The port copies it. |
-| `tgg_session_rand()` | write, present, never reaches a match | no | 0.9 | The session's shared random numbers: the same sequence on every game, as long as only shared code draws from them, the same number of times. |
-| `tgg_play_match(match)` | write, present, never reaches a match | `tgg.play_match` (view only) | 0.9 | Starts a VS match set up as `match` says, on every game in the session: the one call a mod makes to start a match, offline or online. From a screen; in a session, from a shared screen's frame, where every game calls it with the same `match`. The screen's `frame` doesn't run again until it comes back when the match ends, as with tgg_screen_play_match. Returns 0, or -1 when no screen is shown or the session can't start one. |
+| `tgg_session_rand()` | write, shared | `tgg.session.random` (sim only) | 0.9 | The session's shared random numbers: the same sequence on every game, as long as only shared code draws from them, the same number of times. |
+| `tgg_play_match(match)` | write, shared | `tgg.play_match` | 0.9 | Starts a VS match set up as `match` says, on every game in the session: the one call a mod makes to start a match, offline or online. From a screen; in a session, from a shared screen's frame, where every game calls it with the same `match`. The screen's `frame` doesn't run again until it comes back when the match ends, as with tgg_screen_play_match. From a shared screen online, the match starts once every game's check of the scripts' state agrees, and a match that can't start ends the mode. Returns 0, or -1 when no screen is shown or the session can't start one. |
 | `tgg_session_provide(provider)` | write, present, never reaches a match | no | 0.9 | A netplay mod opened a session (`provider`) or closed it (NULL). One at a time: returns 0, or -1 while another provider's session is open. |
 | `tgg_session_posted(from, data, len)` | write, present, never reaches a match | no | 0.9 | A netplay mod passes on another game's post (`from`, its place). |
 | `tgg_session_match_offered(match)` | write, present, never reaches a match | no | 0.9 | A netplay mod passes on the host's offer_match on every other game: the game plays `match` next, through its own menus. |
@@ -347,12 +349,12 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_screen_open(screen)` | write, present, never reaches a match | `tgg.screen.open` (view only) | 0.9 | Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from the main menu, the Mods page or another screen. The switch happens at the end of the displayed frame. Returns 0, or -1 when the game isn't on one of those (in a match, say) and nothing happens. |
-| `tgg_screen_close()` | write, present, never reaches a match | `tgg.screen.close` (view only) | 0.9 | Leaves the shown screen for where the player came from: the Mods page for a screen opened from it, else the main menu. Does nothing when no screen is shown. |
+| `tgg_screen_open(screen)` | write, present, never reaches a match | `tgg.screen.open` (view only) | 0.9 | Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from the main menu, the Mods page or another screen. The switch happens at the end of the displayed frame. In a session, a shared screen the host opens opens on every game, and the other games can't open one themselves. Returns 0, or -1 when the game isn't on one of those (in a match, say) or it's another game's to open, and nothing happens. |
+| `tgg_screen_close()` | write, shared | `tgg.screen.close` | 0.9 | Leaves the shown screen for where the player came from: the Mods page for a screen opened from it, else the main menu. Does nothing when no screen is shown. |
 | `tgg_screen_shown()` | read, present | `tgg.screen.shown` (view only), with views | 0.9 | The screen shown now, or NULL (the Mods page is the port's own and reads as NULL). |
 | `tgg_screen_at(index, id)` | read, present | `tgg.screen.at` (view only), with views | 0.9 | Declared screen `index`, in load order, or NULL past the last. `id` (may be NULL) gets its full id, "<mod id>/<screen id>", the same on every game with the mod: a lobby lists the shared ones (tgg_screen.shared) to offer them, and the games in a session open the one picked by its id. |
 | `tgg_screen_play_match(match)` | write, present, never reaches a match | no | 0.9 | From a screen: leaves it for a VS match set up as `match` says (as tgg_boot_match takes one: rules, stage, players), loading its fighters and stage as the character and stage selects would. After the match ends (GAME!, a quit, or tgg_end_match) the screen is shown again, with no results screen in between, and its `enter` gets from_match nonzero. The port copies `match`. Returns 0, or -1 when no screen is shown. |
-| `tgg_choose_match(how, done)` | write, present, never reaches a match | `tgg.screen.choose_match` (view only) | 0.9 | From a screen: the players choose a match on the game's own character select, then its stage select unless `how` fixes the stage, and the screen comes back with `done` called once with what they chose (a match to play with tgg_screen_play_match, or to read the fighters from), or NULL if they backed out. In a session every game calls it from the shared screen: each player picks on their own select, as online VS mode does, the host picks the stage, and every game gets the same match. Returns 0, or -1 when no screen is shown. |
+| `tgg_choose_match(how, done)` | write, shared | `tgg.screen.choose_match` | 0.9 | From a screen: the players choose a match on the game's own character select, then its stage select unless `how` fixes the stage, and the screen comes back with `done` called once with what they chose (a match to play with tgg_screen_play_match, or to read the fighters from), or NULL if they backed out. In a session every game calls it from the shared screen: each player picks on their own select, as online VS mode does, the host picks the stage, and every game gets the same match. Returns 0, or -1 when no screen is shown. |
 | `tgg_end_match()` | write, present, never reaches a match | `tgg.screen.end_match` (view only) | 0.9 | Ends the match that's running, as if it had reached its end: the game leaves it at the end of this displayed frame and goes on to what follows (back to the screen that started it, or the results). Call it from presentation code. Returns 0, or -1 when no match is running. |
 | `tgg_menu_sound(sound)` | write, present, never reaches a match | `tgg.menu.sound` (view only) | 0.9 | Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going back, or a choice that can't be made. Does nothing while a match is running. |
 

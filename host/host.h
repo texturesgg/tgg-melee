@@ -278,6 +278,17 @@ void host_scripts_present(void);
 const char* host_scripts_dev_error(void);
 int host_session_offer_match(const struct StartMeleeData* data);
 int host_session_match_seed(uint32_t* seed);
+/* A shared screen's mode ends on every game ("First to 3 stopped (why)"): the
+ * shown screen closes at its next frame, and the note shows for a while */
+void host_session_stop_mode(const char* name, const char* why);
+/* Whether a stop is waiting for the shown screen's next frame */
+int host_session_stopping(void);
+/* screen.c: the shown screen closes now, instead of any match or selects it asked for */
+void host_screen_stop(void);
+/* The note to draw this shown frame, or NULL */
+const char* host_session_note(void);
+/* Another game's state hashes ('h' posts, online.c) */
+void host_session_hashes_posted(int from, const uint8_t* data, int len);
 
 /* online.c: playing online through the game's own menus */
 typedef struct host_online_pick {
@@ -289,9 +300,13 @@ int host_online_me(void);
 int host_online_players(void);
 int host_online_menu(void);
 void host_online_go_vs(void);
+/* The host opened shared screen `id` ("<mod id>/<id>"): every game opens it */
 void host_online_open(const char* id);
+/* Whether the shared screen opening now is the host's, followed */
+int host_online_following(void);
 struct tgg_screen;
-const struct tgg_screen* host_menu_shared_screen(const char* id);
+/* screen.c: a declared screen by its "<mod id>/<id>", or NULL */
+const struct tgg_screen* host_screen_by_id(const char* id);
 int host_online_to_vs(void);
 void host_online_css_enter(void);
 void host_online_css_exit(void);
@@ -301,6 +316,8 @@ void host_online_post_pick(const host_online_pick* pick);
 void host_online_pads(void);
 int host_online_offered(void);
 int host_online_take_offer(struct StartMeleeData* out);
+/* gmvsmelee.c: the match the host offered started */
+void host_online_offer_used(void);
 /* tgg_choose_match online: the host posts its choice (a stage kind, -1 for
  * backing out); the other games' selects leave when it comes */
 /* The host backs out of the character select, and every game's select with it */
@@ -311,6 +328,7 @@ void host_online_set_tag(const char* sjis);
 int host_online_backed(void);
 void host_online_post_choice(int stage);
 int host_online_chosen(void);
+/* The host's choice, once: -1 for backing out */
 int host_online_choice(void);
 void host_online_offer(const struct StartMeleeData* data);
 void host_online_frame(void);

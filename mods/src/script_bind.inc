@@ -33,6 +33,9 @@ int tgg_player_team(tgg_player player);
 int tgg_player_stocks(tgg_player player);
 float tgg_player_hud_x(tgg_player player);
 float tgg_player_hud_y(tgg_player player);
+int tgg_session_players(void);
+int tgg_session_me(void);
+const char* tgg_session_name(int player);
 int tgg_mode_single_player(void);
 const char* tgg_stage(void);
 float tgg_stage_spawn_x(int index);
@@ -333,6 +336,25 @@ static int bind_tgg_player_hud_y(lua_State* L)
 {
     const tgg_player a0 = tgg_script_check_handle(L, 1, 2);
     lua_pushnumber(L, (double) tgg_player_hud_y(a0));
+    return 1;
+}
+
+static int bind_tgg_session_players(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_session_players());
+    return 1;
+}
+
+static int bind_tgg_session_me(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_session_me());
+    return 1;
+}
+
+static int bind_tgg_session_name(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "player");
+    tgg_script_push_string(L, tgg_session_name(a0));
     return 1;
 }
 
@@ -910,6 +932,9 @@ static int bind_tgg_stage_name(lua_State* L)
     X("player.stocks", bind_tgg_player_stocks) \
     X("player.hud_x", bind_tgg_player_hud_x) \
     X("player.hud_y", bind_tgg_player_hud_y) \
+    X("session.players", bind_tgg_session_players) \
+    X("session.me", bind_tgg_session_me) \
+    X("session.name", bind_tgg_session_name) \
     X("mode.single_player", bind_tgg_mode_single_player) \
     X("stage.current", bind_tgg_stage) \
     X("stage.spawn_x", bind_tgg_stage_spawn_x) \

@@ -101,6 +101,26 @@ bool tgg_script_view_call_push(int mod, const char* key, tgg_script_pusher push,
 /* A screen tgg.screen.add made, as scripts hold it */
 enum { TGG_SCRIPT_SCREEN = 5 };
 
+/* Shared screens (sim.luau's tgg.screen.add): the function sim.luau keeps by `key`, run
+ * as shared code, which tgg.session's calls need, under its own counted budget. As
+ * tgg_script_view_call; false when there's none, the sim faulted, or it faults now. */
+bool tgg_script_shared_call(int mod, const char* key, int arg_kind, int arg, tgg_script_pusher push,
+                            const void* pushed);
+/* The port's tgg_session_players: in a session, gameplay scripts' tick and tick_end
+ * don't run outside a match */
+void tgg_script_set_session(int (*players)(void));
+/* Whether `L` is a sim state, and whether shared code is running now */
+bool tgg_script_is_sim(lua_State* L);
+bool tgg_script_in_shared(void);
+/* Where mod `mod`'s sim faulted ("sim.luau:31"), or NULL: now, outside a match, or
+ * (in_match) in the match that last ended */
+const char* tgg_script_faulted_at(int mod, bool in_match);
+/* Clears both: a shared screen starts again clean */
+void tgg_script_unfault(int mod);
+/* Each gameplay script's state as a hash, for the games in a session to compare
+ * between matches: up to cap of them, their mods in mods. How many. */
+int tgg_scripts_shared_hashes(int* mods, uint32_t* hashes, int cap);
+
 /* The generated bindings' one way of taking arguments and giving results
  * (script_bind.inc): each check raises a Luau error for a wrong argument */
 int32_t tgg_script_check_handle(lua_State* L, int idx, int kind);

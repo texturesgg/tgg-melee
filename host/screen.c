@@ -136,6 +136,28 @@ static int screen_mod(const tgg_screen* s)
 
 /* ---- The API ---------------------------------------------------------------- */
 
+/* "<mod id>/<id>" of a declared screen, or NULL */
+static const char* full_id_of(const tgg_screen* s)
+{
+    for (int i = 0; i < g_n_screens; i++) {
+        if (g_screens[i].screen == s) {
+            return g_screens[i].full_id;
+        }
+    }
+    return NULL;
+}
+
+const tgg_screen* host_screen_by_id(const char* id)
+{
+    screens_init();
+    for (int i = 0; i < g_n_screens; i++) {
+        if (strcmp(g_screens[i].full_id, id) == 0) {
+            return g_screens[i].screen;
+        }
+    }
+    return NULL;
+}
+
 int tgg_screen_open(const tgg_screen* screen)
 {
     if (screen == NULL || !declared(screen)) {
@@ -144,17 +166,25 @@ int tgg_screen_open(const tgg_screen* screen)
     if (tgg_mods_is_off(screen_mod(screen))) {
         return -1; /* an offline mod's, during a netplay session */
     }
+    /* In a session a shared screen is the host's to open, on every game */
+    const int online = screen->shared && host_online();
+    if (online && host_online_me() != 0 && !host_online_following()) {
+        return -1;
+    }
+    int r = -1;
     if (sc.in_scene) {
         sc.next = screen;
-        return 0;
-    }
-    if (gm_GetCurrentGameMode() == GM_MENU && !tgg_in_match()) {
+        r = 0;
+    } else if (gm_GetCurrentGameMode() == GM_MENU && !tgg_in_match()) {
         /* The menu leaves for the screen mode, which shows it */
         sc.next = screen;
         mn_80229860(GM_TGG_SCREEN);
-        return 0;
+        r = 0;
     }
-    return -1;
+    if (r == 0 && online && host_online_me() == 0) {
+        host_online_open(full_id_of(screen));
+    }
+    return r;
 }
 
 void tgg_screen_close(void)
@@ -163,6 +193,7 @@ void tgg_screen_close(void)
         sc.close = 1;
     }
 }
+
 
 const tgg_screen* tgg_screen_shown(void)
 {
@@ -217,6 +248,17 @@ int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* ma
     ch.have = 0;
     ch.asked = 1;
     return 0;
+}
+
+void host_screen_stop(void)
+{
+    if (sc.in_scene && sc.shown != NULL) {
+        sc.close = 1;
+        sc.play = 0;
+        sc.next = NULL;
+        ch.asked = 0;
+        ch.done = NULL;
+    }
 }
 
 int tgg_screen_play_match(const tgg_match* match)

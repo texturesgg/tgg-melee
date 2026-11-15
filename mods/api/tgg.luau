@@ -615,10 +615,36 @@ function match.new(): Match return nil :: any end
 --- since 0.9)
 function match.current(): Match? return nil :: any end
 
---- The first character or stage `match` names that this game doesn't have, as its content id, or
---- nil when it has them all. For a match from somewhere else (another game, a file): tgg.play_match
---- gives false and why for such a match, rather than an error.
+--- The first character or stage `match` names that isn't installed, as its content id, or nil when
+--- it has them all. For a match from somewhere else (another game, a file): tgg.play_match gives
+--- false and why for such a match, rather than an error.
 function match.missing(match: Match): string? return nil :: any end
+
+local session = {}
+
+--- How many games play together: 1 offline. (read; present; since 0.9)
+function session.players(): number return nil :: any end
+
+--- This game's place in the session, from 0; 0 is the host. 0 offline. (read; present; view.luau
+--- only; since 0.9)
+function session.me(): number return nil :: any end
+
+--- Player `player`'s menu input this tick, as tgg.menu.* bits (tgg/input.h), the same on every
+--- game. In a shared screen's frame. Offline, player 0's is this machine's (tgg.input.menu) and the
+--- others' are 0. (read; shared code; changes a match; sim.luau only, from a shared screen's code;
+--- since 0.9)
+function session.menu_input(player: number): number return nil :: any end
+
+--- Player `player`'s name, for showing: the Name Tag they picked on the character select, else the
+--- name their game set with tgg_session_set_name, else nil (show "P2" and so on). Each game's own
+--- goes to the others. A tag in kana, which the port's font can't draw, counts as none. (read;
+--- present; view.luau only; since 0.9)
+function session.name(player: number): string? return nil :: any end
+
+--- A roll of the session's shared random numbers: 0 to `n` - 1 (`n` from 1), the same on every
+--- game. From a shared screen's code; in a match, tgg.random. (write; shared code; changes a match;
+--- sim.luau only, from a shared screen's code; since 0.9)
+function session.random(n: number): number return nil :: any end
 
 local stage = {}
 
@@ -809,7 +835,7 @@ local control = {}
 
 --- Starts the game straight into `match`, with no opening, title or menus. Call it from
 --- tgg.on.init: once the game has started it does nothing. Gives true, or false and why (a
---- character or stage this game doesn't have). After the match the game goes on to its results and
+--- character or stage that isn't installed). After the match the game goes on to its results and
 --- menus as usual. (write; present; view.luau only; since 0.9)
 function control.boot_match(match: Match): (boolean, string?) return nil :: any, nil :: any end
 
@@ -918,20 +944,22 @@ menu.START = 2048
 local screen = {}
 
 --- Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from the main
---- menu, the Mods page or another screen. The switch happens at the end of the displayed frame.
---- Returns 0, or -1 when the game isn't on one of those (in a match, say) and nothing happens.
---- (write; present; view.luau only; since 0.9)
+--- menu, the Mods page or another screen. The switch happens at the end of the displayed frame. In
+--- a session, a shared screen the host opens opens on every game, and the other games can't open
+--- one themselves. Returns 0, or -1 when the game isn't on one of those (in a match, say) or it's
+--- another game's to open, and nothing happens. (write; present; view.luau only; since 0.9)
 function screen.open(screen: Screen): boolean return nil :: any end
 
 --- Leaves the shown screen for where the player came from: the Mods page for a screen opened from
---- it, else the main menu. Does nothing when no screen is shown. (write; present; view.luau only;
---- since 0.9)
+--- it, else the main menu. Does nothing when no screen is shown. (write; shared code; changes a
+--- match; in sim.luau only from a shared screen's code; since 0.9)
 function screen.close(): () end
 
 --- From a screen: the players pick on the game's own character select, then its stage select unless
 --- `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed
---- out. Online, each player picks on their own game and every game gets the same match. Gives false
---- when no screen is shown. (write; present; view.luau only; since 0.9)
+--- out. From a shared screen's code `done` is shared code too, and every game gets the same match.
+--- Gives false when no screen is shown. (write; shared code; changes a match; in sim.luau only from
+--- a shared screen's code; since 0.9)
 function screen.choose_match(how: ChooseHow?, done: (match: Match?) -> ()): (boolean, string?) return nil :: any, nil :: any end
 
 --- Ends the match that's running, as if it had reached its end: the game leaves it at the end of
@@ -940,9 +968,10 @@ function screen.choose_match(how: ChooseHow?, done: (match: Match?) -> ()): (boo
 --- present; view.luau only; since 0.9)
 function screen.end_match(): number return nil :: any end
 
---- Adds a screen, `id` a-z, 0-9, '.', '-' and '_'. Called while view.luau loads. With a `title`
---- it's a row on the Mods page; open it from code with tgg.screen.open, or from a menu entry.
---- (view.luau)
+--- Adds a screen, `id` a-z, 0-9, '.', '-' and '_'. Called while the file loads. With a `title` it's
+--- a row on the Mods page; open it from code with tgg.screen.open, or from a menu entry. In
+--- sim.luau it's a shared screen: its `enter`, `frame` and `leave` run in step on every game in a
+--- session, and view.luau adds the same id with `draw` only.
 function screen.add(id: string, screen: ScreenSpec): Screen return nil :: any end
 
 local files = {}
@@ -1473,9 +1502,11 @@ sound.MOVE = 2
 sound.ERROR = 3
 
 --- Starts a VS match set up as `match` says, on every game in the session (offline, just this one).
---- From a screen. The screen's `frame` doesn't run again until the match ends and the screen comes
---- back. Gives true, or false and why: no screen is shown, or the match names a character or stage
---- this game doesn't have (tgg.match.missing). (write; present; view.luau only; since 0.9)
+--- From a screen: in sim.luau, a shared screen's code, and in view.luau a screen that isn't shared.
+--- The screen's `frame` doesn't run again until the match ends and the screen comes back. Gives
+--- true, or false and why: no screen is shown, or the match names a character or stage that isn't
+--- installed (tgg.match.missing). (write; shared code; changes a match; in sim.luau only from a
+--- shared screen's code; since 0.9)
 local function play_match(match: Match): (boolean, string?) return nil :: any, nil :: any end
 
 --- A roll of the game's random numbers: 0 to `n` - 1 (`n` from 1). Rolls back with the match.
@@ -1534,6 +1565,7 @@ return {
 	mode = mode,
 	fighter = fighter,
 	match = match,
+	session = session,
 	stage = stage,
 	save = save,
 	pad = pad,

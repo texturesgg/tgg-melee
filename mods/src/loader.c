@@ -2129,6 +2129,8 @@ static char g_display_names[1024];
 static void hash_settings(tgg_sha256* s, int mod);
 
 /* Again whenever a counted mod's setting changes */
+static void apply_env(const char* name);
+
 static void compute_set_id(void)
 {
     g_set_id[0] = '\0';
@@ -2208,6 +2210,10 @@ static void compute_set_id(void)
     }
     tgg_mods_log("mod-set id %s, from %s%s%d counted files", g_set_id, names,
         names[0] != '\0' ? " and " : "", g_n_files);
+    if (getenv("TGG_TEST_UNSYNCED_SET") != NULL) {
+        tgg_mods_log("TGG_TEST_UNSYNCED_SET: for tests, settings the mod-set id doesn't include");
+        apply_env("TGG_TEST_UNSYNCED_SET");
+    }
 }
 
 void tgg_mods_init(void)
@@ -2605,10 +2611,12 @@ static int file_field(json* j, const char* key, void* user)
     return json_object(j, setting_field, &o);
 }
 
-/* TGG_SET="<mod id>:<key>=<value>;...": values for this run only */
-static void apply_env(void)
+/* TGG_SET="<mod id>:<key>=<value>;...": values for this run only. And for tests,
+ * TGG_TEST_UNSYNCED_SET, the same applied after the mod-set id is made: a value this
+ * game alone has that netplay doesn't see, to plant a difference between games. */
+static void apply_env(const char* name)
 {
-    const char* env = getenv("TGG_SET");
+    const char* env = getenv(name);
     if (env == NULL) {
         return;
     }
@@ -2618,7 +2626,7 @@ static void apply_env(void)
         char* colon = strchr(item, ':');
         char* eq = colon != NULL ? strchr(colon, '=') : NULL;
         if (colon == NULL || eq == NULL) {
-            tgg_mods_log("TGG_SET: can't read \"%s\". Use <mod id>:<key>=<value>", item);
+            tgg_mods_log("%s: can't read \"%s\". Use <mod id>:<key>=<value>", name, item);
             continue;
         }
         *colon = '\0';
@@ -2626,7 +2634,7 @@ static void apply_env(void)
         const int mod = tgg_mods_index(item);
         setting* s = mod >= 0 ? find_setting(mod, colon + 1) : NULL;
         if (s == NULL) {
-            tgg_mods_log("TGG_SET: %s has no setting %s", item, colon + 1);
+            tgg_mods_log("%s: %s has no setting %s", name, item, colon + 1);
             continue;
         }
         set_from_text(s, eq + 1);
@@ -2651,7 +2659,7 @@ void tgg_mods_settings_load(const char* path)
     for (int i = 0; i < g_n_settings; i++) {
         remember_saved(&g_settings[i]);
     }
-    apply_env();
+    apply_env("TGG_SET");
 }
 
 static void write_json_string(FILE* f, const char* s)

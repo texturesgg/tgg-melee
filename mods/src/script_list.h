@@ -20,8 +20,11 @@ struct Call {
     const char* name; /* "random", "stage.camera_left", "fighter.percent", "fighter:set_x" */
     const char* c_name;
     const char* side; /* "sim", "view" or "both" */
-    bool gameplay;
+    int gameplay;     /* 1 it changes a match, 2 only when sim.luau uses it, 0 not */
     const char* since;
+    /* Where sim.luau may call it: "shared" (a shared screen's code), "sim" (any sim
+     * event), the events ("fighter_update,tick"), or "" for anywhere */
+    const char* where;
 };
 struct Event {
     const char* name;

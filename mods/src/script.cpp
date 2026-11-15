@@ -195,11 +195,25 @@ struct Script {
      * state loaded from changed files, to take over at the next logic frame */
     std::map<std::string, std::pair<int64_t, uint64_t>> stamps;
     std::unique_ptr<State> next_sim;
+    /* Where its sim last faulted ("sim.luau:31"), and where it faulted in the last match
+     * as it ended, "" for none: a shared screen coming back from it ends the mode */
+    std::string fault_at, match_fault_at;
 };
 
 std::map<int, std::unique_ptr<Script>> g_scripts;
 std::map<std::string, tgg_script_fn> g_bindings;
 bool g_stats;
+int (*g_session_players)(void); /* the port's tgg_session_players; none in the tools */
+
+/* Where sim code is running, innermost last: an event's name, or SHARED for a shared
+ * screen's code. Empty at a file's top level. */
+const char* const SHARED = "shared";
+std::vector<const char*> g_where;
+
+struct Where {
+    Where(const char* w) { g_where.push_back(w); }
+    ~Where() { g_where.pop_back(); }
+};
 
 Script* script_of(int mod)
 {
@@ -606,12 +620,17 @@ void fault(State* s, const char* where, const char* why)
         if (sc->block->fault == 0) {
             sc->block->fault = tgg_in_match() ? 1 : 2;
         }
+        /* "sim.luau:31: ..." as Luau gives it: the place */
+        const size_t colon = text.find(':');
+        const size_t end = colon != std::string::npos ? text.find(':', colon + 1) : std::string::npos;
+        sc->fault_at = end != std::string::npos && text.find(".luau") < colon ? text.substr(0, end) : "sim.luau";
     } else {
         s->faulted = true;
     }
     if (!tgg_resim()) {
-        tgg_mods_log("%s: %s faulted in %s: %s. It's off until the match ends.", sc->id.c_str(),
-                     s->sim ? "sim.luau" : "view.luau", where, text.c_str());
+        const bool shared = s->sim && !g_where.empty() && g_where.back() == SHARED;
+        tgg_mods_log("%s: %s faulted in %s: %s. %s", sc->id.c_str(), s->sim ? "sim.luau" : "view.luau", where,
+                     text.c_str(), shared ? "Its shared screen closes." : "It's off until the match ends.");
     }
 }
 
@@ -928,6 +947,72 @@ bool side_ok(const State* s, const char* side)
     return strcmp(side, "both") == 0 || strcmp(side, s->sim ? "sim" : "view") == 0;
 }
 
+/* Whether a call `where` allows (tgg_script::Call::where) can run where sim code is now */
+bool where_ok(const char* where, const char* now)
+{
+    if (where[0] == '\0') {
+        return true;
+    }
+    if (now == nullptr) {
+        return false;
+    }
+    if (strcmp(where, SHARED) == 0 || now == SHARED) {
+        return strcmp(where, SHARED) == 0 && now == SHARED;
+    }
+    if (strcmp(where, "sim") == 0) {
+        return true;
+    }
+    const size_t n = strlen(now);
+    for (const char* p = where; *p != '\0';) {
+        const char* end = strchr(p, ',');
+        const size_t len = end != nullptr ? (size_t) (end - p) : strlen(p);
+        if (len == n && strncmp(p, now, n) == 0) {
+            return true;
+        }
+        p += len + (end != nullptr ? 1 : 0);
+    }
+    return false;
+}
+
+/* A sim call the table says works only somewhere (a shared screen's code, some events):
+ * an error at the script's line anywhere else. Upvalues: the call, its binding. */
+int checked_call(lua_State* L)
+{
+    const tgg_script::Call* c = (const tgg_script::Call*) lua_tolightuserdata(L, lua_upvalueindex(1));
+    const char* now = g_where.empty() ? nullptr : g_where.back();
+    if (!where_ok(c->where, now)) {
+        const char* here = now == nullptr ? "the file's top level" : now == SHARED ? "a shared screen's code" : now;
+        std::string allowed = strcmp(c->where, SHARED) == 0 ? "a shared screen's code"
+                              : strcmp(c->where, "sim") == 0 ? "match events"
+                                                             : c->where;
+        for (size_t i = 0; (i = allowed.find(',', i)) != std::string::npos;) {
+            allowed.replace(i, 1, " or ");
+        }
+        luaL_error(L, "tgg.%s works in %s, not in %s", c->name, allowed.c_str(), here);
+    }
+    return ((lua_CFunction) lua_tolightuserdata(L, lua_upvalueindex(2)))(L);
+}
+
+/* Pushes call `name`'s function `fn` for state s: checked where it can run, in a sim state */
+void push_call(lua_State* L, State* s, const std::string& name, lua_CFunction fn, const char* debugname)
+{
+    const tgg_script::Call* c = nullptr;
+    if (s->sim) {
+        for (const tgg_script::Call& k : tgg_script::calls()) {
+            if (name == k.name) {
+                c = &k;
+            }
+        }
+    }
+    if (c == nullptr || c->where[0] == '\0') {
+        lua_pushcfunction(L, fn, debugname);
+        return;
+    }
+    lua_pushlightuserdata(L, (void*) c);
+    lua_pushlightuserdata(L, (void*) fn);
+    lua_pushcclosurek(L, checked_call, debugname, 2, nullptr);
+}
+
 /* The script's tgg: the port's own functions, and what its files list,
  * nothing more. "" if made, else what isn't there. */
 std::string push_tgg(State* s)
@@ -977,7 +1062,7 @@ std::string push_tgg(State* s)
             }
             const std::string method = u.name.substr(colon + 1);
             lua_getref(L, s->methods_ref[tag]);
-            lua_pushcfunction(L, b->second, method.c_str());
+            push_call(L, s, u.name, b->second, method.c_str());
             lua_setfield(L, -2, method.c_str());
             lua_pop(L, 1);
             continue;
@@ -1031,7 +1116,7 @@ std::string push_tgg(State* s)
             lua_pushnumber(L, at_tag);
             lua_pushcclosurek(L, fn, leaf.c_str(), 1, nullptr);
         } else {
-            lua_pushcfunction(L, fn, leaf.c_str());
+            push_call(L, s, u.name, fn, leaf.c_str());
         }
         lua_setfield(L, -2, leaf.c_str());
         lua_pop(L, 1);
@@ -1847,12 +1932,13 @@ void tgg_script_keep(lua_State* L, const char* key, int idx)
     lua_pop(L, 1);
 }
 
-static bool view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap,
-                      tgg_script_pusher push, const void* pushed)
+/* Calls the function a state keeps by `key`: the view's, or the sim's as shared code */
+static bool kept_call(int mod, bool shared, const char* key, int arg_kind, int arg, const char* text, char* out,
+                      size_t cap, tgg_script_pusher push, const void* pushed)
 {
     Script* sc = script_of(mod);
-    State* s = sc != nullptr ? sc->view.get() : nullptr;
-    if (s == nullptr || s->faulted) {
+    State* s = sc == nullptr ? nullptr : shared ? sc->sim.get() : sc->view.get();
+    if (s == nullptr || (shared ? sim_faulted(sc) : s->faulted)) {
         return false;
     }
     auto k = s->kept.find(key);
@@ -1860,11 +1946,29 @@ static bool view_call(int mod, const char* key, int arg_kind, int arg, const cha
         return false;
     }
     Capped uncapped(s, false);
-    refresh_view(sc);
+    /* Shared code: its own counted budget, as a logic frame's, which it leaves as it was */
+    struct Budget {
+        State* s;
+        uint32_t safepoints, limit;
+        ~Budget()
+        {
+            if (s != nullptr) {
+                s->safepoints = safepoints;
+                s->limit = limit;
+            }
+        }
+    } budget = {shared ? s : nullptr, s->safepoints, s->limit};
+    Where where(shared ? SHARED : nullptr);
+    if (shared) {
+        s->limit = SIM_SAFEPOINTS;
+        sc->sim_runs++; /* the view's copy of state is old after it */
+    } else {
+        refresh_view(sc);
+        s->deadline = Clock::now() + VIEW_TIME;
+    }
+    s->safepoints = 0;
     lua_State* T = s->T;
     const int base = lua_gettop(T);
-    s->safepoints = 0;
-    s->deadline = Clock::now() + VIEW_TIME;
     lua_checkstack(T, 3);
     lua_getref(T, k->second);
     int nargs = 0;
@@ -1913,12 +2017,78 @@ static bool view_call(int mod, const char* key, int arg_kind, int arg, const cha
 
 bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap)
 {
-    return view_call(mod, key, arg_kind, arg, text, out, cap, nullptr, nullptr);
+    return kept_call(mod, false, key, arg_kind, arg, text, out, cap, nullptr, nullptr);
 }
 
 bool tgg_script_view_call_push(int mod, const char* key, tgg_script_pusher push, const void* arg)
 {
-    return view_call(mod, key, TGG_SCRIPT_ARG_NONE, 0, nullptr, nullptr, 0, push, arg);
+    return kept_call(mod, false, key, TGG_SCRIPT_ARG_NONE, 0, nullptr, nullptr, 0, push, arg);
+}
+
+bool tgg_script_shared_call(int mod, const char* key, int arg_kind, int arg, tgg_script_pusher push, const void* pushed)
+{
+    return kept_call(mod, true, key, arg_kind, arg, nullptr, nullptr, 0, push, pushed);
+}
+
+void tgg_script_set_session(int (*players)(void))
+{
+    g_session_players = players;
+}
+
+bool tgg_script_is_sim(lua_State* L)
+{
+    return state_of(L)->sim;
+}
+
+bool tgg_script_in_shared(void)
+{
+    return !g_where.empty() && g_where.back() == SHARED;
+}
+
+const char* tgg_script_faulted_at(int mod, bool in_match)
+{
+    Script* sc = script_of(mod);
+    if (sc == nullptr) {
+        return nullptr;
+    }
+    if (in_match) {
+        return sc->match_fault_at.empty() ? nullptr : sc->match_fault_at.c_str();
+    }
+    return sim_faulted(sc) ? sc->fault_at.c_str() : nullptr;
+}
+
+void tgg_script_unfault(int mod)
+{
+    Script* sc = script_of(mod);
+    if (sc != nullptr && sim_faulted(sc) && sc->block->fault == 2) {
+        unfault(sc);
+    }
+    if (sc != nullptr) {
+        sc->match_fault_at.clear();
+    }
+}
+
+int tgg_scripts_shared_hashes(int* mods, uint32_t* hashes, int cap)
+{
+    int n = 0;
+    for (auto& [mod, sc] : g_scripts) {
+        if (!sc->gameplay || sc->sim == nullptr || n == cap) {
+            continue;
+        }
+        flush(sc.get());
+        const tgg_script_block_t* b = sc->block;
+        uint32_t h = 2166136261u;
+        auto mix = [&h](const uint8_t* p, size_t len) {
+            for (size_t i = 0; i < len; i++) {
+                h = (h ^ p[i]) * 16777619u;
+            }
+        };
+        mix(&b->fault, 1);
+        mix(b->data, b->len);
+        mods[n] = mod;
+        hashes[n++] = h;
+    }
+    return n;
 }
 
 const char* tgg_scripts_dev_error(void)
@@ -2033,6 +2203,10 @@ bool tgg_script_event_begin(const char* event)
     if (s != nullptr && (s->handlers.count(event) == 0 || (sim ? sim_faulted(sc) : s->faulted))) {
         s = nullptr;
     }
+    if (s != nullptr && sim && sc->gameplay && !tgg_in_match() && g_session_players != nullptr && g_session_players() > 1 &&
+        (strcmp(event, "tick") == 0 || strcmp(event, "tick_end") == 0)) {
+        s = nullptr; /* the games' frames outside a match aren't in step: shared code is the shared screen */
+    }
     if (s == nullptr && strcmp(event, "match_end") != 0) {
         return false;
     }
@@ -2146,6 +2320,7 @@ bool tgg_script_event_end(void)
             int rc;
             {
                 Capped capped(s, true);
+                Where where(r.event);
                 rc = lua_pcall(T, (int) r.args.size(), 0, 0);
             }
             s->in_on = false;
@@ -2185,6 +2360,7 @@ bool tgg_script_event_end(void)
         }
     }
     if (strcmp(r.event, "match_end") == 0) {
+        sc->match_fault_at = sim_faulted(sc) ? sc->fault_at : "";
         unfault(sc);
     }
     return changed;

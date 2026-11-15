@@ -281,6 +281,7 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
             host_online_offer(start);
         } else {
             host_online_take_offer(start);
+            host_online_offer_used();
         }
         {
             /* Every game's random numbers start from the match's seed here, at

@@ -210,8 +210,8 @@ def check(table):
     for entry in table["functions"]:
         if entry.get("script") not in SCRIPT:
             die(f"{entry.get('name', '?')}: script is one of {', '.join(SCRIPT)}")
-        if "gameplay" in entry and entry.get("access") != "write":
-            die(f"{entry['name']}: gameplay is for a write")
+        if "gameplay" in entry and entry.get("access") != "write" and entry.get("phase") != "shared":
+            die(f"{entry['name']}: gameplay is for a write or a shared call")
         for key in ("name", "header", "returns", "params", "access", "phase", "since"):
             if key not in entry:
                 die(f"{entry.get('name', '?')} has no {key}")
@@ -221,8 +221,10 @@ def check(table):
             die(f"{entry['name']} has no doc")
         if entry["access"] not in ("read", "write"):
             die(f"{entry['name']}: access is read or write")
-        if entry["phase"] not in ("sim", "present"):
-            die(f"{entry['name']}: phase is sim or present")
+        if entry["phase"] not in ("sim", "present", "shared"):
+            die(f"{entry['name']}: phase is sim, present or shared")
+        if entry["phase"] == "shared" and entry["script"] == "view":
+            die(f"{entry['name']}: a shared call is for sim.luau's shared screens")
         kinds = [entry["returns"]] + [k for _, k in entry["params"]]
         if hand_written(table, entry["header"]):
             for kind in kinds:
@@ -514,8 +516,10 @@ def doc_text(table, mods):
         "page is made from `mods/api/curated.json`, as the headers are.\n\n"
         "Each call is a **read** or a **write**, and **sim** (part of the game's\n"
         "simulation: call it from simulation code, and a write changes the match) or\n"
-        "**present** (what's shown; never changes the match). The build records which sim\n"
-        "writes a mod uses ([package format](package-format.md#manifest)).\n\n"
+        "**present** (what's shown; never changes the match), or **shared** (a shared\n"
+        "screen's code, which runs in step on every game in a session and decides what's\n"
+        "played). The build records which sim writes a mod uses\n"
+        "([package format](package-format.md#manifest)).\n\n"
         "The Script column is each call's name for script mods ([scripts](scripts.md)): a handle's\n"
         "read is a property (`fighter.percent`), its write a method (`fighter:set_percent`).\n"
         "\"with views\" marks a call scripts get once views are in.\n"
@@ -614,11 +618,12 @@ def sim_events(mods):
 
 def sim_writes_text(table, mods):
     """The calls and events marked gameplay, and the game tier's SIM events with a writable
-    argument"""
+    argument. Not the shared calls: a native mod's call can't tell a shared screen's code from
+    any other, and closing its own screen doesn't make a mod gameplay"""
     calls = [
         e["name"]
         for e in table["functions"]
-        if e["access"] == "write" and e.get("gameplay", True)
+        if e["access"] == "write" and e.get("gameplay", True) and e["phase"] != "shared"
     ]
     calls += table.get("sim_writes_elsewhere", [])
     structs = table["structs"]
@@ -661,10 +666,29 @@ def script_name(entry, table):
 
 
 def gameplay(entry):
-    """Whether a call can change a match: as the table marks it, and every sim write"""
+    """Whether a call can change a match: as the table marks it, every sim write, and every
+    shared call (shared screens decide what's played)"""
     if "gameplay" in entry:
         return bool(entry["gameplay"])
-    return entry["access"] == "write" and entry["phase"] == "sim"
+    return entry["phase"] == "shared" or (entry["access"] == "write" and entry["phase"] == "sim")
+
+
+def script_gameplay(entry):
+    """TGG_SCRIPT_CALL's gameplay: 1, 2 only when sim.luau uses it (a shared call, which
+    view.luau's screens use offline), or 0"""
+    if not gameplay(entry):
+        return 0
+    return 2 if entry["phase"] == "shared" and entry["script"] == "both" else 1
+
+
+def script_where(table, entry):
+    """TGG_SCRIPT_CALL's where, for sim.luau: "shared" for a shared screen's code, the events a
+    sim write may be called from ("sim" for any), or "" for anywhere"""
+    if entry["phase"] == "shared":
+        return "shared"
+    if entry.get("events"):
+        return "sim" if "sim" in entry["events"] else ",".join(entry["events"])
+    return ""
 
 
 # ---- Scripts (docs/scripts.md) ----------------------------------------------------------
@@ -742,14 +766,18 @@ ADAPTED = {
     "tgg_play_match": ("match: Match", "(boolean, string?)"),
     "tgg_boot_match": ("match: Match", "(boolean, string?)"),
     "tgg_choose_match": ("how: ChooseHow?, done: (match: Match?) -> ()", "(boolean, string?)"),
+    "tgg_session_rand": ("n: number", "number"),
+    "tgg_session_menu_input": ("player: number", "number"),
 }
 
 # What scripts get that isn't a C call: the records C declares (a screen, a menu entry), made
 # from code, and the mod's own data folder. (name, side, Luau parameters, result, doc)
 SCRIPT_ONLY = [
-    ("screen.add", "view", "id: string, screen: ScreenSpec", "Screen",
-     "Adds a screen, `id` a-z, 0-9, '.', '-' and '_'. Called while view.luau loads. With a `title` "
-     "it's a row on the Mods page; open it from code with tgg.screen.open, or from a menu entry."),
+    ("screen.add", "both", "id: string, screen: ScreenSpec", "Screen",
+     "Adds a screen, `id` a-z, 0-9, '.', '-' and '_'. Called while the file loads. With a `title` "
+     "it's a row on the Mods page; open it from code with tgg.screen.open, or from a menu entry. "
+     "In sim.luau it's a shared screen: its `enter`, `frame` and `leave` run in step on every game "
+     "in a session, and view.luau adds the same id with `draw` only."),
     ("menu.add", "view", "id: string, entry: MenuEntry", "()",
      "Adds an entry to one of the game's menus, by its id (\"main/drills\": the menu, then the "
      "entry's own name). Called while view.luau loads."),
@@ -766,7 +794,7 @@ SCRIPT_ONLY = [
     ("data.remove", "view", "name: string", "boolean",
      "Removes a file from the mod's data folder: false when there was none."),
     ("match.missing", "both", "match: Match", "string?",
-     "The first character or stage `match` names that this game doesn't have, as its content id, "
+     "The first character or stage `match` names that isn't installed, as its content id, "
      "or nil when it has them all. For a match from somewhere else (another game, a file): "
      "tgg.play_match gives false and why for such a match, rather than an error."),
     ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
@@ -783,8 +811,10 @@ def script_list_text(table, mods):
     changes a match"""
     out = [
         "/* Made by mods/api/gen.py from curated.json: don't edit. */\n",
-        "/* TGG_SCRIPT_CALL(kind, name, C name, side, gameplay, since):\n",
-        " * side is \"sim\", \"view\" or \"both\" */\n",
+        "/* TGG_SCRIPT_CALL(kind, name, C name, side, gameplay, since, where):\n",
+        " * side is \"sim\", \"view\" or \"both\"; gameplay 2 is only from sim.luau; where is\n",
+        " * where sim.luau may call it: \"shared\" (a shared screen's code), \"sim\" (any sim\n",
+        " * event), the events, or \"\" for anywhere */\n",
     ]
     for e in table["functions"]:
         if not scripted(e):
@@ -792,15 +822,15 @@ def script_list_text(table, mods):
         kind, name = script_name(e, table)
         out.append(
             f'TGG_SCRIPT_CALL({kind}, "{name}", "{e["name"]}", "{e["script"]}", '
-            f'{int(gameplay(e))}, "{e["since"]}")\n'
+            f'{script_gameplay(e)}, "{e["since"]}", "{script_where(table, e)}")\n'
         )
     for name, side, _, _, _ in SCRIPT_ONLY:
-        out.append(f'TGG_SCRIPT_CALL(function, "{name}", "", "{side}", 0, "{SCRIPT_SINCE}")\n')
+        out.append(f'TGG_SCRIPT_CALL(function, "{name}", "", "{side}", 0, "{SCRIPT_SINCE}", "")\n')
     claimed = {script_name(e, table)[1] for e in table["functions"] if scripted(e)}
     for kind in table["handles"]:
         if f"{kind}.at" not in claimed:
-            out.append(f'TGG_SCRIPT_CALL(function, "{kind}.at", "", "both", 0, "{SCRIPT_SINCE}")\n')
-        out.append(f'TGG_SCRIPT_CALL(property, "{kind}.number", "", "both", 0, "{SCRIPT_SINCE}")\n')
+            out.append(f'TGG_SCRIPT_CALL(function, "{kind}.at", "", "both", 0, "{SCRIPT_SINCE}", "")\n')
+        out.append(f'TGG_SCRIPT_CALL(property, "{kind}.number", "", "both", 0, "{SCRIPT_SINCE}", "")\n')
     out.append("/* TGG_SCRIPT_HANDLE(kind, tag, lowest, highest): the numbers tgg.<kind>.at takes */\n")
     for kind in table["handles"]:
         lo, hi = HANDLE_RANGE[kind]
@@ -968,12 +998,16 @@ def luau_returns(kind):
 
 
 def luau_marks(e):
-    marks = [e["access"], e["phase"]]
+    shared = e["phase"] == "shared"
+    marks = [e["access"], "shared code" if shared else e["phase"]]
     if gameplay(e):
         marks.append("changes a match")
     if e.get("events"):
         marks.append("from " + ("any sim event" if "sim" in e["events"] else ", ".join(e["events"])))
-    if e["script"] != "both":
+    if shared:
+        marks.append("in sim.luau only from a shared screen's code" if e["script"] == "both"
+                     else "sim.luau only, from a shared screen's code")
+    elif e["script"] != "both":
         marks.append(f"{e['script']}.luau only")
     marks.append(f"since {e['since']}")
     return "(" + "; ".join(marks) + ")"

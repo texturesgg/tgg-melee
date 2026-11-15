@@ -75,8 +75,10 @@ typedef struct tgg_screen {
 /**
  * Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from
  * the main menu, the Mods page or another screen. The switch happens at the
- * end of the displayed frame. Returns 0, or -1 when the game isn't on one of
- * those (in a match, say) and nothing happens.
+ * end of the displayed frame. In a session, a shared screen the host opens
+ * opens on every game, and the other games can't open one themselves.
+ * Returns 0, or -1 when the game isn't on one of those (in a match, say) or
+ * it's another game's to open, and nothing happens.
  */
 int tgg_screen_open(const tgg_screen* screen);
 

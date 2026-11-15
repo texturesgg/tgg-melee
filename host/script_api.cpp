@@ -42,6 +42,8 @@ extern "C" {
 
 void host_script_api_init(void);
 const char* host_match_problem(const tgg_match* match, int need_stage, char* buf, size_t cap);
+void host_session_stop_mode(const char* name, const char* why);
+int host_session_stopping(void);
 }
 
 namespace {
@@ -230,10 +232,14 @@ int input_menu(lua_State* L)
 }
 
 /* ---- Screens and menu entries ------------------------------------------------------
- * What a view script makes with tgg.screen.add and tgg.menu.add/change: the struct C
- * would declare, whose functions are trampolines to the script's, kept by the record's
- * name ("screen:drills.draw"). A reload's view makes them again: the same ones are
- * updated, and its functions replace the old. */
+ * What a script makes with tgg.screen.add and tgg.menu.add/change: the struct C would
+ * declare, whose functions are trampolines to the script's, kept by the record's name
+ * ("screen:drills.draw"). A reload's view makes them again: the same ones are updated,
+ * and its functions replace the old.
+ *
+ * A screen sim.luau adds is shared: its enter, frame and leave are sim.luau's, run as
+ * shared code, and view.luau adds the same id with its draw. A fault in them, or in
+ * the match it started, ends the mode on every game. */
 
 struct Content {
     int mod = -1;
@@ -241,15 +247,32 @@ struct Content {
     tgg_screen screen = {};
     tgg_menu_entry entry = {};
     std::string title, label, description, after, submenu, picture, described;
+    bool shared = false; /* a shared screen */
 };
 
 const int SLOTS = 64;
 std::vector<std::unique_ptr<Content>> g_content;
 
+/* A shared screen's code faulted (at `at`): the mode ends, on every game at once */
+void stop_mode(const Content* c, const char* at)
+{
+    host_session_stop_mode(c->title.empty() ? tgg_mods_id(c->mod) : c->title.c_str(), at);
+}
+
 bool call(int slot, const char* fn, int kind = TGG_SCRIPT_ARG_NONE, int arg = 0, std::string* out = nullptr)
 {
     Content* c = g_content[(size_t) slot].get();
     const std::string key = c->symbol + "." + fn;
+    if (c->shared && strcmp(fn, "draw") != 0) {
+        if (tgg_script_faulted_at(c->mod, false) != nullptr) {
+            return false; /* it stopped already */
+        }
+        const bool ok = tgg_script_shared_call(c->mod, key.c_str(), kind, arg, nullptr, nullptr);
+        if (const char* at = !ok ? tgg_script_faulted_at(c->mod, false) : nullptr) {
+            stop_mode(c, at);
+        }
+        return ok;
+    }
     char buf[512];
     const bool ok = tgg_script_view_call(c->mod, key.c_str(), kind, arg, nullptr, out != nullptr ? buf : nullptr,
                                          sizeof buf);
@@ -259,7 +282,20 @@ bool call(int slot, const char* fn, int kind = TGG_SCRIPT_ARG_NONE, int arg = 0,
     return ok;
 }
 
-template <int N> void enter_n(int from_match) { call(N, "enter", TGG_SCRIPT_ARG_BOOL, from_match != 0); }
+template <int N> void enter_n(int from_match)
+{
+    const Content* c = g_content[N].get();
+    if (c->shared && host_session_stopping()) {
+        return; /* the mode stopped while it was away */
+    }
+    if (c->shared && !from_match) {
+        tgg_script_unfault(c->mod); /* opened again: it starts clean */
+    } else if (const char* at = c->shared ? tgg_script_faulted_at(c->mod, true) : nullptr) {
+        stop_mode(c, at); /* back from a match it faulted in */
+        return;
+    }
+    call(N, "enter", TGG_SCRIPT_ARG_BOOL, from_match != 0);
+}
 template <int N> void frame_n(void) { call(N, "frame"); }
 template <int N> void draw_n(void) { call(N, "draw"); }
 template <int N> void leave_n(void) { call(N, "leave"); }
@@ -323,7 +359,7 @@ bool opt_function(lua_State* L, int idx, const Content* c, const char* name)
 Content* content(lua_State* L, const char* what, const std::string& symbol)
 {
     if (!tgg_script_loading(L)) {
-        luaL_error(L, "tgg.%s is called while view.luau loads", what);
+        luaL_error(L, "tgg.%s is called while the file loads", what);
     }
     const int mod = tgg_script_mod(L);
     for (size_t i = 0; i < g_content.size(); i++) {
@@ -378,6 +414,39 @@ int screen_add(lua_State* L)
     Content* c = content(L, "screen.add", std::string("screen:") + id);
     const Trampolines& t = g_tramp[(size_t) slot_of(c)];
     tgg_screen& s = c->screen;
+    if (tgg_script_is_sim(L)) {
+        /* Shared: its code is sim.luau's, and every game runs it */
+        c->shared = true;
+        s.shared = 1;
+        s.title = opt_string(L, 2, "title", &c->title);
+        opt_function(L, 2, c, "enter");
+        opt_function(L, 2, c, "frame");
+        opt_function(L, 2, c, "leave");
+        lua_getfield(L, 2, "draw");
+        if (!lua_isnil(L, -1)) {
+            luaL_error(L, "a shared screen's draw is in view.luau");
+        }
+        lua_pop(L, 1);
+        s.enter = t.enter;
+        s.frame = t.frame;
+        s.leave = t.leave;
+        declare(L, c, &s);
+        lua_pushlightuserdatatagged(L, &s, TGG_SCRIPT_SCREEN);
+        return 1;
+    }
+    if (c->shared) {
+        /* sim.luau's shared screen: the view draws it */
+        for (const char* fn : {"title", "enter", "frame", "leave"}) {
+            lua_getfield(L, 2, fn);
+            if (!lua_isnil(L, -1)) {
+                luaL_error(L, "%s is a shared screen: its %s is in sim.luau", id, fn);
+            }
+            lua_pop(L, 1);
+        }
+        s.draw = opt_function(L, 2, c, "draw") ? t.draw : nullptr;
+        lua_pushlightuserdatatagged(L, &s, TGG_SCRIPT_SCREEN);
+        return 1;
+    }
     s.title = opt_string(L, 2, "title", &c->title);
     s.enter = opt_function(L, 2, c, "enter") ? t.enter : nullptr;
     s.frame = opt_function(L, 2, c, "frame") ? t.frame : nullptr;
@@ -411,6 +480,7 @@ int menu_entry(lua_State* L, const char* what, const char* prefix)
         }
     }
     lua_pop(L, 2);
+    e.shared = e.screen != nullptr && e.screen->shared; /* online, the host opens it on every game */
     e.action = opt_function(L, 2, c, "action") ? t.action : nullptr;
     e.describe = opt_function(L, 2, c, "describe") ? t.describe : nullptr;
     e.leave = opt_function(L, 2, c, "leave") ? t.leave : nullptr;
@@ -978,6 +1048,13 @@ int match_missing(lua_State* L)
 }
 
 /* (true) or (false, why) */
+/* view.luau with a shared screen up: it can't start or end what every game plays */
+bool shared_shown(lua_State* L)
+{
+    const tgg_screen* shown = tgg_screen_shown();
+    return !tgg_script_is_sim(L) && shown != nullptr && shown->shared;
+}
+
 int answer(lua_State* L, bool ok, const char* why)
 {
     lua_pushboolean(L, ok);
@@ -993,7 +1070,7 @@ int start_match(lua_State* L, bool boot)
     tgg_match m;
     std::string missing;
     if (!check_match(L, 1, &m, &missing)) {
-        return answer(L, false, ("this game has no " + missing).c_str());
+        return answer(L, false, (missing + " isn't installed").c_str());
     }
     char buf[128];
     if (const char* problem = host_match_problem(&m, 1, buf, sizeof buf)) {
@@ -1002,6 +1079,9 @@ int start_match(lua_State* L, bool boot)
     if (boot) {
         tgg_boot_match(&m);
         return answer(L, true, nullptr);
+    }
+    if (shared_shown(L)) {
+        return answer(L, false, "a shared screen starts its matches from sim.luau");
     }
     return answer(L, tgg_play_match(&m) == 0, "it starts a match from a screen that's showing");
 }
@@ -1016,12 +1096,26 @@ int boot_match(lua_State* L)
     return start_match(L, true);
 }
 
-/* choose_match is one at a time, as the keyboard is: its done goes to the script that asked */
+/* choose_match is one at a time, as the keyboard is: its done goes to the script that asked,
+ * as shared code when a shared screen's code asked */
 int g_choose_mod = -1;
+bool g_choose_shared;
 
 void choose_done(const tgg_match* match)
 {
-    tgg_script_view_call_push(g_choose_mod, "choose.done", push_match, match);
+    if (!g_choose_shared) {
+        tgg_script_view_call_push(g_choose_mod, "choose.done", push_match, match);
+        return;
+    }
+    if (!tgg_script_shared_call(g_choose_mod, "choose.done", TGG_SCRIPT_ARG_NONE, 0, push_match, match)) {
+        if (const char* at = tgg_script_faulted_at(g_choose_mod, false)) {
+            for (const auto& c : g_content) {
+                if (c->mod == g_choose_mod && c->shared && &c->screen == tgg_screen_shown()) {
+                    stop_mode(c.get(), at);
+                }
+            }
+        }
+    }
 }
 
 int choose_match(lua_State* L)
@@ -1035,7 +1129,7 @@ int choose_match(lua_State* L)
         if (!lua_isnil(L, -1)) {
             std::string missing;
             if (!check_match(L, -1, &start, &missing)) {
-                return answer(L, false, ("this game has no " + missing).c_str());
+                return answer(L, false, (missing + " isn't installed").c_str());
             }
             char buf[128];
             if (const char* problem = host_match_problem(&start, 0, buf, sizeof buf)) {
@@ -1046,16 +1140,46 @@ int choose_match(lua_State* L)
         lua_pop(L, 1);
         if (const char* s = match_string(L, 1, "how", "stage")) {
             if (tgg_stage_kind(s) < 0) {
-                return answer(L, false, (std::string("this game has no ") + s).c_str());
+                return answer(L, false, (std::string(s) + " isn't installed").c_str());
             }
             stage = s;
             how.stage = stage.c_str();
         }
     }
     luaL_checktype(L, 2, LUA_TFUNCTION);
+    if (shared_shown(L)) {
+        return answer(L, false, "a shared screen chooses its matches from sim.luau");
+    }
     tgg_script_keep(L, "choose.done", 2);
     g_choose_mod = tgg_script_mod(L);
+    g_choose_shared = tgg_script_is_sim(L);
     return answer(L, tgg_choose_match(&how, choose_done) == 0, "it chooses from a screen that's showing");
+}
+
+int screen_close(lua_State* L)
+{
+    if (shared_shown(L)) {
+        luaL_error(L, "a shared screen closes from sim.luau");
+    }
+    tgg_screen_close();
+    return 0;
+}
+
+/* The session's shared numbers, 0 to n - 1 */
+int session_random(lua_State* L)
+{
+    const int n = tgg_script_check_int(L, 1, "n");
+    if (n < 1) {
+        luaL_error(L, "argument #1 (n) is 1 or more");
+    }
+    lua_pushnumber(L, (double) (tgg_session_rand() % (uint32_t) n));
+    return 1;
+}
+
+int session_menu_input(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_session_menu_input(tgg_script_check_int(L, 1, "player")));
+    return 1;
 }
 
 /* tgg.mod(id): a table of the functions mod `id` offers scripts (loader.c), each a closure over
@@ -1181,7 +1305,11 @@ void host_script_api_init(void)
     tgg_script_bind("play_match", play_match);
     tgg_script_bind("control.boot_match", boot_match);
     tgg_script_bind("screen.choose_match", choose_match);
+    tgg_script_bind("screen.close", screen_close);
+    tgg_script_bind("session.random", session_random);
+    tgg_script_bind("session.menu_input", session_menu_input);
     tgg_script_set_match_pusher(push_match);
+    tgg_script_set_session(tgg_session_players);
     tgg_script_bind("snapshot.save", snapshot_save);
     tgg_script_bind("snapshot.load", snapshot_load);
     tgg_script_bind("snapshot.free", snapshot_free);

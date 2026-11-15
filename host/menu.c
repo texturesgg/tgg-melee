@@ -423,10 +423,6 @@ static int activate(const Entry* e)
     }
     lbAudioAx_80024030(1);
     mn_804D6BC8.cooldown = 5;
-    if (e->e->shared && e->e->screen != NULL && host_online_menu()) {
-        /* Online, a shared entry opens on every game */
-        host_online_open(e->id);
-    }
     if (e->e->screen != NULL) {
         g_return.set = 1;
         g_return.kind = (int) mn_804A04F0.cur_menu;
@@ -731,21 +727,6 @@ int host_menu_return(int* kind, int* sel)
         return 1;
     }
     return 0;
-}
-
-const tgg_screen* host_menu_shared_screen(const char* id)
-{
-    const char* name;
-    const int kind = menu_of(id, &name);
-    menus_init();
-    const Rows* menu = kind >= 0 ? &g_menus[kind] : NULL;
-    for (int r = 0; menu != NULL && r < menu->n; r++) {
-        const Entry* e = &menu->rows[r];
-        if (strcmp(e->id, id) == 0 && e->e != NULL && e->e->shared) {
-            return e->e->screen;
-        }
-    }
-    return NULL;
 }
 
 /* Darkens every material under `jobj`: a stage icon a mod turned off */

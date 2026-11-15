@@ -864,6 +864,20 @@ static void dev_error(void)
     tgg_draw_text(b.x + 12.0f, b.y + 6.0f, 16.0f, (tgg_color) { 255, 235, 235, 255 }, TGG_ALIGN_LEFT, line);
 }
 
+/* A mode that stopped (host_session_stop_mode): why, along the bottom, for a while */
+static void session_note(void)
+{
+    const char* note = host_session_note();
+    if (note == NULL) {
+        return;
+    }
+    const tgg_rect b = tgg_draw_bounds();
+    char line[160];
+    tgg_text_fit(line, (int) sizeof line, 16.0f, b.w - 24.0f, note);
+    tgg_draw_rect(b.x, b.y + b.h - 28.0f, b.w, 28.0f, (tgg_color) { 20, 20, 30, 220 });
+    tgg_draw_text(b.x + 12.0f, b.y + b.h - 22.0f, 16.0f, (tgg_color) { 255, 255, 255, 255 }, TGG_ALIGN_LEFT, line);
+}
+
 void host_hud_draw(void)
 {
     if (trace_file() != NULL) {
@@ -875,6 +889,7 @@ void host_hud_draw(void)
     sss_page_line();
     tgg_emit_hud_draw();
     dev_error();
+    session_note();
     /* A character select's panels: each one's name strip, as the select lays
      * them out (the four doors 141 apart) */
     for (int port = 0; port < 4; port++) {

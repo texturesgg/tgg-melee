@@ -7,7 +7,13 @@
  * trip shorter than that never holds a frame; the first DELAY ticks have no
  * input. The tick count lasts the whole session, across matches, so the games
  * stay in step whenever a shared screen is shown.
+ *
+ * Every 30 shared ticks, and at every match a shared screen starts, each game
+ * posts a hash of each gameplay script's state and of the session's random
+ * numbers. A game whose hashes differ from another's ends the mode, naming the
+ * mod, as a fault in shared code does.
  */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -32,6 +38,154 @@ static struct {
     uint32_t input[TGG_SESSION_MAX];
     int matched;        /* tgg_play_match started a match: the screen waits for it */
 } ses;
+
+/* ---- Checking the games agree ------------------------------------------------ */
+
+#define CHECKS 16
+#define CHECK_MODS 10 /* a post is 15 bytes and 8 a mod: under online.c's 96 */
+typedef struct Check {
+    int used;
+    uint8_t kind;  /* 't' every 30 ticks, 'm' a match starting */
+    uint32_t seq;  /* the checks in order: a mode can start matches with no tick between */
+    uint32_t tick, rand;
+    int n;
+    int mod[CHECK_MODS]; /* this game's: its mods' numbers */
+    uint32_t id[CHECK_MODS], hash[CHECK_MODS];
+} Check;
+
+static struct {
+    Check own[CHECKS];
+    Check theirs[TGG_SESSION_MAX][CHECKS];
+    uint32_t seq; /* the next check's */
+    char text[160]; /* what the note says */
+    int frames;     /* for how many more shown frames */
+    int pending;    /* the shown screen closes at its next frame */
+    /* A shared screen's tgg_play_match: the match starts once every game's check
+     * for the call agrees, so a mode the games disagree on never starts one */
+    int waiting;
+    uint32_t wait_seq;
+    int agreed[TGG_SESSION_MAX];
+    tgg_match match;
+} chk;
+
+static uint32_t id_hash(const char* id)
+{
+    uint32_t h = 2166136261u;
+    for (; *id != '\0'; id++) {
+        h = (h ^ (uint8_t) *id) * 16777619u;
+    }
+    return h;
+}
+
+void host_session_stop_mode(const char* name, const char* why)
+{
+    snprintf(chk.text, sizeof chk.text, "%s stopped (%s)", name, why);
+    printf("session: %s\n", chk.text);
+    chk.frames = 300;
+    chk.pending = 1;
+    chk.waiting = 0;
+    host_screen_stop(); /* not the match or the selects it may have asked for this frame */
+}
+
+int host_session_stopping(void)
+{
+    return chk.pending;
+}
+
+const char* host_session_note(void)
+{
+    if (chk.frames == 0) {
+        return NULL;
+    }
+    chk.frames--;
+    return chk.text;
+}
+
+static void compare(const Check* a, const Check* b, int from)
+{
+    if (!a->used || !b->used || a->seq != b->seq) {
+        return;
+    }
+    const char* who = NULL;
+    for (int i = 0; i < a->n && who == NULL; i++) {
+        for (int k = 0; k < b->n; k++) {
+            if (a->id[i] == b->id[k] && a->hash[i] != b->hash[k]) {
+                who = tgg_mods_id(a->mod[i]);
+            }
+        }
+    }
+    if (who == NULL && (a->n != b->n || a->rand != b->rand || a->kind != b->kind || a->tick != b->tick)) {
+        who = "the shared random numbers";
+    }
+    if (who == NULL) {
+        printf("session: check %u (%s, tick %u) agrees, %d script state%s\n", (unsigned) a->seq,
+               a->kind == 'm' ? "a match" : "shared ticks", (unsigned) a->tick, a->n, a->n == 1 ? "" : "s");
+        if (chk.waiting && a->seq == chk.wait_seq) {
+            chk.agreed[from] = 1;
+        }
+        return;
+    }
+    const tgg_screen* shown = tgg_screen_shown();
+    char why[128];
+    snprintf(why, sizeof why, "the games disagree on %s", who);
+    host_session_stop_mode(shown != NULL && shown->title != NULL ? shown->title : "The mode", why);
+}
+
+/* This game's hashes now, posted to the others and kept to compare */
+static void checkpoint(uint8_t kind)
+{
+    Check* c = &chk.own[chk.seq % CHECKS];
+    memset(c, 0, sizeof *c);
+    c->used = 1;
+    c->kind = kind;
+    c->seq = chk.seq++;
+    c->tick = ses.tick;
+    c->rand = ses.rand;
+    c->n = tgg_scripts_shared_hashes(c->mod, c->hash, CHECK_MODS);
+    uint8_t msg[15 + 8 * CHECK_MODS];
+    msg[0] = 'h';
+    msg[1] = kind;
+    for (int i = 0; i < 4; i++) {
+        msg[2 + i] = (uint8_t) (c->seq >> (24 - 8 * i));
+        msg[6 + i] = (uint8_t) (c->tick >> (24 - 8 * i));
+        msg[10 + i] = (uint8_t) (c->rand >> (24 - 8 * i));
+    }
+    msg[14] = (uint8_t) c->n;
+    for (int k = 0; k < c->n; k++) {
+        c->id[k] = id_hash(tgg_mods_id(c->mod[k]));
+        for (int i = 0; i < 4; i++) {
+            msg[15 + 8 * k + i] = (uint8_t) (c->id[k] >> (24 - 8 * i));
+            msg[19 + 8 * k + i] = (uint8_t) (c->hash[k] >> (24 - 8 * i));
+        }
+    }
+    host_session_post(msg, 15 + 8 * c->n);
+    for (int p = 0; p < TGG_SESSION_MAX; p++) {
+        for (int i = 0; i < CHECKS; i++) {
+            compare(c, &chk.theirs[p][i], p);
+        }
+    }
+}
+
+static uint32_t be32(const uint8_t* p)
+{
+    return (uint32_t) p[0] << 24 | (uint32_t) p[1] << 16 | (uint32_t) p[2] << 8 | p[3];
+}
+
+void host_session_hashes_posted(int from, const uint8_t* m, int len)
+{
+    if (len < 15 || from < 0 || from >= TGG_SESSION_MAX || m[14] > CHECK_MODS || len != 15 + 8 * m[14]) {
+        return;
+    }
+    Check c = { 1, m[1], be32(m + 2), be32(m + 6), be32(m + 10), m[14] };
+    for (int k = 0; k < c.n; k++) {
+        c.id[k] = be32(m + 15 + 8 * k);
+        c.hash[k] = be32(m + 19 + 8 * k);
+    }
+    chk.theirs[from][c.seq % CHECKS] = c;
+    for (int i = 0; i < CHECKS; i++) {
+        compare(&chk.own[i], &c, from);
+    }
+}
 
 static int in_session(void)
 {
@@ -72,7 +226,9 @@ uint32_t tgg_session_menu_input(int player)
 uint32_t tgg_session_rand(void)
 {
     if (!ses.rand_seeded) {
-        ses.rand = (uint32_t) time(NULL) | 1;
+        /* Offline: new numbers each run, or TGG_RNG_SEED's, as the game's own */
+        const char* seed = getenv("TGG_RNG_SEED");
+        ses.rand = (seed != NULL ? (uint32_t) strtoul(seed, NULL, 0) : (uint32_t) time(NULL)) | 1;
         ses.rand_seeded = 1;
     }
     /* xorshift32 */
@@ -94,6 +250,7 @@ int tgg_session_provide(const tgg_session_provider* provider)
         tgg_mods_set_online(provider != NULL);
     }
     ses.provider = provider;
+    memset(&chk, 0, sizeof chk);
     ses.tick = 0;
     ses.sent = DELAY;
     memset(ses.input, 0, sizeof ses.input);
@@ -104,6 +261,12 @@ int tgg_session_provide(const tgg_session_provider* provider)
     return 0;
 }
 
+static int screen_shared(void)
+{
+    const tgg_screen* shown = tgg_screen_shown();
+    return shown != NULL && shown->shared;
+}
+
 int tgg_play_match(const tgg_match* match)
 {
     if (tgg_screen_shown() == NULL || match == NULL) {
@@ -112,20 +275,52 @@ int tgg_play_match(const tgg_match* match)
     if (in_session()) {
         /* The games may take a while to agree on it; meanwhile the screen's
          * frames stop on every game at the same tick */
+        if (screen_shared()) {
+            chk.waiting = 1;
+            chk.wait_seq = chk.seq;
+            memset(chk.agreed, 0, sizeof chk.agreed);
+            chk.match = *match;
+            ses.matched = 1;
+            checkpoint('m'); /* may agree at once, with the others' checks in */
+            return 0;
+        }
         const int r = ses.provider->play_match(match);
         ses.matched = r == 0;
         return r;
     }
-    return tgg_screen_play_match(match);
+    /* Offline as online: the screen's frames stop until it comes back */
+    const int r = tgg_screen_play_match(match);
+    ses.matched = r == 0;
+    return r;
 }
 
 void host_session_screen_entered(void)
 {
     ses.matched = 0;
+    chk.waiting = 0;
 }
 
 void host_session_screen_frame(const tgg_screen* screen)
 {
+    if (chk.pending) {
+        /* The mode stopped: back to the menu, on every game at the same tick */
+        chk.pending = 0;
+        tgg_screen_close();
+        return;
+    }
+    if (chk.waiting) {
+        /* The match starts when every other game's check agrees */
+        for (int p = 0; p < tgg_session_players(); p++) {
+            if (p != tgg_session_me() && !chk.agreed[p]) {
+                return;
+            }
+        }
+        chk.waiting = 0;
+        if (ses.provider->play_match(&chk.match) != 0) {
+            host_session_stop_mode(screen->title != NULL ? screen->title : "The mode", "the match couldn't start");
+        }
+        return;
+    }
     if (screen->frame == NULL || ses.matched) {
         return;
     }
@@ -147,6 +342,9 @@ void host_session_screen_frame(const tgg_screen* screen)
     memcpy(ses.input, in, sizeof ses.input);
     ses.tick++;
     screen->frame();
+    if (ses.tick % 30 == 0) {
+        checkpoint('t');
+    }
 }
 
 int host_session_post(const void* data, int len)

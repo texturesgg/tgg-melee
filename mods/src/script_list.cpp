@@ -19,7 +19,7 @@ namespace tgg_script {
 const std::vector<Call>& calls()
 {
     static const std::vector<Call> k_calls = {
-#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since) {#kind, name, c_name, side, gameplay != 0, since},
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where) {#kind, name, c_name, side, gameplay, since, where},
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
 #define TGG_SCRIPT_CONST(name, value, side)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
@@ -35,7 +35,7 @@ const std::vector<Call>& calls()
 const std::vector<Event>& events()
 {
     static const std::vector<Event> k_events = {
-#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay) {name, side, changeable != 0, gameplay != 0},
 #define TGG_SCRIPT_CONST(name, value, side)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
@@ -53,7 +53,7 @@ const std::vector<Event>& events()
 const std::vector<Const>& consts()
 {
     static const std::vector<Const> k_consts = {
-#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
 #define TGG_SCRIPT_CONST(name, value, side) {name, (double) (value), side},
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
@@ -69,7 +69,7 @@ const std::vector<Const>& consts()
 const std::vector<Handle>& handles()
 {
     static const std::vector<Handle> k_handles = {
-#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since)
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
 #define TGG_SCRIPT_CONST(name, value, side)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest) {name, tag, (double) (lowest), (double) (highest)},
@@ -193,8 +193,11 @@ struct Lister : AstVisitor {
             out->names.push_back({name, file, (int) at.begin.line + 1});
         }
         const Call* c = find_call(name);
-        if (c != nullptr && c->gameplay && out->gameplay.empty()) {
+        if (c != nullptr && (c->gameplay == 1 || (c->gameplay == 2 && sim)) && out->gameplay.empty()) {
             out->gameplay = (strcmp(c->kind, "method") == 0 ? "calls " : "uses tgg.") + name + ", " + where(at);
+        }
+        if (sim && name == "screen.add" && out->gameplay.empty()) {
+            out->gameplay = "adds a shared screen, " + where(at);
         }
     }
 

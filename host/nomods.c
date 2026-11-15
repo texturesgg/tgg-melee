@@ -184,6 +184,14 @@ const char* tgg_scripts_dev_error(void)
     return NULL;
 }
 
+int tgg_scripts_shared_hashes(int* mods, uint32_t* hashes, int cap)
+{
+    (void) mods;
+    (void) hashes;
+    (void) cap;
+    return 0;
+}
+
 void host_script_api_init(void)
 {
 }

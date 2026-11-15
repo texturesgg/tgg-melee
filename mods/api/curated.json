@@ -1886,7 +1886,7 @@
    "header": "input",
    "prefix": "TGG_MENU_",
    "hand_written": true,
-   "script": "view"
+   "script": "both"
   },
   {
    "header": "input",
@@ -3016,7 +3016,7 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "script": "no"
+   "script": "both"
   },
   {
    "name": "tgg_session_me",
@@ -3026,7 +3026,7 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "script": "no"
+   "script": "view"
   },
   {
    "name": "tgg_session_menu_input",
@@ -3039,9 +3039,9 @@
     ]
    ],
    "access": "read",
-   "phase": "present",
+   "phase": "shared",
    "since": "0.9",
-   "script": "no"
+   "script": "sim"
   },
   {
    "name": "tgg_session_name",
@@ -3056,7 +3056,7 @@
    "access": "read",
    "phase": "present",
    "since": "0.9",
-   "script": "no"
+   "script": "view"
   },
   {
    "name": "tgg_session_set_name",
@@ -3080,10 +3080,11 @@
    "returns": "u32",
    "params": [],
    "access": "write",
-   "phase": "present",
+   "phase": "shared",
    "since": "0.9",
-   "script": "no",
-   "gameplay": false
+   "script": "sim",
+   "script_name": "session.random",
+   "script_doc": "A roll of the session's shared random numbers: 0 to `n` - 1 (`n` from 1), the same on every game. From a shared screen's code; in a match, tgg.random."
   },
   {
    "name": "tgg_play_match",
@@ -3096,12 +3097,11 @@
     ]
    ],
    "access": "write",
-   "phase": "present",
+   "phase": "shared",
    "since": "0.9",
-   "script": "view",
-   "gameplay": false,
+   "script": "both",
    "script_name": "play_match",
-   "script_doc": "Starts a VS match set up as `match` says, on every game in the session (offline, just this one). From a screen. The screen's `frame` doesn't run again until the match ends and the screen comes back. Gives true, or false and why: no screen is shown, or the match names a character or stage this game doesn't have (tgg.match.missing)."
+   "script_doc": "Starts a VS match set up as `match` says, on every game in the session (offline, just this one). From a screen: in sim.luau, a shared screen's code, and in view.luau a screen that isn't shared. The screen's `frame` doesn't run again until the match ends and the screen comes back. Gives true, or false and why: no screen is shown, or the match names a character or stage that isn't installed (tgg.match.missing)."
   },
   {
    "name": "tgg_session_provide",
@@ -4378,7 +4378,7 @@
    "since": "0.9",
    "script": "view",
    "gameplay": false,
-   "script_doc": "Starts the game straight into `match`, with no opening, title or menus. Call it from tgg.on.init: once the game has started it does nothing. Gives true, or false and why (a character or stage this game doesn't have). After the match the game goes on to its results and menus as usual."
+   "script_doc": "Starts the game straight into `match`, with no opening, title or menus. Call it from tgg.on.init: once the game has started it does nothing. Gives true, or false and why (a character or stage that isn't installed). After the match the game goes on to its results and menus as usual."
   },
   {
    "name": "tgg_boot_mode",
@@ -4616,10 +4616,9 @@
    "returns": "void",
    "params": [],
    "access": "write",
-   "phase": "present",
+   "phase": "shared",
    "since": "0.9",
-   "script": "view",
-   "gameplay": false
+   "script": "both"
   },
   {
    "name": "tgg_screen_shown",
@@ -4681,11 +4680,10 @@
     ]
    ],
    "access": "write",
-   "phase": "present",
+   "phase": "shared",
    "since": "0.9",
-   "script": "view",
-   "gameplay": false,
-   "script_doc": "From a screen: the players pick on the game's own character select, then its stage select unless `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed out. Online, each player picks on their own game and every game gets the same match. Gives false when no screen is shown."
+   "script": "both",
+   "script_doc": "From a screen: the players pick on the game's own character select, then its stage select unless `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed out. From a shared screen's code `done` is shared code too, and every game gets the same match. Gives false when no screen is shown."
   },
   {
    "name": "tgg_end_match",
