@@ -184,7 +184,8 @@ draw the same on a set of replays.
 
 ## Screens, menus and input
 
-These are for `view.luau`, and are made while it loads:
+These are made while the file loads. A screen `view.luau` adds runs on your game only. One
+`sim.luau` adds is shared, for a mode that plays online ([below](#modes-that-play-online)).
 
 ```lua
 local drills = tgg.screen.add("drills", {
@@ -226,15 +227,15 @@ local ok, why = tgg.play_match(match) -- from a screen
 ```
 
 - `tgg.play_match(match)` starts it from a screen. When it ends, the screen comes back and
-  its `enter` gets true. It gives false and why when no screen is showing, or when the match
-  names a character or stage this game doesn't have.
+  its `enter` gets true. A shared screen starts its matches from `sim.luau`. It gives false and why when no screen is showing, or when the match
+  names a character or stage that isn't installed.
 - `tgg.screen.choose_match(how, done)` lets the players pick on the game's own character
   select, then its stage select unless `how.stage` sets one. `done` gets the match, or nil if
   they backed out.
 - `tgg.control.boot_match(match)`, from `tgg.on.init`, starts the game straight into a match.
 - `tgg.match.current()` is the match being played, nil outside one. `match_setup` and
   `match_start` hand you the same table.
-- `tgg.match.missing(match)` is the first character or stage id this game doesn't have, or
+- `tgg.match.missing(match)` is the first character or stage id that isn't installed, or
   nil. Check it for a match that came from somewhere else.
 
 A field you leave out keeps its default. `rest` carries what the named fields don't
@@ -242,6 +243,56 @@ A field you leave out keeps its default. `rest` carries what the named fields do
 Leave it alone. It's only kept within one run of the game: a match saved to a file and read
 back later starts from the defaults for those. A wrong field, like `stocks = 120`, a player
 with no character, or a costume the character doesn't have, is an error at that line.
+
+## Modes that play online
+
+A mode is a shared screen: `tgg.screen.add` in `sim.luau`. Its `enter`, `frame` and `leave`
+run in step on every game in an online session, so they decide the same thing everywhere.
+`view.luau` adds the same id with `draw` only. Offline it plays the same, with the
+controllers plugged in. The [First to 3 example](../mods/examples/script-first-to-3) is a whole
+mode, and the shape is
+
+```lua
+-- sim.luau
+tgg.screen.add("first-to-3", {
+    title = "First to 3",
+    enter = function(from_match) end, -- from_match is true when a round it started ends
+    frame = function() end,           -- each shared tick
+})
+
+-- view.luau
+local screen = tgg.screen.add("first-to-3", { draw = function() end })
+tgg.menu.add("main/first-to-3", { label = "First to 3", after = "main/vs", screen = screen })
+```
+
+Online, the host's main menu has the entry, and picking it opens the mode on every game.
+
+Shared code (a shared screen's functions and the `done` of a `choose_match` it calls) gets
+these. Each one works in shared code only, and anywhere else it's an error at that line:
+
+- `tgg.session.menu_input(player)` is that player's menu buttons this tick (`tgg.menu.ACCEPT`
+  and the rest), the same on every game.
+- `tgg.session.random(n)` is 0 to `n` - 1 from the session's own random numbers. In a match
+  use `tgg.random`, which rolls back. `tgg.random` in shared code is an error too.
+- `tgg.play_match`, `tgg.screen.choose_match` and `tgg.screen.close` start, pick and end on
+  every game.
+
+`tgg.session.players()` is how many games are playing, anywhere. `tgg.session.me()` (which
+game is yours) and `tgg.session.name(player)` are for `view.luau`, since they differ between
+games.
+
+Keep what the mode remembers in `state`. Its match handlers write the result there, and the
+shared screen reads it when it comes back. During a session, outside a match, a gameplay
+script's `tick` and `tick_end` don't run, because the games' frames outside a match aren't in
+step.
+
+The games check they agree. At every match a shared screen starts, and every 30 shared ticks,
+each game sends a hash of each gameplay script's `state`. If they differ, the mode ends on
+every game and the screen says which mod, as in "First to 3 stopped (the games disagree on
+first-to-3)". A match only starts once every game's hashes for it are in and agree, so it waits
+a moment online. A fault in shared code, or in the match a mode started, ends it the same way,
+with the line: "First to 3 stopped (sim.luau:31)". You're back on the main menu, still
+connected.
 
 ## Calling a native mod
 

@@ -79,6 +79,8 @@ foreach(t
         "check;../../examples/script-mirror;: gameplay \\(changes fighter_input"
         "check;../../examples/script-play-time;: display"
         "check;../../examples/script-one-stock;: display"
+        "check;../../examples/script-first-to-3;: gameplay \\(uses tgg.session.random"
+        "check;test.mode;^test.mode: gameplay \\(uses tgg.session.random"
         "run;../../examples/script-rule;ran 600 frames twice each, the same"
         "run;../../examples/script-damage-log;ran 600 frames twice each, the same"
         "run;../../examples/script-mirror;ran 600 frames twice each, the same"
@@ -117,7 +119,7 @@ if(TGG_LUAU_LSP)
     endforeach()
     # The templates and examples a script mod starts from
     foreach(template script-rule script-hud script-screen script-damage-log script-mirror
-            script-play-time script-one-stock)
+            script-play-time script-one-stock script-first-to-3)
         add_test(NAME script-types-${template}
             COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}
                 -D template=${CMAKE_CURRENT_SOURCE_DIR}/examples/${template}
