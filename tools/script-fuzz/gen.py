@@ -7,7 +7,9 @@
 # numbers out of range, NaN and infinite, long text and text with NUL, tables with metatables
 # whose __index errors or calls back into the game, functions, images and screens where they
 # don't belong. Event handlers change their event's fields to anything; sim scripts give
-# tgg.state every shape; view scripts make screens, menu entries and data files from junk.
+# tgg.state every shape and make shared screens whose code calls anything (the session's calls
+# included, and the ones shared code can't make); view scripts make screens, menu entries and
+# data files from junk, draw the sim's shared screens and try to open them.
 # Each call is in a pcall, so one refusal doesn't stop the rest. The mods must pass the
 # lister: a refused mod tests nothing (run.sh checks).
 import json
@@ -46,6 +48,8 @@ def load():
         c["params"] = [p[1] for p in params.get(c["c"], [])]
         if c["name"] == "match.missing":
             c["params"] = ["match"]
+        if c["name"] == "session.random":
+            c["params"] = ["int"]
     for e in table["events"]:
         if e["name"] in events:
             events[e["name"]]["params"] = [p[1] for p in e["params"]]
@@ -253,8 +257,22 @@ def write_mod(out, seed, idx, data):
         mine = [c for c in calls if c["side"] in (side, "both")]
         lines = ["--!nolint", 'local tgg = require("@tgg")',
                  "local state = tgg.state({ n = 0, t = {}, h = false, s = '', deep = {} })"]
+        if side == "sim":
+            # Shared screens: their code is shared, where the session's calls work
+            for i in range(rng.randrange(3)):
+                body = lambda: "; ".join(g.call(rng.choice(mine)) for _ in range(3))
+                draw = f", draw = {g.value()}" if rng.random() < 0.2 else ""
+                lines.append(f"pcall(tgg.screen.add, {g.text() if rng.random() < 0.3 else repr_shared(mod, i)}, "
+                             f"{{title = {g.text()}, enter = function(from_match) {body()} end, "
+                             f"frame = function() state.n += 1; {body()} end, leave = function() {body()} end{draw}}})")
         if side == "view":
             lines.append(f"local _ = tgg.settings.flag, tgg.settings.size, tgg.settings.where")
+            # The sim's shared screens: drawn here, and opened (which only works from a menu)
+            for i in range(rng.randrange(3)):
+                extra = f", frame = {g.value()}" if rng.random() < 0.2 else ""
+                lines.append(f"local shared{i} = select(2, pcall(tgg.screen.add, {repr_shared(mod, i)}, "
+                             f"{{draw = function() {'; '.join(g.call(rng.choice(mine)) for _ in range(2))} end{extra}}}))")
+                lines.append(f"tgg.on.frame(function() pcall(tgg.screen.open, shared{i}) end)")
             # Screens and menu entries are made while view.luau loads
             for i in range(rng.randrange(3)):
                 lines.append(f"local screen{i} = select(2, pcall(tgg.screen.add, {g.text() if rng.random() < 0.5 else repr_id(mod, i)}, "
@@ -290,6 +308,10 @@ def write_mod(out, seed, idx, data):
 
 def repr_id(mod, i):
     return lua_string(f"{mod}-s{i}")
+
+
+def repr_shared(mod, i):
+    return lua_string(f"{mod}-shared{i}")
 
 
 def repr_path(mod, i):

@@ -1,0 +1,16 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.mode",
+  "version": "1.0.0",
+  "script": true,
+  "settings": [
+    { "key": "rounds", "label": "Rounds", "default": 5, "min": 1, "max": 20 },
+    { "key": "players", "label": "Games to wait for", "default": 1, "min": 1, "max": 4 },
+    { "key": "humans", "label": "Humans", "default": false },
+    { "key": "seconds", "label": "Seconds a round", "default": 8, "min": 1, "max": 600 },
+    { "key": "plant", "label": "Planted mistake",
+      "choices": ["None", "Fault in shared code", "Fault in a match", "Differ in shared code", "Differ in a match",
+        "Shared call in a match"],
+      "default": "None" }
+  ]
+}

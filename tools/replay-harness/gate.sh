@@ -4,6 +4,8 @@
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
 # one synctest (Ice Climbers on Stadium, with every new object poisoned: TGG_POISON_ALLOC), one
 # rollback test (Kirby and Link on Yoshi's Story), and two runs of several matches in a row.
+# A script mode (mods/tests/scripts/test.mode, a shared screen) plays a five-round series from the
+# main menu twice, which must end the same, and one round each under synctest and the rollback test.
 # The clones runs, the synctest and the rollback test also load two test script mods
 # (harness_script_mods); a script that faults fails the run it was in.
 # One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
@@ -85,7 +87,20 @@ gate_sync() { local name=$1 match=$2; shift 2
     > "$OUT/$name.log" 2>&1
   echo $? > "$OUT/$name.rc"
 }
-export -f gate_console gate_ctest gate_crawl gate_sync
+# The test mode, from the main menu (tgg.unlocks has the quick start to it): the shared screen
+# opens itself, picks and starts the rounds
+gate_mode() { local name=$1; shift
+  local h=$OUT/$name; mkdir -p "$h/mods"
+  cp -r "$MODS/unlocks/build/mods/"* "$TREE/mods/tests/scripts/test.mode" "$h/mods/"
+  (cd "$TREE" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_RUNTIME_DIR TGG_HEADLESS=1 HOME=$h \
+    XDG_DATA_HOME=$h/data XDG_CACHE_HOME=$h/cache XDG_CONFIG_HOME=$h/config \
+    TGG_MODS_DIR="$h/mods" TGG_NATIVE_PACK="$PACK" SDL_AUDIODRIVER=dummy TGG_SKIP_INTRO=1 \
+    TGG_RNG_SEED=0x5eed TGG_INPUT_SCRIPT="$OUT/mode.txt" TGG_UNPACED=1 TGG_SYNC_DISC=1 TGG_EXIT_FRAME=6000 \
+    "$@" timeout -s ABRT 900 bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb --tmpfs /run/udev \
+    --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") > "$OUT/$name.log" 2>&1
+  echo $? > "$OUT/$name.rc"
+}
+export -f gate_console gate_ctest gate_crawl gate_sync gate_mode
 
 awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
   for (f = 60; f < 9000; f += 9) { for (p = 1; p <= 2; p++) { line = f (p == 2 ? " P2" : "");
@@ -97,6 +112,8 @@ awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
 # (TGG_JITTER site 2; the other site would move the presses against the menus' frames), every
 # match's sums the same both times, with every new object poisoned (TGG_POISON_ALLOC).
 awk 'BEGIN { for (f = 700; f < 4400; f += 40) { print f " START"; print f + 5 } }' > "$OUT/two.txt"
+# The test mode's character select starts on START
+awk 'BEGIN { for (f = 400; f < 6000; f += 30) { print f " START"; print f + 4 } }' > "$OUT/mode.txt"
 
 # Costs are in replay bytes, about 0.6 MB a second of run
 {
@@ -107,6 +124,12 @@ awk 'BEGIN { for (f = 700; f < 4400; f += 40) { print f " START"; print f + 5 } 
     echo "3000000 gate_sync $name kirby:cpu,link:cpu,8 TGG_VS_TIME=10 TGG_INPUT_SCRIPT=$OUT/two.txt" \
       "TGG_EXIT_FRAME=4400 TGG_POISON_ALLOC=1 TGG_ROLLBACK_SUMS=$OUT/$name.sums $jitter"
   done
+  for name in mode mode-again; do
+    echo "1000000 gate_mode $name TGG_SET=tgg.quick-start:start=Main\\ menu"
+  done
+  one="TGG_SET=tgg.quick-start:start=Main\\ menu;test.mode:rounds=1;test.mode:seconds=60 TGG_EXIT_FRAME=5000"
+  echo "2000000 gate_mode mode-synctest $one TGG_SYNCTEST=1 TGG_POISON_ALLOC=1"
+  echo "3000000 gate_mode mode-rollback $one TGG_ROLLBACK_TEST=7,guess"
   echo "9000000 gate_console"
   echo "7000000 gate_crawl"
   echo "2000000 gate_ctest"
@@ -167,6 +190,24 @@ echo "matches exit ${rc:-?}: ${n:-0} matches, $(wc -l < "$OUT/matches.sums" 2>/d
 if [ "$rc" = "0 0 " ] && [ "${n:-0}" -ge 3 ] && [ -z "$differ" ] && [ -z "$fault" ] &&
   [ "$(wc -l < "$OUT/matches.sums")" = "$(wc -l < "$OUT/matches-jitter.sums")" ]; then
   rm -rf "$OUT"/matches "$OUT"/matches-jitter "$OUT"/matches*.rc "$OUT"/matches*.sums "$OUT/two.txt"
+else
+  fail
+fi
+
+# The test mode: both series to the end, the same rounds; one round under synctest and the
+# rollback test with none mismatched
+rounds() { grep -aE '^mods: test.mode: (round|series)' "$OUT/$1.log" 2>/dev/null; }
+done_line=$(rounds mode | grep series)
+fault=$(grep -ahm1 -oE '[a-z0-9.-]+: [a-z]+\.luau faulted in .*|session: .* stopped .*' "$OUT"/mode*.log)
+sync=$(grep -aoE '[0-9]+ frames re-run, [0-9]+ mismatched' "$OUT/mode-synctest.log" | tail -1)
+roll=$(grep -aoE '^rollback test: [0-9]+ frames re-run, [0-9]+ mismatched' "$OUT/mode-rollback.log" | tail -1)
+echo "mode exit $(cat "$OUT"/mode*.rc 2>/dev/null | tr '\n' ' '): ${done_line#mods: test.mode: }; synctest ${sync:-no result}; ${roll:-rollback test: no result}"
+[ -n "$fault" ] && echo "  FAILED: $fault"
+if [ "$(cat "$OUT"/mode*.rc 2>/dev/null | tr -d '\n')" = 0000 ] && [ -n "$done_line" ] && [ -z "$fault" ] &&
+  [ "$(rounds mode)" = "$(rounds mode-again)" ] && [ "$(rounds mode-synctest | grep -c round)" -ge 1 ] &&
+  [ "$(rounds mode-rollback | grep -c round)" -ge 1 ] && grep -qE ' 0 mismatched$' <<< "$sync" &&
+  grep -qE '[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$roll"; then
+  rm -rf "$OUT"/mode "$OUT"/mode-* "$OUT"/mode*.rc "$OUT/mode.txt"
 else
   fail
 fi

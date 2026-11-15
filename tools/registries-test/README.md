@@ -53,6 +53,11 @@ tools/registries-test/run.sh /tmp/rt-gold $M/test.heavy-mario $M/test.heavy-mari
 - **Netplay.** `netplay.sh OUT` with `MODS0`/`MODS1` and `MATCH0`/`MATCH1`: Heavy Mario on
   each side on Pink FD. Then the same with a different costume pack on each side. The
   checksums must all be the same.
+- **A script mode online.** `MODE=1 netplay.sh OUT`, each MODS folder holding `tgg.netplay`,
+  `tgg.unlocks` and `mods/tests/scripts/test.mode`: a five-round series from the main menu.
+  Every round's checksums, every `session: check ... agrees` line and the series' end are the
+  same on both sides. `SET1="test.mode:plant=Differ in shared code"` plants a difference on one
+  side: both stop with "Test series stopped (the games disagree on test.mode)".
 - **The stage select.** `checks/pink-pick.txt` is menu-crawl steps
   (`STEPS=... tools/replay-harness/menu-crawl.sh -m <mods> -x <display>`): Pink FD on page 2,
   the hand on it, and its match. `tools/replay-harness/sss-shots.txt` with
