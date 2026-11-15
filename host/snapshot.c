@@ -62,7 +62,7 @@ tgg_snapshot* tgg_snapshot_save(void)
         return NULL;
     }
     if (sn.n_pending == PENDING_MAX) {
-        printf("snapshots: no save: %d are waiting for the next frame already\n", PENDING_MAX);
+        printf("snapshots: no save, %d are already waiting for the next frame\n", PENDING_MAX);
         return NULL;
     }
     tgg_snapshot* s = calloc(1, sizeof *s);
@@ -138,7 +138,7 @@ void host_snapshots_boundary(void)
         sn.newest = s;
         if (!sn.told_size) {
             sn.told_size = true;
-            printf("snapshots: the first took %zu KB; each after takes what changed since\n",
+            printf("snapshots: the first took %zu KB, and each one after takes only what changed\n",
                    host_snapshot_new_bytes(s->state) / 1024);
         }
     }

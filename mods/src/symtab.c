@@ -223,7 +223,7 @@ const void* tgg_game_symbol(const char* symbol, const char** why)
     }
     if (matches > 1) {
         *why = colon != NULL ? "matches more than one symbol"
-                             : "is static in more than one file; name it file.c:symbol";
+                             : "is static in more than one file, so name it like file.c:symbol";
         return NULL;
     }
     return found;
@@ -299,6 +299,6 @@ static const char* inlined_everywhere(const char* symbol)
     }
     static char msg[160];
     snprintf(msg, sizeof msg,
-        "has no out-of-line body: the compiler inlined all %u of its call sites", h->sites);
+        "has no out-of-line body. The compiler inlined all %u of its call sites", h->sites);
     return msg;
 }

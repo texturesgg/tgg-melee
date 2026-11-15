@@ -97,8 +97,8 @@ void host_state_add_extra(void* ptr, size_t len)
         abort();
     }
     if (host_track_active()) {
-        fprintf(stderr, "state: a region added during a match, where page tracking can't "
-                        "save it; add it before the match starts\n");
+        fprintf(stderr, "state: a region was added during a match, where page tracking can't "
+                        "save it. Add it before the match starts.\n");
         abort();
     }
     extras[n_extras].ptr = ptr;

@@ -134,7 +134,7 @@ static int in_simulation(int mod)
     if (!warned) {
         warned = 1;
         fprintf(stderr,
-                "net: %s used tgg/net.h in simulation code, where it is refused "
+                "net: %s used tgg/net.h in simulation code, which isn't allowed "
                 "(see https://textures.gg/docs/mods/latest/networking)\n",
                 mod_name(mod));
     }
@@ -1293,7 +1293,7 @@ int tgg_net_trust_roots(const tgg_net_cert** out)
             }
         }
         if (g_n_roots == 0) {
-            fprintf(stderr, "net: found no root certificates; set SSL_CERT_FILE to a bundle\n");
+            fprintf(stderr, "net: found no root certificates. Set SSL_CERT_FILE to a bundle.\n");
         }
 #endif
     }

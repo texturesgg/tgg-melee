@@ -599,8 +599,8 @@ void fault(State* s, const char* where, const char* why)
     Script* sc = s->script;
     std::string text = why;
     if (text.find("attempt to modify a readonly table") != std::string::npos) {
-        text += s->in_on ? " (tgg.on gives the event to read: change it with tgg.change)"
-                         : " (a frozen table: sim scripts keep changing data in state)";
+        text += s->in_on ? " (tgg.on only reads the event. Change it with tgg.change)"
+                         : " (it's frozen. In sim scripts, data that changes goes in state)";
     }
     if (s->sim) {
         if (sc->block->fault == 0) {
@@ -610,7 +610,7 @@ void fault(State* s, const char* where, const char* why)
         s->faulted = true;
     }
     if (!tgg_resim()) {
-        tgg_mods_log("%s: %s faulted in %s: %s; it's off until the match ends", sc->id.c_str(),
+        tgg_mods_log("%s: %s faulted in %s: %s. It's off until the match ends.", sc->id.c_str(),
                      s->sim ? "sim.luau" : "view.luau", where, text.c_str());
     }
 }
@@ -834,7 +834,7 @@ int handle_index(lua_State* L)
 int handle_newindex(lua_State* L)
 {
     const char* key = lua_tostring(L, 2);
-    luaL_error(L, "a %s's %s is read: change it with its set_ method", kind_name(lua_lightuserdatatag(L, 1)),
+    luaL_error(L, "a %s's %s is read-only. Change it with its set_ method", kind_name(lua_lightuserdatatag(L, 1)),
                key != nullptr ? key : "fields");
     return 0;
 }
@@ -1194,7 +1194,7 @@ std::string start_state(State* s, const std::string& file, void (*extra)(lua_Sta
     handle_metatable(L);
     const std::string missing = push_tgg(s);
     if (!missing.empty()) {
-        return "the script uses what isn't there for scripts yet: " + missing;
+        return "the script uses things scripts can't use yet: " + missing;
     }
     lua_pushcfunction(L, api_require, "require");
     lua_setglobal(L, "require");
@@ -1715,10 +1715,10 @@ std::string reload(Script* sc, bool netplay, bool replay, bool sim_changed, bool
     }
     if (gameplay != sc->gameplay) {
         return std::string("it would be ") + (gameplay ? "gameplay" : "display") +
-               " now: restart the game to load it as that";
+               " now. Restart the game to load it that way.";
     }
     if ((states[0] == nullptr) != (sc->sim == nullptr) || (states[1] == nullptr) != (sc->view == nullptr)) {
-        return "a file was added or removed: restart the game to load it";
+        return "a file was added or removed. Restart the game to load it.";
     }
     if (gameplay && netplay && sim_changed) {
         return "a gameplay script reloads once the netplay session ends";
@@ -1744,7 +1744,7 @@ std::string reload(Script* sc, bool netplay, bool replay, bool sim_changed, bool
     if (sim_changed && states[0] != nullptr) {
         sc->next_sim = std::move(states[0]);
         if (replay) {
-            tgg_mods_log("%s: sim.luau changed during a replay: from the next frame the check runs the new code",
+            tgg_mods_log("%s: sim.luau changed during a replay. The check runs the new code from the next frame.",
                          sc->id.c_str());
         }
     }
@@ -1810,7 +1810,7 @@ void tgg_scripts_dev_frame(bool netplay, bool replay)
             g_dev_error.clear();
         } else if (g_dev_error != sc->id + ": " + error) {
             g_dev_error = sc->id + ": " + error;
-            tgg_mods_log("%s; the old code keeps running", g_dev_error.c_str());
+            tgg_mods_log("%s. The old code keeps running.", g_dev_error.c_str());
         }
         return;
     }

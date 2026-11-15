@@ -673,7 +673,7 @@ static void page_draw(void)
     tgg_draw_text(48, 30, 40, TGG_RGBA(200, 205, 225, 255), TGG_ALIGN_LEFT, "Mods");
 
     if (page.n == 0) {
-        tgg_draw_text(320, 220, 24, DIM, TGG_ALIGN_CENTER, "No mod has a screen or settings.");
+        tgg_draw_text(320, 220, 24, DIM, TGG_ALIGN_CENTER, "None of your mods have settings.");
     }
     if (page.sel < page.top) {
         page.top = page.sel;

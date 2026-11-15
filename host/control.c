@@ -126,7 +126,7 @@ int host_save_held(void)
         return false;
     }
     if (!saves.waiting) {
-        printf("saves: a mod holds them; this one waits\n");
+        printf("saves: a mod is holding saves, so this one waits\n");
     }
     saves.waiting = 1;
     return true;

@@ -85,9 +85,9 @@ foreach(t
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:20\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
-        "check;test.top-level;sim.luau:7: changes the top-level variable count from a function: sim scripts keep changing data in state"
+        "check;test.top-level;sim.luau:7: changes the top-level variable count from a function. In sim scripts, data that changes goes in state"
         "check;test.not-listed;sim.luau:4: tgg is used only as tgg.<name>"
-        "run;test.frozen;faulted in tick: .*attempt to modify a readonly table \\(a frozen table: sim scripts keep changing data in state\\)"
+        "run;test.frozen;faulted in tick: .*attempt to modify a readonly table \\(it's frozen. In sim scripts, data that changes goes in state\\)"
         "run;test.budget;faulted in tick: .*over its budget of 5000 safepoints in a logic frame"
         "run;test.memory;faulted in tick: .*not enough memory")
     list(GET t 0 verb)

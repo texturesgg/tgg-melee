@@ -220,7 +220,7 @@ struct Lister : AstVisitor {
             return;
         }
         if (change && !e->changeable) {
-            refuse(at, ev + " has nothing to change: watch it with tgg.on." + ev);
+            refuse(at, ev + " has nothing to change, so watch it with tgg.on." + ev);
             return;
         }
         (change ? out->change : out->on).push_back({ev, file, (int) at.begin.line + 1});
@@ -394,7 +394,7 @@ struct Lister : AstVisitor {
                 std::string path;
                 if (node->args.size == 1 && literal(node->args.data[0], &path) && path == "@tgg") {
                     if (tgg_requires.count(node) == 0) {
-                        refuse(node->location, "require(\"@tgg\") is kept in a local: local tgg = require(\"@tgg\")");
+                        refuse(node->location, "keep require(\"@tgg\") in a local, like local tgg = require(\"@tgg\")");
                     }
                 } else if (node->args.size != 1 || !literal(node->args.data[0], &path) || path.compare(0, 2, "./") != 0 ||
                            path.find('/', 2) != std::string::npos || path.find('\\') != std::string::npos ||
@@ -412,14 +412,14 @@ struct Lister : AstVisitor {
     {
         if (AstExprGlobal* g = var->as<AstExprGlobal>()) {
             allowed.insert(g);
-            refuse(var->location, std::string("assigns to the global ") + g->name.value + ": make it a local");
+            refuse(var->location, std::string("assigns to the global ") + g->name.value + ". Make it a local.");
         } else if (AstExprLocal* l = var->as<AstExprLocal>()) {
             if (tgg_locals.count(l->local) != 0) {
                 allowed.insert(l);
                 refuse(var->location, std::string("assigns to ") + l->local->name.value + ", which is tgg");
             } else if (sim && depth > 0 && l->local->functionDepth == 0) {
                 refuse(var->location, std::string("changes the top-level variable ") + l->local->name.value +
-                                          " from a function: sim scripts keep changing data in state");
+                                          " from a function. In sim scripts, data that changes goes in state.");
             }
         }
     }
@@ -442,7 +442,7 @@ struct Lister : AstVisitor {
     {
         if (AstExprGlobal* g = node->name->as<AstExprGlobal>()) {
             allowed.insert(g);
-            refuse(node->location, std::string("function ") + g->name.value + " is a global: make it a local function");
+            refuse(node->location, std::string("function ") + g->name.value + " is a global. Make it a local function.");
         }
         return true;
     }

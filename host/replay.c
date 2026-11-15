@@ -574,7 +574,7 @@ bool host_replay_open(void)
             rp.path, rp.version[0], rp.version[1], rp.version[2], players, be16(info + 0xE),
             rp.frame_count, rp.check_only ? " (checking only: a mod plays it)" : "");
     if (rp.frozen_ps) {
-        fprintf(stderr, "replay: the console froze Pokemon Stadium; the port "
+        fprintf(stderr, "replay: the console froze Pokemon Stadium, and the port "
                         "has no frozen Stadium yet\n");
     }
     if (getenv("TGG_REPLAY_GECKO") != NULL) {
@@ -1177,8 +1177,8 @@ void host_replay_frame_end(void)
         if (rs.pause_ticks++ == 0) {
             rp.pauses++;
         } else if (rs.pause_ticks > PAUSE_TICKS + 1) {
-            fprintf(stderr, "replay: frame %d: the match stays paused; the "
-                            "recorded inputs don't unpause it\n", rs.frame);
+            fprintf(stderr, "replay: frame %d: the match stays paused. The "
+                            "recorded inputs don't unpause it.\n", rs.frame);
             rp.frames_differing++;
             if (rp.first_diff == INT32_MIN) {
                 rp.first_diff = rs.frame;

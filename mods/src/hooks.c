@@ -141,7 +141,7 @@ void tgg_hooks_apply(bool skippable)
     const size_t size = ((size_t) g_n_hooks * TGG_STUB_SIZE + page - 1) / page * page;
     uint8_t* stubs = tgg_plat_alloc_near(tgg_plat_exe_base(), size);
     if (stubs == NULL) {
-        tgg_mods_log("no memory within jump range of the game; no hooks applied");
+        tgg_mods_log("no memory within jump range of the game, so no hooks were applied");
         return;
     }
     for (int i = 0; i < g_n_hooks; i++) {
@@ -157,7 +157,7 @@ void tgg_hooks_apply(bool skippable)
         }
     }
     if (!tgg_plat_protect(stubs, size, TGG_PROT_RX)) {
-        tgg_mods_log("could not make the hook stubs executable; no hooks applied");
+        tgg_mods_log("couldn't make the hook stubs executable, so no hooks were applied");
         return;
     }
 
@@ -165,7 +165,7 @@ void tgg_hooks_apply(bool skippable)
         tgg_hook* h = &g_hooks[i];
         const uint8_t* stub = stubs + (size_t) i * TGG_STUB_SIZE;
         if (!tgg_arch_in_reach(h->pad, stub) || !tgg_arch_patch_pad(h->pad, stub)) {
-            tgg_mods_log("%s: could not patch its entry; not hooked", h->symbol);
+            tgg_mods_log("%s: couldn't patch its entry, so it isn't hooked", h->symbol);
             continue;
         }
         if (h->replace != NULL) {

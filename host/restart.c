@@ -84,11 +84,11 @@ static int start(const char* publishers, int remember)
     if (g_proc == NULL) {
         g_status.state = TGG_RESTART_FAILED;
         snprintf(g_status.message, sizeof g_status.message,
-                 "tgg isn't beside the game, so it can't fetch the mods");
+                 "tgg has to be in the game's folder");
         return -1;
     }
     g_status.state = TGG_RESTART_WORKING;
-    snprintf(g_status.label, sizeof g_status.label, "Checking what it needs");
+    snprintf(g_status.label, sizeof g_status.label, "Checking the mods");
     return 0;
 }
 
@@ -237,7 +237,7 @@ static void line(const char* s)
         }
     } else if (strcmp(event, "error") == 0) {
         const char* message = jstr(v, "message");
-        fail(message != NULL ? message : "tgg couldn't get it");
+        fail(message != NULL ? message : "tgg couldn't download it");
     } else if (strcmp(event, "done") == 0) {
         const char* fit = jstr(v, "fit");
         if (fit != NULL && strcmp(fit, "as-installed") == 0) {

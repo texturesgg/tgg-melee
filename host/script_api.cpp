@@ -487,8 +487,8 @@ std::filesystem::path data_file(lua_State* L)
         ok = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || ch == '.' || ch == '-' || ch == '_';
     }
     if (!ok) {
-        luaL_error(L, "\"%s\" isn't a data file's name: a-z, 0-9, '.', '-' and '_', up to 64, not a "
-                      "Windows device name", name);
+        luaL_error(L, "\"%s\" isn't a valid data file name. Use a-z, 0-9, '.', '-' and '_', up to 64, "
+                      "and not a Windows device name", name);
     }
     return data_folder(L) / name;
 }
@@ -648,7 +648,7 @@ int snapshot_save(lua_State* L)
         lua_gc(L, LUA_GCCOLLECT, 0);
     }
     if (*live >= SNAPSHOTS_MAX) {
-        luaL_error(L, "a mod holds up to %d snapshots: free one with tgg.snapshot.free", SNAPSHOTS_MAX);
+        luaL_error(L, "a mod can hold %d snapshots at most. Free one with tgg.snapshot.free", SNAPSHOTS_MAX);
     }
     auto* box = (snapshot_box*) lua_newuserdatadtor(L, sizeof(snapshot_box), snapshot_dtor);
     box->magic = SNAPSHOT_MAGIC;

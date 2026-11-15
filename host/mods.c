@@ -594,7 +594,7 @@ int tgg_files_add(const char* host_path, const char* like, char* out, int cap)
     /* The game keeps file names in 32 bytes (lbFileGetFullName) */
     char disc_path[32];
     if (snprintf(disc_path, sizeof disc_path, "/added/%.16s%s", sha, ext) >= (int) sizeof disc_path) {
-        printf("mods: %s: an extension that long doesn't fit the game's file names\n", host_path);
+        printf("mods: %s: the extension is too long for the game's file names\n", host_path);
         return -1;
     }
     if (snprintf(out, (size_t) cap, "%s", disc_path) >= cap) {
@@ -706,7 +706,7 @@ const char* host_costume_file(int kind, int costume, const char* disc_file)
     const char* added_file = host_costume_added_file(kind, costume);
     if (added_file != NULL) {
         if (host_rollback_enabled() && tgg_file_looks_only(added_file) != 1) {
-            printf("mods: %s loads as %s while rollback is on: it changes more than looks\n",
+            printf("mods: %s loads as %s while rollback is on, since it changes more than looks\n",
                    added_file, disc_file);
             return disc_file;
         }
@@ -796,8 +796,8 @@ void host_mods_load(const TggConvert* ctx)
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
         if (e->disc_path == NULL) {
-            printf("mods: %s: not a file on the disc, refused (new files go in "
-                   "assets/) (see %s/files-and-assets#new-files-assets)\n",
+            printf("mods: %s: refused, it isn't a file on the disc. New files go in "
+                   "assets/ (see %s/files-and-assets#new-files-assets)\n",
                    e->label, tgg_game_docs_url);
             continue;
         }
@@ -925,7 +925,7 @@ void host_mods_load(const TggConvert* ctx)
         }
         if (!e->ok) {
             /* The disc's file stays in its place */
-            printf("mods: %s: %s; left out (see %s/files-and-assets#what-gets-refused)\n",
+            printf("mods: %s: left out, %s (see %s/files-and-assets#what-gets-refused)\n",
                    e->label, e->error, tgg_game_docs_url);
             failed++;
             continue;

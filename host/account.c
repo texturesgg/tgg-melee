@@ -48,7 +48,7 @@ int tgg_account_ticket(const char* service)
     if (g_proc == NULL) {
         g_status.state = TGG_ACCOUNT_FAILED;
         snprintf(g_status.message, sizeof g_status.message,
-                 "tgg isn't beside the game, so it can't sign you in");
+                 "tgg has to be in the game's folder");
         return -1;
     }
     g_status.state = TGG_ACCOUNT_WORKING;
@@ -77,7 +77,7 @@ static void line(const char* s)
     } else if (strcmp(event, "ticket") == 0) {
         const char* ticket = jstr(v, "ticket");
         if (ticket == NULL || strlen(ticket) >= sizeof g_status.ticket) {
-            fail("textures.gg sent a ticket the game can't use");
+            fail("textures.gg sent back something the game can't use");
         } else {
             stop();
             g_status.state = TGG_ACCOUNT_DONE;
@@ -96,7 +96,7 @@ void tgg_account_poll(tgg_account_status* status)
     while (g_proc != NULL) {
         const size_t room = sizeof g_line - 1 - g_line_len;
         if (room == 0) {
-            fail("tgg wrote a line too long to read");
+            fail("tgg sent a line too long to read");
             break;
         }
         const int n = host_proc_read(g_proc, g_line + g_line_len, room);

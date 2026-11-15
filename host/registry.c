@@ -170,8 +170,8 @@ static const char* add_mod_fighters(int mod, char* why, size_t cap)
         }
         a->base = find_fighter(f->base);
         if (a->base < 0) {
-            snprintf(why, cap, "%s's base %s isn't a fighter (\"melee/mario\", say, or one added "
-                     "before it)", a->id, f->base);
+            snprintf(why, cap, "%s's base %s isn't a fighter. Use one like \"melee/mario\", or one "
+                     "added before it", a->id, f->base);
             break;
         }
         a->code = a->base < Ft_Kind_Max ? a->base : added[a->base - Ft_Kind_Max - 1].code;
@@ -225,7 +225,7 @@ static const char* check_mod_costumes(int mod, char* why, size_t cap)
         }
         const int kind = find_fighter(c->fighter);
         if (kind < 0) {
-            snprintf(why, cap, "its costume %s is for %s, which isn't a fighter (\"melee/fox\", say)",
+            snprintf(why, cap, "its costume %s is for %s, which isn't a fighter. Use one like \"melee/fox\"",
                      c->id, c->fighter);
             return why;
         }
@@ -455,7 +455,7 @@ static HSD_ImageDesc* load_art(const char* path)
         return NULL;
     }
     if (png.width == 0 || png.height == 0 || png.width > 1024 || png.height > 1024) {
-        fprintf(stderr, "registry: %s is %ux%u; art is at most 1024 on a side\n", path, png.width,
+        fprintf(stderr, "registry: %s is %ux%u, but art can be 1024 on a side at most\n", path, png.width,
                 png.height);
         png_image_free(&png);
         return NULL;
@@ -1060,8 +1060,8 @@ static const char* add_mod_stages(int mod, char* why, size_t cap)
         }
         a->base = find_stage(s->base);
         if (a->base < 0) {
-            snprintf(why, cap, "%s's base %s isn't a stage (\"melee/final-destination\", say, or one "
-                     "added before it)", a->id, s->base);
+            snprintf(why, cap, "%s's base %s isn't a stage. Use one like \"melee/final-destination\", "
+                     "or one added before it", a->id, s->base);
             break;
         }
         a->code = a->base < ST_ADDED_FIRST ? a->base : added_stages[a->base - ST_ADDED_FIRST].code;
@@ -1084,8 +1084,8 @@ static int stage_song(const AddedStage* a, const char* song)
     if (strncmp(song, "melee/", 6) == 0) {
         const int n = lbAudioAx_SongNumber(song + 6);
         if (n < 0) {
-            printf("registry: stage %s: %s isn't one of the game's songs (its file's name without "
-                   ".hps, \"melee/vl_last_v2\" say)\n", a->id, song);
+            printf("registry: stage %s: %s isn't one of the game's songs (use its file name without "
+                   ".hps, like \"melee/vl_last_v2\")\n", a->id, song);
         }
         return n;
     }

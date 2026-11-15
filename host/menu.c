@@ -177,7 +177,7 @@ static void collect(int mod, const char* symbol, const void* ptr, void* user)
     const char* name;
     const int m = menu_of(id, &name);
     if (m < 0) {
-        tgg_log_from(mod, "menus: %s isn't a menu entry (\"main/vs\", say)", id);
+        tgg_log_from(mod, "menus: %s isn't a menu entry. Entries look like \"main/vs\".", id);
         return;
     }
     Rows* menu = &g_menus[m];
@@ -196,7 +196,7 @@ static void collect(int mod, const char* symbol, const void* ptr, void* user)
             return;
         }
         if (menu->n == ROWS) {
-            tgg_log_from(mod, "menus: no room for %s (ten entries at most)", id);
+            tgg_log_from(mod, "menus: no room for %s. A menu has ten entries at most.", id);
             return;
         }
         r = menu->n++;

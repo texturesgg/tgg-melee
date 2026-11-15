@@ -185,8 +185,8 @@ int main(int argc, char* argv[])
     /* The game is built with FMA instructions (CMakeLists.txt) */
     __builtin_cpu_init();
     if (!__builtin_cpu_supports("fma")) {
-        fprintf(stderr, "tgg-melee needs a CPU with FMA instructions (Intel Haswell, AMD "
-                        "Piledriver or newer, from 2013 on); this one has none\n");
+        fprintf(stderr, "tgg-melee needs a CPU with FMA (Intel Haswell or AMD Piledriver and "
+                        "newer, so about 2013 on). This one doesn't have it.\n");
         return 1;
     }
 #endif
@@ -238,9 +238,8 @@ int main(int argc, char* argv[])
                                            sizeof(err));
     if (convert == NULL) {
         fprintf(stderr,
-                "tgg-melee: can't read the types the converter needs: %s\n"
-                "(types.bin and dat_symbols.txt belong beside the program; "
-                "see the README)\n",
+                "tgg-melee: can't read types.bin or dat_symbols.txt (%s). They go "
+                "in the same folder as tgg-melee.\n",
                 err);
         return 1;
     }

@@ -93,7 +93,7 @@ static int may_write(const char* name, const char* const* events, int* told)
                 strcat(list, events[i]);
             }
         }
-        fprintf(stderr, "mods: %s changes nothing called from %s: only from %s\n", name,
+        fprintf(stderr, "mods: %s does nothing when called from %s. It only works from %s\n", name,
                 running != NULL ? running : "outside an event", list);
     }
     return 0;

@@ -474,8 +474,8 @@ static void add_archive(void* user, const char* name, uint64_t key,
      * fields, and the game will read nonsense commands from them */
     if (quality->overlaps != 0) {
         fprintf(stderr,
-                "archives: %s: %llu objects run into a script; a type is longer than "
-                "its data (game/tools/dat-cli convert says which)\n",
+                "archives: %s: %llu objects run into a script. A type is longer than "
+                "its data, and game/tools/dat-cli convert says which.\n",
                 name, (unsigned long long) quality->overlaps);
     }
     tgg_pack_add(user, name, key, disc_size, native, native_size);
@@ -541,7 +541,7 @@ bool host_archives_build(const TggConvert* ctx, const char* path)
     bool ok = atomic_load(&build.failed) == 0;
     char err[512];
     if (!ok) {
-        fprintf(stderr, "archives: %zu files failed; is this the NTSC 1.02 "
+        fprintf(stderr, "archives: %zu files failed. Is this the NTSC 1.02 "
                         "disc?\n", (size_t) atomic_load(&build.failed));
     } else if (!host_mkdirs_for(path) ||
                !tgg_pack_write(build.pack, ctx, path, err, sizeof(err)))

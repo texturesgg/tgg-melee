@@ -489,7 +489,7 @@ static int fighter_element(json* j, void* user)
     memset(f, 0, sizeof *f);
     if (json_object(j, fighter_field, f) != 0) {
         snprintf(m->content_error, sizeof m->content_error,
-                 "fighter %d in its \"content\" can't be read (an attribute that isn't a number, more than %d, or art that isn't a file in assets/?)",
+                 "fighter %d in its \"content\" can't be read. Check for an attribute that isn't a number, more than %d of them, or art that isn't a file in assets/",
                  m->n_fighters, TGG_FIGHTER_ATTRS_MAX);
         return -1;
     }
@@ -531,8 +531,8 @@ static int costume_element(json* j, void* user)
     c->like = -1;
     if (json_object(j, costume_field, c) != 0) {
         snprintf(m->content_error, sizeof m->content_error,
-                 "costume %d in its \"content\" can't be read (a \"like\" that isn't a costume number, "
-                 "or a file or art that isn't a file in assets/?)", m->n_costumes);
+                 "costume %d in its \"content\" can't be read. Check for a \"like\" that isn't a costume "
+                 "number, or a file or art that isn't a file in assets/", m->n_costumes);
         return -1;
     }
     return 0;
@@ -591,8 +591,8 @@ static int stage_element(json* j, void* user)
     s->random = 1;
     if (json_object(j, stage_field, s) != 0) {
         snprintf(m->content_error, sizeof m->content_error,
-                 "stage %d in its \"content\" can't be read (a file or art that isn't a file in assets/, "
-                 "more than two songs, or a \"random\" that isn't true or false?)", m->n_stages);
+                 "stage %d in its \"content\" can't be read. Check for a file or art that isn't a file in "
+                 "assets/, more than two songs, or a \"random\" that isn't true or false", m->n_stages);
         return -1;
     }
     return 0;
@@ -685,8 +685,8 @@ static int setting_element(json* j, void* user)
     memset(&sp, 0, sizeof sp);
     if (json_object(j, setting_spec_field, &sp) != 0) {
         snprintf(mf->content_error, sizeof mf->content_error,
-            "setting %d in its \"settings\" can't be read (a key over %d characters, or a label over "
-            "%d?)", mf->n_settings + 1, TGG_DECL_SYMBOL_SIZE - 1, 63);
+            "setting %d in its \"settings\" can't be read. Check for a key over %d characters or a "
+            "label over %d", mf->n_settings + 1, TGG_DECL_SYMBOL_SIZE - 1, 63);
         return -1;
     }
     tgg_setting* d = xrealloc(NULL, sizeof *d);
@@ -1032,14 +1032,14 @@ static void check_records(mod* m)
             /* Every source file carries the target and API, and every one
              * a game-tier mod compiles with tgg/game/ its layout. */
             if (strcmp(d->symbol, tgg_game_abi) != 0) {
-                refuse(m, "built for game layout %s, this game is %s; rebuild it", d->symbol,
+                refuse(m, "built for game layout %s, but this game is %s. Rebuild it", d->symbol,
                     tgg_game_abi);
             }
             abi = true;
             break;
         case TGG_KIND_TARGET:
             if (strcmp(d->symbol, tgg_game_target) != 0) {
-                refuse(m, "built for %s, this game is %s", d->symbol, tgg_game_target);
+                refuse(m, "built for %s, but this game is %s", d->symbol, tgg_game_target);
             }
             target = true;
             break;
@@ -1048,7 +1048,7 @@ static void check_records(mod* m)
             /* Before 1.0 every minor may break what an older one built */
             if (sscanf(d->symbol, "%d.%d", &major, &minor) != 2 || major != TGG_API_MAJOR ||
                 minor > TGG_API_MINOR || (TGG_API_MAJOR == 0 && minor != TGG_API_MINOR)) {
-                refuse(m, "built against mod API %s, this game has %s", d->symbol, api);
+                refuse(m, "built against mod API %s, but this game has %s", d->symbol, api);
             }
             api_version = true;
             break;
@@ -1103,8 +1103,8 @@ static void check_records(mod* m)
                     s++;
                 }
                 if (s == m->n_stages) {
-                    refuse_at(m, DOC_MANIFEST, "has code for the stage \"%s\", which its manifest's "
-                        "\"content\" doesn't add", d->symbol + 6);
+                    refuse_at(m, DOC_MANIFEST, "has code for the stage \"%s\", but its manifest's "
+                        "\"content\" doesn't add it", d->symbol + 6);
                 }
             } else if (strncmp(d->symbol, "screen:", 7) != 0 || colon == NULL || !valid_id(colon + 1)) {
                 refuse_at(m, DOC_SCREENS, "declares content \"%s\", which isn't a screen with a valid id",
@@ -1120,7 +1120,7 @@ static void check_records(mod* m)
         }
         case TGG_KIND_SETTING:
             if (!valid_id(d->symbol)) {
-                refuse_at(m, DOC_SETTINGS, "declares a setting with the key \"%s\"; keys use a-z, "
+                refuse_at(m, DOC_SETTINGS, "declares a setting with the key \"%s\". Keys use a-z, "
                     "0-9, '.', '-' and '_'", d->symbol);
             }
             for (int e = 0; e < i; e++) {
@@ -1149,13 +1149,13 @@ static void check_records(mod* m)
                 tgg_game_hookinfo(d->symbol, &sret, &sites);
                 if (sret && d->kind != TGG_KIND_REPLACE) {
                     refuse_at(m, DOC_HOOKS,
-                        "can't hook %s with %s: it returns a struct through a hidden pointer, "
-                        "which shifts its arguments; use TGG_REPLACE",
+                        "can't hook %s with %s. It returns a struct through a hidden pointer, "
+                        "which shifts its arguments, so use TGG_REPLACE",
                         d->symbol, d->kind == TGG_KIND_BEFORE ? "TGG_BEFORE" : "TGG_AFTER");
                     break;
                 }
                 if (sites > 0) {
-                    warn_at(m, DOC_HOOKS, "%s has %u call site%s the compiler inlined; the hook doesn't run "
+                    warn_at(m, DOC_HOOKS, "%s has %u call site%s the compiler inlined, and the hook doesn't run "
                             "for %s",
                         d->symbol, sites, sites == 1 ? "" : "s", sites == 1 ? "it" : "them");
                 }
@@ -1188,7 +1188,7 @@ static void check_records(mod* m)
         if (d->kind == TGG_KIND_BEFORE || d->kind == TGG_KIND_AFTER || d->kind == TGG_KIND_REPLACE ||
             (d->kind == TGG_KIND_SYMBOL && strncmp(d->symbol, "tgg_", 4) != 0) ||
             (d->kind == TGG_KIND_CONTENT && strncmp(d->symbol, "stage:", 6) == 0)) {
-            refuse(m, "names the game's %s, but its library has no game layout; build it with "
+            refuse(m, "names the game's %s, but its library has no game layout. Build it with "
                 "the SDK's game tier (tgg/game/)", d->symbol);
         }
     }
@@ -1214,7 +1214,7 @@ static void open_script(mod* m, const manifest* mf)
     m->stable = true;
     const int index = (int) (m - g_mods);
     if (mf->entry[0] != '\0') {
-        refuse_at(m, DOC_MANIFEST, "a script mod has no \"entry\": its code is scripts/sim.luau and "
+        refuse_at(m, DOC_MANIFEST, "a script mod has no \"entry\". Its code goes in scripts/sim.luau and "
                   "scripts/view.luau");
         return;
     }
@@ -1229,7 +1229,7 @@ static void open_script(mod* m, const manifest* mf)
     for (int i = 0; i < mf->n_settings; i++) {
         const char* key = mf->settings[i].symbol;
         if (!valid_id(key)) {
-            refuse_at(m, DOC_SETTINGS, "has a setting with the key \"%s\"; keys use a-z, 0-9, '.', '-' "
+            refuse_at(m, DOC_SETTINGS, "has a setting with the key \"%s\". Keys use a-z, 0-9, '.', '-' "
                 "and '_'", key);
             return;
         }
@@ -1282,7 +1282,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
     free(file);
     if (text == NULL) {
-        tgg_mods_log("%s: no manifest.json; skipped (see %s/debugging#refused-mods)", name,
+        tgg_mods_log("%s: skipped, it has no manifest.json (see %s/debugging#refused-mods)", name,
             tgg_game_docs_url);
         free(path);
         return false;
@@ -1309,16 +1309,16 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     if (strcmp(mf.api, TGG_MANIFEST_API) != 0) {
-        refuse_at(m, DOC_MANIFEST, "its manifest is for \"%s\"; this game reads %s", mf.api, TGG_MANIFEST_API);
+        refuse_at(m, DOC_MANIFEST, "its manifest is for \"%s\", but this game reads %s", mf.api, TGG_MANIFEST_API);
         return true;
     }
     if (mf.has_netplay) {
-        refuse_at(m, DOC_NETPLAY, "its manifest has a \"netplay\" field, which this game no longer reads: it works "
-                  "out whether a mod counts toward the mod-set id itself, so remove the field");
+        refuse_at(m, DOC_NETPLAY, "its manifest has a \"netplay\" field. The game works that out itself now, "
+                  "so just remove it");
         return true;
     }
     if (strcmp(mf.id, name) != 0) {
-        refuse_at(m, DOC_ID, "the folder must be named by the mod's id, \"%s\"", mf.id);
+        refuse_at(m, DOC_ID, "the folder has to be named after the mod's id, \"%s\"", mf.id);
         return true;
     }
     if (!valid_id(mf.id)) {
@@ -1327,7 +1327,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     }
     version v;
     if (!parse_version(mf.version, &v)) {
-        refuse_at(m, DOC_MANIFEST, "its manifest needs a version, such as \"1.0.0\"");
+        refuse_at(m, DOC_MANIFEST, "its manifest needs a version, like \"1.0.0\"");
         return true;
     }
     snprintf(m->version, sizeof m->version, "%s", mf.version);
@@ -1335,7 +1335,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     snprintf(m->name, sizeof m->name, "%s", mf.name);
     for (int i = 0; i < m->n_deps; i++) {
         if (!valid_id(m->deps[i].id) || in_range(m->deps[i].range, "0.0.0") < 0) {
-            refuse_at(m, DOC_DEPENDS, "depends on \"%s\": \"%s\" isn't a version range", m->deps[i].id,
+            refuse_at(m, DOC_DEPENDS, "depends on \"%s\", but \"%s\" isn't a version range", m->deps[i].id,
                 m->deps[i].range);
             return true;
         }
@@ -1346,7 +1346,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         const tgg_mods_fighter* f = &m->fighters[i];
         if (!valid_id(f->id) || f->base[0] == '\0') {
             refuse_at(m, DOC_MANIFEST, "fighter %d in its \"content\" needs an \"id\" (a-z, 0-9, '.', '-', '_') "
-                      "and a \"base\" (\"melee/mario\", say)", i + 1);
+                      "and a \"base\" like \"melee/mario\"", i + 1);
             return true;
         }
     }
@@ -1359,8 +1359,8 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         const tgg_mods_costume* c = &m->costumes[i];
         if (!valid_id(c->id) || c->fighter[0] == '\0' || c->file[0] == '\0' || c->like < 0) {
             refuse_at(m, DOC_MANIFEST, "costume %d in its \"content\" needs an \"id\" (a-z, 0-9, '.', "
-                      "'-', '_'), a \"fighter\" (\"melee/fox\", say), a \"file\" in assets/ and a \"like\" "
-                      "(the fighter's own costume it stands on, 0 for the first)", i + 1);
+                      "'-', '_'), a \"fighter\" like \"melee/fox\", a \"file\" in assets/, and a \"like\" "
+                      "(the costume it's based on, 0 is the first)", i + 1);
             return true;
         }
     }
@@ -1369,7 +1369,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         const tgg_mods_stage* s = &m->stages[i];
         if (!valid_id(s->id) || s->base[0] == '\0') {
             refuse_at(m, DOC_MANIFEST, "stage %d in its \"content\" needs an \"id\" (a-z, 0-9, '.', '-', '_') "
-                      "and a \"base\" (\"melee/final-destination\", say)", i + 1);
+                      "and a \"base\" like \"melee/final-destination\"", i + 1);
             return true;
         }
     }
@@ -1382,7 +1382,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
     if (mf.has_settings) {
-        refuse_at(m, DOC_SETTINGS, "has \"settings\" in its manifest, which are a script mod's: C "
+        refuse_at(m, DOC_SETTINGS, "has \"settings\" in its manifest, which only script mods use. A C mod "
             "declares its own with TGG_SETTING_*");
         return true;
     }
@@ -1627,7 +1627,7 @@ static bool refuse_unmet(mod* m)
         } else if (other->refused != NULL) {
             refuse_at(m, DOC_DEPENDS, "depends on %s, which was refused", d->id);
         } else if (in_range(d->range, other->version) != 1) {
-            refuse_at(m, DOC_DEPENDS, "depends on %s %s, and %s is installed", d->id, d->range, other->version);
+            refuse_at(m, DOC_DEPENDS, "depends on %s %s, but %s is installed", d->id, d->range, other->version);
         } else {
             continue;
         }
@@ -1661,7 +1661,7 @@ static void refuse_conflicts(mod* m)
                 for (int r = 0; r < o->n_records; r++) {
                     if (o->records[r].kind == TGG_KIND_CONTENT &&
                         strcmp(o->records[r].symbol, d->symbol) == 0) {
-                        refuse_at(m, DOC_MENUS, "conflicts with %s: both change %s", o->id,
+                        refuse_at(m, DOC_MENUS, "conflicts with %s, since both change %s", o->id,
                             d->symbol + 12);
                     }
                 }
@@ -1671,7 +1671,7 @@ static void refuse_conflicts(mod* m)
                 const mod* o = &g_mods[g_order[k]];
                 for (int r = 0; r < o->n_records; r++) {
                     if (o->records[r].kind == TGG_KIND_REPLACE && o->pads[r] == m->pads[i]) {
-                        refuse_at(m, DOC_REPLACE, "conflicts with %s: both replace %s", o->id, d->symbol);
+                        refuse_at(m, DOC_REPLACE, "conflicts with %s, since both replace %s", o->id, d->symbol);
                     }
                 }
             }
@@ -2328,7 +2328,7 @@ const char* tgg_mods_script_content(int mod, const char* symbol, const void* des
     static char why[200];
     struct mod* m = &g_mods[mod];
     if (!m->script || m->loaded) {
-        return m->loaded ? "a new screen or menu entry needs the game restarted" : "a screen or menu entry is made while the script loads";
+        return m->loaded ? "a new screen or menu entry needs a restart" : "screens and menu entries are made while the script loads";
     }
     if (strlen(symbol) >= TGG_DECL_SYMBOL_SIZE) {
         return "its id is too long";
@@ -2336,7 +2336,7 @@ const char* tgg_mods_script_content(int mod, const char* symbol, const void* des
     const char* colon = strchr(symbol, ':');
     const bool menu = strncmp(symbol, "menu-", 5) == 0;
     if (colon == NULL || (menu ? !valid_menu_id(colon + 1) : !valid_id(colon + 1))) {
-        snprintf(why, sizeof why, "\"%s\" isn't a valid id: %s", colon != NULL ? colon + 1 : symbol,
+        snprintf(why, sizeof why, "\"%s\" isn't a valid id. Use %s", colon != NULL ? colon + 1 : symbol,
                  menu ? "<menu>/<entry>, each a-z, 0-9, '.', '-' and '_'" : "a-z, 0-9, '.', '-' and '_'");
         return why;
     }
@@ -2494,14 +2494,14 @@ static void set_from_text(setting* s, const char* text)
     } else {
         v = (int) strtol(text, &end, 10);
         if (*end != '\0' || end == text) {
-            tgg_mods_log("%s: setting %s can't be \"%s\"; it stays %d (see %s/%s)",
+            tgg_mods_log("%s: setting %s can't be \"%s\", so it stays %d (see %s/%s)",
                 g_mods[s->mod].id, s->key, text, *(int*) d->var, tgg_game_docs_url, DOC_SETTINGS);
             return;
         }
     }
     const int c = clamp_setting(d, v);
     if (c != v) {
-        tgg_mods_log("%s: setting %s can't be %d; it's %d (see %s/%s)", g_mods[s->mod].id,
+        tgg_mods_log("%s: setting %s can't be %d, so it's %d (see %s/%s)", g_mods[s->mod].id,
             s->key, v, c, tgg_game_docs_url, DOC_SETTINGS);
     }
     *(int*) d->var = c;
@@ -2618,7 +2618,7 @@ static void apply_env(void)
         char* colon = strchr(item, ':');
         char* eq = colon != NULL ? strchr(colon, '=') : NULL;
         if (colon == NULL || eq == NULL) {
-            tgg_mods_log("TGG_SET: can't read \"%s\"; want <mod id>:<key>=<value>", item);
+            tgg_mods_log("TGG_SET: can't read \"%s\". Use <mod id>:<key>=<value>", item);
             continue;
         }
         *colon = '\0';
@@ -2643,8 +2643,8 @@ void tgg_mods_settings_load(const char* path)
     if (data != NULL) {
         json j = { (const char*) data, (const char*) data + size };
         if (json_object(&j, file_field, NULL) != 0) {
-            tgg_mods_log("%s isn't valid JSON; the settings in it are left as they were "
-                "until a setting changes", path);
+            tgg_mods_log("%s isn't valid JSON. Its settings stay as they are until one "
+                "changes.", path);
         }
         free(data);
     }

@@ -264,7 +264,7 @@ void host_disc_clean(const char* iso)
         return;
     }
     if (count == CLEAN_COUNT) {
-        printf("disc: this isn't a Melee NTSC 1.02 disc; tgg-melee needs one\n");
+        printf("disc: this isn't a Melee NTSC 1.02 disc, and tgg-melee needs one\n");
         free(edited);
         return;
     }

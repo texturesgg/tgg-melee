@@ -57,8 +57,8 @@ static struct {
 void host_boot_match_set(const StartMeleeData* data, const char* by)
 {
     if (boot.started) {
-        fprintf(stderr, "boot match: the game has started; tgg_boot_match only works from "
-                        "a mod's init\n");
+        fprintf(stderr, "boot match: the game has already started. tgg_boot_match only works "
+                        "from a mod's init.\n");
         return;
     }
     if (boot.pending) {
@@ -91,8 +91,8 @@ static int boot_mode = -1;
 void tgg_boot_mode(int mode)
 {
     if (boot.started) {
-        fprintf(stderr, "boot mode: the game has started; tgg_boot_mode only works from "
-                        "a mod's init\n");
+        fprintf(stderr, "boot mode: the game has already started. tgg_boot_mode only works "
+                        "from a mod's init.\n");
         return;
     }
     if (mode < 0 || mode >= GM_COUNT || mode == GM_BOOT || mode == GM_MEMCARD) {
