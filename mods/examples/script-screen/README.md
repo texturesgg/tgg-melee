@@ -11,8 +11,8 @@ scripts/view.luau   the menu entry and the screen
 
 ## Make it yours
 
-Give the mod an id of its own in `manifest.json`: 1 to 64 characters of `a-z`, `0-9`,
-`.`, `-` and `_`, like `yourname.my-mod`.
+Give the mod its own id in `manifest.json`. It can be 1 to 64 characters of `a-z`,
+`0-9`, `.`, `-` and `_`, like `yourname.my-mod`.
 
 ## Run it
 

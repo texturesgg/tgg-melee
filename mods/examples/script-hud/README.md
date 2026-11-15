@@ -12,8 +12,8 @@ scripts/view.luau  what's drawn: reads sim.luau's state
 
 ## Make it yours
 
-Give the mod an id of its own in `manifest.json`: 1 to 64 characters of `a-z`, `0-9`,
-`.`, `-` and `_`, like `yourname.my-mod`. The id names the installed folder and is how the
+Give the mod its own id in `manifest.json`. It can be 1 to 64 characters of `a-z`,
+`0-9`, `.`, `-` and `_`, like `yourname.my-mod`. The id names the installed folder and is how the
 log and other mods refer to it.
 
 ## Run it

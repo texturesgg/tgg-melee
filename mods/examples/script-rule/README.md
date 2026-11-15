@@ -10,10 +10,10 @@ scripts/sim.luau   the rule: runs each logic frame, the same on every machine
 
 ## Make it yours
 
-Give the mod an id of its own in `manifest.json`: 1 to 64 characters of `a-z`, `0-9`,
-`.`, `-` and `_`, like `yourname.my-mod`.
+Give the mod its own id in `manifest.json`. It can be 1 to 64 characters of `a-z`,
+`0-9`, `.`, `-` and `_`, like `yourname.my-mod`.
 
-A script that changes the game counts for netplay: both players need it to play together.
+A script that changes the game has to match in netplay, so both players need it.
 
 ## Run it
 
