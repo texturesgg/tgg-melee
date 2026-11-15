@@ -490,11 +490,6 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_frame_final tgg_frame_checksum tgg_frame_checksum_parts tgg_mod_set_id tgg_mod_set_names tgg_mod_set_versions
         tgg_mod_set_all tgg_mod_set_display tgg_mod_set_profile tgg_restart_with tgg_restart_poll
         tgg_restart_trust tgg_restart_cancel tgg_restarted tgg_restart_back tgg_game_build
-        tgg_play_match tgg_session_players tgg_session_me tgg_session_menu_input tgg_session_name
-        tgg_session_set_name tgg_session_rand tgg_session_provide tgg_session_posted
-        tgg_session_match_offered tgg_match_defaults tgg_match_player tgg_match_set_player
-        tgg_match_character tgg_match_set_character tgg_match_character_kind tgg_match_costume
-        tgg_match_set_costume tgg_match_stage tgg_match_set_stage tgg_match_stage_kind
         tgg_match_to_game tgg_match_from_game tgg_fighter_at tgg_fighter_port tgg_fighter_follower
         tgg_fighter_gobj tgg_fighter_of tgg_character_count tgg_character_id tgg_character_kind
         tgg_costume_id tgg_costume_pick tgg_stage_count tgg_stage_id tgg_stage_kind tgg_stage_name

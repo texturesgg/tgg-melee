@@ -11,10 +11,21 @@ local state = tgg.state({
 	fighters = {} :: { [tgg.Fighter]: Seen },
 	recent = {} :: { [string]: number },
 	total = 0,
+	match = nil :: tgg.Match?,
+	stocks = 0,
 })
+
+-- The match as a value: kept in state, read again each frame
+tgg.on.match_start(function(match)
+	state.match = match
+	state.stocks = match.stocks
+end)
 
 tgg.on.tick(function()
 	state.frames += 1
+	if state.match then
+		state.match.time = (state.frames % 60) -- a kept match is a plain table
+	end
 end)
 
 tgg.change.fighter_damage(function(fighter, dmg)
@@ -25,6 +36,10 @@ tgg.change.fighter_damage(function(fighter, dmg)
 end)
 
 tgg.on.fighter_update(function(fighter)
+	local now = tgg.match.current()
+	if now and state.match and now.rest ~= state.match.rest then
+		error("the match being played isn't the one match_start gave")
+	end
 	local f = state.fighters[fighter]
 	if f == nil then
 		f = { seen = 0, tag = tostring(fighter) }

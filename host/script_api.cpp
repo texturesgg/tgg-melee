@@ -28,15 +28,20 @@ extern "C" {
 #include "tgg_mods.h"
 /* The API's headers are C: C++ spells their _Static_assert static_assert */
 #define _Static_assert static_assert
+#include "tgg/content.h"
+#include "tgg/control.h"
 #include "tgg/draw.h"
 #include "tgg/files.h"
 #include "tgg/input.h"
+#include "tgg/match.h"
 #include "tgg/menu.h"
 #include "tgg/screen.h"
+#include "tgg/session.h"
 #include "tgg/snapshot.h"
 #undef _Static_assert
 
 void host_script_api_init(void);
+const char* host_match_problem(const tgg_match* match, int need_stage, char* buf, size_t cap);
 }
 
 namespace {
@@ -684,6 +689,375 @@ int snapshot_bytes(lua_State* L)
     return 1;
 }
 
+/* ---- Matches: a plain table, Match in tgg.luau --------------------------------------
+ * Every field goes through tgg/match.h, so a script's match and a C mod's are made the
+ * same way. Content is named by id. What the named fields don't cover travels in `rest`,
+ * the whole setup as hex, so a match read and played again is the same match. */
+
+constexpr size_t MATCH_BYTES = sizeof(((tgg_match*) nullptr)->console) + sizeof(uint32_t);
+
+/* `rest` holds raw bytes the game reads as they are, so it's taken only when this game made
+ * it (a match it handed a script this run): a script can't hand the game a stage number or a
+ * game speed of its own. Two games in a session hand their scripts the same matches, so they
+ * agree on which they take. Remembered by hash, the newest REST_MAX. */
+constexpr size_t REST_MAX = 4096;
+std::vector<uint64_t> g_rests;
+size_t g_rest_next;
+
+uint64_t rest_hash(const char* hex, size_t n)
+{
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (size_t i = 0; i < n; i++) {
+        h = (h ^ (uint8_t) hex[i]) * 0x100000001b3ull;
+    }
+    return h;
+}
+
+void rest_made(const char* hex, size_t n)
+{
+    const uint64_t h = rest_hash(hex, n);
+    if (std::find(g_rests.begin(), g_rests.end(), h) != g_rests.end()) {
+        return;
+    }
+    if (g_rests.size() < REST_MAX) {
+        g_rests.push_back(h);
+    } else {
+        g_rests[g_rest_next] = h;
+        g_rest_next = (g_rest_next + 1) % REST_MAX;
+    }
+}
+
+bool rest_known(const char* hex, size_t n)
+{
+    return std::find(g_rests.begin(), g_rests.end(), rest_hash(hex, n)) != g_rests.end();
+}
+
+void set_number(lua_State* L, const char* key, double v)
+{
+    lua_pushnumber(L, v);
+    lua_setfield(L, -2, key);
+}
+
+void set_bool(lua_State* L, const char* key, bool v)
+{
+    lua_pushboolean(L, v);
+    lua_setfield(L, -2, key);
+}
+
+void set_string(lua_State* L, const char* key, const char* v)
+{
+    if (v != nullptr) {
+        lua_pushstring(L, v);
+        lua_setfield(L, -2, key);
+    }
+}
+
+void push_match(lua_State* L, const void* arg)
+{
+    const tgg_match* m = (const tgg_match*) arg;
+    lua_createtable(L, 0, 11);
+    set_string(L, "stage", tgg_match_stage(m));
+    set_number(L, "stocks", tgg_match_stocks(m));
+    set_number(L, "time", tgg_match_time(m));
+    set_bool(L, "teams", tgg_match_teams(m) != 0);
+    set_number(L, "items", tgg_match_items(m));
+    set_number(L, "damage_ratio", tgg_match_damage_ratio(m));
+    set_bool(L, "friendly_fire", tgg_match_friendly_fire(m) != 0);
+    set_number(L, "self_destruct", tgg_match_self_destruct(m));
+    set_bool(L, "pause", tgg_match_pause(m) != 0);
+    lua_createtable(L, TGG_MATCH_PLAYERS, 0);
+    for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
+        lua_createtable(L, 0, 5);
+        set_number(L, "kind", tgg_match_player(m, i));
+        set_string(L, "character", tgg_match_character(m, i));
+        set_number(L, "costume", tgg_match_costume(m, i));
+        set_number(L, "team", tgg_match_team(m, i));
+        set_number(L, "cpu_level", tgg_match_cpu_level(m, i));
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "players");
+    uint8_t bytes[MATCH_BYTES];
+    memcpy(bytes, m->console, sizeof m->console);
+    for (int k = 0; k < 4; k++) {
+        bytes[sizeof m->console + k] = (uint8_t) (m->flags >> (24 - 8 * k));
+    }
+    static const char HEX[] = "0123456789abcdef";
+    char hex[MATCH_BYTES * 2];
+    for (size_t i = 0; i < MATCH_BYTES; i++) {
+        hex[2 * i] = HEX[bytes[i] >> 4];
+        hex[2 * i + 1] = HEX[bytes[i] & 15];
+    }
+    rest_made(hex, sizeof hex);
+    lua_pushlstring(L, hex, sizeof hex);
+    lua_setfield(L, -2, "rest");
+}
+
+/* Field `key` of the table at idx as a whole number in [lo, hi]; false when it's absent */
+bool match_int(lua_State* L, int idx, const char* what, const char* key, int lo, int hi, int* out)
+{
+    lua_getfield(L, idx, key);
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        return false;
+    }
+    const double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;
+    lua_pop(L, 1);
+    if (!(v >= lo && v <= hi) || v != std::floor(v)) {
+        luaL_error(L, "%s.%s is a whole number from %d to %d", what, key, lo, hi);
+    }
+    *out = (int) v;
+    return true;
+}
+
+bool match_bool(lua_State* L, int idx, const char* what, const char* key, int* out)
+{
+    lua_getfield(L, idx, key);
+    const int t = lua_type(L, -1);
+    if (t != LUA_TNIL && t != LUA_TBOOLEAN) {
+        luaL_error(L, "%s.%s is true or false", what, key);
+    }
+    *out = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return t == LUA_TBOOLEAN;
+}
+
+/* Field `key` as a string, nullptr when absent */
+const char* match_string(lua_State* L, int idx, const char* what, const char* key)
+{
+    lua_getfield(L, idx, key);
+    const int t = lua_type(L, -1);
+    if (t != LUA_TNIL && t != LUA_TSTRING) {
+        luaL_error(L, "%s.%s is a string", what, key);
+    }
+    const char* s = lua_tostring(L, -1);
+    lua_pop(L, 1); /* still referenced by the table */
+    return s;
+}
+
+int hex_digit(char c)
+{
+    return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+}
+
+/* The table at idx as a tgg_match. A wrong field is an error at the script's line; a
+ * character or stage this game doesn't have is `*missing`, its id, and false. */
+bool check_match(lua_State* L, int idx, tgg_match* m, std::string* missing)
+{
+    luaL_checktype(L, idx, LUA_TTABLE);
+    idx = lua_absindex(L, idx);
+    tgg_match_defaults(m);
+    size_t n;
+    lua_getfield(L, idx, "rest");
+    const char* rest = lua_tolstring(L, -1, &n);
+    if (!lua_isnil(L, -1) && lua_type(L, -1) != LUA_TSTRING) {
+        luaL_error(L, "match.rest is a string");
+    }
+    /* One this game didn't make (from a file, or made up) is left out: the defaults stand */
+    if (rest != nullptr && rest_known(rest, n)) {
+        uint8_t bytes[MATCH_BYTES];
+        bool ok = n == 2 * MATCH_BYTES;
+        for (size_t i = 0; ok && i < MATCH_BYTES; i++) {
+            const int hi = hex_digit(rest[2 * i]), lo = hex_digit(rest[2 * i + 1]);
+            ok = hi >= 0 && lo >= 0;
+            bytes[i] = (uint8_t) (hi << 4 | lo);
+        }
+        if (!ok) {
+            luaL_error(L, "match.rest isn't a match's");
+        }
+        memcpy(m->console, bytes, sizeof m->console);
+        const uint8_t* f = bytes + sizeof m->console;
+        m->flags = (uint32_t) f[0] << 24 | (uint32_t) f[1] << 16 | (uint32_t) f[2] << 8 | f[3];
+    }
+    lua_pop(L, 1);
+    int v;
+    if (match_int(L, idx, "match", "stocks", 0, 99, &v)) {
+        tgg_match_set_stocks(m, v);
+    }
+    if (match_int(L, idx, "match", "time", 0, 5999, &v)) {
+        tgg_match_set_time(m, v);
+    }
+    if (match_bool(L, idx, "match", "teams", &v)) {
+        tgg_match_set_teams(m, v);
+    }
+    if (match_int(L, idx, "match", "items", -1, 4, &v)) {
+        tgg_match_set_items(m, v);
+    }
+    lua_getfield(L, idx, "damage_ratio");
+    if (!lua_isnil(L, -1)) {
+        const double r = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;
+        if (!(r >= 0.5 && r <= 2)) {
+            luaL_error(L, "match.damage_ratio is a number from 0.5 to 2");
+        }
+        tgg_match_set_damage_ratio(m, (float) r);
+    }
+    lua_pop(L, 1);
+    if (match_bool(L, idx, "match", "friendly_fire", &v)) {
+        tgg_match_set_friendly_fire(m, v);
+    }
+    if (match_int(L, idx, "match", "self_destruct", -2, 0, &v)) {
+        tgg_match_set_self_destruct(m, v);
+    }
+    if (match_bool(L, idx, "match", "pause", &v)) {
+        tgg_match_set_pause(m, v);
+    }
+    missing->clear();
+    if (const char* stage = match_string(L, idx, "match", "stage")) {
+        if (tgg_match_set_stage(m, stage) != 0) {
+            *missing = stage;
+        }
+    }
+    lua_getfield(L, idx, "players");
+    if (!lua_isnil(L, -1)) {
+        if (!lua_istable(L, -1)) {
+            luaL_error(L, "match.players is a list of players");
+        }
+        for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
+            lua_rawgeti(L, -1, i + 1);
+            if (lua_isnil(L, -1)) {
+                tgg_match_set_player(m, i, TGG_PLAYER_NONE);
+            } else {
+                if (!lua_istable(L, -1)) {
+                    luaL_error(L, "match.players[%d] is a table", i + 1);
+                }
+                char what[32];
+                snprintf(what, sizeof what, "match.players[%d]", i + 1);
+                const int p = lua_gettop(L);
+                if (match_int(L, p, what, "kind", TGG_PLAYER_HUMAN, TGG_PLAYER_NONE, &v)) {
+                    tgg_match_set_player(m, i, v);
+                }
+                if (match_int(L, p, what, "costume", 0, 255, &v)) {
+                    tgg_match_set_costume(m, i, v);
+                }
+                if (match_int(L, p, what, "team", 0, 2, &v)) {
+                    tgg_match_set_team(m, i, v);
+                }
+                if (match_int(L, p, what, "cpu_level", 0, 9, &v) && v > 0) {
+                    tgg_match_set_cpu_level(m, i, v);
+                }
+                const char* character = match_string(L, p, what, "character");
+                if (character != nullptr && tgg_match_set_character(m, i, character) != 0 && missing->empty()) {
+                    *missing = character;
+                }
+            }
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
+    return missing->empty();
+}
+
+int match_new(lua_State* L)
+{
+    tgg_match m;
+    tgg_match_defaults(&m);
+    push_match(L, &m);
+    return 1;
+}
+
+int match_current(lua_State* L)
+{
+    tgg_match m;
+    if (tgg_match_current(&m) != 0) {
+        lua_pushnil(L);
+    } else {
+        push_match(L, &m);
+    }
+    return 1;
+}
+
+int match_missing(lua_State* L)
+{
+    tgg_match m;
+    std::string missing;
+    if (check_match(L, 1, &m, &missing)) {
+        lua_pushnil(L);
+    } else {
+        lua_pushstring(L, missing.c_str());
+    }
+    return 1;
+}
+
+/* (true) or (false, why) */
+int answer(lua_State* L, bool ok, const char* why)
+{
+    lua_pushboolean(L, ok);
+    if (ok) {
+        return 1;
+    }
+    lua_pushstring(L, why);
+    return 2;
+}
+
+int start_match(lua_State* L, bool boot)
+{
+    tgg_match m;
+    std::string missing;
+    if (!check_match(L, 1, &m, &missing)) {
+        return answer(L, false, ("this game has no " + missing).c_str());
+    }
+    char buf[128];
+    if (const char* problem = host_match_problem(&m, 1, buf, sizeof buf)) {
+        luaL_error(L, "%s", problem);
+    }
+    if (boot) {
+        tgg_boot_match(&m);
+        return answer(L, true, nullptr);
+    }
+    return answer(L, tgg_play_match(&m) == 0, "it starts a match from a screen that's showing");
+}
+
+int play_match(lua_State* L)
+{
+    return start_match(L, false);
+}
+
+int boot_match(lua_State* L)
+{
+    return start_match(L, true);
+}
+
+/* choose_match is one at a time, as the keyboard is: its done goes to the script that asked */
+int g_choose_mod = -1;
+
+void choose_done(const tgg_match* match)
+{
+    tgg_script_view_call_push(g_choose_mod, "choose.done", push_match, match);
+}
+
+int choose_match(lua_State* L)
+{
+    tgg_choose_how how = {};
+    tgg_match start;
+    std::string stage;
+    if (!lua_isnoneornil(L, 1)) {
+        luaL_checktype(L, 1, LUA_TTABLE);
+        lua_getfield(L, 1, "start");
+        if (!lua_isnil(L, -1)) {
+            std::string missing;
+            if (!check_match(L, -1, &start, &missing)) {
+                return answer(L, false, ("this game has no " + missing).c_str());
+            }
+            char buf[128];
+            if (const char* problem = host_match_problem(&start, 0, buf, sizeof buf)) {
+                luaL_error(L, "how.start: %s", problem);
+            }
+            how.start = &start;
+        }
+        lua_pop(L, 1);
+        if (const char* s = match_string(L, 1, "how", "stage")) {
+            if (tgg_stage_kind(s) < 0) {
+                return answer(L, false, (std::string("this game has no ") + s).c_str());
+            }
+            stage = s;
+            how.stage = stage.c_str();
+        }
+    }
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    tgg_script_keep(L, "choose.done", 2);
+    g_choose_mod = tgg_script_mod(L);
+    return answer(L, tgg_choose_match(&how, choose_done) == 0, "it chooses from a screen that's showing");
+}
+
 /* tgg.mod(id): a table of the functions mod `id` offers scripts (loader.c), each a closure over
  * the mod's id and the function's index. Each call looks the mod up again: while it's switched
  * off for a netplay session, its functions do nothing and give nil. */
@@ -801,6 +1175,13 @@ void host_script_api_init(void)
     tgg_script_bind("data.list", data_list);
     tgg_script_bind("data.remove", data_remove);
     tgg_script_bind("mod", mod);
+    tgg_script_bind("match.new", match_new);
+    tgg_script_bind("match.current", match_current);
+    tgg_script_bind("match.missing", match_missing);
+    tgg_script_bind("play_match", play_match);
+    tgg_script_bind("control.boot_match", boot_match);
+    tgg_script_bind("screen.choose_match", choose_match);
+    tgg_script_set_match_pusher(push_match);
     tgg_script_bind("snapshot.save", snapshot_save);
     tgg_script_bind("snapshot.load", snapshot_load);
     tgg_script_bind("snapshot.free", snapshot_free);

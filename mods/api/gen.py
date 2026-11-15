@@ -63,6 +63,7 @@ EXTRA_C = {
     "snapshot": "tgg_snapshot*",
     "const snapshot": "const tgg_snapshot*",
     "match": "const tgg_match*",
+    "mut match": "tgg_match*",
     "user": "void*",
     "out int": "int*",
     "out string": "const char**",
@@ -151,6 +152,14 @@ def check_events(table):
     structs = table.get("structs", {})
     for key, struct in structs.items():
         for field in struct["fields"]:
+            if struct.get("luau_only"):
+                kind = field["type"]
+                if kind.startswith("list:"):
+                    if kind[5:] not in structs:
+                        die(f"{key}.{field['name']}: no struct {kind[5:]}")
+                elif kind not in TYPES - {"void"}:
+                    die(f"{key}.{field['name']}: unknown type {kind}")
+                continue
             if struct.get("hand_written"):
                 ctype(field["type"], table)
             elif field["type"] not in TYPES - {"void"}:
@@ -324,6 +333,8 @@ def check_hand_written(table, mods):
             die(f"{info['file']} declares {extra}, which the table doesn't describe")
         plain = strip_c(text)
         for key, struct in table["structs"].items():
+            if struct.get("luau_only"):
+                continue
             match = re.search(rf"typedef struct {struct['c']} \{{(.*?)\}} {struct['c']};", plain, re.S)
             if not struct.get("hand_written") or match is None:
                 continue
@@ -414,7 +425,7 @@ def events_text(table):
     structs = table["structs"]
     out = ""
     for key, struct in structs.items():
-        if struct.get("hand_written"):
+        if struct.get("hand_written") or struct.get("luau_only"):
             continue
         out += comment(struct["doc"]) + f"typedef struct {struct['c']} {{\n"
         fields = struct["fields"]
@@ -510,6 +521,7 @@ def doc_text(table, mods):
         "\"with views\" marks a call scripts get once views are in.\n"
     )
     for name, info in table["headers"].items():
+        header = name
         public = info.get("public", info["file"])
         out += f"\n## `{public}`\n\n{info['doc'].strip()}\n"
         if info.get("hand_written"):
@@ -528,9 +540,15 @@ def doc_text(table, mods):
                     kind, name = script_name(e, table)
                     shown = name if kind != "function" else "tgg." + name
                     script = f"`{shown}`" + ("" if e["script"] == "both" else f" ({e['script']} only)")
-                    if not bound(e):
+                    if not bound(e) and e["name"] not in ADAPTED:
                         script += ", with views"
                 out += f"| `{e['name']}({params})` | {marks} | {script} | {e['since']} | {doc} |\n"
+        for key, struct in table["structs"].items():
+            if struct.get("luau_only") and header == "match":
+                out += f"\n`{struct['luau']}` (scripts): {' '.join(struct['doc'].split())}\n\n"
+                out += "| Field | Type | |\n|---|---|---|\n"
+                for f in struct["fields"]:
+                    out += f"| `{f['name']}` | {luau_field_type(f['type'], f)} | {' '.join(f['doc'].split())} |\n"
         if name == "handles":
             for kind, handle in table["handles"].items():
                 out += f"\n- `{handle['c']}` ({kind}; `{handle['none']}` is none): {' '.join(handle['doc'].split())}"
@@ -719,6 +737,11 @@ ADAPTED = {
     "tgg_snapshot_load": ("s: Snapshot", "number"),
     "tgg_snapshot_free": ("s: Snapshot", "()"),
     "tgg_snapshot_bytes": ("", "number"),
+    "tgg_match_defaults": ("", "Match"),
+    "tgg_match_current": ("", "Match?"),
+    "tgg_play_match": ("match: Match", "(boolean, string?)"),
+    "tgg_boot_match": ("match: Match", "(boolean, string?)"),
+    "tgg_choose_match": ("how: ChooseHow?, done: (match: Match?) -> ()", "(boolean, string?)"),
 }
 
 # What scripts get that isn't a C call: the records C declares (a screen, a menu entry), made
@@ -742,6 +765,10 @@ SCRIPT_ONLY = [
      "The names of the files in the mod's data folder, sorted."),
     ("data.remove", "view", "name: string", "boolean",
      "Removes a file from the mod's data folder: false when there was none."),
+    ("match.missing", "both", "match: Match", "string?",
+     "The first character or stage `match` names that this game doesn't have, as its content id, "
+     "or nil when it has them all. For a match from somewhere else (another game, a file): "
+     "tgg.play_match gives false and why for such a match, rather than an error."),
     ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
      "The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts "
      "(a native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions "
@@ -812,6 +839,8 @@ def script_events_text(table):
                 pushes.append(f"tgg_script_arg_bool({name});")
             elif kind in ("int", "float"):
                 pushes.append(f"tgg_script_arg_number({name});")
+            elif kind == "match":
+                pushes.append(f"tgg_script_arg_match({name});")
             elif base.startswith("struct:"):
                 writable = not kind.startswith("const ") and e.get("script_change", True)
                 pushes.append(f'tgg_script_arg_struct("{name}");')
@@ -896,7 +925,7 @@ def script_bind_text(table):
 # ---- tgg.luau: the editor's view of the same surface ----------------------------------------
 
 LUAU_TYPE = {"int": "number", "float": "number", "bool": "boolean", "string": "string",
-             "fighter": "Fighter", "player": "Player", "item": "Item", "match": "nil"}
+             "fighter": "Fighter", "player": "Player", "item": "Item", "match": "Match"}
 
 
 def luau_doc(text, indent=""):
@@ -904,6 +933,25 @@ def luau_doc(text, indent=""):
     for paragraph in text.strip().split("\n"):
         lines += textwrap.wrap(paragraph, 96 - len(indent), break_on_hyphens=False) or [""]
     return "".join(f"{indent}--- {l}".rstrip() + "\n" for l in lines)
+
+
+def stub_body(ret):
+    """A declaration's body in tgg.luau that type-checks against its result"""
+    if ret == "()":
+        return ""
+    if ret.startswith("("):
+        return " return " + ", ".join("nil :: any" for _ in ret[1:-1].split(","))
+    return " return nil :: any"
+
+
+def luau_field_type(kind, field=None):
+    """A luau-only struct field's Luau type: list:<key> is an array of that struct"""
+    if kind.startswith("list:"):
+        return "{ " + luau_struct_name(kind[5:]) + " }"
+    t = LUAU_TYPE[kind]
+    if kind in HANDLES or (field or {}).get("optional"):
+        t += "?"
+    return t
 
 
 def luau_struct_name(key):
@@ -971,6 +1019,8 @@ def luau_text(table, mods):
                 docs.update(header_docs(f.read()))
 
     def doc_of(e):
+        if "script_doc" in e:
+            return " ".join(e["script_doc"].split())
         text = " ".join((e.get("doc") or docs.get(e["name"], "")).split())
         return luau_words(text, table, e["returns"] == "bool")
 
@@ -1012,6 +1062,20 @@ def luau_text(table, mods):
     out.append("export type MenuEntry = { label: string?, description: string?, after: string?, "
                "hidden: boolean?, screen: Screen?, action: (() -> ())?, submenu: string?, "
                "describe: (() -> string)?, leave: (() -> ())?, picture: string? }\n\n")
+    # The structs scripts build themselves (a match), and ChooseHow
+    for key, struct in table["structs"].items():
+        if struct.get("luau_only"):
+            out.append(luau_doc(luau_words(struct["doc"], table)))
+            out.append(f"export type {struct['luau']} = {{\n")
+            for f in struct["fields"]:
+                out.append(luau_doc(luau_words(f["doc"], table, f["type"] == "bool"), "\t"))
+                out.append(f"\t{f['name']}: {luau_field_type(f['type'], f)},\n")
+            out.append("}\n\n")
+    out.append(luau_doc(
+        "How tgg.screen.choose_match chooses: `start` the rules and the picks the character select "
+        "starts from (nil for VS mode's own), `stage` a stage every match plays on, with no stage "
+        "select (nil for the players to pick)."))
+    out.append("export type ChooseHow = { start: Match?, stage: string? }\n\n")
     # The handles: their reads as properties, their writes as methods
     for kind, handle in table["handles"].items():
         t = LUAU_TYPE[kind]
@@ -1115,7 +1179,8 @@ def luau_text(table, mods):
         for leaf, e in spaces.get(ns, []):
             if "only" in e:
                 params, ret = e["only"]
-                out.append(luau_doc(f"{e['doc']} ({e['script']}.luau)"))
+                where = "" if e["script"] == "both" else f" ({e['script']}.luau)"
+                out.append(luau_doc(f"{e['doc']}{where}"))
                 body = "" if ret == "()" else " return nil :: any"
                 out.append(f"function {ns}.{leaf}({params}): {ret}{body} end\n\n")
                 continue
@@ -1125,8 +1190,7 @@ def luau_text(table, mods):
                 params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
                 ret = luau_returns(e["returns"])
             out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}"))
-            body = "" if ret == "()" else " return 0, 0" if ret.startswith("(") else " return nil :: any"
-            out.append(f"function {ns}.{leaf}({params}): {ret}{body} end\n\n")
+            out.append(f"function {ns}.{leaf}({params}): {ret}{stub_body(ret)} end\n\n")
         for leaf, value, side, cdoc in consts.get(ns, []):
             if cdoc:
                 out.append(luau_doc(luau_words(cdoc, table)))
@@ -1134,9 +1198,13 @@ def luau_text(table, mods):
         if ns in consts:
             out.append("\n")
     for name, e in flat:
-        params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
+        if e["name"] in ADAPTED:
+            params, ret = ADAPTED[e["name"]]
+        else:
+            params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
+            ret = luau_returns(e["returns"])
         out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}"))
-        out.append(f"local function {name}({params}): {luau_returns(e['returns'])} return nil :: any end\n\n")
+        out.append(f"local function {name}({params}): {ret}{stub_body(ret)} end\n\n")
     for name, side, params, ret, doc in flat_only:
         out.append(luau_doc(f"{doc} ({side}.luau)"))
         body = "" if ret == "()" else " return nil :: any"

@@ -1260,10 +1260,14 @@ std::string start_state(State* s, const std::string& file, void (*extra)(lua_Sta
 /* ---- Running handlers -------------------------------------------------------------- */
 
 struct Arg {
-    int kind; /* 0 nil, 1 number, 2 boolean, 3 handle (tag), 4 the struct */
+    int kind; /* 0 nil, 1 number, 2 boolean, 3 handle (tag), 4 the struct, 5 a match */
     double n;
     int tag;
+    const void* p;
 };
+
+/* The port's maker of a match's table (host/script_api.cpp); without one, nil */
+tgg_script_pusher g_match_pusher;
 
 /* A struct argument's field (script_events.inc's tgg_script_field) */
 enum { F_FLOAT, F_INT, F_BOOL, F_FIGHTER, F_PLAYER, F_ITEM, F_STRING };
@@ -1843,7 +1847,8 @@ void tgg_script_keep(lua_State* L, const char* key, int idx)
     lua_pop(L, 1);
 }
 
-bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap)
+static bool view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap,
+                      tgg_script_pusher push, const void* pushed)
 {
     Script* sc = script_of(mod);
     State* s = sc != nullptr ? sc->view.get() : nullptr;
@@ -1873,6 +1878,13 @@ bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const
             lua_pushnil(T);
         }
         nargs = 1;
+    } else if (push != nullptr) {
+        if (pushed != nullptr) {
+            push(T, pushed);
+        } else {
+            lua_pushnil(T);
+        }
+        nargs = 1;
     }
     int rc;
     {
@@ -1897,6 +1909,16 @@ bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const
     }
     lua_settop(T, base);
     return ok;
+}
+
+bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap)
+{
+    return view_call(mod, key, arg_kind, arg, text, out, cap, nullptr, nullptr);
+}
+
+bool tgg_script_view_call_push(int mod, const char* key, tgg_script_pusher push, const void* arg)
+{
+    return view_call(mod, key, TGG_SCRIPT_ARG_NONE, 0, nullptr, nullptr, 0, push, arg);
 }
 
 const char* tgg_scripts_dev_error(void)
@@ -2036,6 +2058,16 @@ void tgg_script_arg_handle(int kind, int32_t v)
     g_running.back().args.push_back({3, (double) v, kind});
 }
 
+void tgg_script_set_match_pusher(tgg_script_pusher push)
+{
+    g_match_pusher = push;
+}
+
+void tgg_script_arg_match(const void* match)
+{
+    g_running.back().args.push_back({match != nullptr ? 5 : 0, 0, 0, match});
+}
+
 void tgg_script_arg_nil(void)
 {
     g_running.back().args.push_back({0, 0});
@@ -2103,6 +2135,9 @@ bool tgg_script_event_end(void)
                 } else if (a.kind == 4) {
                     lua_setreadonly(T, tbl, !h.change);
                     lua_pushvalue(T, tbl);
+                } else if (a.kind == 5 && g_match_pusher != nullptr) {
+                    /* A table of its own for each handler: a value to keep or change */
+                    g_match_pusher(T, a.p);
                 } else {
                     lua_pushnil(T);
                 }

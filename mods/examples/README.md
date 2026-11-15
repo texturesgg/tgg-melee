@@ -11,6 +11,7 @@ build and run it.
 | [script-damage-log](script-damage-log) | state that rolls back, and a module both files require |
 | [script-mirror](script-mirror) | a rule that changes an event's struct, with a setting that counts for netplay |
 | [script-play-time](script-play-time) | the data folder: a total kept between sessions |
+| [script-one-stock](script-one-stock) | a screen that picks a match and starts it again and again: the match as a table |
 | [template](template) | the smallest useful C mod: `TGG_INIT` and one event. `tgg mod new --native` starts from it |
 | [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` |
 | [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state |

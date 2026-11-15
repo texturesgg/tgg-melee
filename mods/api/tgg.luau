@@ -35,6 +35,58 @@ export type ScreenSpec = { title: string?, enter: ((from_match: boolean) -> ())?
 --- `picture` is the game's entry whose picture shows beside it.
 export type MenuEntry = { label: string?, description: string?, after: string?, hidden: boolean?, screen: Screen?, action: (() -> ())?, submenu: string?, describe: (() -> string)?, leave: (() -> ())?, picture: string? }
 
+--- A match's setup as scripts hold it: a plain table, so it can be kept in `state`, read in the
+--- view file and sent to another game. Make one with tgg.match.new(), which gives the game's own
+--- defaults (never the save's rules), and change its fields. A field left out keeps its default.
+--- Characters and stages are content ids.
+export type Match = {
+	--- The stage, as a content id ("melee/battlefield"); nil for none chosen yet.
+	stage: string?,
+	--- The stocks each player starts with, 1 to 99, or 0 for a time match.
+	stocks: number,
+	--- The time limit in seconds, 0 to 5999; 0 is no limit.
+	time: number,
+	--- True for a team match.
+	teams: boolean,
+	--- How often items appear: -1 off, 0 to 4 very low to very high.
+	items: number,
+	--- The damage ratio, 0.5 to 2; 1 is the usual.
+	damage_ratio: number,
+	--- True when team members can hit each other.
+	friendly_fire: boolean,
+	--- What a self-destruct costs a player's score: 0, -1 or -2.
+	self_destruct: number,
+	--- True when players can pause.
+	pause: boolean,
+	--- The six player slots, port 1 first. A slot left out is empty. Online, the session's first game
+	--- plays the first human slot, the second game the second, and so on.
+	players: { MatchPlayer },
+	--- The rest of the setup, which the fields above don't name (handicaps, the item list and the
+	--- like), so a match read and played again stays the same. Leave it as it is. It's only kept
+	--- within one run of the game: a match saved to a file and read back later starts from the
+	--- defaults for these.
+	rest: string?,
+}
+
+--- A player slot in a `Match`.
+export type MatchPlayer = {
+	--- Who plays it: tgg.player.HUMAN, CPU, DEMO or NONE (empty).
+	kind: number,
+	--- The character, as a content id ("melee/fox"); nil when the slot has none.
+	character: string?,
+	--- The costume, 0 the character's default.
+	costume: number,
+	--- The team in a team match: 0 red, 1 blue, 2 green.
+	team: number,
+	--- A computer player's level, 1 to 9. 0 gives a computer player level 9.
+	cpu_level: number,
+}
+
+--- How tgg.screen.choose_match chooses: `start` the rules and the picks the character select starts
+--- from (nil for VS mode's own), `stage` a stage every match plays on, with no stage select (nil
+--- for the players to pick).
+export type ChooseHow = { start: Match?, stage: string? }
+
 --- A fighter: player slot * 2 + 1 for the follower of a pair (Nana). The same number on every
 --- machine, and safe to keep in state. A handle whose fighter is gone is no fighter: the calls that
 --- take one check it.
@@ -372,11 +424,11 @@ function on.state_loaded(fn: () -> ()) end
 --- before the stage and the players draw from the game's RNG: where a replay or netplay sets the
 --- seed the match starts from (tgg/game/). `match` is the setup the match is made from, to read: a
 --- mod chooses a match with tgg.control.boot_match. tgg.in_match() is still 0.
-function on.match_setup(fn: (match: nil) -> ()) end
+function on.match_setup(fn: (match: Match) -> ()) end
 
 --- Event `match_start` (sim, sim.luau): A match of any mode is set up, before its first frame.
 --- `match` is the match's setup (rules, stage, players). Reset your per-match state here.
-function on.match_start(fn: (match: nil) -> ()) end
+function on.match_start(fn: (match: Match) -> ()) end
 
 --- Event `match_end` (sim, sim.luau): A match scene is leaving, after GAME! or a quit.
 --- tgg.in_match() is still nonzero while it runs.
@@ -552,6 +604,22 @@ local fighter = {}
 --- or `nil` when there isn't one now. (read; sim; since 0.9)
 function fighter.at(port: number, follower: boolean): Fighter? return nil :: any end
 
+local match = {}
+
+--- A new match with the game's own defaults, the same on every machine (never this save's rules): a
+--- time match with no time limit, items on, every player slot empty, no stage. (read; sim; since
+--- 0.9)
+function match.new(): Match return nil :: any end
+
+--- The match being played, as its match_start event handed it, or nil outside a match. (read; sim;
+--- since 0.9)
+function match.current(): Match? return nil :: any end
+
+--- The first character or stage `match` names that this game doesn't have, as its content id, or
+--- nil when it has them all. For a match from somewhere else (another game, a file): tgg.play_match
+--- gives false and why for such a match, rather than an error.
+function match.missing(match: Match): string? return nil :: any end
+
 local stage = {}
 
 --- The stage being played, as a content id ("melee/battlefield"), or nil outside a match. (read;
@@ -702,7 +770,7 @@ function draw.image_stage(stage: string): Image? return nil :: any end
 function draw.image_stage_name(stage: string): Image? return nil :: any end
 
 --- The image's size in its own pixels. (read; present; view.luau only; since 0.9)
-function draw.image_size(image: Image): (number, number) return 0, 0 end
+function draw.image_size(image: Image): (number, number) return nil :: any, nil :: any end
 
 --- Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255,
 --- 255, 255) leaves them as they are). nil draws nothing. (write; present; view.luau only; since
@@ -738,6 +806,12 @@ snapshot.OTHER_MATCH = 2
 snapshot.INVALID = 3
 
 local control = {}
+
+--- Starts the game straight into `match`, with no opening, title or menus. Call it from
+--- tgg.on.init: once the game has started it does nothing. Gives true, or false and why (a
+--- character or stage this game doesn't have). After the match the game goes on to its results and
+--- menus as usual. (write; present; view.luau only; since 0.9)
+function control.boot_match(match: Match): (boolean, string?) return nil :: any, nil :: any end
 
 --- Starts the game in game mode `mode` (a GameModeKind, melee/gm/forward.h) instead of the opening
 --- and the title: GM_MENU is the main menu, GM_VS VS mode's character select, GM_TRAINING Training
@@ -853,6 +927,12 @@ function screen.open(screen: Screen): boolean return nil :: any end
 --- it, else the main menu. Does nothing when no screen is shown. (write; present; view.luau only;
 --- since 0.9)
 function screen.close(): () end
+
+--- From a screen: the players pick on the game's own character select, then its stage select unless
+--- `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed
+--- out. Online, each player picks on their own game and every game gets the same match. Gives false
+--- when no screen is shown. (write; present; view.luau only; since 0.9)
+function screen.choose_match(how: ChooseHow?, done: (match: Match?) -> ()): (boolean, string?) return nil :: any, nil :: any end
 
 --- Ends the match that's running, as if it had reached its end: the game leaves it at the end of
 --- this displayed frame and goes on to what follows (back to the screen that started it, or the
@@ -1392,6 +1472,12 @@ sound.ACCEPT = 1
 sound.MOVE = 2
 sound.ERROR = 3
 
+--- Starts a VS match set up as `match` says, on every game in the session (offline, just this one).
+--- From a screen. The screen's `frame` doesn't run again until the match ends and the screen comes
+--- back. Gives true, or false and why: no screen is shown, or the match names a character or stage
+--- this game doesn't have (tgg.match.missing). (write; present; view.luau only; since 0.9)
+local function play_match(match: Match): (boolean, string?) return nil :: any, nil :: any end
+
 --- A roll of the game's random numbers: 0 to `n` - 1 (`n` from 1). Rolls back with the match.
 --- (write; sim; changes a match; from any sim event; sim.luau only; since 0.9)
 local function random(n: number): number return nil :: any end
@@ -1447,6 +1533,7 @@ return {
 	change = change,
 	mode = mode,
 	fighter = fighter,
+	match = match,
 	stage = stage,
 	save = save,
 	pad = pad,
@@ -1470,6 +1557,7 @@ return {
 	button = button,
 	key = key,
 	sound = sound,
+	play_match = play_match,
 	random = random,
 	random_float = random_float,
 	in_match = in_match,

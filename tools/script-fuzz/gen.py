@@ -44,6 +44,8 @@ def load():
     params = {f["name"]: f["params"] for f in table["functions"]}
     for c in calls:
         c["params"] = [p[1] for p in params.get(c["c"], [])]
+        if c["name"] == "match.missing":
+            c["params"] = ["match"]
     for e in table["events"]:
         if e["name"] in events:
             events[e["name"]]["params"] = [p[1] for p in e["params"]]
@@ -139,7 +141,46 @@ class Gen:
             return self.handle(t)
         if t in ("color", "rect"):
             return self.table(depth)
+        if t in ("match", "mut match"):
+            return self.match(depth)
+        if t.endswith("struct:choose_how"):
+            return self.r.choice(["nil", "{}", "{stage = %s}" % self.text(),
+                                  "{start = %s, stage = %s}" % (self.match(depth), self.value(depth + 1))])
+        if t.startswith("callback:"):
+            return self.r.choice(["function(m) local _ = m and m.players end", "print", self.value(depth + 1)])
         return self.value(depth + 1)
+
+    def match(self, depth=0):
+        """A match table: the real one, one with junk in its fields, or junk"""
+        r = self.r
+        k = r.randrange(5)
+        if k == 0 or depth > 2:
+            return "tgg.match.new()"
+        if k == 1:
+            return self.value(depth + 1)
+        fields = ["stage", "stocks", "time", "teams", "items", "damage_ratio", "friendly_fire",
+                  "self_destruct", "pause", "rest", "players", "nope"]
+        rests = ["string.rep('0', 632)", "string.rep('f', 632)", "string.rep('0', 631)", "'zz'",
+                 "(tgg.match.new().rest)", "string.sub(tgg.match.new().rest, 1, 600) .. string.rep('9', 32)",
+                 "string.rep('G', 632)"]
+        def player():
+            return "{kind = %s, character = %s, costume = %s, team = %s, cpu_level = %s}" % (
+                self.number(), r.choice([self.text(), '"melee/fox"', '"melee/kirby"']), self.number(),
+                self.number(), self.number())
+        parts = []
+        for f in r.sample(fields, r.randrange(1, len(fields))):
+            if f == "rest":
+                v = r.choice(rests)
+            elif f == "players":
+                v = r.choice(["{}", "{%s}" % ", ".join(player() for _ in range(r.randrange(0, 8))),
+                              "{[7] = %s}" % player(), self.value(depth + 1)])
+            elif f == "stage":
+                v = r.choice([self.text(), '"melee/final-destination"', '"melee/battlefield"'])
+            else:
+                v = self.value(depth + 1, want=r.choice(["int", "bool", "float"]))
+            parts.append(f"{f} = {v}")
+        t = "{" + ", ".join(parts) + "}"
+        return t if k != 4 else f"(function() local m = tgg.match.new() for k, v in {t} do m[k] = v end return m end)()"
 
     def call(self, c):
         """One protected use of call c, as a statement"""

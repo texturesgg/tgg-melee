@@ -66,8 +66,9 @@ enum {
 };
 
 /**
- * Fills `match` as a new save's rules have it: a two-minute time match with
- * items, every player slot empty, no stage chosen.
+ * Fills `match` with the game's own defaults, the same on every machine
+ * (never this save's rules): a time match with no time limit, items on,
+ * every player slot empty, no stage chosen.
  */
 void tgg_match_defaults(tgg_match* match);
 
@@ -109,6 +110,67 @@ int tgg_match_set_stage(tgg_match* match, const char* id);
 
 /** The stage's number, for this run only (tgg/content.h). */
 int tgg_match_stage_kind(const tgg_match* match);
+
+/**
+ * The stocks each player starts with in a stock match, or 0 for a time match.
+ */
+int tgg_match_stocks(const tgg_match* match);
+
+/**
+ * Makes it a stock match where every player starts with `stocks` (1 to 99),
+ * or a time match with 0.
+ */
+void tgg_match_set_stocks(tgg_match* match, int stocks);
+
+/** The time limit in seconds, or 0 for none. */
+int tgg_match_time(const tgg_match* match);
+
+/** Sets the time limit in seconds, 0 to 5999 (99:59); 0 is no limit. */
+void tgg_match_set_time(tgg_match* match, int seconds);
+
+/** Nonzero for a team match. */
+int tgg_match_teams(const tgg_match* match);
+void tgg_match_set_teams(tgg_match* match, int teams);
+
+/** Player `player`'s team in a team match: 0 red, 1 blue, 2 green. */
+int tgg_match_team(const tgg_match* match, int player);
+void tgg_match_set_team(tgg_match* match, int player, int team);
+
+/**
+ * A computer player's level, 1 to 9 (0 in a slot no computer has played yet).
+ * Setting a slot to TGG_PLAYER_CPU with level 0 gives it level 9.
+ */
+int tgg_match_cpu_level(const tgg_match* match, int player);
+void tgg_match_set_cpu_level(tgg_match* match, int player, int level);
+
+/** How often items appear: -1 off, 0 to 4 very low to very high. */
+int tgg_match_items(const tgg_match* match);
+void tgg_match_set_items(tgg_match* match, int items);
+
+/** The damage ratio, 1 the usual; set from 0.5 to 2. */
+float tgg_match_damage_ratio(const tgg_match* match);
+void tgg_match_set_damage_ratio(tgg_match* match, float ratio);
+
+/** Nonzero when team members can hit each other. */
+int tgg_match_friendly_fire(const tgg_match* match);
+void tgg_match_set_friendly_fire(tgg_match* match, int on);
+
+/** What a self-destruct costs a player's score: 0, -1 or -2. */
+int tgg_match_self_destruct(const tgg_match* match);
+void tgg_match_set_self_destruct(tgg_match* match, int points);
+
+/**
+ * Nonzero when players can pause. Off sets TGG_MATCH_NO_PAUSE: nobody can
+ * pause, as on Slippi online.
+ */
+int tgg_match_pause(const tgg_match* match);
+void tgg_match_set_pause(tgg_match* match, int on);
+
+/**
+ * The match being played, as its match_start event handed it: fills `out`
+ * and returns 0, or returns -1 outside a match.
+ */
+int tgg_match_current(tgg_match* out);
 
 #ifdef __cplusplus
 }

@@ -78,11 +78,12 @@ foreach(t
         "check;../../examples/script-damage-log;: display"
         "check;../../examples/script-mirror;: gameplay \\(changes fighter_input"
         "check;../../examples/script-play-time;: display"
+        "check;../../examples/script-one-stock;: display"
         "run;../../examples/script-rule;ran 600 frames twice each, the same"
         "run;../../examples/script-damage-log;ran 600 frames twice each, the same"
         "run;../../examples/script-mirror;ran 600 frames twice each, the same"
         "pack;../../examples/script-rule;\"class\":\"gameplay\".*\"needs\":\"0\\.9\".*\"sim_writes\":\\[\"event fighter_damage\"\\]"
-        "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:20\\)"
+        "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:31\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
         "check;test.top-level;sim.luau:7: changes the top-level variable count from a function. In sim scripts, data that changes goes in state"
@@ -116,7 +117,7 @@ if(TGG_LUAU_LSP)
     endforeach()
     # The templates and examples a script mod starts from
     foreach(template script-rule script-hud script-screen script-damage-log script-mirror
-            script-play-time)
+            script-play-time script-one-stock)
         add_test(NAME script-types-${template}
             COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}
                 -D template=${CMAKE_CURRENT_SOURCE_DIR}/examples/${template}

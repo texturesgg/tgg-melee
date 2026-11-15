@@ -96,6 +96,92 @@ The players of the match being played, by player slot (0 is port 1): who's in it
 | `tgg_player_hud_x(player)` | read, present | `player.hud_x` (view only) | 0.9 | The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD. |
 | `tgg_player_hud_y(player)` | read, present | `player.hud_y` (view only) | 0.9 | The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no HUD. |
 
+## `tgg/match.h`
+
+A match's setup: its rules, its players and its stage, as `tgg_play_match`, `tgg_boot_match` and the match events take it. C reads and changes a `tgg_match` with the calls below; scripts get the same setup as a plain table, `Match`, built with `tgg.match.new()` and read with `tgg.match.current()`. Characters and stages are content ids in the table, so it can be kept in `state` and sent to another game.
+
+Written by hand; the table describes it, and its comments are the docs.
+
+| Call | | Script | Since | |
+|---|---|---|---|---|
+| `tgg_match_defaults(match)` | read, sim | `tgg.match.new` | 0.9 | Fills `match` with the game's own defaults, the same on every machine (never this save's rules): a time match with no time limit, items on, every player slot empty, no stage chosen. |
+| `tgg_match_player(match, player)` | read, sim | no | 0.9 | Player `player`'s kind: TGG_PLAYER_HUMAN, _CPU, _DEMO or _NONE. |
+| `tgg_match_set_player(match, player, kind)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_character(match, player)` | read, sim | no | 0.9 | Player `player`'s character as a content id ("melee/fox"), or NULL when the slot has none this game knows. Safe to send and save. |
+| `tgg_match_set_character(match, player, id)` | write, present, never reaches a match | no | 0.9 | Sets player `player`'s character by content id. Returns 0, or -1 if this game doesn't have it (the match is left as it was). |
+| `tgg_match_character_kind(match, player)` | read, sim | no | 0.9 | Player `player`'s character number, for this run only (tgg/content.h). |
+| `tgg_match_costume(match, player)` | read, sim | no | 0.9 | Player `player`'s costume: 0 is the character's default. An added costume plays as the number its `like` gives, and which added costume a player wears is held by the game for the next match (tgg_costume_pick, tgg_costume_id in tgg/content.h), not in the tgg_match. |
+| `tgg_match_set_costume(match, player, costume)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_stage(match)` | read, sim | no | 0.9 | The stage as a content id ("melee/battlefield"), or NULL for none this game knows. Safe to send and save. |
+| `tgg_match_set_stage(match, id)` | write, present, never reaches a match | no | 0.9 | Sets the stage by content id. Returns 0, or -1 if this game doesn't have it (the match is left as it was). |
+| `tgg_match_stage_kind(match)` | read, sim | no | 0.9 | The stage's number, for this run only (tgg/content.h). |
+| `tgg_match_stocks(match)` | read, sim | no | 0.9 | The stocks each player starts with in a stock match, or 0 for a time match. |
+| `tgg_match_set_stocks(match, stocks)` | write, present, never reaches a match | no | 0.9 | Makes it a stock match where every player starts with `stocks` (1 to 99), or a time match with 0. |
+| `tgg_match_time(match)` | read, sim | no | 0.9 | The time limit in seconds, or 0 for none. |
+| `tgg_match_set_time(match, seconds)` | write, present, never reaches a match | no | 0.9 | Sets the time limit in seconds, 0 to 5999 (99:59); 0 is no limit. |
+| `tgg_match_teams(match)` | read, sim | no | 0.9 | Nonzero for a team match. |
+| `tgg_match_set_teams(match, teams)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_team(match, player)` | read, sim | no | 0.9 | Player `player`'s team in a team match: 0 red, 1 blue, 2 green. |
+| `tgg_match_set_team(match, player, team)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_cpu_level(match, player)` | read, sim | no | 0.9 | A computer player's level, 1 to 9 (0 in a slot no computer has played yet). Setting a slot to TGG_PLAYER_CPU with level 0 gives it level 9. |
+| `tgg_match_set_cpu_level(match, player, level)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_items(match)` | read, sim | no | 0.9 | How often items appear: -1 off, 0 to 4 very low to very high. |
+| `tgg_match_set_items(match, items)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_damage_ratio(match)` | read, sim | no | 0.9 | The damage ratio, 1 the usual; set from 0.5 to 2. |
+| `tgg_match_set_damage_ratio(match, ratio)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_friendly_fire(match)` | read, sim | no | 0.9 | Nonzero when team members can hit each other. |
+| `tgg_match_set_friendly_fire(match, on)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_self_destruct(match)` | read, sim | no | 0.9 | What a self-destruct costs a player's score: 0, -1 or -2. |
+| `tgg_match_set_self_destruct(match, points)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_pause(match)` | read, sim | no | 0.9 | Nonzero when players can pause. Off sets TGG_MATCH_NO_PAUSE: nobody can pause, as on Slippi online. |
+| `tgg_match_set_pause(match, on)` | write, present, never reaches a match | no | 0.9 |  |
+| `tgg_match_current(out)` | read, sim | `tgg.match.current` | 0.9 | The match being played, as its match_start event handed it: fills `out` and returns 0, or returns -1 outside a match. |
+
+`Match` (scripts): A match's setup as scripts hold it: a plain table, so it can be kept in `state`, read in the view file and sent to another game. Make one with tgg.match.new(), which gives the game's own defaults (never the save's rules), and change its fields. A field left out keeps its default. Characters and stages are content ids.
+
+| Field | Type | |
+|---|---|---|
+| `stage` | string? | The stage, as a content id ("melee/battlefield"); nil for none chosen yet. |
+| `stocks` | number | The stocks each player starts with, 1 to 99, or 0 for a time match. |
+| `time` | number | The time limit in seconds, 0 to 5999; 0 is no limit. |
+| `teams` | boolean | True for a team match. |
+| `items` | number | How often items appear: -1 off, 0 to 4 very low to very high. |
+| `damage_ratio` | number | The damage ratio, 0.5 to 2; 1 is the usual. |
+| `friendly_fire` | boolean | True when team members can hit each other. |
+| `self_destruct` | number | What a self-destruct costs a player's score: 0, -1 or -2. |
+| `pause` | boolean | True when players can pause. |
+| `players` | { MatchPlayer } | The six player slots, port 1 first. A slot left out is empty. Online, the session's first game plays the first human slot, the second game the second, and so on. |
+| `rest` | string? | The rest of the setup, which the fields above don't name (handicaps, the item list and the like), so a match read and played again stays the same. Leave it as it is. It's only kept within one run of the game: a match saved to a file and read back later starts from the defaults for these. |
+
+`MatchPlayer` (scripts): A player slot in a `Match`.
+
+| Field | Type | |
+|---|---|---|
+| `kind` | number | Who plays it: tgg.player.HUMAN, CPU, DEMO or NONE (empty). |
+| `character` | string? | The character, as a content id ("melee/fox"); nil when the slot has none. |
+| `costume` | number | The costume, 0 the character's default. |
+| `team` | number | The team in a team match: 0 red, 1 blue, 2 green. |
+| `cpu_level` | number | A computer player's level, 1 to 9. 0 gives a computer player level 9. |
+
+## `tgg/session.h`
+
+Playing together: how many games are in the session, their shared menu input and random numbers, and starting a match on every game. Offline is a session of one.
+
+Written by hand; the table describes it, and its comments are the docs.
+
+| Call | | Script | Since | |
+|---|---|---|---|---|
+| `tgg_session_players()` | read, present | no | 0.9 | How many games play together: 1 offline. |
+| `tgg_session_me()` | read, present | no | 0.9 | This game's place in the session, from 0; 0 is the host. 0 offline. |
+| `tgg_session_menu_input(player)` | read, present | no | 0.9 | Player `player`'s menu input this tick, as TGG_MENU_* bits (tgg/input.h), the same on every game. In a shared screen's frame. Offline, player 0's is this machine's (tgg_menu_input) and the others' are 0. |
+| `tgg_session_name(player)` | read, present | no | 0.9 | Player `player`'s name, for showing: the Name Tag they picked on the character select, else the name their game set with tgg_session_set_name, else NULL (show "P2" and so on). Each game's own goes to the others. A tag in kana, which the port's font can't draw, counts as none. |
+| `tgg_session_set_name(name)` | write, present, never reaches a match | no | 0.9 | This game's player's name when they pick no Name Tag: their textures.gg name, say. NULL or "" for none. The port copies it. |
+| `tgg_session_rand()` | write, present, never reaches a match | no | 0.9 | The session's shared random numbers: the same sequence on every game, as long as only shared code draws from them, the same number of times. |
+| `tgg_play_match(match)` | write, present, never reaches a match | `tgg.play_match` (view only) | 0.9 | Starts a VS match set up as `match` says, on every game in the session: the one call a mod makes to start a match, offline or online. From a screen; in a session, from a shared screen's frame, where every game calls it with the same `match`. The screen's `frame` doesn't run again until it comes back when the match ends, as with tgg_screen_play_match. Returns 0, or -1 when no screen is shown or the session can't start one. |
+| `tgg_session_provide(provider)` | write, present, never reaches a match | no | 0.9 | A netplay mod opened a session (`provider`) or closed it (NULL). One at a time: returns 0, or -1 while another provider's session is open. |
+| `tgg_session_posted(from, data, len)` | write, present, never reaches a match | no | 0.9 | A netplay mod passes on another game's post (`from`, its place). |
+| `tgg_session_match_offered(match)` | write, present, never reaches a match | no | 0.9 | A netplay mod passes on the host's offer_match on every other game: the game plays `match` next, through its own menus. |
+
 ## `tgg/stage.h`
 
 The stage of the match being played: which one, as a content id, and its own starting points.
@@ -184,18 +270,18 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_draw_bounds()` | read, present | `tgg.draw.bounds` (view only), with views | 0.9 | The part of the screen the player sees, in the game's 640 by 480 coordinates: (0, 0, 640, 480) in a 4:3 window, and wider on both sides in a wider one (x below 0 and past 640). Lay out against it to use a widescreen window's edges; anything kept inside 0 to 640 is seen in every window. |
-| `tgg_draw_rect(x, y, w, h, color)` | write, present, never reaches a match | `tgg.draw.rect` (view only), with views | 0.9 | Fills a rectangle; alpha below 255 blends with what's under it. |
-| `tgg_draw_text(x, y, size, color, align, text)` | write, present, never reaches a match | `tgg.draw.text` (view only), with views | 0.9 | Draws one line of text in the game's font (the one its menus and HUD use). `size` is the line's height in screen units (the menus' text is about 20 to 30); `y` is the line's top. Characters the font has no glyph for are left out. Returns the width drawn. |
+| `tgg_draw_bounds()` | read, present | `tgg.draw.bounds` (view only) | 0.9 | The part of the screen the player sees, in the game's 640 by 480 coordinates: (0, 0, 640, 480) in a 4:3 window, and wider on both sides in a wider one (x below 0 and past 640). Lay out against it to use a widescreen window's edges; anything kept inside 0 to 640 is seen in every window. |
+| `tgg_draw_rect(x, y, w, h, color)` | write, present, never reaches a match | `tgg.draw.rect` (view only) | 0.9 | Fills a rectangle; alpha below 255 blends with what's under it. |
+| `tgg_draw_text(x, y, size, color, align, text)` | write, present, never reaches a match | `tgg.draw.text` (view only) | 0.9 | Draws one line of text in the game's font (the one its menus and HUD use). `size` is the line's height in screen units (the menus' text is about 20 to 30); `y` is the line's top. Characters the font has no glyph for are left out. Returns the width drawn. |
 | `tgg_text_width(size, text)` | read, present | `tgg.draw.text_width` (view only) | 0.9 | The width `text` takes at `size`, without drawing it. Works anywhere. |
-| `tgg_text_fit_end(out, cap, size, width, text)` | read, present | `tgg.draw.text_fit_end` (view only), with views | 0.9 | Like tgg_text_fit, but keeps the end of `text` and cuts its start (".../Slippi/2026-08"): for paths. |
-| `tgg_text_fit(out, cap, size, width, text)` | read, present | `tgg.draw.text_fit` (view only), with views | 0.9 | Text cut to fit `width`: the longest start of `text` that fits, with "..." when it was cut, written to `out` (`cap` bytes). Works anywhere. |
-| `tgg_draw_clip(rect)` | write, present, never reaches a match | `tgg.draw.clip` (view only), with views | 0.9 | Limits the drawing that follows to a rectangle (a scrolling list, say); NULL draws everywhere again. Set it back to NULL when done: a clip lasts until the frame's drawing ends. |
-| `tgg_image_stock_icon(character, costume)` | read, present | `tgg.draw.image_stock_icon` (view only), with views | 0.9 | The stock icon of a fighter in a costume, as the game's HUD shows it: `character` is its content id ("melee/fox") and `costume` its color, 0 to 5. NULL when the game has none. Works anywhere; the first call for an image reads it from the disc. |
-| `tgg_image_stage(stage)` | read, present | `tgg.draw.image_stage` (view only), with views | 0.9 | A stage's icon from the stage select (the picture on its button, 64 by 56), by its content id ("melee/battlefield"), or NULL for a stage the stage select doesn't show. |
-| `tgg_image_stage_name(stage)` | read, present | `tgg.draw.image_stage_name` (view only), with views | 0.9 | A stage's name as the stage select shows it under the grid, as an image (white letters, 224 by 56), by its content id, or NULL. |
-| `tgg_image_size(image, width, height)` | read, present | `tgg.draw.image_size` (view only), with views | 0.9 | The image's size in its own pixels. |
-| `tgg_draw_image(image, x, y, w, h, tint)` | write, present, never reaches a match | `tgg.draw.image` (view only), with views | 0.9 | Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255, 255, 255) leaves them as they are). NULL draws nothing. |
+| `tgg_text_fit_end(out, cap, size, width, text)` | read, present | `tgg.draw.text_fit_end` (view only) | 0.9 | Like tgg_text_fit, but keeps the end of `text` and cuts its start (".../Slippi/2026-08"): for paths. |
+| `tgg_text_fit(out, cap, size, width, text)` | read, present | `tgg.draw.text_fit` (view only) | 0.9 | Text cut to fit `width`: the longest start of `text` that fits, with "..." when it was cut, written to `out` (`cap` bytes). Works anywhere. |
+| `tgg_draw_clip(rect)` | write, present, never reaches a match | `tgg.draw.clip` (view only) | 0.9 | Limits the drawing that follows to a rectangle (a scrolling list, say); NULL draws everywhere again. Set it back to NULL when done: a clip lasts until the frame's drawing ends. |
+| `tgg_image_stock_icon(character, costume)` | read, present | `tgg.draw.image_stock_icon` (view only) | 0.9 | The stock icon of a fighter in a costume, as the game's HUD shows it: `character` is its content id ("melee/fox") and `costume` its color, 0 to 5. NULL when the game has none. Works anywhere; the first call for an image reads it from the disc. |
+| `tgg_image_stage(stage)` | read, present | `tgg.draw.image_stage` (view only) | 0.9 | A stage's icon from the stage select (the picture on its button, 64 by 56), by its content id ("melee/battlefield"), or NULL for a stage the stage select doesn't show. |
+| `tgg_image_stage_name(stage)` | read, present | `tgg.draw.image_stage_name` (view only) | 0.9 | A stage's name as the stage select shows it under the grid, as an image (white letters, 224 by 56), by its content id, or NULL. |
+| `tgg_image_size(image, width, height)` | read, present | `tgg.draw.image_size` (view only) | 0.9 | The image's size in its own pixels. |
+| `tgg_draw_image(image, x, y, w, h, tint)` | write, present, never reaches a match | `tgg.draw.image` (view only) | 0.9 | Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255, 255, 255) leaves them as they are). NULL draws nothing. |
 
 ## `tgg/snapshot.h`
 
@@ -205,10 +291,10 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_snapshot_save()` | read, present | `tgg.snapshot.save` (view only), with views | 0.9 | Saves the simulation at the next boundary between logic frames (before the next one runs, or on the next displayed frame while paused), from presentation code: `frame`, `advance`, a screen. Returns the snapshot, which holds the state from then on, or NULL (and why in the log) outside a match or during a netplay session. Free it with tgg_snapshot_free. |
-| `tgg_snapshot_load(s)` | write, present | `tgg.snapshot.load` (view only), with views | 0.9 | Loads `s` at the next boundary between logic frames, as tgg_snapshot_save saves: the next logic frame runs from it, and the `state_loaded` event comes. 0, or a TGG_SNAPSHOT_* reason it won't. A snapshot loads only into the match it was saved in. Loading one saved the same frame is fine: the save happens first. |
-| `tgg_snapshot_free(s)` | write, present, never reaches a match | `tgg.snapshot.free` (view only), with views | 0.9 | Frees `s` (NULL does nothing), including one not saved yet. |
-| `tgg_snapshot_bytes()` | read, present | `tgg.snapshot.bytes` (view only), with views | 0.9 | The memory every live snapshot takes together, in bytes. |
+| `tgg_snapshot_save()` | read, present | `tgg.snapshot.save` (view only) | 0.9 | Saves the simulation at the next boundary between logic frames (before the next one runs, or on the next displayed frame while paused), from presentation code: `frame`, `advance`, a screen. Returns the snapshot, which holds the state from then on, or NULL (and why in the log) outside a match or during a netplay session. Free it with tgg_snapshot_free. |
+| `tgg_snapshot_load(s)` | write, present | `tgg.snapshot.load` (view only) | 0.9 | Loads `s` at the next boundary between logic frames, as tgg_snapshot_save saves: the next logic frame runs from it, and the `state_loaded` event comes. 0, or a TGG_SNAPSHOT_* reason it won't. A snapshot loads only into the match it was saved in. Loading one saved the same frame is fine: the save happens first. |
+| `tgg_snapshot_free(s)` | write, present, never reaches a match | `tgg.snapshot.free` (view only) | 0.9 | Frees `s` (NULL does nothing), including one not saved yet. |
+| `tgg_snapshot_bytes()` | read, present | `tgg.snapshot.bytes` (view only) | 0.9 | The memory every live snapshot takes together, in bytes. |
 
 ## `tgg/control.h`
 
@@ -218,7 +304,7 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_boot_match(match)` | write, present, never reaches a match | `tgg.control.boot_match` (view only), with views | 0.9 | Starts the game straight into a VS match set up as `match` says: its rules and its players (tgg/match.h, as the match_start event hands it). No opening, title or menus; a home with no save makes one without a button press. The game copies `match`, and uses it as given, in place of what the character and stage selects and the saved rules would set. After the match the game goes on to its results and menus as usual. Call it from TGG_INIT; once the game has started it does nothing. If more than one mod calls it, the last call wins, and TGG_BOOT_MATCH set in the environment wins over every mod. The log says which. |
+| `tgg_boot_match(match)` | write, present, never reaches a match | `tgg.control.boot_match` (view only) | 0.9 | Starts the game straight into a VS match set up as `match` says: its rules and its players (tgg/match.h, as the match_start event hands it). No opening, title or menus; a home with no save makes one without a button press. The game copies `match`, and uses it as given, in place of what the character and stage selects and the saved rules would set. After the match the game goes on to its results and menus as usual. Call it from TGG_INIT; once the game has started it does nothing. If more than one mod calls it, the last call wins, and TGG_BOOT_MATCH set in the environment wins over every mod. The log says which. |
 | `tgg_boot_mode(mode)` | write, present, never reaches a match | `tgg.control.boot_mode` (view only) | 0.9 | Starts the game in game mode `mode` (a GameModeKind, melee/gm/forward.h) instead of the opening and the title: GM_MENU is the main menu, GM_VS VS mode's character select, GM_TRAINING Training mode's. The game goes there as it would after Start on the title: the unlock checks run, and a waiting challenger comes first. GM_TITLE skips only the opening. A home with no save makes one without a button press; a save is loaded as usual. It applies to every boot, a reset's too. Call it from TGG_INIT; once the game has started it does nothing. If more than one mod calls it, the last call wins, and a boot match wins over it. |
 | `tgg_pause(paused)` | write, present, never reaches a match | `tgg.control.pause` (view only) | 0.9 | Pauses the simulation (nonzero) or lets it go on (0). While paused, no logic frame runs, so nothing in the game moves, but the game keeps drawing the scene and the frame event keeps running, once per displayed frame. Not the game's own pause: no pause screen, and nothing a replay or a peer could see. |
 | `tgg_paused()` | read, present | `tgg.control.paused` (view only) | 0.9 | Nonzero while tgg_pause holds the simulation. |
@@ -237,8 +323,8 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_viewer_pad_read(port, out)` | read, present | `tgg.input.pad` (view only), with views | 0.9 | Port `port`'s controller (0 is port 1) this displayed frame. Returns its `connected`; a port with nothing plugged in reads as all zeros. |
-| `tgg_menu_input()` | read, present | `tgg.input.menu` (view only), with views | 0.9 | This displayed frame's menu input from every controller and the keyboard together, as TGG_MENU_* bits. A button counts on the frame it goes down. A direction (the control stick, the D-pad, the arrow keys) counts when it goes down and then repeats while it is held, at the game's own menu pace, so a list scrolls the way the game's menus do. |
+| `tgg_viewer_pad_read(port, out)` | read, present | `tgg.input.pad` (view only) | 0.9 | Port `port`'s controller (0 is port 1) this displayed frame. Returns its `connected`; a port with nothing plugged in reads as all zeros. |
+| `tgg_menu_input()` | read, present | `tgg.input.menu` (view only) | 0.9 | This displayed frame's menu input from every controller and the keyboard together, as TGG_MENU_* bits. A button counts on the frame it goes down. A direction (the control stick, the D-pad, the arrow keys) counts when it goes down and then repeats while it is held, at the game's own menu pace, so a list scrolls the way the game's menus do. |
 | `tgg_key_down(key)` | read, present | `tgg.input.key_down` (view only) | 0.9 | Nonzero while `key` is held, when the game's window has the keyboard. |
 | `tgg_key_pressed(key)` | read, present | `tgg.input.key_pressed` (view only) | 0.9 | Nonzero when `key` went down since the last displayed frame. |
 
@@ -251,7 +337,7 @@ Written by hand; the table describes it, and its comments are the docs.
 | Call | | Script | Since | |
 |---|---|---|---|---|
 | `tgg_menu_back()` | write, present, never reaches a match | `tgg.menu.back` (view only) | 0.9 | From an entry's action in a submenu: goes back to the entry it opened from, as B does (without calling `leave`). |
-| `tgg_menu_keyboard(done)` | write, present, never reaches a match | `tgg.menu.keyboard` (view only), with views | 0.9 | From an entry's action in a submenu: opens the game's own Name Entry keyboard, for up to four characters (a room code). `done` gets what was typed, in ASCII, or NULL when the player backs out, on the next displayed frame; the submenu is back on the entry. 0, or -1 outside a submenu. |
+| `tgg_menu_keyboard(done)` | write, present, never reaches a match | `tgg.menu.keyboard` (view only) | 0.9 | From an entry's action in a submenu: opens the game's own Name Entry keyboard, for up to four characters (a room code). `done` gets what was typed, in ASCII, or NULL when the player backs out, on the next displayed frame; the submenu is back on the entry. 0, or -1 outside a submenu. |
 
 ## `tgg/screen.h`
 
@@ -261,12 +347,12 @@ Written by hand; the table describes it, and its comments are the docs.
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
-| `tgg_screen_open(screen)` | write, present, never reaches a match | `tgg.screen.open` (view only), with views | 0.9 | Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from the main menu, the Mods page or another screen. The switch happens at the end of the displayed frame. Returns 0, or -1 when the game isn't on one of those (in a match, say) and nothing happens. |
+| `tgg_screen_open(screen)` | write, present, never reaches a match | `tgg.screen.open` (view only) | 0.9 | Shows `screen` (one a mod declared with TGG_SCREEN) in place of the current one: from the main menu, the Mods page or another screen. The switch happens at the end of the displayed frame. Returns 0, or -1 when the game isn't on one of those (in a match, say) and nothing happens. |
 | `tgg_screen_close()` | write, present, never reaches a match | `tgg.screen.close` (view only) | 0.9 | Leaves the shown screen for where the player came from: the Mods page for a screen opened from it, else the main menu. Does nothing when no screen is shown. |
 | `tgg_screen_shown()` | read, present | `tgg.screen.shown` (view only), with views | 0.9 | The screen shown now, or NULL (the Mods page is the port's own and reads as NULL). |
 | `tgg_screen_at(index, id)` | read, present | `tgg.screen.at` (view only), with views | 0.9 | Declared screen `index`, in load order, or NULL past the last. `id` (may be NULL) gets its full id, "<mod id>/<screen id>", the same on every game with the mod: a lobby lists the shared ones (tgg_screen.shared) to offer them, and the games in a session open the one picked by its id. |
-| `tgg_screen_play_match(match)` | write, present, never reaches a match | `tgg.screen.play_match` (view only), with views | 0.9 | From a screen: leaves it for a VS match set up as `match` says (as tgg_boot_match takes one: rules, stage, players), loading its fighters and stage as the character and stage selects would. After the match ends (GAME!, a quit, or tgg_end_match) the screen is shown again, with no results screen in between, and its `enter` gets from_match nonzero. The port copies `match`. Returns 0, or -1 when no screen is shown. |
-| `tgg_choose_match(how, done)` | write, present, never reaches a match | `tgg.screen.choose_match` (view only), with views | 0.9 | From a screen: the players choose a match on the game's own character select, then its stage select unless `how` fixes the stage, and the screen comes back with `done` called once with what they chose (a match to play with tgg_screen_play_match, or to read the fighters from), or NULL if they backed out. In a session every game calls it from the shared screen: each player picks on their own select, as online VS mode does, the host picks the stage, and every game gets the same match. Returns 0, or -1 when no screen is shown. |
+| `tgg_screen_play_match(match)` | write, present, never reaches a match | no | 0.9 | From a screen: leaves it for a VS match set up as `match` says (as tgg_boot_match takes one: rules, stage, players), loading its fighters and stage as the character and stage selects would. After the match ends (GAME!, a quit, or tgg_end_match) the screen is shown again, with no results screen in between, and its `enter` gets from_match nonzero. The port copies `match`. Returns 0, or -1 when no screen is shown. |
+| `tgg_choose_match(how, done)` | write, present, never reaches a match | `tgg.screen.choose_match` (view only) | 0.9 | From a screen: the players choose a match on the game's own character select, then its stage select unless `how` fixes the stage, and the screen comes back with `done` called once with what they chose (a match to play with tgg_screen_play_match, or to read the fighters from), or NULL if they backed out. In a session every game calls it from the shared screen: each player picks on their own select, as online VS mode does, the host picks the stage, and every game gets the same match. Returns 0, or -1 when no screen is shown. |
 | `tgg_end_match()` | write, present, never reaches a match | `tgg.screen.end_match` (view only) | 0.9 | Ends the match that's running, as if it had reached its end: the game leaves it at the end of this displayed frame and goes on to what follows (back to the screen that started it, or the results). Call it from presentation code. Returns 0, or -1 when no match is running. |
 | `tgg_menu_sound(sound)` | write, present, never reaches a match | `tgg.menu.sound` (view only) | 0.9 | Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going back, or a choice that can't be made. Does nothing while a match is running. |
 

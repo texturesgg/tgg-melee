@@ -20,6 +20,16 @@
    ],
    "doc": "The players of the match being played, by player slot (0 is port 1): who's in it and their HUD. The setup they came from is a `tgg_match`."
   },
+  "match": {
+   "file": "tgg/match.h",
+   "hand_written": true,
+   "doc": "A match's setup: its rules, its players and its stage, as `tgg_play_match`, `tgg_boot_match` and the match events take it. C reads and changes a `tgg_match` with the calls below; scripts get the same setup as a plain table, `Match`, built with `tgg.match.new()` and read with `tgg.match.current()`. Characters and stages are content ids in the table, so it can be kept in `state` and sent to another game."
+  },
+  "session": {
+   "file": "tgg/session.h",
+   "hand_written": true,
+   "doc": "Playing together: how many games are in the session, their shared menu input and random numbers, and starting a match on every game. Offline is a session of one."
+  },
   "stage": {
    "file": "tgg/stage.h",
    "doc": "The stage of the match being played: which one, as a content id, and its own starting points."
@@ -2401,6 +2411,755 @@
    "script": "view"
   },
   {
+   "name": "tgg_match_defaults",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both",
+   "script_name": "match.new",
+   "script_doc": "A new match with the game's own defaults, the same on every machine (never this save's rules): a time match with no time limit, items on, every player slot empty, no stage."
+  },
+  {
+   "name": "tgg_match_player",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_player",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "player",
+     "int"
+    ],
+    [
+     "kind",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_character",
+   "header": "match",
+   "returns": "string",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_character",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "player",
+     "int"
+    ],
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_character_kind",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_costume",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_costume",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "player",
+     "int"
+    ],
+    [
+     "costume",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_stage",
+   "header": "match",
+   "returns": "string",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_stage",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_stage_kind",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_stocks",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_stocks",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "stocks",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_time",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_time",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "seconds",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_teams",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_teams",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "teams",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_team",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_team",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "player",
+     "int"
+    ],
+    [
+     "team",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_cpu_level",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_cpu_level",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "player",
+     "int"
+    ],
+    [
+     "level",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_items",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_items",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "items",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_damage_ratio",
+   "header": "match",
+   "returns": "float",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_damage_ratio",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "ratio",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_friendly_fire",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_friendly_fire",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "on",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_self_destruct",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_self_destruct",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "points",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_pause",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_pause",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "on",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_match_current",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "out",
+     "mut match"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "script": "both",
+   "script_name": "match.current",
+   "script_doc": "The match being played, as its match_start event handed it, or nil outside a match."
+  },
+  {
+   "name": "tgg_session_players",
+   "header": "session",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_session_me",
+   "header": "session",
+   "returns": "int",
+   "params": [],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_session_menu_input",
+   "header": "session",
+   "returns": "u32",
+   "params": [
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_session_name",
+   "header": "session",
+   "returns": "string",
+   "params": [
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no"
+  },
+  {
+   "name": "tgg_session_set_name",
+   "header": "session",
+   "returns": "void",
+   "params": [
+    [
+     "name",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_session_rand",
+   "header": "session",
+   "returns": "u32",
+   "params": [],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_play_match",
+   "header": "session",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false,
+   "script_name": "play_match",
+   "script_doc": "Starts a VS match set up as `match` says, on every game in the session (offline, just this one). From a screen. The screen's `frame` doesn't run again until the match ends and the screen comes back. Gives true, or false and why: no screen is shown, or the match names a character or stage this game doesn't have (tgg.match.missing)."
+  },
+  {
+   "name": "tgg_session_provide",
+   "header": "session",
+   "returns": "int",
+   "params": [
+    [
+     "provider",
+     "c:const tgg_session_provider*"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_session_posted",
+   "header": "session",
+   "returns": "void",
+   "params": [
+    [
+     "from",
+     "int"
+    ],
+    [
+     "data",
+     "c:const void*"
+    ],
+    [
+     "len",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_session_match_offered",
+   "header": "session",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "match"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
    "name": "tgg_mode_single_player",
    "header": "mode",
    "returns": "bool",
@@ -3618,7 +4377,8 @@
    "phase": "present",
    "since": "0.9",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_doc": "Starts the game straight into `match`, with no opening, title or menus. Call it from tgg.on.init: once the game has started it does nothing. Gives true, or false and why (a character or stage this game doesn't have). After the match the game goes on to its results and menus as usual."
   },
   {
    "name": "tgg_boot_mode",
@@ -3903,7 +4663,7 @@
    "access": "write",
    "phase": "present",
    "since": "0.9",
-   "script": "view",
+   "script": "no",
    "gameplay": false
   },
   {
@@ -3924,7 +4684,8 @@
    "phase": "present",
    "since": "0.9",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_doc": "From a screen: the players pick on the game's own character select, then its stage select unless `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed out. Online, each player picks on their own game and every game gets the same match. Gives false when no screen is shown."
   },
   {
    "name": "tgg_end_match",
@@ -4753,7 +5514,8 @@
      "name": "stage",
      "type": "string"
     }
-   ]
+   ],
+   "luau": "ChooseHow"
   },
   "menu_entry": {
    "c": "tgg_menu_entry",
@@ -4861,6 +5623,105 @@
     {
      "name": "stock_icon",
      "type": "string"
+    }
+   ]
+  },
+  "match": {
+   "luau": "Match",
+   "luau_only": true,
+   "script": "both",
+   "doc": "A match's setup as scripts hold it: a plain table, so it can be kept in `state`, read in the view file and sent to another game. Make one with tgg.match.new(), which gives the game's own defaults (never the save's rules), and change its fields. A field left out keeps its default. Characters and stages are content ids.",
+   "fields": [
+    {
+     "name": "stage",
+     "type": "string",
+     "optional": true,
+     "doc": "The stage, as a content id (\"melee/battlefield\"); nil for none chosen yet."
+    },
+    {
+     "name": "stocks",
+     "type": "int",
+     "doc": "The stocks each player starts with, 1 to 99, or 0 for a time match."
+    },
+    {
+     "name": "time",
+     "type": "int",
+     "doc": "The time limit in seconds, 0 to 5999; 0 is no limit."
+    },
+    {
+     "name": "teams",
+     "type": "bool",
+     "doc": "True for a team match."
+    },
+    {
+     "name": "items",
+     "type": "int",
+     "doc": "How often items appear: -1 off, 0 to 4 very low to very high."
+    },
+    {
+     "name": "damage_ratio",
+     "type": "float",
+     "doc": "The damage ratio, 0.5 to 2; 1 is the usual."
+    },
+    {
+     "name": "friendly_fire",
+     "type": "bool",
+     "doc": "True when team members can hit each other."
+    },
+    {
+     "name": "self_destruct",
+     "type": "int",
+     "doc": "What a self-destruct costs a player's score: 0, -1 or -2."
+    },
+    {
+     "name": "pause",
+     "type": "bool",
+     "doc": "True when players can pause."
+    },
+    {
+     "name": "players",
+     "type": "list:match_player",
+     "doc": "The six player slots, port 1 first. A slot left out is empty. Online, the session's first game plays the first human slot, the second game the second, and so on."
+    },
+    {
+     "name": "rest",
+     "type": "string",
+     "optional": true,
+     "doc": "The rest of the setup, which the fields above don't name (handicaps, the item list and the like), so a match read and played again stays the same. Leave it as it is. It's only kept within one run of the game: a match saved to a file and read back later starts from the defaults for these."
+    }
+   ]
+  },
+  "match_player": {
+   "luau": "MatchPlayer",
+   "luau_only": true,
+   "script": "both",
+   "doc": "A player slot in a `Match`.",
+   "fields": [
+    {
+     "name": "kind",
+     "type": "int",
+     "doc": "Who plays it: tgg.player.HUMAN, CPU, DEMO or NONE (empty)."
+    },
+    {
+     "name": "character",
+     "type": "string",
+     "optional": true,
+     "doc": "The character, as a content id (\"melee/fox\"); nil when the slot has none."
+    },
+    {
+     "name": "costume",
+     "type": "int",
+     "doc": "The costume, 0 the character's default."
+    },
+    {
+     "name": "team",
+     "type": "int",
+     "doc": "The team in a team match: 0 red, 1 blue, 2 green."
+    },
+    {
+     "name": "cpu_level",
+     "type": "int",
+     "doc": "A computer player's level, 1 to 9. 0 gives a computer player level 9."
     }
    ]
   }

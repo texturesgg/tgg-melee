@@ -260,6 +260,9 @@ void tgg_match_set_player(tgg_match* match, int player, int kind)
     uint8_t* p = player_bytes(match, player);
     if (p != NULL && kind >= TGG_PLAYER_HUMAN && kind <= TGG_PLAYER_NONE) {
         p[0x1] = (uint8_t) kind;
+        if (kind == TGG_PLAYER_CPU && p[0xF] == 0) {
+            p[0xF] = 9;
+        }
     }
 }
 
@@ -323,6 +326,198 @@ int tgg_match_set_stage(tgg_match* match, const char* id)
     return 0;
 }
 
+/* The rules and players as the game's struct, to read or change a field the
+ * console's bytes keep in bitfields: changes go back with put_game */
+static int get_game(const tgg_match* match, StartMeleeData* data)
+{
+    if (match == NULL) {
+        return 0;
+    }
+    host_match_from_console(data, match->console);
+    return 1;
+}
+
+static void put_game(tgg_match* match, const StartMeleeData* data)
+{
+    host_match_to_console(data, match->console);
+}
+
+static int clamp_int(int v, int lo, int hi)
+{
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+int tgg_match_stocks(const tgg_match* match)
+{
+    StartMeleeData d;
+    if (!get_game(match, &d) || d.rules.match_kind != MatchKind_Stock) {
+        return 0;
+    }
+    int most = 0;
+    for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
+        if (d.players[i].slot_type != Gm_PKind_NA && d.players[i].stocks > most) {
+            most = d.players[i].stocks;
+        }
+    }
+    return most > 0 ? most : d.players[0].stocks;
+}
+
+void tgg_match_set_stocks(tgg_match* match, int stocks)
+{
+    StartMeleeData d;
+    if (!get_game(match, &d)) {
+        return;
+    }
+    stocks = clamp_int(stocks, 0, 99);
+    d.rules.match_kind = stocks > 0 ? MatchKind_Stock : MatchKind_Time;
+    for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
+        d.players[i].stocks = (s8) stocks;
+    }
+    put_game(match, &d);
+}
+
+int tgg_match_time(const tgg_match* match)
+{
+    StartMeleeData d;
+    return get_game(match, &d) && d.rules.timer_enabled ? (int) d.rules.time_limit : 0;
+}
+
+void tgg_match_set_time(tgg_match* match, int seconds)
+{
+    StartMeleeData d;
+    if (!get_game(match, &d)) {
+        return;
+    }
+    seconds = clamp_int(seconds, 0, 5999);
+    d.rules.timer_enabled = seconds > 0;
+    d.rules.time_limit = (u32) seconds;
+    put_game(match, &d);
+}
+
+int tgg_match_teams(const tgg_match* match)
+{
+    return match != NULL && match->console[0x8] != 0;
+}
+
+void tgg_match_set_teams(tgg_match* match, int teams)
+{
+    if (match != NULL) {
+        match->console[0x8] = teams != 0;
+    }
+}
+
+int tgg_match_team(const tgg_match* match, int player)
+{
+    const uint8_t* p = player_bytes(match, player);
+    return p != NULL ? p[0x9] : 0;
+}
+
+void tgg_match_set_team(tgg_match* match, int player, int team)
+{
+    uint8_t* p = player_bytes(match, player);
+    if (p != NULL) {
+        p[0x9] = (uint8_t) clamp_int(team, 0, 2);
+    }
+}
+
+int tgg_match_cpu_level(const tgg_match* match, int player)
+{
+    const uint8_t* p = player_bytes(match, player);
+    return p != NULL ? p[0xF] : 0;
+}
+
+void tgg_match_set_cpu_level(tgg_match* match, int player, int level)
+{
+    uint8_t* p = player_bytes(match, player);
+    if (p != NULL) {
+        p[0xF] = (uint8_t) clamp_int(level, 1, 9);
+    }
+}
+
+int tgg_match_items(const tgg_match* match)
+{
+    return match != NULL ? (int8_t) match->console[0xB] : -1;
+}
+
+void tgg_match_set_items(tgg_match* match, int items)
+{
+    if (match != NULL) {
+        match->console[0xB] = (uint8_t) (int8_t) clamp_int(items, -1, 4);
+    }
+}
+
+float tgg_match_damage_ratio(const tgg_match* match)
+{
+    StartMeleeData d;
+    return get_game(match, &d) ? d.rules.x30 : 1.0f;
+}
+
+void tgg_match_set_damage_ratio(tgg_match* match, float ratio)
+{
+    StartMeleeData d;
+    if (!get_game(match, &d)) {
+        return;
+    }
+    d.rules.x30 = !(ratio >= 0.5f) ? 0.5f : ratio > 2.0f ? 2.0f : ratio;
+    put_game(match, &d);
+}
+
+int tgg_match_friendly_fire(const tgg_match* match)
+{
+    StartMeleeData d;
+    return get_game(match, &d) && d.rules.friendly_fire;
+}
+
+void tgg_match_set_friendly_fire(tgg_match* match, int on)
+{
+    StartMeleeData d;
+    if (get_game(match, &d)) {
+        d.rules.friendly_fire = on != 0;
+        put_game(match, &d);
+    }
+}
+
+int tgg_match_self_destruct(const tgg_match* match)
+{
+    return match != NULL ? (int8_t) match->console[0xC] : 0;
+}
+
+void tgg_match_set_self_destruct(tgg_match* match, int points)
+{
+    if (match != NULL) {
+        match->console[0xC] = (uint8_t) (int8_t) clamp_int(points, -2, 0);
+    }
+}
+
+int tgg_match_pause(const tgg_match* match)
+{
+    StartMeleeData d;
+    return get_game(match, &d) && !d.rules.disable_pausing && !(match->flags & TGG_MATCH_NO_PAUSE);
+}
+
+void tgg_match_set_pause(tgg_match* match, int on)
+{
+    StartMeleeData d;
+    if (!get_game(match, &d)) {
+        return;
+    }
+    d.rules.disable_pausing = on == 0;
+    put_game(match, &d);
+    match->flags = on ? match->flags & ~TGG_MATCH_NO_PAUSE : match->flags | TGG_MATCH_NO_PAUSE;
+}
+
+/* The match being played, from its match_start */
+static tgg_match current_match;
+
+int tgg_match_current(tgg_match* out)
+{
+    if (out == NULL || !tgg_in_match()) {
+        return -1;
+    }
+    *out = current_match;
+    return 0;
+}
+
 void tgg_emit_match_setup(const StartMeleeData* data)
 {
     tgg_match match;
@@ -332,8 +527,8 @@ void tgg_emit_match_setup(const StartMeleeData* data)
 
 void tgg_emit_match_start(const StartMeleeData* data)
 {
-    tgg_match match;
-    tgg_match_from_game(&match, data);
+    tgg_match_from_game(&current_match, data);
+    tgg_match match = current_match;
     tgg_run_match_start(&match);
 }
 
@@ -360,4 +555,31 @@ void host_check_fighters(void)
             abort();
         }
     }
+}
+
+/* What keeps a script's match from being played (host/script_api.cpp): a slot
+ * that plays with no character, a costume its character doesn't have, or no
+ * stage when `need_stage`. NULL when it's fine. */
+const char* host_match_problem(const tgg_match* match, int need_stage, char* buf, size_t cap)
+{
+    if (need_stage && tgg_match_stage(match) == NULL) {
+        return "match.stage is needed";
+    }
+    for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
+        if (tgg_match_player(match, i) == TGG_PLAYER_NONE) {
+            continue;
+        }
+        const int ckind = tgg_match_character_kind(match, i);
+        if (tgg_match_character(match, i) == NULL) {
+            snprintf(buf, cap, "match.players[%d] plays, so it needs a character", i + 1);
+            return buf;
+        }
+        const int costumes = gm_GetNumCostumesForCKind(ckind);
+        if (tgg_match_costume(match, i) >= costumes) {
+            snprintf(buf, cap, "match.players[%d].costume is 0 to %d for %s", i + 1, costumes - 1,
+                     tgg_match_character(match, i));
+            return buf;
+        }
+    }
+    return NULL;
 }

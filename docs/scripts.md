@@ -210,6 +210,39 @@ a controller's whole state (`held`, `pressed`, `released`, `stick_x`, ... or nil
 `tgg.menu.sound(tgg.sound.MOVE)` plays a menu sound, and `tgg.menu.keyboard(fn)` asks for
 text and calls `fn` with it, or nil when the player backs out.
 
+## Matches
+
+A match's setup is a plain table, `tgg.Match`: its stage, rules and six player slots, with
+characters and stages as content ids. Since it's a plain table you can keep it in `state`,
+read it in `view.luau`, and save it to a file.
+
+```lua
+local match = tgg.match.new() -- the game's own defaults, the same on every machine
+match.stage = "melee/final-destination"
+match.stocks, match.time, match.items = 4, 480, -1
+match.players[1] = { kind = tgg.player.HUMAN, character = "melee/fox", costume = 0, team = 0, cpu_level = 0 }
+match.players[2] = { kind = tgg.player.CPU, character = "melee/falco", costume = 0, team = 0, cpu_level = 9 }
+local ok, why = tgg.play_match(match) -- from a screen
+```
+
+- `tgg.play_match(match)` starts it from a screen. When it ends, the screen comes back and
+  its `enter` gets true. It gives false and why when no screen is showing, or when the match
+  names a character or stage this game doesn't have.
+- `tgg.screen.choose_match(how, done)` lets the players pick on the game's own character
+  select, then its stage select unless `how.stage` sets one. `done` gets the match, or nil if
+  they backed out.
+- `tgg.control.boot_match(match)`, from `tgg.on.init`, starts the game straight into a match.
+- `tgg.match.current()` is the match being played, nil outside one. `match_setup` and
+  `match_start` hand you the same table.
+- `tgg.match.missing(match)` is the first character or stage id this game doesn't have, or
+  nil. Check it for a match that came from somewhere else.
+
+A field you leave out keeps its default. `rest` carries what the named fields don't
+(handicaps, the item list and so on), so a match you read and play again stays the same.
+Leave it alone. It's only kept within one run of the game: a match saved to a file and read
+back later starts from the defaults for those. A wrong field, like `stocks = 120`, a player
+with no character, or a costume the character doesn't have, is an error at that line.
+
 ## Calling a native mod
 
 A native mod can offer functions to scripts, and `tgg.mod(id)` gets them: a table of that

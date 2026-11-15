@@ -94,6 +94,10 @@ bool tgg_script_loading(lua_State* L);
 void tgg_script_keep(lua_State* L, const char* key, int idx);
 enum { TGG_SCRIPT_ARG_NONE, TGG_SCRIPT_ARG_BOOL, TGG_SCRIPT_ARG_STRING };
 bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap);
+/* Pushes one value made from `arg` (a match's table) */
+typedef void (*tgg_script_pusher)(lua_State* L, const void* arg);
+/* tgg_script_view_call with one argument `push` makes from `arg`, or nil when arg is NULL */
+bool tgg_script_view_call_push(int mod, const char* key, tgg_script_pusher push, const void* arg);
 /* A screen tgg.screen.add made, as scripts hold it */
 enum { TGG_SCRIPT_SCREEN = 5 };
 
@@ -117,6 +121,9 @@ void tgg_script_arg_number(double v);
 void tgg_script_arg_bool(int v);
 void tgg_script_arg_handle(int kind, int32_t v);
 void tgg_script_arg_nil(void);
+/* A tgg_match, as the table the port's pusher makes (nil in tgg-script, which has none) */
+void tgg_script_arg_match(const void* match);
+void tgg_script_set_match_pusher(tgg_script_pusher push);
 void tgg_script_arg_struct(const char* name);
 /* kind: 0 float, 1 int, 2 bool, 3 fighter, 4 player, 5 item */
 void tgg_script_field(const char* name, int kind, double v, int change);
