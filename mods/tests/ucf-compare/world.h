@@ -60,6 +60,11 @@ void ucf_c_input(int32_t fighter, void* input);
 void ucf_c_turn(int32_t fighter, void* turn);
 void ucf_c_check(int32_t fighter, void* check);
 
+/* The C UCF for Slippi 3.16 and earlier's handlers (ucf_legacy_c.c) */
+void ucf_legacy_c_tick(void);
+void ucf_legacy_c_turn(int32_t fighter, void* turn);
+void ucf_legacy_c_check(int32_t fighter, void* check);
+
 #ifdef __cplusplus
 }
 #endif

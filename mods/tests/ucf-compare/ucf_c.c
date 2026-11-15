@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The C UCF (texturesgg/mods ucf/src/mod.c, UCF_C_FILE) built into the test:
+ * The C UCF 0.84 (reference/ucf.c) built into the test:
  * its records left out, its handlers called directly, and the curated calls
  * it makes answered from g_world.
  */
@@ -45,7 +45,7 @@ float tgg_pad_sdi_threshold(void) { return g_world.sdi_threshold; }
 float tgg_pad_tumble_threshold(void) { return g_world.tumble_threshold; }
 int tgg_pad_roll_frames(void) { return g_world.roll_frames; }
 
-#include UCF_C_FILE
+#include "reference/ucf.c"
 
 void ucf_c_input(int32_t fighter, void* input) { on_input(fighter, (tgg_input*) input); }
 void ucf_c_turn(int32_t fighter, void* turn) { on_turn(fighter, (tgg_turn*) turn); }

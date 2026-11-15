@@ -3,8 +3,9 @@
 # Environment:
 #   TREE    the tgg-melee tree to run (default the one this file is in)
 #   EXE     the port (default TREE/build/tgg-melee)
-#   MODS    a folder of mod folders, each built with its own CMake into build/mods/<id> (the
-#           SDK's default, as ci/build-all.sh does), default ~/dev/texturesgg/mods
+#   MODS    a folder of mod folders, each in build/mods/<id>: a C mod built with its own CMake
+#           there (the SDK's default), a script mod laid out there, as texturesgg/mods'
+#           ci/build-all.sh does both; default ~/dev/texturesgg/mods
 #   ISO     the disc image
 #   TGG_CORPUS  the replay corpus, kept out of git (default ~/dev/texturesgg/slp-corpus)
 #   NICE    the runs' nice level (default 0: the checks use the whole machine)

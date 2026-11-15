@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # mod-impact.sh SDK MODS [TGG]: what this build does to the official mods. Each mod in MODS (a
-# checkout of texturesgg/mods: each folder with a manifest.json) is built against SDK as it is;
+# checkout of texturesgg/mods: each folder with a manifest.json) is built against SDK as it is,
+# or, for a script mod, checked with the SDK's tools/tgg-script ("checks" or "refused");
 # one that doesn't build is copied and run through `tgg mod fix` (TGG, default tgg on PATH), which
 # renames what the decomp renamed, and built again. One line per mod: "builds", "builds after
 # tgg mod fix" or "broken", with the tier it built for, then the counts. Also written as a Markdown
@@ -23,7 +24,14 @@ rows=""
 for manifest in "$mods"/*/manifest.json; do
     dir=$(dirname "$manifest")
     name=$(basename "$dir")
-    if tier=$(built "$dir" "$scratch/$name"); then
+    if [ "$(jq -r '.script // false' "$manifest")" = true ]; then
+        if "$sdk/tools/tgg-script" check "$dir" > "$scratch/$name.log" 2>&1; then
+            result="checks"; tier=stable; as_is=$((as_is + 1))
+        else
+            result="refused"; tier="-"; broken=$((broken + 1))
+            tail -1 "$scratch/$name.log" | sed "s/^/    /"
+        fi
+    elif tier=$(built "$dir" "$scratch/$name"); then
         result="builds"; as_is=$((as_is + 1))
     else
         cp -r "$dir" "$scratch/$name-fix"

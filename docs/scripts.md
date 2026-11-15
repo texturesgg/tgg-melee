@@ -73,14 +73,14 @@ here), made from the same table:
 - **Snapshots:** `tgg.snapshot.save()` keeps the match as it is (nil outside a match or
   online), `tgg.snapshot.load(s)` puts it back (`tgg.snapshot.OK`, or why not), and
   `tgg.snapshot.free(s)` lets it go; one nothing refers to is freed too, in time. A mod holds
-  up to 32 at once, and saving a 33rd is an error. `view.luau` only;
-  `mods/scripted/tgg.save-states` is the whole feature.
+  up to 32 at once, and saving a 33rd is an error. `view.luau` only; the
+  official `tgg.save-states` (texturesgg/mods, `save-states/`) is the whole feature.
 - Numbers going to the game are checked: a whole number where C takes an `int`, a finite one
   where it takes a `float` (rounded to 32 bits, as the game holds it), a boolean for a
   boolean. A wrong one is an error at that line.
 - `tgg.log(text)`, and `tgg.f32(x)` to round a number the way the game would hold it. UCF
-  (`mods/scripted/tgg.ucf`) does the game's 32-bit arithmetic this way, and `ucf-compare` checks
-  it against the C on every stick value.
+  (texturesgg/mods, `ucf/`) does the game's 32-bit arithmetic this way, and `ucf-compare`
+  checks it against the C it replaced on every stick value.
 
 `require("@tgg")` gives the same table as the global `tgg`. Use the require: it's what the
 editor types.
@@ -137,7 +137,7 @@ counters, timers and animations live in plain locals.
 - `tgg.on.advance` runs before each logic frame, including the re-run ones of a rollback.
   `tgg.frame()` is the frame being run and `tgg.frame_final()` the newest frame no rollback
   can change: count something once by waiting for its frame to be final. The L-cancel
-  trainer (`mods/scripted/tgg.lcancel-trainer`) keeps a sequence number in `state` and counts
+  trainer (texturesgg/mods, `lcancel-trainer/`) keeps a sequence number in `state` and counts
   each landing when `frame <= tgg.frame_final()`.
 - `tgg.on.frame` runs once per shown frame, and `tgg.on.hud_draw` draws over the match.
 - `tgg.on.init` runs once at startup, after the mod's settings are read, where a C mod's

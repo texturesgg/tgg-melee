@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * ucf-compare <tgg.ucf script folder>: the script UCF (mods/scripted/tgg.ucf)
- * against the C one (texturesgg/mods ucf/src/mod.c) on every raw stick value.
+ * ucf-compare [--legacy] <script folder>: the script UCF (texturesgg/mods ucf/)
+ * against the C one (reference/ucf.c) on every raw stick value; with --legacy,
+ * the script UCF for Slippi 3.16 and earlier (texturesgg/mods ucf-legacy/)
+ * against reference/ucf-legacy.c, which has no fighter_input and records the
+ * raw sticks in tick instead.
  *
  * Four passes each give the fighter every one of the 65,536 raw main-stick
  * values once, in a different order, and two more every two-frame flick (each
@@ -243,7 +246,11 @@ static void differ(const char* what, int pass, int frame)
     }
 }
 
+static bool g_legacy;
+static void (*s_tick)(void);
 static void (*s_input)(tgg_fighter, tgg_input*);
+static void (*c_turn_fn)(int32_t, void*) = ucf_c_turn;
+static void (*c_check_fn)(int32_t, void*) = ucf_c_check;
 static void (*s_turn)(tgg_fighter, tgg_turn*);
 static void (*s_check)(tgg_fighter, tgg_check*);
 
@@ -280,8 +287,13 @@ static void frame(int pass, int f, int raw_x, int raw_y, int port, int dead)
     const tgg_input in = {to_float(w.pad_x, dead), to_float(w.pad_y, dead), to_float(w.pad_cx, dead),
                           to_float(w.pad_cy, dead)};
     tgg_input c_in = in, s_in = in;
-    ucf_c_input(fighter, &c_in);
-    s_input(fighter, &s_in);
+    if (g_legacy) {
+        ucf_legacy_c_tick();
+        s_tick();
+    } else {
+        ucf_c_input(fighter, &c_in);
+        s_input(fighter, &s_in);
+    }
     g_compared++;
     if (memcmp(&c_in, &in, sizeof in) != 0) {
         g_changed_input++;
@@ -296,7 +308,7 @@ static void frame(int pass, int f, int raw_x, int raw_y, int port, int dead)
     w.cstick_y = c_in.cstick_y;
 
     tgg_turn c_turn = {0, 0}, s_turn_v = {0, 0};
-    ucf_c_turn(fighter, &c_turn);
+    c_turn_fn(fighter, &c_turn);
     s_turn(fighter, &s_turn_v);
     g_compared++;
     g_changed_turn += c_turn.smash != 0;
@@ -307,7 +319,7 @@ static void frame(int pass, int f, int raw_x, int raw_y, int port, int dead)
     for (int k = 0; k < 2 * (TGG_CHECK_SPOT_DODGE_SHIELD + 1); k++) {
         const int kind = k / 2, pass_in = k & 1;
         tgg_check c_check = {kind, pass_in}, s_check_v = {kind, pass_in};
-        ucf_c_check(fighter, &c_check);
+        c_check_fn(fighter, &c_check);
         s_check(fighter, &s_check_v);
         g_compared++;
         g_changed_check[kind] += (c_check.pass != 0) != (pass_in != 0);
@@ -339,13 +351,18 @@ static void set_thresholds(int set)
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) {
-        fprintf(stderr, "usage: ucf-compare <tgg.ucf script folder>\n");
+    g_legacy = argc >= 3 && strcmp(argv[1], "--legacy") == 0;
+    if (argc < 2 + g_legacy) {
+        fprintf(stderr, "usage: ucf-compare [--legacy] <script folder>\n");
         return 2;
+    }
+    if (g_legacy) {
+        c_turn_fn = ucf_legacy_c_turn;
+        c_check_fn = ucf_legacy_c_check;
     }
     bind_all();
     tgg_script_opened so;
-    tgg_script_open(0, "tgg.ucf", argv[1], &so);
+    tgg_script_open(0, g_legacy ? "tgg.ucf-legacy" : "tgg.ucf", argv[1 + g_legacy], &so);
     char why[640];
     if (so.refused[0] != '\0' || !tgg_script_start(0, why, sizeof why)) {
         printf("ucf-compare: the script is refused: %s\n", so.refused[0] ? so.refused : why);
@@ -353,9 +370,10 @@ int main(int argc, char** argv)
     }
     tgg_script_subscribe(0);
     s_input = (void (*)(tgg_fighter, tgg_input*)) tgg_script_event_fn("fighter_input");
+    s_tick = (void (*)(void)) tgg_script_event_fn("tick");
     s_turn = (void (*)(tgg_fighter, tgg_turn*)) tgg_script_event_fn("fighter_turn");
     s_check = (void (*)(tgg_fighter, tgg_check*)) tgg_script_event_fn("fighter_check");
-    if (s_input == nullptr || s_turn == nullptr || s_check == nullptr) {
+    if ((g_legacy ? s_tick == nullptr : s_input == nullptr) || s_turn == nullptr || s_check == nullptr) {
         printf("ucf-compare: no event bridge for UCF's events\n");
         return 1;
     }
