@@ -201,8 +201,17 @@ package_linux() {
     done
     patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --set-rpath '$ORIGIN/lib' "$game/tgg-melee"
 
-    # Nothing may name the Nix store, and nothing may need a newer glibc.
-    for file in "$game/tgg-melee" "$game"/lib/*; do
+    portable "$game/tgg-melee" "$game"/lib/*
+    local reported
+    reported=$("$game/tgg-melee" --version)
+    [[ $reported == "tgg-melee $version (game layout $abi,"* ]] || die "--version says: $reported"
+}
+
+# Nothing may name the Nix store, and nothing may need a newer glibc than
+# releases run on.
+portable() { # portable <file>...
+    local file newest
+    for file in "$@"; do
         if readelf -ld "$file" | grep -q /nix/store; then
             die "$file still names the Nix store"
         fi
@@ -216,9 +225,6 @@ package_linux() {
             die "$file needs glibc $newest; releases run on $glibc (host/glibc_compat.c)"
         fi
     done
-    local reported
-    reported=$("$game/tgg-melee" --version)
-    [[ $reported == "tgg-melee $version (game layout $abi,"* ]] || die "--version says: $reported"
 }
 
 # DLLs every Windows 10 and 11 has. api-ms-win-* and ext-ms-win-* are API sets
@@ -382,6 +388,11 @@ bundle_tgg
 # The SDK, as the build wrote it.
 cp -r "$build/tgg-melee-sdk" "$stage/$sdk_name"
 sdk="$root/$stage/$sdk_name"
+# Its tgg-script runs on other distributions, as the game does
+if [ "$target" = linux ]; then
+    patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath "$sdk/tools/tgg-script"
+    portable "$sdk/tools/tgg-script"
+fi
 
 # use_sdk <sdk folder>: the cmake arguments that build mods for this platform
 # against that SDK
