@@ -482,11 +482,12 @@ python3 scripts/notices.py write --build "$build" --target "$target" --package "
 cat >"$stage/SOURCE.txt" <<SOURCE
 The source of tgg-melee $version
 
-This build was made from commit $commit of tgg-melee. tgg-melee is free
-software under the GNU General Public License, version 3 or later (LICENSE). It
-includes the archive converter melee-dat, which is under the GNU Affero General
-Public License, version 3 or later. You can get the complete corresponding
-source code of this build, at no charge:
+This build was made from tgg-melee's commit
+$commit.
+tgg-melee is free software under the GNU General Public License, version 3 or
+later (LICENSE). It includes the archive converter melee-dat, which is under
+the GNU Affero General Public License, version 3 or later. You can get the
+complete corresponding source code of this build, at no charge:
 
 - at https://github.com/texturesgg/tgg-melee/tree/$source_ref
 - or, if that page doesn't open for you, by writing to SaavyLab LLC at
