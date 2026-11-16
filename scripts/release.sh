@@ -491,7 +491,7 @@ complete corresponding source code of this build, at no charge:
 
 - at https://github.com/texturesgg/tgg-melee/tree/$source_ref
 - or, if that page doesn't open for you, by writing to SaavyLab LLC at
-  jayson@saavylab.com and naming this version. This offer is good for three
+  contact@textures.gg and naming this version. This offer is good for three
   years after this version was released, or for as long as it is offered for
   download, whichever is longer.
 
