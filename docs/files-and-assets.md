@@ -166,8 +166,23 @@ mods: me.big-mario 1.0.0 (counted: costume changes PlMrNr.dat's joint transforms
 
 The check covers the costume files in the disc's root (`Pl*.dat`, `Pl*.usd`). The fighter
 data and animation files with the same prefix (`PlMr.dat`, `PlMrAJ.dat`) aren't costumes
-and count. A mod with code counts whatever its costumes are. Effects and sound files count
-too: nothing shows they can't reach a match.
+and count. A mod with code counts whatever its costumes are. Stage, effect and sound files
+in `files/` count too.
+
+Stage, effect and HUD skins that a skin loader loads with
+[`tgg_files_replace`](files.md#adding-files) get a check of their own. These files hold
+what the game plays by beside its models: a stage file (`Gr*.dat`) has the stage's
+collision, spawn points, blast zones, camera bounds and moving parts; an effect file
+(`Ef*.dat`) has particle scripts, and particles draw from the game's random numbers. The
+game compares the skin with the disc's file, part by part:
+
+- **Looks only:** models' meshes, materials, textures, palettes and colors, material and
+  shape animation, lights, fog, and the images of particles.
+- **More than looks:** anything else, such as collision, a joint or its animation, a
+  particle script, or a part the check can't read.
+
+A skin that changes more than looks still loads offline. While rollback is on, the game
+loads the disc's file in its place, on that player's screen only, and the log says so.
 
 If the mod has code, all of it counts, whatever its files are. See [manifest and
 packaging](manifest.md#what-counts-for-netplay).

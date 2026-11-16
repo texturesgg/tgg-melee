@@ -2,6 +2,7 @@
 
 use melee_dat::{
     costume::{self, Verdict},
+    looks,
     pack::{self, Pack},
     project::{NativeArchive, Project},
 };
@@ -293,5 +294,37 @@ pub unsafe extern "C" fn tgg_costume_check(
             0
         }
         Verdict::NotCostume => -1,
+    }
+}
+
+/// 1: the mod's stage, effect or HUD file differs from the disc's file
+/// `name` (`vanilla`) only in what cannot affect play. 0: it may affect play
+/// (`why` says what differs).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_looks_check(
+    ctx: *const TggConvert,
+    name: *const c_char,
+    vanilla: *const u8,
+    vanilla_len: usize,
+    modded: *const u8,
+    modded_len: usize,
+    why: *mut c_char,
+    why_len: usize,
+) -> i32 {
+    let ctx = unsafe { &*ctx };
+    let name = unsafe { CStr::from_ptr(name) }.to_str().unwrap_or_default();
+    let name = name.trim_start_matches('/');
+    let vanilla = unsafe { slice::from_raw_parts(vanilla, vanilla_len) };
+    let modded = unsafe { slice::from_raw_parts(modded, modded_len) };
+    let verdict = catch_unwind(AssertUnwindSafe(|| {
+        looks::check(&ctx.project, name, vanilla, modded)
+    }))
+    .unwrap_or_else(|_| looks::Verdict::Counted("layout (unreadable)".to_owned()));
+    match verdict {
+        looks::Verdict::Free => 1,
+        looks::Verdict::Counted(reason) => {
+            unsafe { report(why, why_len, &reason) };
+            0
+        }
     }
 }

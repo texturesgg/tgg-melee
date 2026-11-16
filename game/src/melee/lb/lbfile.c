@@ -9,6 +9,9 @@
 #include "lblanguage.h"
 #include <dolphin/dvd.h>
 #include <sysdolphin/baselib/debug.h>
+#ifdef TARGET_PC
+#include <host.h>
+#endif
 #include <sysdolphin/baselib/devcom.h>
 
 static bool cancel;
@@ -87,6 +90,10 @@ char* lbFileGetFullName(const char* basename)
             strcpy(&result[pos], "dat");
         }
     }
+#ifdef TARGET_PC
+    // A mod's skin for the file (host/mods.c)
+    host_file_name(result, sizeof(result));
+#endif
     return result;
 }
 

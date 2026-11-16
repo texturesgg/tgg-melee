@@ -56,14 +56,20 @@ typedef struct Entry {
     uint8_t sha256[32];
     char error[512];
     char warning[512];
-    /* Costume check (a root-level Pl*.dat or Pl*.usd that replaces the
-     * disc's): what the converter library made of its difference from the
-     * disc's file */
-    bool costume_free;
-    char costume_why[160];
-    /* For a file added with tgg_files_add: the disc file its costume check
-     * compares with, or NULL */
+    /* Looks check (a costume, or a stage, effect or HUD file, that stands in
+     * for the disc's): what the converter library made of its difference
+     * from the disc's file */
+    bool looks_free;
+    char looks_why[160];
+    /* For a file added with tgg_files_add or tgg_files_replace: the disc
+     * file its looks check compares with, or NULL */
     char* like_path;
+    /* A stage, effect or HUD file from tgg_files_replace, which the game
+     * loads in place of like_path (host_file_name) */
+    bool skin;
+    /* What host_file_name last logged for it: 0 nothing, 1 the skin, 2 the
+     * disc's file */
+    int shown;
 } Entry;
 
 typedef struct Scan {
@@ -77,12 +83,13 @@ typedef struct Scan {
  * the menus choose reaches a match as fighter, stage and costume numbers.
  * Every other file can affect play, so a mod overriding one counts toward the
  * mod-set id, and so does the file, with one exception that takes a look at
- * the file (costume_free). Costumes (PlMrNr.dat) are in that class: a costume
+ * the file (looks_free). Costumes (PlMrNr.dat) are in that class: a costume
  * archive holds the fighter's joint tree, whose rest transforms place the
  * bones that hit and hurt capsules are measured from (ftColl_8007AD18 and
- * lbColl_80008428 call lb_8000B1CC with the bone). Effects and sound banks
- * stay out of the list because nothing shows they can't reach the
- * simulation. */
+ * lbColl_80008428 call lb_8000B1CC with the bone). Stage, effect and HUD
+ * files are too (is_skin_candidate): stages hold collision and spawn points,
+ * and particles draw from the game's random numbers. Sound banks stay out of
+ * the list because nothing shows they can't reach the simulation. */
 /* Whether name matches pattern, ignoring case; '*' is any run of characters and
  * '?' any one. */
 static bool glob_nocase(const char* pattern, const char* name)
@@ -126,7 +133,7 @@ bool host_free_path(const char* disc_path)
     return false;
 }
 
-/* The disc's costumes and other fighter files: the ones costume_free can clear */
+/* The disc's costumes and other fighter files: the ones looks_free can clear */
 static bool is_costume_candidate(const char* disc_path)
 {
     if (strchr(disc_path + 1, '/') != NULL) {
@@ -134,6 +141,24 @@ static bool is_costume_candidate(const char* disc_path)
     }
     const char* name = disc_path + 1;
     return glob_nocase("Pl*.dat", name) || glob_nocase("Pl*.usd", name);
+}
+
+/* The disc's stage, effect and HUD files: the ones tgg_files_replace takes
+ * as skins, which load only where they can't change play */
+static bool is_skin_candidate(const char* disc_path)
+{
+    static const char* const patterns[] = {
+        "Gr*.dat", "Gr*.usd", "Ef*.dat", "Ef*.usd", "IfAll.dat", "IfAll.usd",
+    };
+    if (strchr(disc_path + 1, '/') != NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
+        if (glob_nocase(patterns[i], disc_path + 1)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static char* join(const char* a, const char* b, const char* c)
@@ -399,15 +424,41 @@ static void check_costume(size_t k, void* user)
     uint8_t* vanilla = host_disc_read(e->like_path != NULL ? e->like_path : e->disc_path, &vanilla_size);
     uint8_t* modded = read_host_file(e->host_path, e->size);
     if (vanilla != NULL && modded != NULL) {
-        char why[sizeof(e->costume_why)] = "layout";
+        char why[sizeof(e->looks_why)] = "layout";
         int verdict = tgg_costume_check(vanilla, vanilla_size, modded, e->size,
                                         why, sizeof(why));
         if (verdict > 0) {
-            e->costume_free = true;
+            e->looks_free = true;
         } else if (verdict == 0) {
-            snprintf(e->costume_why, sizeof(e->costume_why),
+            snprintf(e->looks_why, sizeof(e->looks_why),
                      "costume changes %s's %s", e->convert_name, why);
         }
+    }
+    free(vanilla);
+    free(modded);
+}
+
+/* Whether a stage, effect or HUD file stands in for the disc's only in
+ * looks, by the converter library's comparison. A file that can't be read
+ * counts. */
+static void check_looks(size_t k, void* user)
+{
+    Job* job = user;
+    Entry* e = &job->entries[job->index[k]];
+    size_t vanilla_size;
+    uint8_t* vanilla = host_disc_read(e->like_path, &vanilla_size);
+    uint8_t* modded = read_host_file(e->host_path, e->size);
+    if (vanilla != NULL && modded != NULL) {
+        char why[sizeof(e->looks_why)] = "layout";
+        if (tgg_looks_check(job->ctx, e->like_path, vanilla, vanilla_size, modded, e->size, why,
+                            sizeof(why)) > 0)
+        {
+            e->looks_free = true;
+        } else {
+            snprintf(e->looks_why, sizeof(e->looks_why), "%s", why);
+        }
+    } else {
+        snprintf(e->looks_why, sizeof(e->looks_why), "can't be read");
     }
     free(vanilla);
     free(modded);
@@ -416,7 +467,7 @@ static void check_costume(size_t k, void* user)
 /* Whether the file counts toward the mod-set id */
 static bool file_counts(const Entry* e)
 {
-    return !e->asset && !host_free_path(e->disc_path) && !e->costume_free;
+    return !e->asset && !host_free_path(e->disc_path) && !e->looks_free;
 }
 
 static double elapsed(const struct timespec* start)
@@ -450,11 +501,13 @@ static void prune_cache(const char* dir, const char* suffix)
 
 /* ---- Files mods add while they start (tgg/files.h) ---------------------------
  * tgg_files_add puts a file from anywhere on this machine on the disc, named by
- * its contents; tgg_files_replace serves one in place of a menu or trophy file.
- * Both convert and check the file as a mod's own, and the whole overlay is
- * registered again with it. Neither enters the mod-set id: an added costume
- * only reaches a match through the costume_file event, which keeps it out of
- * netplay unless it changes nothing but looks. */
+ * its contents; tgg_files_replace serves one in place of a menu or trophy file,
+ * or adds a stage, effect or HUD file that the game loads in place of the
+ * disc's (host_file_name). Both convert and check the file as a mod's own, and
+ * the whole overlay is registered again with it. Neither enters the mod-set id:
+ * an added costume only reaches a match through the costume_file event, and a
+ * stage, effect or HUD file through host_file_name, which keep them out of
+ * netplay unless they change nothing but looks. */
 
 typedef struct Added {
     const TggConvert* ctx;
@@ -522,6 +575,8 @@ static Entry* add_file(const char* host_path, const char* disc_path,
     }
     if (like_path != NULL && is_costume_candidate(like_path)) {
         check_costume(0, &job);
+    } else if (like_path != NULL && is_skin_candidate(like_path)) {
+        check_looks(0, &job);
     }
     if (added.n_entries == added.cap_entries) {
         added.cap_entries = added.cap_entries != 0 ? added.cap_entries * 2 : 16;
@@ -615,9 +670,11 @@ int tgg_files_add(const char* host_path, const char* like, char* out, int cap)
         return -1;
     }
     overlay_put(e);
-    if (e->like_path != NULL && is_costume_candidate(e->like_path)) {
+    if (e->like_path != NULL && is_skin_candidate(e->like_path)) {
+        /* tgg_files_replace says what became of it */
+    } else if (e->like_path != NULL && is_costume_candidate(e->like_path)) {
         printf("mods: added %s as %s, for %s (%s)\n", host_path, disc_path, like_path + 1,
-               e->costume_free ? "looks only" : e->costume_why[0] != '\0' ? e->costume_why
+               e->looks_free ? "looks only" : e->looks_why[0] != '\0' ? e->looks_why
                                                                          : "not checked");
     } else {
         printf("mods: added %s as %s\n", host_path, disc_path);
@@ -661,6 +718,43 @@ int tgg_costume_add_(const void* self, const tgg_costume* costume)
                             costume->portrait, costume->stock_icon);
 }
 
+/* A stage, effect or HUD file in place of the disc's: added like a costume,
+ * under a name of its own, and loaded where the game asks for the disc's
+ * (host_file_name) */
+static int replace_skin(const char* path, const char* host_path)
+{
+    char out[32];
+    if (tgg_files_add(host_path, path, out, sizeof out) != 0) {
+        return -1;
+    }
+    Entry* e = added_entry(out);
+    if (e == NULL) {
+        return -1;
+    }
+    if (e->like_path == NULL || strcasecmp(e->like_path, path) != 0) {
+        printf("mods: tgg_files_replace: %s is already on the disc as another file, so it can't "
+               "stand in for %s too\n",
+               host_path, path + 1);
+        return -1;
+    }
+    for (size_t i = 0; i < added.n_entries; i++) {
+        Entry* other = added.entries[i];
+        if (other != e && other->skin && strcasecmp(other->like_path, path) == 0) {
+            other->skin = false; /* the last one wins */
+        }
+    }
+    e->skin = true;
+    e->shown = 0;
+    if (e->looks_free) {
+        printf("mods: %s now comes from %s\n", path + 1, host_path);
+    } else {
+        printf("mods: %s now comes from %s, except in netplay matches: it changes more than "
+               "looks (%s)\n",
+               path + 1, host_path, e->looks_why);
+    }
+    return 0;
+}
+
 int tgg_files_replace(const char* disc_path, const char* host_path)
 {
     if (!adding("tgg_files_replace") || disc_path == NULL || host_path == NULL) {
@@ -668,8 +762,13 @@ int tgg_files_replace(const char* disc_path, const char* host_path)
     }
     char path[128];
     snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
+    if (DVDConvertPathToEntrynum(path) >= 0 && is_skin_candidate(path)) {
+        return replace_skin(path, host_path);
+    }
     if (!host_free_path(path) || DVDConvertPathToEntrynum(path) < 0) {
-        printf("mods: tgg_files_replace: %s isn't a menu or trophy file on the disc\n", path);
+        printf("mods: tgg_files_replace: %s isn't a menu, trophy, stage, effect or HUD file on "
+               "the disc\n",
+               path);
         return -1;
     }
     Entry* e = add_file(host_path, path, path + 1, NULL, false);
@@ -677,7 +776,7 @@ int tgg_files_replace(const char* disc_path, const char* host_path)
         return -1;
     }
     overlay_put(e);
-    printf("mods: %s now comes from %s\n", path, host_path);
+    printf("mods: %s now comes from %s\n", path + 1, host_path);
     return 0;
 }
 
@@ -690,7 +789,13 @@ int tgg_file_looks_only(const char* disc_path)
     snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
     const Entry* e = added_entry(path);
     if (e != NULL) {
-        return host_free_path(e->disc_path) || e->costume_free ? 1 : 0;
+        return host_free_path(e->disc_path) || e->looks_free ? 1 : 0;
+    }
+    for (size_t i = added.n_entries; i > 0; i--) {
+        e = added.entries[i - 1];
+        if (e->skin && strcasecmp(e->like_path, path) == 0) {
+            return e->looks_free ? 1 : 0; /* a stage, effect or HUD skin */
+        }
     }
     for (size_t i = 0; i < added.count; i++) {
         if (strcasecmp(added.files[i].fileName, path) == 0) {
@@ -698,6 +803,32 @@ int tgg_file_looks_only(const char* disc_path)
         }
     }
     return DVDConvertPathToEntrynum(path) >= 0 ? 1 : -1;
+}
+
+void host_file_name(char* name, size_t cap)
+{
+    if (added.n_entries == 0) {
+        return;
+    }
+    const char* base = name[0] == '/' ? name + 1 : name;
+    for (size_t i = added.n_entries; i > 0; i--) {
+        Entry* e = added.entries[i - 1];
+        if (!e->skin || strcasecmp(e->like_path + 1, base) != 0) {
+            continue;
+        }
+        if (host_rollback_enabled() && !e->looks_free) {
+            if (e->shown != 2) {
+                printf("mods: %s is the disc's while rollback is on: %s changes more than looks "
+                       "(%s)\n",
+                       base, e->host_path, e->looks_why);
+                e->shown = 2;
+            }
+            return;
+        }
+        e->shown = 1;
+        snprintf(name, cap, "%s", e->disc_path);
+        return;
+    }
 }
 
 const char* host_costume_file(int kind, int costume, const char* disc_file)
@@ -853,10 +984,10 @@ void host_mods_load(const TggConvert* ctx)
             tgg_mods_refuse(e->mod, why);
         }
         if (file_counts(e)) {
-            tgg_mods_mark_counted(e->mod, e->costume_why[0] != '\0'
-                                              ? e->costume_why
+            tgg_mods_mark_counted(e->mod, e->looks_why[0] != '\0'
+                                              ? e->looks_why
                                               : "files that can affect play");
-        } else if (e->costume_free) {
+        } else if (e->looks_free) {
             tgg_mods_note_free(e->mod, "costume looks only");
         }
     }

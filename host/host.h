@@ -422,6 +422,10 @@ void host_mods_load(const TggConvert* ctx);
  * costume_file event's answer; either is the disc's while rollback is on and
  * it changes more than looks. */
 const char* host_costume_file(int kind, int costume, const char* disc_file);
+/* The file the game loads for the disc file `name` (lbFileGetFullName, a
+ * buffer of `cap` bytes), changed in place: a stage, effect or HUD skin from
+ * tgg_files_replace, unless rollback is on and it changes more than looks. */
+void host_file_name(char* name, size_t cap);
 
 /* state.c */
 /* A saved copy of the simulation's state (state.c lists what it holds). */

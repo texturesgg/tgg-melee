@@ -60,16 +60,25 @@ TGG_INIT(start);
   mod's own files do, with the same cache. `like` is the disc file it stands in for, or
   `NULL`: a costume is compared with that one, as a costume in `files/` is. Load it in its
   place with the [`costume_file`](events.md#costume_file) event.
-- `tgg_files_replace(disc_path, host_path)` serves a file in place of a menu or trophy file
-  (`MnSlChr.usd`, `TyMario.dat`), the files that never reach a match. A later call or mod
-  wins. Other paths are refused.
+- `tgg_files_replace(disc_path, host_path)` loads a file in place of the disc's. It takes
+  menu and trophy files (`MnSlChr.usd`, `TyMario.dat`), which never reach a match, and
+  stage, effect and HUD files (`GrNBa.dat`, `EfCoData.dat`, `IfAll.usd`). A later call or
+  mod wins. Other paths are refused.
 - `tgg_file_looks_only(disc_path)` says whether a file changes nothing but looks: 1 for the
-  disc's own files, menu and trophy files, and costumes that only change looks; 0 for any
-  other; -1 for a path the game doesn't know.
+  disc's own files, menu and trophy files, and costumes, stages, effects and HUD files that
+  only change looks; 0 for any other; -1 for a path the game doesn't know.
 
 Files added this way aren't part of the mod-set id. What they change is decided where the
-game loads them: in a netplay game, the costume_file event only takes a costume that changes
-nothing but looks.
+game loads them. While rollback is on (netplay), a costume, stage, effect or HUD file that
+changes more than looks loads as the disc's, on that player's screen only, and the log says
+so:
+
+```text
+mods: GrNBa.dat now comes from /home/me/skins/bf-high.dat, except in netplay matches: it changes more than looks (coll_data (Vec2: data at +0x5))
+mods: GrNBa.dat is the disc's while rollback is on: /home/me/skins/bf-high.dat changes more than looks (coll_data (Vec2: data at +0x5))
+```
+
+[Files and netplay](files-and-assets.md#files-and-netplay) says what counts as looks.
 
 ## Adding costumes
 

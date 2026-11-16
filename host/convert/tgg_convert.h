@@ -66,6 +66,17 @@ int tgg_costume_check(const uint8_t* vanilla, size_t vanilla_len,
                       const uint8_t* modded, size_t modded_len, char* why,
                       size_t why_len);
 
+/* Whether a mod's stage, effect or HUD file (`modded`) differs from the
+ * disc's file `name` (`vanilla`) only in what cannot affect play: models'
+ * meshes, materials, textures and colors, lights, fog and particle images,
+ * not collision, spawn points, joints, animations or particle scripts.
+ * Returns 1 for yes. Returns 0 when it may affect play or can't be read,
+ * with a short phrase in `why` for what differs. */
+int tgg_looks_check(const TggConvert* ctx, const char* name,
+                    const uint8_t* vanilla, size_t vanilla_len,
+                    const uint8_t* modded, size_t modded_len, char* why,
+                    size_t why_len);
+
 /* Hash of an archive's disc bytes, as packs are keyed (64-bit FNV-1a) */
 uint64_t tgg_hash(const uint8_t* bytes, size_t len);
 
