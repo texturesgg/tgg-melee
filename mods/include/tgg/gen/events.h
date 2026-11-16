@@ -18,9 +18,9 @@
 #define TGG_SOURCE_STAGE   3
 
 /*
- * Which of the game's checks a fighter_check event is about: `tgg_check`'s
- * `kind`. Each is a yes or no the game decides; a mod may overrule it by
- * changing `pass`, whose meaning depends on the kind.
+ * Which of the game's checks a fighter_check or stage_check event is about:
+ * `tgg_check`'s `kind`. Each is a yes or no the game decides; a mod may
+ * overrule it by changing `pass`, whose meaning depends on the kind.
  */
 /**
  * In hitlag, a stick past the SDI magnitude moves the fighter if it moved
@@ -65,6 +65,17 @@
 #define TGG_CHECK_SPOT_DODGE        7
 /** A spot dodge from the shield, with the stick or C-stick down. */
 #define TGG_CHECK_SPOT_DODGE_SHIELD 8
+/**
+ * Pokémon Stadium goes on with its transformations this frame (a stage_check).
+ * pass is the game's answer: yes, except in Training Mode.
+ */
+#define TGG_CHECK_STADIUM_TRANSFORM 9
+/**
+ * The fighter counts toward the side the other fighters are on, which decides
+ * which way Whispy Woods blows and where some attacks aim. Asked for each
+ * awake opponent. pass is the game's answer: yes.
+ */
+#define TGG_CHECK_COUNTS_FOR_SIDE   10
 
 /*
  * What the stage select does with a stage: `tgg_stage_offered`'s `state`.
@@ -219,8 +230,8 @@ typedef struct tgg_turn {
 } tgg_turn;
 
 /**
- * One of the game's checks, about to be decided, as the fighter_check event
- * passes it.
+ * One of the game's checks, about to be decided, as the fighter_check and
+ * stage_check events pass it.
  * See https://textures.gg/docs/mods/latest/events#fighter_check
  */
 typedef struct tgg_check {
@@ -343,6 +354,9 @@ typedef struct tgg_stage_offered {
      * point it does so: its earlier conditions have held, its fighter's                           \
      * input and timers are as the game sees them. */                                              \
     X(SIM, fighter_check, (tgg_fighter fighter, tgg_check* check), (fighter, check))               \
+    /* The stage is about to decide one of its checks (`TGG_CHECK_*`), at the                      \
+     * point it does so. */                                                                        \
+    X(SIM, stage_check, (tgg_check* check), (check))                                               \
     /* Before damage is added to a fighter's percent. Changing the amount                          \
      * changes the percent added, and changing the knockback changes the                           \
      * launch. Damage the game ignores (while the fighter can't take it)                           \
@@ -518,6 +532,14 @@ typedef void tgg_event_fighter_turn_fn(tgg_fighter fighter, tgg_turn* turn);
  * See https://textures.gg/docs/mods/latest/events#fighter_check
  */
 typedef void tgg_event_fighter_check_fn(tgg_fighter fighter, tgg_check* check);
+
+/**
+ * Event `stage_check` (SIM): the stage is about to decide one of its checks
+ * (`check->kind`), at the point it does so. Change `check->pass` to overrule
+ * it.
+ * See https://textures.gg/docs/mods/latest/events#stage_check
+ */
+typedef void tgg_event_stage_check_fn(tgg_check* check);
 
 /**
  * Event `fighter_damage` (SIM): before damage is added to a fighter's percent.

@@ -319,7 +319,8 @@ export type Turn = {
 	follower_too: boolean,
 }
 
---- One of the game's checks, about to be decided, as the fighter_check event passes it.
+--- One of the game's checks, about to be decided, as the fighter_check and stage_check events pass
+--- it.
 --- See https://textures.gg/docs/mods/latest/events#fighter_check
 export type Check = {
 	--- Which check this is, a `tgg.check.*`.
@@ -489,6 +490,10 @@ function on.fighter_turn(fn: (fighter: Fighter, turn: Turn) -> ()) end
 --- to overrule it.
 function on.fighter_check(fn: (fighter: Fighter, check: Check) -> ()) end
 
+--- Event `stage_check` (sim, sim.luau): The stage is about to decide one of its checks
+--- (`check->kind`), at the point it does so. Change `check->pass` to overrule it.
+function on.stage_check(fn: (check: Check) -> ()) end
+
 --- Event `fighter_damage` (sim, sim.luau): Before damage is added to a fighter's percent. Change
 --- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback`
 --- to change how hard a launching hit launches. Damage the fighter can't take isn't reported.
@@ -554,6 +559,11 @@ function change.fighter_turn(fn: (fighter: Fighter, turn: Turn) -> ()) end
 --- (`check->kind`), at the point it does so, after its other conditions held. Change `check->pass`
 --- to overrule it. A handler may change `pass`. Changing it makes the mod gameplay.
 function change.fighter_check(fn: (fighter: Fighter, check: Check) -> ()) end
+
+--- Event `stage_check` (sim, sim.luau): The stage is about to decide one of its checks
+--- (`check->kind`), at the point it does so. Change `check->pass` to overrule it. A handler may
+--- change `pass`. Changing it makes the mod gameplay.
+function change.stage_check(fn: (check: Check) -> ()) end
 
 --- Event `fighter_damage` (sim, sim.luau): Before damage is added to a fighter's percent. Change
 --- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback`
@@ -1534,6 +1544,13 @@ check.STADIUM_CLOSE_UP = 6
 check.SPOT_DODGE = 7
 --- A spot dodge from the shield, with the stick or C-stick down.
 check.SPOT_DODGE_SHIELD = 8
+--- Pokémon Stadium goes on with its transformations this frame (a stage_check). pass is the game's
+--- answer: yes, except in Training Mode.
+check.STADIUM_TRANSFORM = 9
+--- The fighter counts toward the side the other fighters are on, which decides which way Whispy
+--- Woods blows and where some attacks aim. Asked for each awake opponent. pass is the game's
+--- answer: yes.
+check.COUNTS_FOR_SIDE = 10
 
 local align = {}
 

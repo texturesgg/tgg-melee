@@ -2006,9 +2006,15 @@ void grStadium_801D4548(Ground_GObj* gobj)
 
     gp = GET_GROUND(gobj);
     scale = Ground_801C0498();
+#ifdef TARGET_PC
+    if (!TGG_STAGE_CHECK(TGG_CHECK_STADIUM_TRANSFORM, !gm_8018841C())) {
+        return;
+    }
+#else
     if (gm_8018841C()) {
         return;
     }
+#endif
 
     if (ST_CODE(Stage_80225194()) == 0xF0) {
         display_gobj = Ground_GetMapGObj(PsType_Display);

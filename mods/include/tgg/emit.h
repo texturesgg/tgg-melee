@@ -47,6 +47,7 @@ void tgg_emit_fighter_input(Fighter_GObj* gobj, tgg_input* input);
 void tgg_emit_fighter_update(Fighter_GObj* gobj);
 void tgg_emit_fighter_turn(Fighter_GObj* gobj, tgg_turn* turn);
 void tgg_emit_fighter_check(Fighter_GObj* gobj, tgg_check* check);
+void tgg_emit_stage_check(tgg_check* check);
 void tgg_emit_fighter_damage(Fighter_GObj* gobj, tgg_damage* dmg);
 void tgg_emit_fighter_damaged(Fighter_GObj* gobj, const tgg_damage* dmg);
 void tgg_emit_fighter_land(Fighter_GObj* gobj);

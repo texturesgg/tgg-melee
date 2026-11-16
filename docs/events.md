@@ -52,6 +52,7 @@ parameters, and the `tgg_*` structs.
 | [`fighter_update`](#fighter_update) | sim | `tgg_fighter fighter` | |
 | [`fighter_turn`](#fighter_turn) | sim | `tgg_fighter fighter, tgg_turn* turn` | smash turn |
 | [`fighter_check`](#fighter_check) | sim | `tgg_fighter fighter, tgg_check* check` | pass or fail |
+| [`stage_check`](#stage_check) | sim | `tgg_check* check` | pass or fail |
 | [`fighter_damage`](#fighter_damage) | sim | `tgg_fighter fighter, tgg_damage* dmg` | damage, knockback |
 | [`fighter_damaged`](#fighter_damaged) | sim | `tgg_fighter fighter, const tgg_damage* dmg` | |
 | [`fighter_land`](#fighter_land) | sim | `tgg_fighter fighter, const tgg_landing* land` | |
@@ -302,6 +303,16 @@ check's other conditions have already passed. `check->kind` says which check, an
 | `TGG_CHECK_SPOT_DODGE_SHIELD` | a spot dodge from the shield | the stick or C-stick is down far enough |
 | `TGG_CHECK_OFFSCREEN_DAMAGE` | the fighter counts as off screen for offscreen damage | it shows in a magnifying bubble |
 | `TGG_CHECK_STADIUM_CLOSE_UP` | Pokémon Stadium's screen keeps its close-up of the fighter | the close-up is still in the camera's view |
+| `TGG_CHECK_COUNTS_FOR_SIDE` | the fighter counts toward the side the others are on (which way Whispy blows, where some attacks aim), asked for each awake opponent | yes |
+
+### stage_check
+
+The same as [`fighter_check`](#fighter_check), for a check that's about the stage and not a
+fighter.
+
+| `kind` | The check | `pass` means |
+|---|---|---|
+| `TGG_CHECK_STADIUM_TRANSFORM` | Pokémon Stadium goes on with its transformations, asked every frame | yes, except in Training Mode |
 
 ### fighter_damage
 

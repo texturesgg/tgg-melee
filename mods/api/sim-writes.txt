@@ -16,6 +16,7 @@ call tgg_rollback
 event fighter_input
 event fighter_turn
 event fighter_check
+event stage_check
 event fighter_damage
 event player_spawn
 event results_enter

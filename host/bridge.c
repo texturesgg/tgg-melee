@@ -144,6 +144,11 @@ void tgg_emit_fighter_check(Fighter_GObj* gobj, tgg_check* check)
     tgg_run_fighter_check(tgg_fighter_of(gobj), check);
 }
 
+void tgg_emit_stage_check(tgg_check* check)
+{
+    tgg_run_stage_check(check);
+}
+
 void tgg_emit_fighter_damage(Fighter_GObj* gobj, tgg_damage* dmg)
 {
     tgg_run_fighter_damage(tgg_fighter_of(gobj), dmg);

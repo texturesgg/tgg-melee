@@ -30,6 +30,9 @@
 #include <sysdolphin/baselib/debug.h>
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/random.h>
+#ifdef TARGET_PC
+#include <tgg/check.h>
+#endif
 #include <sysdolphin/baselib/rumble.h>
 
 s32 ftLib_CountFighters(void)
@@ -267,6 +270,11 @@ float ftLib_GetOpponentsDir(Vec3* v, HSD_GObj* gobj)
             }
 
             ftLib_GetCameraBonePos(cur, &vec);
+#ifdef TARGET_PC
+            if (!TGG_CHECK(cur, TGG_CHECK_COUNTS_FOR_SIDE, true)) {
+                continue;
+            }
+#endif
             result += sgn(vec.x - v->x);
         }
     }

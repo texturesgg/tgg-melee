@@ -1858,7 +1858,7 @@
   {
    "prefix": "TGG_CHECK_",
    "header": "events",
-   "doc": "Which of the game's checks a fighter_check event is about: `tgg_check`'s `kind`. Each is a yes or no the game decides; a mod may overrule it by changing `pass`, whose meaning depends on the kind.",
+   "doc": "Which of the game's checks a fighter_check or stage_check event is about: `tgg_check`'s `kind`. Each is a yes or no the game decides; a mod may overrule it by changing `pass`, whose meaning depends on the kind.",
    "values": [
     [
      "SDI",
@@ -1904,6 +1904,16 @@
      "SPOT_DODGE_SHIELD",
      8,
      "A spot dodge from the shield, with the stick or C-stick down."
+    ],
+    [
+     "STADIUM_TRANSFORM",
+     9,
+     "Pokémon Stadium goes on with its transformations this frame (a stage_check). pass is the game's answer: yes, except in Training Mode."
+    ],
+    [
+     "COUNTS_FOR_SIDE",
+     10,
+     "The fighter counts toward the side the other fighters are on, which decides which way Whispy Woods blows and where some attacks aim. Asked for each awake opponent. pass is the game's answer: yes."
     ]
    ]
   },
@@ -5552,7 +5562,7 @@
   },
   "check": {
    "c": "tgg_check",
-   "doc": "One of the game's checks, about to be decided, as the fighter_check event passes it.\nSee https://textures.gg/docs/mods/latest/events#fighter_check",
+   "doc": "One of the game's checks, about to be decided, as the fighter_check and stage_check events pass it.\nSee https://textures.gg/docs/mods/latest/events#fighter_check",
    "fields": [
     {
      "name": "kind",
@@ -6181,6 +6191,19 @@
    ],
    "summary": "The game is about to decide one of its checks (`TGG_CHECK_*`), at the point it does so: its earlier conditions have held, its fighter's input and timers are as the game sees them.",
    "doc": "The game is about to decide one of its checks (`check->kind`), at the point it does so, after its other conditions held. Change `check->pass` to overrule it.",
+   "script": "sim"
+  },
+  {
+   "name": "stage_check",
+   "phase": "sim",
+   "params": [
+    [
+     "check",
+     "struct:check"
+    ]
+   ],
+   "summary": "The stage is about to decide one of its checks (`TGG_CHECK_*`), at the point it does so.",
+   "doc": "The stage is about to decide one of its checks (`check->kind`), at the point it does so. Change `check->pass` to overrule it.",
    "script": "sim"
   },
   {
