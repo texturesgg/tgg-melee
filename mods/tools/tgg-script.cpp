@@ -156,6 +156,17 @@ static int check(const char* dir, tgg_script_opened* so)
     }
     printf("%s: %s%s%s%s\n", id.c_str(), so->gameplay ? "gameplay" : "display", so->gameplay ? " (" : "",
            so->why, so->gameplay ? ")" : "");
+    /* A file both scripts require is listed with each */
+    std::set<std::string> warned;
+    for (bool sim : {true, false}) {
+        if (const tgg_script::Listing* l = tgg_script::listing_of(0, sim)) {
+            for (const std::string& w : l->warnings) {
+                if (warned.insert(w).second) {
+                    printf("warning: %s\n", w.c_str());
+                }
+            }
+        }
+    }
     return 0;
 }
 

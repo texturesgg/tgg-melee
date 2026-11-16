@@ -11,6 +11,8 @@
 #include "Luau/Lexer.h"
 #include "Luau/Parser.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <set>
 
@@ -22,8 +24,10 @@ const std::vector<Call>& calls()
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where) {#kind, name, c_name, side, gameplay, since, where},
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
 #define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
 #include "script_list.inc"
+#undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
@@ -38,8 +42,10 @@ const std::vector<Event>& events()
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay) {name, side, changeable != 0, gameplay != 0},
 #define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
 #include "script_list.inc"
+#undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
@@ -58,8 +64,10 @@ const std::vector<Const>& consts()
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
 #define TGG_SCRIPT_CONST(name, value, side) {name, (double) (value), side},
+#define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
 #include "script_list.inc"
+#undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
@@ -74,14 +82,35 @@ const std::vector<Handle>& handles()
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
 #define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
 #define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest) {name, tag, (double) (lowest), (double) (highest)},
 #include "script_list.inc"
+#undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
     };
     return k_handles;
+}
+
+/* The reads that give one of the game's 32-bit floats, by field or function name */
+static const std::set<std::string>& float_names()
+{
+    static const std::set<std::string> k_floats = {
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
+#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_FLOAT(name) name,
+#define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#include "script_list.inc"
+#undef TGG_SCRIPT_FLOAT
+#undef TGG_SCRIPT_CALL
+#undef TGG_SCRIPT_EVENT
+#undef TGG_SCRIPT_CONST
+#undef TGG_SCRIPT_HANDLE
+    };
+    return k_floats;
 }
 
 const Const* find_const(const std::string& name)
@@ -348,6 +377,84 @@ struct Lister : AstVisitor {
         node->body->visit(this);
         depth--;
         return false;
+    }
+
+    /* "fighter.x", "tgg.stage.camera_left": a chain of names as written, or "" */
+    static std::string path_of(const AstExpr* e)
+    {
+        if (const AstExprLocal* l = e->as<AstExprLocal>()) {
+            return l->local->name.value;
+        }
+        if (const AstExprGlobal* g = e->as<AstExprGlobal>()) {
+            return g->name.value;
+        }
+        if (const AstExprIndexName* i = e->as<AstExprIndexName>()) {
+            const std::string inner = path_of(i->expr);
+            return inner.empty() ? "" : inner + i->op + i->index.value;
+        }
+        return "";
+    }
+
+    /* A read that gives one of the game's floats: a field, or a call, by its name */
+    static bool float_read(const AstExpr* e, std::string* shown)
+    {
+        const AstExprCall* call = e->as<AstExprCall>();
+        const AstExprIndexName* i = (call != nullptr ? call->func : e)->as<AstExprIndexName>();
+        if (i == nullptr || float_names().count(i->index.value) == 0) {
+            return false;
+        }
+        const std::string path = path_of(i);
+        *shown = (path.empty() ? std::string(i->index.value) : path) + (call != nullptr ? "()" : "");
+        return true;
+    }
+
+    /* A number written in the source that a 32-bit float can't hold exactly */
+    static bool inexact(const AstExpr* e, double* v)
+    {
+        double sign = 1;
+        if (const AstExprUnary* u = e->as<AstExprUnary>(); u != nullptr && u->op == AstExprUnary::Op::Minus) {
+            e = u->expr;
+            sign = -1;
+        }
+        const AstExprConstantNumber* n = e->as<AstExprConstantNumber>();
+        if (n == nullptr) {
+            return false;
+        }
+        *v = sign * n->value;
+        return (double) (float) *v != *v;
+    }
+
+    /* The game compares its floats with floats: fighter.x < 0.8 in C is against 0.8f. A
+     * warning, since a double can be what the script means. */
+    bool visit(AstExprBinary* node) override
+    {
+        switch (node->op) {
+        case AstExprBinary::CompareEq:
+        case AstExprBinary::CompareNe:
+        case AstExprBinary::CompareLt:
+        case AstExprBinary::CompareLe:
+        case AstExprBinary::CompareGt:
+        case AstExprBinary::CompareGe:
+            break;
+        default:
+            return true;
+        }
+        double v;
+        std::string shown;
+        if ((float_read(node->left, &shown) && inexact(node->right, &v)) ||
+            (float_read(node->right, &shown) && inexact(node->left, &v))) {
+            char num[32];
+            for (int digits = 1; digits <= 17; digits++) {
+                snprintf(num, sizeof num, "%.*g", digits, v);
+                if (strtod(num, nullptr) == v) {
+                    break;
+                }
+            }
+            out->warnings.push_back(where(node->location) + ": " + shown + " is a 32-bit float, but " + num +
+                                    " isn't exact in 32 bits. Write tgg.f32(" + num +
+                                    ") to compare the way the game does");
+        }
+        return true;
     }
 
     bool visit(AstExprIndexName* node) override

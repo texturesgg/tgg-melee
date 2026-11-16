@@ -63,6 +63,7 @@ struct Use {
 
 struct Listing {
     std::vector<std::string> refusals; /* "sim.luau:3: ..." */
+    std::vector<std::string> warnings; /* tgg-script check's: "sim.luau:3: ..." */
     std::vector<Use> names;            /* every tgg name used, once each */
     std::vector<Use> on, change;       /* events watched and changed */
     std::vector<Use> requires_;        /* "./name", as written; not "@tgg" */

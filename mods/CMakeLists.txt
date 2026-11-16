@@ -95,6 +95,7 @@ foreach(t
         "run;test.gameplay;ran 600 frames twice each, the same"
         "run;test.posts;ran 600 frames twice each, the same, state [0-9]+ bytes, 60 posted, 59 given to the view"
         "run;test.busy;took 3001 of the 5000 safepoints a frame has \\(60%\\)\\. That's over half"
+        "check;test.f32;warning: sim.luau:7: fighter.x is a 32-bit float, but 0.8 isn't exact in 32 bits\\. Write tgg.f32\\(0.8\\) to compare the way the game does\nwarning: sim.luau:7: tgg.stage.camera_left\\(\\) is a 32-bit float, but -0.1 isn't exact in 32 bits\\. Write tgg.f32\\(-0.1\\) to compare the way the game does\n$"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
         "check;test.top-level;sim.luau:7: changes the top-level variable count from a function. In sim scripts, data that changes goes in state"
         "check;test.not-listed;sim.luau:4: tgg is used only as tgg.<name>"

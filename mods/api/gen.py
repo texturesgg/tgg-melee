@@ -850,6 +850,14 @@ def script_list_text(table, mods):
         changes = int(bool(fields))
         plays = int(e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields))
         out.append(f'TGG_SCRIPT_EVENT("{e["name"]}", "{e["script"]}", {changes}, {plays})\n')
+    # tgg-script check warns when one is compared with a decimal a float can't hold
+    out.append("/* TGG_SCRIPT_FLOAT(name): a read (a field, or a function's name) that gives one of\n"
+               " * the game's 32-bit floats */\n")
+    floats = {re.split(r"[.:]", script_name(e, table)[1])[-1] for e in table["functions"]
+              if scripted(e) and e.get("returns") == "float"}
+    floats |= {f["name"] for s in structs.values() for f in s["fields"] if f["type"] == "float"}
+    for name in sorted(floats):
+        out.append(f'TGG_SCRIPT_FLOAT("{name}")\n')
     return "".join(out)
 
 

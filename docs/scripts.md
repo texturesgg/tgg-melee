@@ -82,7 +82,9 @@ here), made from the same table:
   boolean. A wrong one is an error at that line.
 - `tgg.log(text)`, and `tgg.f32(x)` to round a number the way the game would hold it. UCF
   (texturesgg/mods, `ucf/`) does the game's 32-bit arithmetic this way, and `ucf-compare`
-  checks it against the C it replaced on every stick value.
+  checks it against the C it replaced on every stick value. `tgg-script check` warns when a
+  game float is compared with a decimal 32 bits can't hold, as in `fighter.x < 0.8`. The
+  game's C compares with `0.8f`, so write `tgg.f32(0.8)`.
 - `tgg.post(value)` in `sim.luau` gives `view.luau`'s `tgg.on.posted` the value once, when
   its frame is final (see View scripts).
 
