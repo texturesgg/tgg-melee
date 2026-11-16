@@ -28,6 +28,10 @@
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/sislib.h>
 
+#ifdef TARGET_PC
+#include <stdlib.h>
+#endif
+
 static StaticModelDesc model_desc_0;
 static StaticModelDesc model_desc_1;
 static char debug_text_buffer[0x80];
@@ -163,6 +167,12 @@ HSD_GObj* gmTitle_801A165C(void)
         int second;
         gm_801692E8(lbTime_GetTimeInSeconds(), &time);
         second = time.second;
+#ifdef TARGET_PC
+        /* TGG_RNG_SEED: runs repeat, whatever the second they pass here */
+        if (getenv("TGG_RNG_SEED") != NULL) {
+            second = 0;
+        }
+#endif
         while (second != 0) {
             HSD_Rand();
             second--;
