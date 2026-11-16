@@ -119,6 +119,10 @@ For each platform (`x86_64-linux`, `x86_64-windows`, `aarch64-macos`) a release 
   with, and each archive's size and SHA-256. `<target>` is `x86_64-linux-gnu`,
   `x86_64-windows-gnu` or `aarch64-apple-darwin`.
 
+The game's and the SDK's archives also have `LICENSE`, `LICENSES.md`, `SOURCE.txt` (where this
+build's source is) and `THIRD-PARTY-NOTICES.txt`, which `scripts/notices.py` writes from
+`licenses/third-party.json` ([LICENSES.md](LICENSES.md)).
+
 Linux also has `tgg-melee-<version>-x86_64-linux-debug.tar.gz`, the debug info
 (`tgg-melee.debug`; unpack it over the game and gdb finds it), and `release.json`, a copy of
 its `release-x86_64-linux-gnu.json` for older `tgg`. `SHA256SUMS` covers every file.
@@ -154,6 +158,13 @@ check is skipped, loudly.
 Versions are the tags, `v0.x.y`. A release that changes the layout id is a new minor
 version, and a patch release keeps it, so mods built for 0.3.0 load on 0.3.2.
 `tgg-melee --version` prints the version and layout id.
+
+## License
+
+The port's own code is under the GNU General Public License, version 3 or later
+([LICENSE](LICENSE)). `game/` is doldecomp/melee's decompilation, which carries no license, and
+the code in `extern/` and `game/tools/` is under its own licenses. [LICENSES.md](LICENSES.md)
+lists everything.
 
 ## Settings
 
