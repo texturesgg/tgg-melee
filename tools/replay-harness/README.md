@@ -14,7 +14,6 @@ with a built port and rule mods built against its SDK (`MODS`).
 | `rules.py <file.slp>` | the rule mods (folders under `MODS`) a replay's console ran |
 | `coverage.py [--until RESULTS]... <file.slp>...` | what each replay exercises, read from the replay |
 | `golden-pick.py` | chooses the golden set from `coverage.py`'s output |
-| `golden-history.py` | the replays that caught each past regression, from agent transcripts, into `golden-history.txt` |
 | `menu-crawl.sh` | drives the menus and captures each screen |
 | `draw-compare.sh OUT MOD_A MOD_B [SLP...]` | whether two versions of a mod draw the same on replays (default the golden set), from `TGG_DRAW_TRACE` |
 | `corpus-watch.sh` | the full corpus on each new commit of origin/main, in the background (below) |

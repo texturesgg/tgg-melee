@@ -1,4 +1,4 @@
-# Every regression the full corpus caught (golden-history.py over this project's agent transcripts, 2026-11-12): the replays that caught it, one line each. golden-pick.py takes one replay from each line.
+# Every regression the full corpus caught, from the sweeps run since 2026-10: the replays that caught it, one line each. golden-pick.py takes one replay from each line.
 Game_20260814T231439
 master-master-645ec226c4386222583756c1
 benches_data_ics_ditto

@@ -24,7 +24,7 @@ shift $((OPTIND - 1))
 harness_init
 mkdir -p "$OUT/logs"
 OUT=$(cd "$OUT" && pwd)
-mapfile -t list < <({ printf "%s\n" "$@"; [ "$SMOKE" = 1 ] && grep -v "^#" "$HERE/smoke.txt"; } |
+mapfile -t list < <({ printf "%s\n" "$@"; [ "$SMOKE" = 1 ] && grep -v "^#" "$HERE/smoke.txt" | sed "s|^|$CORPUS/|"; } |
   awk -F/ 'NF && !seen[$NF]++')
 [ ${#list[@]} -gt 0 ] || { echo "sweep: no replays given" >&2; exit 2; }
 harness_check_mods "" "${list[@]}"
