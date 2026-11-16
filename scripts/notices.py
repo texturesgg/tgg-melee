@@ -43,7 +43,7 @@ def lib_name(path):
     base = os.path.basename(path)
     base = LIB_EXT.sub("", base)
     base = re.sub(r"\.so(\.[0-9.]+)?$", "", base)
-    base = re.sub(r"\.[0-9]+$", "", base)
+    base = re.sub(r"(\.[0-9]+)+$", "", base)  # libzstd.1.5.7.dylib
     if base.startswith("lib"):
         base = base[3:]
     return base.lower()
@@ -60,22 +60,21 @@ def ninja_links(build, exe):
         line = line.strip()
         if not line.startswith("LINK_LIBRARIES ="):
             continue
-        words = shlex.split(line.split("=", 1)[1], posix=True)
-        skip = False
-        for w in words:
-            if skip:
-                skip = False
-                continue
-            if w == "-framework":
-                skip = True
-                continue
-            for part in (w.split(",") if w.startswith("-Wl,") else [w]):
-                if part.startswith("-l") and len(part) > 2:
-                    out.append((part[2:].lower(), part))
-                elif not part.startswith("-") and LIB_EXT.search(part):
-                    out.append((lib_name(part), part))
-                elif not part.startswith("-") and "/" not in part and re.fullmatch(r"[\w.+-]+", part):
-                    out.append((part.lower(), part))  # CMake writes bare system names on Windows
+        parts = []
+        for w in shlex.split(line.split("=", 1)[1], posix=True):
+            parts += w.split(",")[1:] if w.startswith("-Wl,") else [w]
+        framework = False
+        for part in parts:
+            if framework:  # -framework X, or -Wl,-framework,X: the system's
+                framework = False
+            elif part == "-framework":
+                framework = True
+            elif part.startswith("-l") and len(part) > 2:
+                out.append((part[2:].lower(), part))
+            elif not part.startswith("-") and LIB_EXT.search(part):
+                out.append((lib_name(part), part))
+            elif not part.startswith("-") and "/" not in part and re.fullmatch(r"[\w.+-]+", part):
+                out.append((part.lower(), part))  # CMake writes bare system names on Windows
     return out
 
 
@@ -199,7 +198,8 @@ def cmd_write(a):
     used, unknown = [], []
     for name, path in libs:
         # an entry first: some of our own libraries are third-party code (tgg_luau)
-        hits = [(e, match(e, name, path)) for e in spec["components"]]
+        hits = [(e, match(e, name, path)) for e in spec["components"]
+                if a.target in e.get("platforms", [a.target])]
         hits = [(e, how) for e, how in hits if how]
         if any(how == "path" for _, how in hits):
             hits = [(e, how) for e, how in hits if how == "path"]

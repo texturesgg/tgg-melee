@@ -56,7 +56,8 @@ aurora and the port fetch these when building and link them into the game, or bu
 - xxHash (BSD-2-Clause)
 - Tracy (BSD-3-Clause)
 - SQLite (public domain)
-- winpthreads on Windows (MIT and BSD-3-Clause)
+- winpthreads and MCF Gthread on Windows (MIT and BSD-3-Clause; LGPL-3.0-or-later with the GCC
+  Runtime Library Exception)
 - the Microsoft Visual C++ runtime on Windows
 - the converter's Rust crates, and the Rust standard library (MIT or Apache-2.0)
 

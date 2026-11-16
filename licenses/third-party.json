@@ -1,5 +1,5 @@
 {
-  "_about": "The one list of third-party code in a release. scripts/notices.py writes THIRD-PARTY-NOTICES.txt from it and fails when a linked or bundled library matches no entry here, no 'ours' name and no 'system' name. 'links' are lowercase names of libraries as linked (libz.so.1 is 'z', SDL3.dll is 'sdl3'), matched as globs; 'paths' match the library's full path instead. 'texts' are paths from the repository root. 'crates' names a Cargo manifest whose crates are listed with their own license files. 'pins' are [file, text] pairs that must still hold: the version the texts were taken for (nod-crates.txt is made with 'notices.py crates', see LICENSES.md).",
+  "_about": "The one list of third-party code in a release. scripts/notices.py writes THIRD-PARTY-NOTICES.txt from it and fails when a linked or bundled library matches no entry here, no 'ours' name and no 'system' name. 'links' are lowercase names of libraries as linked (libz.so.1 is 'z', SDL3.dll is 'sdl3'), matched as globs; 'paths' match the library's full path instead. 'platforms' limits an entry to some targets. 'texts' are paths from the repository root. 'crates' names a Cargo manifest whose crates are listed with their own license files. 'pins' are [file, text] pairs that must still hold: the version the texts were taken for (nod-crates.txt is made with 'notices.py crates', see LICENSES.md).",
 
   "ours": ["melee", "melee_*", "tgg_*", "tgg-*"],
 
@@ -8,11 +8,12 @@
     "windows": ["m", "stdc++", "gcc", "gcc_eh", "mingwex", "mingw32", "moldname", "msvcrt", "ucrt", "ucrtbase",
                 "kernel32", "user32", "gdi32", "shell32", "advapi32", "ole32", "oleaut32", "uuid", "ws2_32",
                 "iphlpapi", "bcrypt", "crypt32", "userenv", "ntdll", "synchronization", "winmm", "imm32",
-                "version", "setupapi", "cfgmgr32", "dxgi", "d3d11", "d3d12", "dwmapi", "uxtheme", "hid",
+                "version", "setupapi", "winspool", "wbemuuid", "cfgmgr32", "dxgi", "d3d11", "d3d12", "dwmapi", "uxtheme", "hid",
                 "shlwapi", "comdlg32", "comctl32", "dinput8", "xinput1_4", "propsys", "secur32", "winhttp",
                 "dbghelp", "rpcrt4", "powrprof", "opengl32", "d3dcompiler_47", "dcomp", "dxcore",
                 "mf", "mfplat", "mfreadwrite", "bcryptprimitives"],
-    "macos": ["c", "m", "dl", "pthread", "c++", "c++abi", "system", "objc", "resolv", "iconv", "gcc", "gcc_s", "gcc_eh", "stdc++"]
+    "macos": ["c", "m", "dl", "pthread", "c++", "c++abi", "system", "objc", "resolv", "iconv", "gcc", "gcc_s", "gcc_eh", "stdc++",
+              "emutls_w", "heapt_w"]
   },
 
   "components": [
@@ -87,6 +88,12 @@
     {"id": "tracy", "name": "Tracy (client library)", "license": "BSD-3-Clause", "url": "https://github.com/wolfpld/tracy",
      "links": ["tracyclient"], "texts": ["licenses/tracy.txt"]},
     {"id": "winpthreads", "name": "winpthreads (MinGW-w64)", "license": "MIT AND BSD-3-Clause",
-     "url": "https://www.mingw-w64.org", "links": ["winpthread", "libwinpthread-1"], "texts": ["licenses/winpthreads.txt"]}
+     "url": "https://www.mingw-w64.org", "platforms": ["windows"],
+     "links": ["winpthread", "winpthread-1", "pthread"], "texts": ["licenses/winpthreads.txt"]},
+    {"id": "mcfgthread", "name": "MCF Gthread (libmcfgthread-2.dll, the MinGW GCC thread runtime)",
+     "license": "LGPL-3.0-or-later WITH GCC-exception-3.1", "url": "https://github.com/lhmouse/mcfgthread",
+     "copyright": "Copyright LH_Mouse. The library is unmodified; its source is at the URL above.",
+     "platforms": ["windows"], "links": ["mcfgthread*"],
+     "texts": ["licenses/mcfgthread.txt", "licenses/lgpl-3.0.txt", "licenses/gcc-exception-3.1.txt"]}
   ]
 }
