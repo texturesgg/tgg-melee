@@ -13,6 +13,7 @@ build and run it.
 | [script-play-time](script-play-time) | the data folder: a total kept between sessions |
 | [script-one-stock](script-one-stock) | a screen that picks a match and starts it again and again: the match as a table |
 | [script-first-to-3](script-first-to-3) | a mode that plays online: a shared screen in sim.luau, rounds and a score in state |
+| [script-no-shield](script-no-shield) | a rule about buttons: L, R and the triggers do nothing |
 | [template](template) | the smallest useful C mod: `TGG_INIT` and one event. `tgg mod new --native` starts from it |
 | [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` |
 | [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state |
@@ -22,7 +23,7 @@ build and run it.
 For a bigger example, the `tgg.ucf` mod (UCF, in its own
 repository) uses three events, two replacements and per-controller state.
 
-Every C example has code, so it counts toward the mod-set id; the script examples count only when they change the game (script-rule, script-mirror, script-first-to-3).
+Every C example has code, so it counts toward the mod-set id; the script examples count only when they change the game (script-rule, script-mirror, script-first-to-3, script-no-shield).
 
 The port's build checks that every example builds against its SDK
 (`ctest --test-dir build -R example`).

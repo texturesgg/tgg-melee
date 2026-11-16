@@ -7,7 +7,9 @@
 # A script mode (mods/tests/scripts/test.mode, a shared screen) plays a five-round series from the
 # main menu twice, which must end the same, and one round each under synctest and the rollback test.
 # The clones runs, the synctest and the rollback test also load two test script mods
-# (harness_script_mods); a script that faults fails the run it was in.
+# (harness_script_mods); a script that faults fails the run it was in. test.gameplay changes the
+# buttons and changes them back in the clones runs, and really changes them (its remap setting)
+# under synctest and the rollback test.
 # One line per check; exits 1 if any fails. Every check must show its result: a missing or empty
 # one fails like a bad one. TREE, MODS, TGG_CORPUS and the rest as lib.sh. Run it in the
 # worktree's dev shell.
@@ -117,8 +119,8 @@ awk 'BEGIN { for (f = 400; f < 6000; f += 30) { print f " START"; print f + 4 } 
 
 # Costs are in replay bytes, about 0.6 MB a second of run
 {
-  echo "50000000 gate_sync rollback-kirby-link-ys kirby,link,8 TGG_ROLLBACK_TEST=7,guess"
-  echo "12000000 gate_sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1 TGG_POISON_ALLOC=1"
+  echo "50000000 gate_sync rollback-kirby-link-ys kirby,link,8 TGG_ROLLBACK_TEST=7,guess TGG_SET=test.gameplay:remap=true"
+  echo "12000000 gate_sync synctest-ics-stadium popo,peach,3 TGG_SYNCTEST=1 TGG_POISON_ALLOC=1 TGG_SET=test.gameplay:remap=true"
   for name in matches matches-jitter; do
     jitter=TGG_JITTER=; [ $name = matches-jitter ] && jitter="TGG_JITTER=1 TGG_JITTER_SITES=2"
     echo "3000000 gate_sync $name kirby:cpu,link:cpu,8 TGG_VS_TIME=10 TGG_INPUT_SCRIPT=$OUT/two.txt" \

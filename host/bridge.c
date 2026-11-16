@@ -29,6 +29,7 @@
 #include "tgg/content.h"
 #include "tgg/emit.h"
 #include "tgg/game/bridge.h"
+#include "tgg/input.h"
 
 /* ---- Fighters ------------------------------------------------------------ */
 
@@ -95,13 +96,21 @@ void tgg_emit_fighter_spawn(Fighter_GObj* gobj)
     spawning.gobj = NULL;
 }
 
+/* The buttons fighter_input may change: not START, which pauses */
+#define INPUT_BUTTONS                                                                         \
+    (TGG_BUTTON_LEFT | TGG_BUTTON_RIGHT | TGG_BUTTON_DOWN | TGG_BUTTON_UP | TGG_BUTTON_Z |   \
+     TGG_BUTTON_R | TGG_BUTTON_L | TGG_BUTTON_A | TGG_BUTTON_B | TGG_BUTTON_X | TGG_BUTTON_Y)
+
 void tgg_emit_fighter_input(Fighter_GObj* gobj, tgg_input* input)
 {
+    const int kept = input->buttons & ~INPUT_BUTTONS;
     tgg_run_fighter_input(tgg_fighter_of(gobj), input);
     input->stick_x = host_clamp(input->stick_x, 1);
     input->stick_y = host_clamp(input->stick_y, 1);
     input->cstick_x = host_clamp(input->cstick_x, 1);
     input->cstick_y = host_clamp(input->cstick_y, 1);
+    input->buttons = (input->buttons & INPUT_BUTTONS) | kept;
+    input->trigger = input->trigger > 0 ? host_clamp(input->trigger, 1) : 0.0f;
 }
 
 void tgg_emit_fighter_update(Fighter_GObj* gobj)

@@ -113,8 +113,8 @@ of that frame. That is the input the frame is simulated with.
 
 What to read, in order of preference:
 
-- The events and the game's own fields: `fighter_input` hands you the sticks the fighter
-  will use, and `Fighter` has its input fields. They're the same data after the game has
+- The events and the game's own fields: `fighter_input` hands you the sticks and buttons
+  the fighter will use, and `Fighter` has its input fields. They're the same data after the game has
   looked at it (UCF, a CPU's controller).
 - `HSD_PadGameStatus[port]` for a menu or a mode of your own, like "press A to roll".
 - Not `HSD_PadMasterStatus`, `HSD_PadCopyStatus` or the raw queue. They're the controller side

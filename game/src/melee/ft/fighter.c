@@ -1824,11 +1824,57 @@ static void Fighter_procInput_Inner1(Fighter* fp)
     }
 }
 
+#ifdef TARGET_PC
+/* A controller's buttons (TGG_BUTTON_*); a computer player's may have more */
+#define PC_PAD_BUTTONS 0x1F7Fu
+
+/* After fighter_input: the game's own steps again from the buttons and trigger
+ * as the mods left them, as Fighter_procInput does from the controller's (L, R
+ * and the trigger hold the shield, Z holds A and the shield), then which
+ * buttons went down or up */
+static void pc_input_derive(Fighter* fp, u32 buttons, float trigger,
+                            HSD_Pad pressed, HSD_Pad released)
+{
+    fp->input.held_buttons[0] = buttons;
+    fp->input.triggers[0] =
+        trigger <= p_ftCommonData->analog_shoulder_deadzone ? 0.0f : trigger;
+    if (gm_8016B0FC()) {
+        fp->input.triggers[0] = 0.0f;
+        if (ftCo_IsCpuControlled(fp)) {
+            fp->input.held_buttons[0] &= HSD_PAD_A | HSD_PAD_XY;
+        } else {
+            fp->input.held_buttons[0] &= HSD_PAD_A;
+        }
+    } else {
+        if (fp->input.held_buttons[0] & (HSD_PAD_L | HSD_PAD_R)) {
+            fp->input.held_buttons[0] |= HSD_PAD_LR;
+            fp->input.triggers[0] = 1.0f;
+        } else if (fp->input.triggers[0]) {
+            fp->input.held_buttons[0] |= HSD_PAD_LR;
+        }
+        if (!gm_GetDbPauseFlag(0)) {
+            if (fp->input.held_buttons[0] & HSD_PAD_Z) {
+                fp->input.held_buttons[0] |= HSD_PAD_LR | HSD_PAD_A;
+                fp->input.triggers[0] = p_ftCommonData->z_press_analog_value;
+            }
+        }
+    }
+    fp->input.pressed_buttons = pressed;
+    fp->input.released_buttons = released;
+    Fighter_procInput_Inner1(fp);
+}
+#endif
+
 void Fighter_procInput(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     float tempf1;
     float tempf0;
+#ifdef TARGET_PC
+    u32 pc_buttons = 0;
+    float pc_trigger = 0.0f;
+    HSD_Pad pc_pressed = 0, pc_released = 0;
+#endif
 
     if (!fp->is_sleeping) {
         if (!fp->stamina_dead) {
@@ -1924,6 +1970,11 @@ void Fighter_procInput(Fighter_GObj* gobj)
                 fp->input.held_buttons[0] =
                     HSD_PadGameStatus[fp->pad_port].button;
             }
+#ifdef TARGET_PC
+            /* The controller's, for fighter_input */
+            pc_buttons = fp->input.held_buttons[0];
+            pc_trigger = fp->input.triggers[0];
+#endif
 
             if (gm_8016B0FC()) {
                 fp->input.triggers[0] = 0.0f;
@@ -1948,6 +1999,10 @@ void Fighter_procInput(Fighter_GObj* gobj)
                 }
             }
 
+#ifdef TARGET_PC
+            pc_pressed = fp->input.pressed_buttons;
+            pc_released = fp->input.released_buttons;
+#endif
             Fighter_procInput_Inner1(fp);
 
             // Fighter_ClampSpecificValue
@@ -2094,12 +2149,19 @@ void Fighter_procInput(Fighter_GObj* gobj)
                 tgg_input in = {
                     fp->input.lstick[0].x, fp->input.lstick[0].y,
                     fp->input.cstick[0].x, fp->input.cstick[0].y,
+                    (int) (pc_buttons & PC_PAD_BUTTONS), pc_trigger,
                 };
                 tgg_emit_fighter_input(gobj, &in);
                 fp->input.lstick[0].x = in.stick_x;
                 fp->input.lstick[0].y = in.stick_y;
                 fp->input.cstick[0].x = in.cstick_x;
                 fp->input.cstick[0].y = in.cstick_y;
+                /* Every frame, changed or not: the golden replays prove it
+                 * gives the game's own values back */
+                pc_input_derive(fp,
+                                ((u32) in.buttons & PC_PAD_BUTTONS) |
+                                    (pc_buttons & ~PC_PAD_BUTTONS),
+                                in.trigger, pc_pressed, pc_released);
             }
 #endif
 

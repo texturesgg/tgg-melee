@@ -294,6 +294,28 @@ float tgg_fighter_cstick_x(tgg_fighter fighter);
 float tgg_fighter_cstick_y(tgg_fighter fighter);
 
 /**
+ * The buttons the fighter acts on this frame, as TGG_BUTTON_* bits, after
+ * `fighter_input`. As the game counts them: Z holds A too.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_buttons(tgg_fighter fighter);
+
+/**
+ * The buttons that went down this frame, as TGG_BUTTON_* bits, after
+ * `fighter_input`. In hitlag the game adds up the presses until hitlag ends.
+ * (read, sim, since 0.9)
+ */
+int tgg_fighter_buttons_pressed(tgg_fighter fighter);
+
+/**
+ * How far the fighter's shield is pressed this frame, 0 to 1, after
+ * `fighter_input`. As the game counts it: L or R pressed all the way down is
+ * 1, and Z is a light press.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_trigger(tgg_fighter fighter);
+
+/**
  * Frames since the control stick's x last crossed the smash threshold (0 on
  * the frame it crossed). A move that uses the press sets it to 254.
  * (read, sim, since 0.9)

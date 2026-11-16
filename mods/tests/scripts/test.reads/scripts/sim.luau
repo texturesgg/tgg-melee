@@ -14,7 +14,8 @@ local READS = {
 	{ "jumps_max", "i" }, { "cancel_press_age", "i" }, { "intangible", "i" }, { "cpu", "b" },
 	{ "out_of_play", "b" }, { "behaves_as", "s" }, { "controller", "i" }, { "stick_x", "f" },
 	{ "stick_y", "f" }, { "stick_prev_x", "f" }, { "stick_prev_y", "f" }, { "cstick_x", "f" },
-	{ "cstick_y", "f" }, { "stick_x_age", "i" }, { "stick_y_age", "i" },
+	{ "cstick_y", "f" }, { "buttons", "i" }, { "buttons_pressed", "i" }, { "trigger", "f" },
+	{ "stick_x_age", "i" }, { "stick_y_age", "i" },
 	{ "stick_x_age_kept", "i" }, { "stick_y_age_kept", "i" }, { "on_platform", "b" },
 }
 

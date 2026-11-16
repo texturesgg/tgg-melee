@@ -48,7 +48,7 @@ parameters, and the `tgg_*` structs.
 | [`match_end`](#match_end) | sim | none | |
 | [`pad_read`](#pad_read) | sim | `tgg_pads* pads` (game tier) | every port's input |
 | [`fighter_spawn`](#fighter_spawn) | sim | `tgg_fighter fighter` | |
-| [`fighter_input`](#fighter_input) | sim | `tgg_fighter fighter, tgg_input* input` | sticks |
+| [`fighter_input`](#fighter_input) | sim | `tgg_fighter fighter, tgg_input* input` | sticks, buttons, trigger |
 | [`fighter_update`](#fighter_update) | sim | `tgg_fighter fighter` | |
 | [`fighter_turn`](#fighter_turn) | sim | `tgg_fighter fighter, tgg_turn* turn` | smash turn |
 | [`fighter_check`](#fighter_check) | sim | `tgg_fighter fighter, tgg_check* check` | pass or fail |
@@ -248,18 +248,29 @@ A fighter appears: at the start of a match, and after each KO.
 ### fighter_input
 
 A fighter's controller input was read this frame and is about to be acted on. `input`
-holds the control stick and C-stick, each axis from -1 to 1, as the game read them (or as a
-computer player set them). Change them and the fighter acts on your values. The fighter's
-state and its input timers are already set for the frame.
+holds the control stick and C-stick, each axis from -1 to 1, the buttons held as
+`TGG_BUTTON_*` bits, and the further analog trigger from 0 to 1, as the game read them (or as
+a computer player set them). Change them and the fighter acts on your values. The fighter's
+state and its stick timers are already set for the frame.
 
 ```c
 typedef struct tgg_input {
     float stick_x, stick_y;
     float cstick_x, cstick_y;
+    int buttons;
+    float trigger;
 } tgg_input;
 ```
 
-The `tgg.ucf` mod snaps the sticks to UCF's 1.0 cardinals here.
+The buttons and trigger are the controller's. The game works out the rest from yours as it
+would from a controller: L, R or the trigger hold the shield, Z holds A and the shield, a
+button counts as pressed on the frame it goes down, and the shield timers follow. So taking
+L and R away and setting the trigger to 0 means no shield, and adding A presses A. START
+can't be changed. Every later read in the frame, `tgg_fighter_buttons` included, sees your
+values.
+
+The `tgg.ucf` mod snaps the sticks to UCF's 1.0 cardinals here. Subscribers run one after
+another, each seeing the last one's change.
 
 ### fighter_update
 

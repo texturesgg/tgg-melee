@@ -204,6 +204,15 @@ export type Fighter = {
 	--- The C-stick the fighter acts on this frame, -1 to 1 (up positive), after `fighter_input`.
 	--- (read; sim; since 0.9)
 	cstick_y: number,
+	--- The buttons the fighter acts on this frame, as tgg.button.* bits, after `fighter_input`. As the
+	--- game counts them: Z holds A too. (read; sim; since 0.9)
+	buttons: number,
+	--- The buttons that went down this frame, as tgg.button.* bits, after `fighter_input`. In hitlag
+	--- the game adds up the presses until hitlag ends. (read; sim; since 0.9)
+	buttons_pressed: number,
+	--- How far the fighter's shield is pressed this frame, 0 to 1, after `fighter_input`. As the game
+	--- counts it: L or R pressed all the way down is 1, and Z is a light press. (read; sim; since 0.9)
+	trigger: number,
 	--- Frames since the control stick's x last crossed the smash threshold (0 on the frame it
 	--- crossed). A move that uses the press sets it to 254. (read; sim; since 0.9)
 	stick_x_age: number,
@@ -263,9 +272,9 @@ export type Advance = {
 	hold: boolean,
 }
 
---- A fighter's control stick and C-stick this frame, as the game read them from the controller (or
---- a computer player), each axis -1 to 1. In fighter_input, change the fields and the fighter acts
---- on your values. UCF's cardinal snapping is done here.
+--- A fighter's sticks, buttons and trigger this frame, as the game read them from the controller
+--- (or a computer player). In fighter_input, change the fields and the fighter acts on your values.
+--- UCF's cardinal snapping is done here.
 --- See https://textures.gg/docs/mods/latest/events#fighter_input
 export type Input = {
 	--- The control stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
@@ -280,6 +289,14 @@ export type Input = {
 	--- The C-stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
 	--- tgg.change.
 	cstick_y: number,
+	--- The buttons held, as tgg.button.* bits, as the controller (or the computer player) has them.
+	--- Change them and the game works out the rest from yours, as it does from a controller: L, R or
+	--- the trigger hold the shield, Z holds A and the shield, and a button counts as pressed on the
+	--- frame it goes down. START can't be changed. Changeable with tgg.change.
+	buttons: number,
+	--- How far the further analog trigger is pressed, 0 to 1, past the game's dead zone. A change past
+	--- that is held to it. Changeable with tgg.change.
+	trigger: number,
 }
 
 --- A tilt turn that hasn't turned yet, checked for a dashback, as the fighter_turn event passes it.
@@ -440,8 +457,9 @@ function on.fighter_spawn(fn: (fighter: Fighter) -> ()) end
 
 --- Event `fighter_input` (sim, sim.luau): A fighter's input was read this frame and is about to be
 --- acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous
---- one's change. Its state and input timers are already set. This changes how the game plays, so
---- every code mod counts for netplay.
+--- one's change. Its state and stick timers are already set; the shield timers and which buttons
+--- went down follow your changes. This changes how the game plays, so every code mod counts for
+--- netplay.
 function on.fighter_input(fn: (fighter: Fighter, input: Input) -> ()) end
 
 --- Event `fighter_update` (sim, sim.luau): After a fighter's update each frame.
@@ -501,9 +519,10 @@ local change = {}
 
 --- Event `fighter_input` (sim, sim.luau): A fighter's input was read this frame and is about to be
 --- acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous
---- one's change. Its state and input timers are already set. This changes how the game plays, so
---- every code mod counts for netplay. A handler may change `stick_x`, `stick_y`, `cstick_x`,
---- `cstick_y`. Changing it makes the mod gameplay.
+--- one's change. Its state and stick timers are already set; the shield timers and which buttons
+--- went down follow your changes. This changes how the game plays, so every code mod counts for
+--- netplay. A handler may change `stick_x`, `stick_y`, `cstick_x`, `cstick_y`, `buttons`,
+--- `trigger`. Changing it makes the mod gameplay.
 function change.fighter_input(fn: (fighter: Fighter, input: Input) -> ()) end
 
 --- Event `fighter_turn` (sim, sim.luau): A fighter in a tilt turn that hasn't turned yet checks its

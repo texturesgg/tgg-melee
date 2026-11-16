@@ -36,6 +36,9 @@
     X(tgg_fighter_stick_prev_y, float) \
     X(tgg_fighter_cstick_x, float) \
     X(tgg_fighter_cstick_y, float) \
+    X(tgg_fighter_buttons, int) \
+    X(tgg_fighter_buttons_pressed, int) \
+    X(tgg_fighter_trigger, float) \
     X(tgg_fighter_stick_x_age, int) \
     X(tgg_fighter_stick_y_age, int) \
     X(tgg_fighter_stick_x_age_kept, int) \

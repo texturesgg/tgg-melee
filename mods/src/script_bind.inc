@@ -74,6 +74,9 @@ float tgg_fighter_stick_prev_x(tgg_fighter fighter);
 float tgg_fighter_stick_prev_y(tgg_fighter fighter);
 float tgg_fighter_cstick_x(tgg_fighter fighter);
 float tgg_fighter_cstick_y(tgg_fighter fighter);
+int tgg_fighter_buttons(tgg_fighter fighter);
+int tgg_fighter_buttons_pressed(tgg_fighter fighter);
+float tgg_fighter_trigger(tgg_fighter fighter);
 int tgg_fighter_stick_x_age(tgg_fighter fighter);
 int tgg_fighter_stick_y_age(tgg_fighter fighter);
 int tgg_fighter_stick_x_age_kept(tgg_fighter fighter);
@@ -626,6 +629,27 @@ static int bind_tgg_fighter_cstick_y(lua_State* L)
     return 1;
 }
 
+static int bind_tgg_fighter_buttons(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    lua_pushnumber(L, (double) tgg_fighter_buttons(a0));
+    return 1;
+}
+
+static int bind_tgg_fighter_buttons_pressed(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    lua_pushnumber(L, (double) tgg_fighter_buttons_pressed(a0));
+    return 1;
+}
+
+static int bind_tgg_fighter_trigger(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    lua_pushnumber(L, (double) tgg_fighter_trigger(a0));
+    return 1;
+}
+
 static int bind_tgg_fighter_stick_x_age(lua_State* L)
 {
     const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
@@ -973,6 +997,9 @@ static int bind_tgg_stage_name(lua_State* L)
     X("fighter.stick_prev_y", bind_tgg_fighter_stick_prev_y) \
     X("fighter.cstick_x", bind_tgg_fighter_cstick_x) \
     X("fighter.cstick_y", bind_tgg_fighter_cstick_y) \
+    X("fighter.buttons", bind_tgg_fighter_buttons) \
+    X("fighter.buttons_pressed", bind_tgg_fighter_buttons_pressed) \
+    X("fighter.trigger", bind_tgg_fighter_trigger) \
     X("fighter.stick_x_age", bind_tgg_fighter_stick_x_age) \
     X("fighter.stick_y_age", bind_tgg_fighter_stick_y_age) \
     X("fighter.stick_x_age_kept", bind_tgg_fighter_stick_x_age_kept) \

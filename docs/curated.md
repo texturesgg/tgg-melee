@@ -80,6 +80,9 @@ What a fighter is doing, by handle ([tiers](tiers.md#fighters)). A handle whose 
 | `tgg_fighter_stick_prev_y(fighter)` | read, sim | `fighter.stick_prev_y` | 0.9 | The control stick the fighter acted on the frame before, -1 to 1 (up positive). |
 | `tgg_fighter_cstick_x(fighter)` | read, sim | `fighter.cstick_x` | 0.9 | The C-stick the fighter acts on this frame, -1 to 1, after `fighter_input`. |
 | `tgg_fighter_cstick_y(fighter)` | read, sim | `fighter.cstick_y` | 0.9 | The C-stick the fighter acts on this frame, -1 to 1 (up positive), after `fighter_input`. |
+| `tgg_fighter_buttons(fighter)` | read, sim | `fighter.buttons` | 0.9 | The buttons the fighter acts on this frame, as TGG_BUTTON_* bits, after `fighter_input`. As the game counts them: Z holds A too. |
+| `tgg_fighter_buttons_pressed(fighter)` | read, sim | `fighter.buttons_pressed` | 0.9 | The buttons that went down this frame, as TGG_BUTTON_* bits, after `fighter_input`. In hitlag the game adds up the presses until hitlag ends. |
+| `tgg_fighter_trigger(fighter)` | read, sim | `fighter.trigger` | 0.9 | How far the fighter's shield is pressed this frame, 0 to 1, after `fighter_input`. As the game counts it: L or R pressed all the way down is 1, and Z is a light press. |
 | `tgg_fighter_stick_x_age(fighter)` | read, sim | `fighter.stick_x_age` | 0.9 | Frames since the control stick's x last crossed the smash threshold (0 on the frame it crossed). A move that uses the press sets it to 254. |
 | `tgg_fighter_stick_y_age(fighter)` | read, sim | `fighter.stick_y_age` | 0.9 | Frames since the control stick's y last crossed the smash threshold (0 on the frame it crossed). A move that uses the press sets it to 254. |
 | `tgg_fighter_stick_x_age_kept(fighter)` | read, sim | `fighter.stick_x_age_kept` | 0.9 | Like `tgg_fighter_stick_x_age`, but no move resets it. |

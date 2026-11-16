@@ -60,3 +60,30 @@ tgg.on.fighter_update(function(fighter)
 	end
 	state.total = (state.total + sum) % 1000003
 end)
+
+-- Buttons and the trigger: by default changed and changed back, which must leave the game as it
+-- was; with the remap setting (the gate's synctest and rollback test) X and Y swap, Z does
+-- nothing and a digital L is a light press
+tgg.change.fighter_input(function(fighter, input)
+	local b, t = input.buttons, input.trigger
+	if not tgg.settings.remap then
+		input.buttons = bit32.bxor(b, tgg.button.X)
+		input.trigger = 1 - t
+		input.buttons, input.trigger = b, t
+		return
+	end
+	local x, y = bit32.btest(b, tgg.button.X), bit32.btest(b, tgg.button.Y)
+	b = bit32.band(b, bit32.bnot(tgg.button.X + tgg.button.Y + tgg.button.Z))
+	if x then
+		b += tgg.button.Y
+	end
+	if y then
+		b += tgg.button.X
+	end
+	if bit32.btest(b, tgg.button.L) then
+		b -= tgg.button.L
+		t = math.max(t, 0.35)
+	end
+	input.buttons, input.trigger = b, t
+	state.total = (state.total + fighter.buttons_pressed) % 1000003
+end)

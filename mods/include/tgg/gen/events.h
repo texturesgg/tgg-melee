@@ -163,10 +163,10 @@ typedef struct tgg_results {
 } tgg_results;
 
 /**
- * A fighter's control stick and C-stick this frame, as the game read them from
- * the controller (or a computer player), each axis -1 to 1. In fighter_input,
- * change the fields and the fighter acts on your values. UCF's cardinal
- * snapping is done here.
+ * A fighter's sticks, buttons and trigger this frame, as the game read them
+ * from the controller (or a computer player). In fighter_input, change the
+ * fields and the fighter acts on your values. UCF's cardinal snapping is done
+ * here.
  * See https://textures.gg/docs/mods/latest/events#fighter_input
  */
 typedef struct tgg_input {
@@ -177,6 +177,19 @@ typedef struct tgg_input {
     float stick_x, stick_y;
     /** The C-stick, -1 to 1 on each axis; a change past that is held to it. */
     float cstick_x, cstick_y;
+    /**
+     * The buttons held, as TGG_BUTTON_* bits, as the controller (or the
+     * computer player) has them. Change them and the game works out the rest
+     * from yours, as it does from a controller: L, R or the trigger hold the
+     * shield, Z holds A and the shield, and a button counts as pressed on the
+     * frame it goes down. START can't be changed.
+     */
+    int buttons;
+    /**
+     * How far the further analog trigger is pressed, 0 to 1, past the game's
+     * dead zone. A change past that is held to it.
+     */
+    float trigger;
 } tgg_input;
 
 /**
@@ -308,8 +321,9 @@ typedef struct tgg_stage_offered {
     /* A fighter appears: at the start of a match, and after each KO. */                           \
     X(SIM, fighter_spawn, (tgg_fighter fighter), (fighter))                                        \
     /* A fighter's input was read this frame and is about to be acted on: its                      \
-     * sticks may be changed, and each subscriber sees the previous one's                          \
-     * change. The fighter's state and input timers are already set. */                            \
+     * sticks, buttons and trigger may be changed, and each subscriber sees                        \
+     * the previous one's change. The fighter's state and stick timers are                         \
+     * already set. */                                                                             \
     X(SIM, fighter_input, (tgg_fighter fighter, tgg_input* input), (fighter, input))               \
     /* After a fighter's update each frame. */                                                     \
     X(SIM, fighter_update, (tgg_fighter fighter), (fighter))                                       \
@@ -464,9 +478,10 @@ typedef void tgg_event_fighter_spawn_fn(tgg_fighter fighter);
 /**
  * Event `fighter_input` (SIM): a fighter's input was read this frame and is
  * about to be acted on. Change `input` and the fighter acts on your values;
- * each subscriber sees the previous one's change. Its state and input timers
- * are already set. This changes how the game plays, so every code mod counts
- * for netplay.
+ * each subscriber sees the previous one's change. Its state and stick timers
+ * are already set; the shield timers and which buttons went down follow your
+ * changes. This changes how the game plays, so every code mod counts for
+ * netplay.
  * See https://textures.gg/docs/mods/latest/events#fighter_input
  */
 typedef void tgg_event_fighter_input_fn(tgg_fighter fighter, tgg_input* input);

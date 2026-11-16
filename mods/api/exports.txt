@@ -110,6 +110,9 @@ tgg_fighter_stick_prev_x
 tgg_fighter_stick_prev_y
 tgg_fighter_cstick_x
 tgg_fighter_cstick_y
+tgg_fighter_buttons
+tgg_fighter_buttons_pressed
+tgg_fighter_trigger
 tgg_fighter_stick_x_age
 tgg_fighter_stick_y_age
 tgg_fighter_stick_x_age_kept

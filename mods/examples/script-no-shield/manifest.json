@@ -1,0 +1,7 @@
+{
+  "api": "tgg-melee/0",
+  "id": "no-shield",
+  "name": "No shield",
+  "version": "0.1.0",
+  "script": true
+}
