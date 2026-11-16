@@ -298,9 +298,13 @@ def write_mod(out, seed, idx, data):
                             "tgg.snapshot.load(s); tgg.snapshot.free(s); tgg.snapshot.load(s); "
                             "tgg.snapshot.free(s) end; local _ = tgg.snapshot.save() end)")
             how = "change" if v["change"] and rng.random() < 0.6 else "on"
-            lines.append(f"tgg.{how}.{ev}(function({args})")
+            # A named handler: tgg-script check only follows calls written inside
+            # tgg.on.<event>(function ... end), so the calls that don't work in this event
+            # reach the runtime's check
+            lines.append(f"local function on_{ev}({args})")
             lines += ["\t" + b for b in body]
-            lines.append("end)")
+            lines.append("end")
+            lines.append(f"tgg.{how}.{ev}(on_{ev})")
         with open(os.path.join(folder, "scripts", f"{side}.luau"), "w") as f:
             f.write("\n".join(lines) + "\n")
     return mod

@@ -165,6 +165,7 @@ struct Lister : AstVisitor {
     std::set<const AstExprIndexName*> handled; /* tgg.<a> inside tgg.<a>.<b> */
     std::set<const AstLocal*> tgg_locals;      /* local tgg = require("@tgg") */
     std::set<const AstExprCall*> tgg_requires;
+    std::vector<std::string> handlers;         /* the events whose handler we're inside */
 
     Lister(const std::string& file, bool sim, Listing* out)
         : file(file)
@@ -181,6 +182,48 @@ struct Lister : AstVisitor {
     void refuse(const Location& at, const std::string& why)
     {
         out->refusals.push_back(where(at) + ": " + why);
+    }
+
+    /* Whether a call the table limits to some events (Call::where) may sit in a
+     * handler of event `ev` */
+    static bool works_in(const Call* c, const std::string& ev)
+    {
+        const std::string where = c->where;
+        if (where.empty() || where == "sim") {
+            return true;
+        }
+        if (where == "shared") {
+            return false;
+        }
+        size_t start = 0;
+        while (start <= where.size()) {
+            size_t end = where.find(',', start);
+            if (end == std::string::npos) {
+                end = where.size();
+            }
+            if (where.compare(start, end - start, ev) == 0) {
+                return true;
+            }
+            start = end + 1;
+        }
+        return false;
+    }
+
+    /* A call written straight in an event's handler that doesn't work there */
+    bool wrong_handler(const Call* c, const Location& at)
+    {
+        if (!sim || handlers.empty() || works_in(c, handlers.back())) {
+            return false;
+        }
+        std::string where = c->where;
+        for (size_t i = 0; (i = where.find(',', i)) != std::string::npos;) {
+            where.replace(i, 1, ", ");
+            i += 2;
+        }
+        refuse(at, std::string(strcmp(c->kind, "method") == 0 ? "" : "tgg.") + c->name + " does nothing in " +
+                       handlers.back() + ". It works in " +
+                       (c->where == std::string("shared") ? "a shared screen's code" : where));
+        return true;
     }
 
     void use(const std::string& name, const Location& at)
@@ -263,6 +306,7 @@ struct Lister : AstVisitor {
                 refuse(at, "tgg." + path + " is for " + only(c->side) + " and what it requires");
                 return;
             }
+            wrong_handler(c, at);
             use(path, at);
             return;
         }
@@ -380,15 +424,41 @@ struct Lister : AstVisitor {
             if (node->self && tgg_expr(f->expr) == nullptr) {
                 /* obj:set_x(...): any handle's write by that name */
                 const std::string method = std::string(":") + f->index.value;
+                std::vector<const Call*> found;
                 for (const Call& c : calls()) {
                     const std::string n = c.name;
                     if (strcmp(c.kind, "method") == 0 && n.size() > method.size() &&
                         n.compare(n.size() - method.size(), method.size(), method) == 0) {
                         if (side_ok(c.side)) {
+                            found.push_back(&c);
                             use(n, node->location);
                         }
                     }
                 }
+                /* Refused when no handle's method by that name works in this handler */
+                bool works = found.empty();
+                for (const Call* c : found) {
+                    works = works || handlers.empty() || works_in(c, handlers.back());
+                }
+                if (!works && sim) {
+                    wrong_handler(found.front(), node->location);
+                }
+            }
+            /* tgg.on.<event>(function ... end): calls inside are in that event's handler */
+            AstExprIndexName* ns = f->expr->as<AstExprIndexName>();
+            if (!node->self && ns != nullptr && tgg_expr(ns->expr) != nullptr &&
+                (strcmp(ns->index.value, "on") == 0 || strcmp(ns->index.value, "change") == 0)) {
+                node->func->visit(this);
+                for (AstExpr* arg : node->args) {
+                    if (AstExprFunction* fn = arg->as<AstExprFunction>()) {
+                        handlers.push_back(f->index.value);
+                        fn->visit(this);
+                        handlers.pop_back();
+                    } else {
+                        arg->visit(this);
+                    }
+                }
+                return false;
             }
         }
         if (const AstExprGlobal* g = node->func->as<AstExprGlobal>()) {

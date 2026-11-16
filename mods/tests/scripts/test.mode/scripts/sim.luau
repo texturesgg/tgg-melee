@@ -66,9 +66,15 @@ tgg.screen.add("series", {
 	end,
 })
 
+-- A shared call from a match, through a helper so tgg-script check can't see it and the
+-- runtime's own check is what stops it
+local function shared_roll()
+	tgg.session.random(2)
+end
+
 tgg.on.match_start(function(match)
 	if tgg.settings.plant == "Shared call in a match" then
-		tgg.session.random(2)
+		shared_roll()
 	end
 	state.winner = -1
 end)

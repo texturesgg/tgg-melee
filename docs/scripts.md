@@ -98,6 +98,9 @@ every handle method. A script gets exactly that list, nothing more. So:
 - `_G`, `getfenv` and `setfenv` aren't there.
 - A call for the other file is refused: `tgg.draw.*` in `sim.luau`, `tgg.random` in
   `view.luau`.
+- A call written straight in a handler it does nothing in is refused, with the events it
+  works in: `fighter:set_percent` inside `tgg.change.fighter_damage(function ... end)`. Called
+  through a function of your own, it's an error at that line when it runs.
 
 The class follows from the list, and the log says why:
 

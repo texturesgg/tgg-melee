@@ -1588,6 +1588,10 @@ void tgg_script_open(int mod, const char* id, const char* dir, tgg_script_opened
         refused = "its manifest says \"script\": true, but it has no scripts/sim.luau or scripts/view.luau";
     }
     snprintf(out->refused, sizeof out->refused, "%s", refused.c_str());
+    if (!refused.empty()) {
+        g_scripts.erase(mod); /* never started, so kept nowhere */
+        return;
+    }
     sc->refused = refused;
     g_scripts[mod] = std::move(sc);
 }

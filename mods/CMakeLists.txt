@@ -96,6 +96,7 @@ foreach(t
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
         "check;test.top-level;sim.luau:7: changes the top-level variable count from a function. In sim scripts, data that changes goes in state"
         "check;test.not-listed;sim.luau:4: tgg is used only as tgg.<name>"
+        "check;test.wrong-event;sim.luau:5: fighter:set_percent does nothing in fighter_damage. It works in tick, fighter_spawn, fighter_update, fighter_damaged"
         "run;test.frozen;faulted in tick: .*attempt to modify a readonly table \\(it's frozen. In sim scripts, data that changes goes in state\\)"
         "run;test.budget;faulted in tick: .*over its budget of 5000 safepoints in a logic frame"
         "run;test.memory;faulted in tick: .*not enough memory")
