@@ -60,7 +60,9 @@ here), made from the same table:
 - **Events:** `tgg.on.<event>(fn)` watches an event. `tgg.change.<event>(fn)` watches it with
   its struct to change, for the events that have something to change: set `dmg.amount` in a
   `tgg.change.fighter_damage` handler and the game uses it. Each handler sees the one before's
-  change, in load order, C mods and scripts together. A struct argument is a table of its
+  change, in load order, C mods and scripts together: mods by id, byte by byte, each after
+  the mods it depends on ([manifest.md](manifest.md)). So `me.no-shield` changes the buttons
+  before `tgg.ucf` sees them, and `zz.remap` after. A struct argument is a table of its
   fields; in a `tgg.on` handler it's read-only.
 - **Handles:** fighters, players and items are handles, not numbers. A handle's reads are
   properties (`fighter.percent`, `fighter.grounded`) and its writes are methods
