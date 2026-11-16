@@ -380,6 +380,8 @@ bundle_tgg() {
     fi
     cp "$tmp/$name/$exe" "$game/$exe"
     chmod 755 "$game/$exe"
+    [ -f "$tmp/$name/LICENSE" ] || die "$name.$archive has no LICENSE"
+    cp "$tmp/$name/LICENSE" "$game/tgg-LICENSE"
     rm -rf "$tmp"
     echo "release.sh: bundled tgg $version"
 }
@@ -409,10 +411,22 @@ use_sdk() {
 }
 use_sdk "$sdk"
 
+# mod_licenses <source folder> <mod folder>: the license files in a mod's
+# source (its own, and those of code it vendors, like Mbed TLS in tgg.http) go
+# in its licenses/, at the same relative paths
+mod_licenses() {
+    local f
+    (cd "$1" && find . -type f \( -iname 'LICEN[CS]E*' -o -iname 'COPYING*' -o -iname 'NOTICE*' \) |
+        LC_ALL=C sort) | while read -r f; do
+        mkdir -p "$2/licenses/$(dirname "$f")"
+        cp "$1/$f" "$2/licenses/$f"
+    done
+}
+
 # build_mod <source folder> <mods folder> <work folder>: builds the mod into
 # <mods folder>/<id>/ as tgg mod build does, through a CMake project of its
 # own naming the mod's manifest and src/**/*.c. A mod without sources is its
-# manifest and folders.
+# manifest and folders. Either way it carries its license files (mod_licenses).
 build_mod() {
     local src=$1 mods=$2 work=$3 id sources
     src=$(cd "$src" && pwd)
@@ -426,6 +440,7 @@ build_mod() {
         for folder in files assets include; do
             [ -d "$src/$folder" ] && cp -r "$src/$folder" "$mods/$id/"
         done
+        mod_licenses "$src" "$mods/$id"
         return 0
     fi
     mkdir -p "$work/$id/project"
@@ -443,6 +458,7 @@ EOF
         -DTGG_MODS_DIR="$mods" --log-level=WARNING >/dev/null ||
         die "can't configure $id against the packaged SDK"
     ninja -C "$work/$id/build" >/dev/null || die "can't build $id against the packaged SDK"
+    mod_licenses "$src" "$mods/$id"
 }
 
 # The default mods, in the game's default-mods/
@@ -455,6 +471,36 @@ if [ -n "${TGG_DEFAULT_MODS:-}" ]; then
 else
     echo "release.sh: NO DEFAULT MODS: set TGG_DEFAULT_MODS to the mod folders the release ships" >&2
 fi
+
+# The licenses, the third-party notices and where to get the source, in the
+# game and the SDK. notices.py fails on a linked or bundled library that
+# licenses/third-party.json doesn't cover.
+if [[ $version == *-dev.* ]]; then source_ref=$commit; else source_ref=v$version; fi
+python3 scripts/notices.py write --build "$build" --target "$target" --package "$game" \
+    --package "$sdk" --version "$version" $([ -f "$game/tgg-LICENSE" ] && echo --tgg) \
+    --out "$stage/THIRD-PARTY-NOTICES.txt" || die "the third-party notices are incomplete"
+cat >"$stage/SOURCE.txt" <<SOURCE
+The source of tgg-melee $version
+
+This build was made from commit $commit of tgg-melee. tgg-melee is free
+software under the GNU General Public License, version 3 or later (LICENSE). It
+includes the archive converter melee-dat, which is under the GNU Affero General
+Public License, version 3 or later. You can get the complete corresponding
+source code of this build, at no charge:
+
+- at https://github.com/texturesgg/tgg-melee/tree/$source_ref
+- or, if that page doesn't open for you, by writing to SaavyLab LLC at
+  jayson@saavylab.com and naming this version. This offer is good for three
+  years after this version was released, or for as long as it is offered for
+  download, whichever is longer.
+
+The third-party software it is built with, and the licenses it comes under, are
+in THIRD-PARTY-NOTICES.txt. LICENSES.md says what in the source is under what.
+SOURCE
+for folder in "$game" "$sdk"; do
+    cp LICENSE LICENSES.md "$stage/THIRD-PARTY-NOTICES.txt" "$stage/SOURCE.txt" "$folder/"
+done
+rm "$stage/THIRD-PARTY-NOTICES.txt" "$stage/SOURCE.txt"
 
 pack() { # pack <archive> <dir> <name>
     tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
