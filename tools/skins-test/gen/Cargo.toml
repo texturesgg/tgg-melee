@@ -1,0 +1,14 @@
+[package]
+name = "skins-test-gen"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Writes the skins test's game-derived files from the disc"
+
+[dependencies]
+anyhow = "1"
+gc-iso = "0.2"
+gx-texture = "0.2"
+melee-dat = { path = "../../../game/tools/dat-cli" }
+
+[workspace]

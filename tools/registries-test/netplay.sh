@@ -10,6 +10,8 @@
 #                   (mods/tests/scripts/test.mode, which both MODS folders hold, with
 #                   tgg.unlocks) plays a five-round series. Prints each round, the games'
 #                   state checks and the series' end, which must be the same on both sides.
+#   DATA0, DATA1    each side's starting data folder (copied in as XDG_DATA_HOME/tgg-melee), e.g.
+#                   a skins.json
 #   SET0, SET1      each side's TGG_TEST_UNSYNCED_SET: a setting only that game has, outside
 #                   the mod-set id, to plant a difference ("test.mode:plant=Differ in shared code")
 #   BASE            the first UDP port (default 53000; the sides use BASE and BASE + 1)
@@ -38,6 +40,8 @@ fi
 for side in 0 1; do
   h=$O/h$side; mkdir -p "$h"
   mods=$([ $side = 0 ] && echo "$MODS0" || echo "$MODS1")
+  data=$([ $side = 0 ] && echo "${DATA0:-}" || echo "${DATA1:-}")
+  if [ -n "$data" ]; then mkdir -p "$h/data"; cp -r "$data" "$h/data/tgg-melee"; fi
   if [ -n "${MODE:-}" ]; then
     how=("TGG_SET=tgg.quick-start:start=Main menu;test.mode:players=2;test.mode:humans=true"
       TGG_SKIP_INTRO=1 "TGG_TEST_UNSYNCED_SET=$([ $side = 0 ] && echo "${SET0:-}" || echo "${SET1:-}")")
