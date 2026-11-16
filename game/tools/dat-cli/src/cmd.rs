@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 pub mod convert;
 pub mod costume;
+pub mod looks;
 pub mod native;
 pub mod project;
 pub mod samples;

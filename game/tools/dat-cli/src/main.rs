@@ -28,6 +28,10 @@ enum Commands {
     /// Check whether a costume file differs from the disc's only in what
     /// cannot affect play
     Costume(cmd::costume::Args),
+
+    /// Check whether a stage, effect or HUD file differs from the disc's
+    /// only in what cannot affect play
+    Looks(cmd::looks::Args),
 }
 
 fn main() -> Result<()> {
@@ -39,6 +43,7 @@ fn main() -> Result<()> {
         Commands::Native(args) => cmd::native::run(args),
         Commands::Convert(args) => cmd::convert::run(args),
         Commands::Costume(args) => cmd::costume::run(args),
+        Commands::Looks(args) => cmd::looks::run(args),
     };
     // Output piped into e.g. `head` ends early; that's not an error
     match result {

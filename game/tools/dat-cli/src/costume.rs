@@ -24,7 +24,7 @@ use std::collections::{HashMap, HashSet};
 /// skinned (skeleton, skeleton root, envelope model), lighting, texture
 /// generation, specular, and which render passes it and its tree belong to.
 /// Only the display code reads them.
-const RENDER_FLAGS: u32 = 0b111 | (1 << 7) | (1 << 8) | (1 << 16) | (7 << 18) | (7 << 28);
+pub(crate) const RENDER_FLAGS: u32 = 0b111 | (1 << 7) | (1 << 8) | (1 << 16) | (7 << 18) | (7 << 28);
 /// How a joint hands its scale down: its children are placed with its
 /// parent's scale (set) or with its own times its parent's (clear). Every
 /// animation the game attaches to a joint sets or clears it, and with a scale
@@ -34,8 +34,8 @@ const RENDER_FLAGS: u32 = 0b111 | (1 << 7) | (1 << 8) | (1 << 16) | (7 << 18) | 
 const JOBJ_CLASSICAL_SCALE: u32 = 1 << 3;
 /// (1.0, 1.0, 1.0), big-endian
 const ONE: [u8; 12] = [0x3F, 0x80, 0, 0, 0x3F, 0x80, 0, 0, 0x3F, 0x80, 0, 0];
-const JOBJ_PTCL: u32 = 1 << 5;
-const JOBJ_SPLINE: u32 = 1 << 14;
+pub(crate) const JOBJ_PTCL: u32 = 1 << 5;
+pub(crate) const JOBJ_SPLINE: u32 = 1 << 14;
 
 const ROBJ_TYPE_MASK: u32 = 0x7000_0000;
 const REFTYPE_JOBJ: u32 = 0x1000_0000;
