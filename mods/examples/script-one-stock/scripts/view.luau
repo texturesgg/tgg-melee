@@ -41,12 +41,12 @@ local screen = tgg.screen.add("one-stock", {
 	frame = function()
 		local pressed = tgg.input.menu()
 		if bit32.btest(pressed, tgg.menu.ACCEPT) then
-			tgg.menu.sound(tgg.sound.ACCEPT)
+			tgg.sound.menu(tgg.sound.ACCEPT)
 			play()
 		elseif bit32.btest(pressed, tgg.menu.Y) then
 			choose()
 		elseif bit32.btest(pressed, tgg.menu.BACK) then
-			tgg.menu.sound(tgg.sound.BACK)
+			tgg.sound.menu(tgg.sound.BACK)
 			tgg.screen.close()
 		end
 	end,

@@ -178,7 +178,11 @@ the part the window shows).
   `tgg.draw.text_width` measures, and `text_fit` and `text_fit_end` cut text to a width.
 - `tgg.draw.image_stock_icon("fox", 0)`, `image_stage("battlefield")` and
   `image_stage_name(...)` give an image, or nil; `tgg.draw.image(img, x, y, w, h, tint)` draws
-  it.
+  it. `tgg.draw.image_asset("icons/star.png")` is a PNG from your mod's `assets/` folder.
+- `tgg.draw.world_to_screen(fighter.x, fighter.y)` gives where a point in the stage is on
+  the screen, and whether the camera shows it, so you can draw over a fighter.
+- `tgg.sound.play(id, volume, pan)` plays one of the game's sound effects by its number, and
+  `tgg.sound.menu(tgg.sound.MOVE)` plays a menu sound. You hear them, the match never does.
 
 `TGG_DRAW_TRACE=<file>` writes every draw call with its exact numbers, a `--` line per shown
 frame; `tools/replay-harness/draw-compare.sh` uses it to check that two versions of a mod
@@ -210,7 +214,7 @@ tgg.menu.add("main/drills", {
 `tgg.screen.open(screen)` shows a screen from code. On a screen, `tgg.input.menu()` is the
 menu buttons pressed this frame (`tgg.menu.ACCEPT`, `tgg.menu.UP`, ...), `tgg.input.pad(port)`
 a controller's whole state (`held`, `pressed`, `released`, `stick_x`, ... or nil),
-`tgg.menu.sound(tgg.sound.MOVE)` plays a menu sound, and `tgg.menu.keyboard(fn)` asks for
+`tgg.sound.menu(tgg.sound.MOVE)` plays a menu sound, and `tgg.menu.keyboard(fn)` asks for
 text and calls `fn` with it, or nil when the player backs out.
 
 ## Matches

@@ -84,4 +84,10 @@ struct HSD_SM {
 /* 38E9E0 */ bool AXDriverResume(void);
 /* 38EA18 */ bool AXDriverCheck(void);
 
+#ifdef TARGET_PC
+/// The command stream a sound id starts, or NULL for an id outside the
+/// banks, read only (HSD_AudioSFXStartParam's checks).
+const u32* AXDriverSoundCommands(int sound_id);
+#endif
+
 #endif

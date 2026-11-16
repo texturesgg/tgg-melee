@@ -134,6 +134,9 @@ void host_audio_sim_pump(int frame, bool output);
 /* Mixes the audio frames due and runs the game's AX callback after each;
  * called with interrupts masked, where the AX interrupt would have run. */
 void host_audio_pump(void);
+/* Plays one of the game's sound effects for a view (tgg_sound_play), outside
+ * the simulation: 0, or -1 for a sound that isn't there */
+int host_audio_play(int sound, float volume, float pan);
 /* Calls fn for each piece of the voices' state, which the game's sound
  * code keeps in step with its own, so rollback saves and restores them
  * with the game. */
@@ -607,6 +610,13 @@ int host_registry_check(void);
  * is refused); then the longer tables, before the first scene */
 void host_registry_resolve(void);
 void host_registry_build(void);
+/* registry.c: a PNG as a game texture (RGBA8), outside the game's heaps, at most
+ * 1024 on a side, or NULL with a line saying why */
+struct HSD_ImageDesc* host_png_image(const char* path);
+/* draw.c: a PNG from mod `mod`'s assets/ folder, kept, or NULL (tgg_image_asset) */
+const struct tgg_image* host_image_asset(int mod, const char* name);
+/* screen.c: the mod whose screen is drawing, or -1 */
+int host_screen_drawing_mod(void);
 /* An added fighter's attributes over its copy of its base's (ftCo_DatAttrs) */
 void host_registry_attrs(int kind, void* attrs);
 /* TGG_CLONE_SWAP: the fighter kind a player gets instead of `kind` */

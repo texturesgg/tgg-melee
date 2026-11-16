@@ -67,7 +67,7 @@
   "draw": {
    "file": "tgg/draw.h",
    "hand_written": true,
-   "doc": "Drawing over the game: rectangles, text in the game's own font, and images from the game's files, in `hud_draw` and a screen's draw function. Drawing never touches the game's state."
+   "doc": "Drawing over the game: rectangles, text in the game's own font, and images from the game's files or the mod's own, in `hud_draw` and a screen's draw function. Also the game's sound effects, heard but never part of a match. Drawing and sounds never touch the game's state."
   },
   "snapshot": {
    "file": "tgg/snapshot.h",
@@ -4374,6 +4374,59 @@
    "gameplay": false
   },
   {
+   "name": "tgg_draw_world_to_screen",
+   "header": "draw",
+   "returns": "bool",
+   "params": [
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "sx",
+     "out float"
+    ],
+    [
+     "sy",
+     "out float"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "script_doc": "Where a point in the stage's world (a fighter's `fighter.x` and `fighter.y`) is on the screen, in the coordinates drawing uses: its x and y, and whether it's inside the camera's view. Outside a match there's no stage camera, so it's 0, 0, false."
+  },
+  {
+   "name": "tgg_sound_play",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "id",
+     "int"
+    ],
+    [
+     "volume",
+     "float"
+    ],
+    [
+     "pan",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view",
+   "gameplay": false,
+   "script_name": "sound.play"
+  },
+  {
    "name": "tgg_image_stock_icon",
    "header": "draw",
    "returns": "image",
@@ -4414,6 +4467,21 @@
    "params": [
     [
      "stage",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.9",
+   "script": "view"
+  },
+  {
+   "name": "tgg_image_asset",
+   "header": "draw",
+   "returns": "image",
+   "params": [
+    [
+     "name",
      "string"
     ]
    ],
@@ -4881,7 +4949,7 @@
    "since": "0.9",
    "script": "view",
    "gameplay": false,
-   "script_name": "menu.sound"
+   "script_name": "sound.menu"
   },
   {
    "name": "tgg_setting_store_",

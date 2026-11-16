@@ -11,9 +11,9 @@ local screen = tgg.screen.add("my-mod", {
 		local pressed = tgg.input.menu()
 		if bit32.btest(pressed, tgg.menu.ACCEPT) then
 			presses += 1
-			tgg.menu.sound(tgg.sound.ACCEPT)
+			tgg.sound.menu(tgg.sound.ACCEPT)
 		elseif bit32.btest(pressed, tgg.menu.BACK) then
-			tgg.menu.sound(tgg.sound.BACK)
+			tgg.sound.menu(tgg.sound.BACK)
 			tgg.screen.close()
 		end
 	end,

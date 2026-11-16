@@ -44,6 +44,7 @@ void host_script_api_init(void);
 const char* host_match_problem(const tgg_match* match, int need_stage, char* buf, size_t cap);
 void host_session_stop_mode(const char* name, const char* why);
 int host_session_stopping(void);
+const tgg_image* host_image_asset(int mod, const char* name);
 }
 
 namespace {
@@ -181,6 +182,23 @@ int image_stage(lua_State* L)
 int image_stage_name(lua_State* L)
 {
     push_image(L, tgg_image_stage_name(tgg_script_check_string(L, 1, "stage")));
+    return 1;
+}
+
+int draw_world_to_screen(lua_State* L)
+{
+    float sx, sy;
+    const int in_view = tgg_draw_world_to_screen(tgg_script_check_float(L, 1, "x"),
+                                                 tgg_script_check_float(L, 2, "y"), &sx, &sy);
+    lua_pushnumber(L, sx);
+    lua_pushnumber(L, sy);
+    lua_pushboolean(L, in_view);
+    return 3;
+}
+
+int image_asset(lua_State* L)
+{
+    push_image(L, host_image_asset(tgg_script_mod(L), tgg_script_check_string(L, 1, "name")));
     return 1;
 }
 
@@ -1285,6 +1303,8 @@ void host_script_api_init(void)
     tgg_script_bind("draw.image_stock_icon", image_stock_icon);
     tgg_script_bind("draw.image_stage", image_stage);
     tgg_script_bind("draw.image_stage_name", image_stage_name);
+    tgg_script_bind("draw.image_asset", image_asset);
+    tgg_script_bind("draw.world_to_screen", draw_world_to_screen);
     tgg_script_bind("draw.image_size", image_size);
     tgg_script_bind("draw.image", draw_image);
     tgg_script_bind("input.pad", input_pad);

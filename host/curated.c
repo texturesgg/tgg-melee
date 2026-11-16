@@ -484,6 +484,9 @@ static HSD_JObj* hud_of(int port)
         return NULL;
     }
     const IfDamageState* hud = &ifStatus_GetHUDInfo()->players[port];
+    if (HSD_GObjPLinkHead == NULL) {
+        return NULL; /* before the game has made its lists */
+    }
     /* The game doesn't clear the pointer when the scene ends and frees the
      * HUD, so only one still in the HUD's list (ifstatus.c, link 15) is read */
     for (HSD_GObj* g = HSD_GObjPLinkHead[0xF]; g != NULL && hud->HUD_parent_entity != NULL;

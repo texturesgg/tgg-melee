@@ -15,6 +15,7 @@ build and run it.
 | [script-first-to-3](script-first-to-3) | a mode that plays online: a shared screen in sim.luau, rounds and a score in state |
 | [script-no-shield](script-no-shield) | a rule about buttons: L, R and the triggers do nothing |
 | [script-moon](script-moon) | a rule about falling and launches: fighter attributes and knockback |
+| [script-hit-marks](script-hit-marks) | drawing over fighters with your own picture, and the game's sounds |
 | [template](template) | the smallest useful C mod: `TGG_INIT` and one event. `tgg mod new --native` starts from it |
 | [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` |
 | [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state |

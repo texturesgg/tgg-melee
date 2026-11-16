@@ -1,7 +1,7 @@
 # Drawing
 
-A mod can draw over the game: rectangles, text in the game's own font, and pictures from the
-game's own files. It draws in the [`hud_draw`](events.md#hud_draw) event, or in a
+A mod can draw over the game: rectangles, text in the game's own font, pictures from the
+game's files or its own, and it can play the game's sound effects. It draws in the [`hud_draw`](events.md#hud_draw) event, or in a
 [screen](screens.md)'s `draw` function. The functions are in
 [`tgg/draw.h`](../mods/include/tgg/draw.h).
 
@@ -77,6 +77,39 @@ Each returns `NULL` when the game has no such picture. `tgg_draw_image(image, x,
 tint)` stretches one over a rectangle and multiplies its colors by `tint`:
 `TGG_RGBA(255, 255, 255, 255)` leaves them, a lower alpha fades the picture, and a color
 tints white letters (the name plates) that color. `tgg_image_size` gives its size in pixels.
+
+## Your own pictures
+
+`tgg_image_asset("icons/star.png")` loads a PNG from your mod's `assets/` folder, by its path
+there, and keeps it. You get `NULL` when it won't load: it's missing, it isn't a PNG, it's
+over 1024 pixels on a side, or the name leaves the folder (`..`, a leading `/`). The log says
+which. All mods together can keep 256 images and 64 MB of them. Ask for one from your
+`hud_draw` subscriber or your screen's `draw`, where the port knows which mod is asking.
+
+## Over a fighter
+
+`tgg_draw_world_to_screen(x, y, &sx, &sy)` turns a point in the stage (a fighter's x and y)
+into screen coordinates, the same ones drawing uses. It returns 1 when the camera shows the
+point and 0 when it's off screen, or when there's no match and so no stage camera:
+
+```c
+float x, y;
+if (tgg_draw_world_to_screen(tgg_fighter_x(f), tgg_fighter_y(f) + 20, &x, &y)) {
+    tgg_draw_text(x, y - 24, 20, white, TGG_ALIGN_CENTER, "here");
+}
+```
+
+## Sounds
+
+`tgg_sound_play(id, volume, pan)` plays one of the game's sound effects by its number
+(bank * 10000 + index). `volume` goes from 0 to 1, `pan` from -1 (left) to 1 (right). You
+only hear sounds whose bank is loaded: the menu and common sounds anywhere, and in a match
+the fighters' and the stage's. A number that isn't there plays nothing.
+
+The sound is only heard. It plays beside the game's own sounds but never becomes part of the
+match, so rollback, replays and netplay don't see it. Up to 16 play at once (a new one
+replaces the oldest), each for 10 seconds at most, and they stop when their bank is unloaded.
+`tgg_menu_sound` plays the menus' own four sounds outside a match.
 
 ## Clipping
 

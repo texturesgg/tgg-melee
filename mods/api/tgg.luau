@@ -819,6 +819,11 @@ function draw.text_fit(size: number, width: number, text: string): string return
 --- present; view.luau only; since 0.9)
 function draw.clip(rect: Rect?): () end
 
+--- Where a point in the stage's world (a fighter's `fighter.x` and `fighter.y`) is on the screen,
+--- in the coordinates drawing uses: its x and y, and whether it's inside the camera's view. Outside
+--- a match there's no stage camera, so it's 0, 0, false. (read; present; view.luau only; since 0.9)
+function draw.world_to_screen(x: number, y: number): (number, number, boolean) return nil :: any, nil :: any, nil :: any end
+
 --- The stock icon of a fighter in a costume, as the game's HUD shows it: `character` is its content
 --- id ("melee/fox") and `costume` its color, 0 to 5. nil when the game has none. Works anywhere;
 --- the first call for an image reads it from the disc. (read; present; view.luau only; since 0.9)
@@ -833,6 +838,13 @@ function draw.image_stage(stage: string): Image? return nil :: any end
 --- 56), by its content id, or nil. (read; present; view.luau only; since 0.9)
 function draw.image_stage_name(stage: string): Image? return nil :: any end
 
+--- A PNG from the mod's own assets/ folder (`name` is its path inside it, "icons/star.png"), or nil
+--- when it won't load: it's missing, it isn't a PNG, or it's over 1024 pixels on a side. The first
+--- call reads it and the port keeps it; the log says why one won't load. Mods can have 256 images
+--- and 64 MB of them between them. Call it from the mod's event subscribers or its screen's draw
+--- function, where the port knows which mod is asking. (read; present; view.luau only; since 0.9)
+function draw.image_asset(name: string): Image? return nil :: any end
+
 --- The image's size in its own pixels. (read; present; view.luau only; since 0.9)
 function draw.image_size(image: Image): (number, number) return nil :: any, nil :: any end
 
@@ -840,6 +852,26 @@ function draw.image_size(image: Image): (number, number) return nil :: any, nil 
 --- 255, 255) leaves them as they are). nil draws nothing. (write; present; view.luau only; since
 --- 0.9)
 function draw.image(image: Image, x: number, y: number, w: number, h: number, tint: Color?): () end
+
+local sound = {}
+
+--- Plays one of the game's sound effects by its number, `id` (bank * 10000 + index, as the game's
+--- sound tables count them). You only hear a sound whose bank is loaded: the menu and common sounds
+--- anywhere, and in a match the fighters' and the stage's. `volume` goes from 0 to 1 and `pan` from
+--- -1 (left) to 1 (right). The sound is only heard, it's never part of the match. Up to 16 play at
+--- once, each for 10 seconds at most, and they stop when their bank goes. Call it from hud_draw or
+--- a screen's draw function. (write; present; view.luau only; since 0.9)
+function sound.play(id: number, volume: number, pan: number): () end
+
+--- Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going
+--- back, or a choice that can't be made. Does nothing while a match is running. (write; present;
+--- view.luau only; since 0.9)
+function sound.menu(sound: number): () end
+
+sound.BACK = 0
+sound.ACCEPT = 1
+sound.MOVE = 2
+sound.ERROR = 3
 
 local snapshot = {}
 
@@ -952,11 +984,6 @@ function menu.back(): () end
 --- out, on the next displayed frame; the submenu is back on the entry. 0, or -1 outside a submenu.
 --- (write; present; view.luau only; since 0.9)
 function menu.keyboard(done: (text: string?) -> ()): boolean return nil :: any end
-
---- Plays one of the game's menu sounds, as its own menus do: moving the cursor, accepting, going
---- back, or a choice that can't be made. Does nothing while a match is running. (write; present;
---- view.luau only; since 0.9)
-function menu.sound(sound: number): () end
 
 --- Adds an entry to one of the game's menus, by its id ("main/drills": the menu, then the entry's
 --- own name). Called while view.luau loads. (view.luau)
@@ -1561,13 +1588,6 @@ key.RCTRL = 228
 key.RSHIFT = 229
 key.RALT = 230
 
-local sound = {}
-
-sound.BACK = 0
-sound.ACCEPT = 1
-sound.MOVE = 2
-sound.ERROR = 3
-
 --- Starts a VS match set up as `match` says, on every game in the session (offline, just this one).
 --- From a screen: in sim.luau, a shared screen's code, and in view.luau a screen that isn't shared.
 --- The screen's `frame` doesn't run again until the match ends and the screen comes back. Gives
@@ -1637,6 +1657,7 @@ return {
 	save = save,
 	pad = pad,
 	draw = draw,
+	sound = sound,
 	snapshot = snapshot,
 	control = control,
 	input = input,
@@ -1656,7 +1677,6 @@ return {
 	align = align,
 	button = button,
 	key = key,
-	sound = sound,
 	play_match = play_match,
 	random = random,
 	random_float = random_float,

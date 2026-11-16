@@ -136,9 +136,12 @@ tgg_text_width
 tgg_text_fit_end
 tgg_text_fit
 tgg_draw_clip
+tgg_draw_world_to_screen
+tgg_sound_play
 tgg_image_stock_icon
 tgg_image_stage
 tgg_image_stage_name
+tgg_image_asset
 tgg_image_size
 tgg_draw_image
 tgg_snapshot_save

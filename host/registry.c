@@ -445,17 +445,17 @@ _Static_assert(CH_ART_ICON == TGG_FIGHTER_ART_ICON && CH_ART_PORTRAIT == TGG_FIG
                "the game's and the loader's art numbers");
 
 /* A PNG as a game texture, outside the game's heaps, or NULL (and why) */
-static HSD_ImageDesc* load_art(const char* path)
+HSD_ImageDesc* host_png_image(const char* path)
 {
     png_image png;
     memset(&png, 0, sizeof png);
     png.version = PNG_IMAGE_VERSION;
     if (!png_image_begin_read_from_file(&png, path)) {
-        fprintf(stderr, "registry: %s: %s\n", path, png.message);
+        fprintf(stderr, "%s: %s\n", path, png.message);
         return NULL;
     }
     if (png.width == 0 || png.height == 0 || png.width > 1024 || png.height > 1024) {
-        fprintf(stderr, "registry: %s is %ux%u, but art can be 1024 on a side at most\n", path, png.width,
+        fprintf(stderr, "%s is %ux%u, but an image can be 1024 on a side at most\n", path, png.width,
                 png.height);
         png_image_free(&png);
         return NULL;
@@ -464,7 +464,7 @@ static HSD_ImageDesc* load_art(const char* path)
     HSD_ImageDesc* d = calloc(1, sizeof *d);
     void* pixels = malloc(PNG_IMAGE_SIZE(png));
     if (d == NULL || pixels == NULL || !png_image_finish_read(&png, NULL, pixels, 0, NULL)) {
-        fprintf(stderr, "registry: %s: %s\n", path, png.message);
+        fprintf(stderr, "%s: %s\n", path, png.message);
         png_image_free(&png);
         free(d);
         free(pixels);
@@ -514,7 +514,7 @@ static void load_all_art(void)
             if (name[0] != '\0') {
                 char path[1024];
                 snprintf(path, sizeof path, "%s/assets/%s", tgg_mods_path(added[i].mod), name);
-                added[i].art[a] = load_art(path);
+                added[i].art[a] = host_png_image(path);
             }
         }
     }
@@ -706,7 +706,7 @@ static int costume_add(int mod, const char* id, const char* fighter, const char*
     }
     for (int a = 0; a < TGG_COSTUME_ART_COUNT; a++) {
         if (art[a] != NULL && art[a][0] != '\0') {
-            c.art[a] = load_art(art[a]);
+            c.art[a] = host_png_image(art[a]);
         }
     }
     if (n_costumes == costumes_cap) {
@@ -1128,7 +1128,7 @@ void host_stages_add_files(void)
             if (a->rec->art[t][0] != '\0') {
                 char path[1024];
                 snprintf(path, sizeof path, "%s/assets/%s", root, a->rec->art[t]);
-                a->art[t] = load_art(path);
+                a->art[t] = host_png_image(path);
             }
         }
     }

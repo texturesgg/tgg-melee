@@ -580,6 +580,32 @@ static HSD_SM* AXDriverAssignVVoice(void)
     }
 }
 
+#ifdef TARGET_PC
+const u32* AXDriverSoundCommands(int sound_id)
+{
+    int bank_idx, sample_idx;
+    if (sound_id < 0 || AXDriver_804D77B4 == NULL ||
+        AXDriver_804D77BC == NULL)
+    {
+        return NULL;
+    }
+    bank_idx = sound_id / 10000;
+    if (AXDriver_804D77B0 <= bank_idx) {
+        return NULL;
+    }
+    sample_idx = sound_id % 10000 + AXDriver_804D77B4[bank_idx];
+    if (AXDriver_804D77B8 <= sample_idx) {
+        return NULL;
+    }
+    if (bank_idx < AXDriver_804D77B0 - 1 &&
+        AXDriver_804D77B4[bank_idx + 1] <= sample_idx)
+    {
+        return NULL;
+    }
+    return AXDriver_804D77BC[sample_idx];
+}
+#endif
+
 int HSD_AudioSFXStartParam(int sound_id, u8 volume, u8 pan, int track,
                            int channel)
 {
@@ -1004,6 +1030,7 @@ void AXDriver_8038DCFC(void)
     }
     AXDriver_804D7798 = NULL;
 #ifdef TARGET_PC
+    host_audio_plays_stop();
     {
         int k;
         for (k = 0; k < 3; k++) {

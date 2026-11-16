@@ -94,6 +94,7 @@ float tgg_pad_tumble_threshold(void);
 float tgg_pad_spot_dodge_threshold(void);
 int tgg_pad_roll_frames(void);
 float tgg_text_width(float size, const char* text);
+void tgg_sound_play(int id, float volume, float pan);
 void tgg_boot_mode(int mode);
 void tgg_pause(int paused);
 int tgg_paused(void);
@@ -770,6 +771,15 @@ static int bind_tgg_text_width(lua_State* L)
     return 1;
 }
 
+static int bind_tgg_sound_play(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "id");
+    const float a1 = tgg_script_check_float(L, 2, "volume");
+    const float a2 = tgg_script_check_float(L, 3, "pan");
+    tgg_sound_play(a0, a1, a2);
+    return 0;
+}
+
 static int bind_tgg_boot_mode(lua_State* L)
 {
     const int a0 = tgg_script_check_int(L, 1, "mode");
@@ -1036,6 +1046,7 @@ static int bind_tgg_stage_name(lua_State* L)
     X("pad.spot_dodge_threshold", bind_tgg_pad_spot_dodge_threshold) \
     X("pad.roll_frames", bind_tgg_pad_roll_frames) \
     X("draw.text_width", bind_tgg_text_width) \
+    X("sound.play", bind_tgg_sound_play) \
     X("control.boot_mode", bind_tgg_boot_mode) \
     X("control.pause", bind_tgg_pause) \
     X("control.paused", bind_tgg_paused) \
@@ -1049,7 +1060,7 @@ static int bind_tgg_stage_name(lua_State* L)
     X("menu.back", bind_tgg_menu_back) \
     X("screen.close", bind_tgg_screen_close) \
     X("screen.end_match", bind_tgg_end_match) \
-    X("menu.sound", bind_tgg_menu_sound) \
+    X("sound.menu", bind_tgg_menu_sound) \
     X("files.has_suffix", bind_tgg_has_suffix) \
     X("in_match", bind_tgg_in_match) \
     X("frame", bind_tgg_frame) \

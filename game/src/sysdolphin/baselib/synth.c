@@ -650,6 +650,9 @@ static void HSD_SynthSFXGroupDataUnlink(struct SfxGroup* group)
 void HSD_SynthSFXUnloadBank(int bank_id)
 {
     struct SfxGroup** head;
+#ifdef TARGET_PC
+    host_audio_plays_stop();
+#endif
     HSD_SynthSFXStopRange(bank_id);
     head = &HSD_Synth_804C2AE0[bank_id];
     while (*head != NULL) {
@@ -999,6 +1002,34 @@ struct foo {
 #define SFX_VOICE_ADDR(i) (&SFX_VOICE(i)->x10)
 #define SFX_VOICE_ADPCM(i) (&SFX_VOICE(i)->x20)
 #define SFX_VOICE_LOOP(i) (&SFX_VOICE(i)->x48)
+#endif
+
+#ifdef TARGET_PC
+int HSD_SynthSFXSample(int fid, int* rate, AXPBADDR addr[2],
+                       AXPBADPCM adpcm[2], AXPBADPCMLOOP loop[2])
+{
+    struct foo* sfx_entry = hsd_SynthSFXDataHash[fid & 0x1F];
+    int i, n;
+    for (; sfx_entry != NULL; sfx_entry = sfx_entry->next) {
+        if (sfx_entry->unk4 != fid) {
+            continue;
+        }
+        n = sfx_entry->unk8 < 0 ? 0 : sfx_entry->unk8 > 2 ? 2 : sfx_entry->unk8;
+        for (i = 0; i < n; i++) {
+            addr[i] = *SFX_VOICE_ADDR(i);
+            adpcm[i] = *SFX_VOICE_ADPCM(i);
+            loop[i] = *SFX_VOICE_LOOP(i);
+        }
+        *rate = sfx_entry->unkC;
+        return n;
+    }
+    return 0;
+}
+
+float HSD_SynthSFXVolume(void)
+{
+    return HSD_Synth_804D6030 * voicelist_1784[0].x1784;
+}
 #endif
 
 static AXPBMIX lbl_80407FB4 = { 0 };

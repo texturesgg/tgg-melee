@@ -778,10 +778,19 @@ void host_main_menu_top(void)
     sc.menu_top_frame = VIGetRetraceCount();
 }
 
+static int drawing_mod = -1;
+
+int host_screen_drawing_mod(void)
+{
+    return drawing_mod;
+}
+
 void host_screens_draw(void)
 {
     if (sc.in_scene && sc.shown != NULL && sc.entered && sc.shown->draw != NULL) {
+        drawing_mod = screen_mod(sc.shown);
         sc.shown->draw();
+        drawing_mod = -1;
     }
     /* The main menu's top level shows where the Mods page is */
     if (!sc.in_scene && gm_GetCurrentGameMode() == GM_MENU &&

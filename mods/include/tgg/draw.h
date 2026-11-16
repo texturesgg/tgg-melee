@@ -89,6 +89,14 @@ void tgg_text_fit(char* out, int cap, float size, float width, const char* text)
  */
 void tgg_draw_clip(const tgg_rect* rect);
 
+/**
+ * Where a point in the stage's world (a fighter's `tgg_fighter_x` and
+ * `tgg_fighter_y`) is on the screen, in the coordinates drawing uses: `sx` and `sy` get it, and
+ * the result is nonzero when it's inside the camera's view. Outside a match
+ * there's no stage camera: both get 0 and the result is 0.
+ */
+int tgg_draw_world_to_screen(float x, float y, float* sx, float* sy);
+
 /** An image from the game's files, which the port loads and keeps. */
 typedef struct tgg_image tgg_image;
 
@@ -113,6 +121,16 @@ const tgg_image* tgg_image_stage(const char* stage);
  */
 const tgg_image* tgg_image_stage_name(const char* stage);
 
+/**
+ * A PNG from the mod's own assets/ folder (`name` is its path inside it,
+ * "icons/star.png"), or NULL when it won't load: it's missing, it isn't a PNG,
+ * or it's over 1024 pixels on a side. The first call reads it and the port
+ * keeps it; the log says why one won't load. Mods can have 256 images and 64
+ * MB of them between them. Call it from the mod's event subscribers or its
+ * screen's draw function, where the port knows which mod is asking.
+ */
+const tgg_image* tgg_image_asset(const char* name);
+
 /** The image's size in its own pixels. */
 void tgg_image_size(const tgg_image* image, int* width, int* height);
 
@@ -122,6 +140,17 @@ void tgg_image_size(const tgg_image* image, int* width, int* height);
  * nothing.
  */
 void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, tgg_color tint);
+
+/**
+ * Plays one of the game's sound effects by its number, `id` (bank * 10000 +
+ * index, as the game's sound tables count them). You only hear a sound
+ * whose bank is loaded: the menu and common sounds anywhere, and in a match
+ * the fighters' and the stage's. `volume` goes from 0 to 1 and `pan` from -1
+ * (left) to 1 (right). The sound is only heard, it's never part of the
+ * match. Up to 16 play at once, each for 10 seconds at most, and they stop
+ * when their bank goes. Call it from hud_draw or a screen's draw function.
+ */
+void tgg_sound_play(int id, float volume, float pan);
 
 #ifdef __cplusplus
 }

@@ -63,4 +63,18 @@ void HSD_SynthSFXKeyOff(int);
 /* 38B81C */ void HSD_SynthStreamSetVolume(float);
 /* 38B938 */ void HSD_SynthInit(int, int, int, int);
 
+#ifdef TARGET_PC
+#include <dolphin/ax.h>
+
+/// A loaded sample's voices (one, or two for stereo), copied out, read only:
+/// how many there are, or 0 when its bank isn't loaded.
+int HSD_SynthSFXSample(int fid, int* rate, AXPBADDR addr[2],
+                       AXPBADPCM adpcm[2], AXPBADPCMLOOP loop[2]);
+/// The volume the game plays sound effects at, 0 to 1.
+float HSD_SynthSFXVolume(void);
+/// Stops the sounds views play (host/sdk/audio.c), before the data they
+/// read goes away.
+void host_audio_plays_stop(void);
+#endif
+
 #endif

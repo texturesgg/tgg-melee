@@ -20,7 +20,9 @@
 #include <dolphin/gx.h>
 #include <dolphin/mtx.h>
 
+#include <melee/cm/camera.h>
 #include <melee/ft/forward.h>
+#include <melee/lb/lbvector.h>
 #include <melee/gm/gm_1601.h>
 #include <melee/kind_table.h>
 #include <melee/mn/mnstagesel.h>
@@ -41,6 +43,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "tgg_mods.h"
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/content.h"
@@ -320,6 +323,36 @@ void tgg_draw_clip(const tgg_rect* r)
         x1 = y1 = 1;
     }
     GXSetScissor((u32) x0, (u32) y0, (u32) (x1 - x0 + 0.5f), (u32) (y1 - y0 + 0.5f));
+}
+
+int tgg_draw_world_to_screen(float x, float y, float* sx, float* sy)
+{
+    float px = 0, py = 0;
+    int in_view = 0;
+    /* The game's projection refuses points past 50000 */
+    if (tgg_in_match() && x > -50000.0f && x < 50000.0f && y > -50000.0f && y < 50000.0f) {
+        HSD_GObj* camera = Camera_80030A50();
+        HSD_CObj* cobj = camera != NULL ? GET_COBJ(camera) : NULL;
+        const Vec3 world = { x, y, 0 };
+        Vec3 screen;
+        if (cobj != NULL && lbVector_WorldToScreen(cobj, &world, &screen, 1) != NULL &&
+            screen.x == screen.x && screen.y == screen.y)
+        {
+            in_view = screen.x >= 0 && screen.x < 640 && screen.y >= 0 && screen.y < 480;
+            /* The game's 640 columns fill the window, which drawing widens
+             * past 640 when it's wider than 4:3 */
+            const tgg_rect b = tgg_draw_bounds();
+            px = host_clamp(b.x + screen.x * b.w / 640.0f, 100000.0f);
+            py = host_clamp(screen.y, 100000.0f);
+        }
+    }
+    if (sx != NULL) {
+        *sx = px;
+    }
+    if (sy != NULL) {
+        *sy = py;
+    }
+    return in_view;
 }
 
 void tgg_draw_rect(float x, float y, float w, float h, tgg_color color)
@@ -741,6 +774,92 @@ const tgg_image* tgg_image_stage_name(const char* stage)
     return stkind >= 0 ? stage_image(stkind, 1) : NULL;
 }
 
+/* A mod's own images: PNGs from its assets/ folder, read from the mod's folder
+ * (not the game's disc, which belongs to the simulation in a match) the first
+ * time they're asked for and kept. At most ASSET_IMAGES of them and
+ * ASSET_BYTES of pixels between all mods; one that won't load is remembered
+ * too, so it's tried and logged once. */
+#define ASSET_IMAGES 256
+/* The mod whose event subscriber is running (mods/src/events.c), or -1 */
+int tgg_event_mod(void);
+#define ASSET_BYTES (64u << 20)
+static struct {
+    int mod;
+    char name[128];
+    tgg_image image;
+} assets[ASSET_IMAGES];
+static int n_assets;
+static size_t asset_bytes;
+
+/* A file name inside assets/: no climbing out, no absolute paths, no
+ * backslashes or drive letters */
+static bool asset_name_ok(const char* name)
+{
+    if (name == NULL || name[0] == '\0' || name[0] == '/' || strlen(name) >= sizeof assets[0].name ||
+        strchr(name, '\\') != NULL || strchr(name, ':') != NULL)
+    {
+        return false;
+    }
+    for (const char* p = name; *p != '\0';) {
+        const char* end = strchr(p, '/');
+        const size_t len = end != NULL ? (size_t) (end - p) : strlen(p);
+        if (len == 0 || (len == 2 && p[0] == '.' && p[1] == '.') || (len == 1 && p[0] == '.')) {
+            return false;
+        }
+        p += len + (end != NULL);
+    }
+    return true;
+}
+
+const tgg_image* host_image_asset(int mod, const char* name)
+{
+    if (mod < 0 || !asset_name_ok(name)) {
+        return NULL;
+    }
+    for (int i = 0; i < n_assets; i++) {
+        if (assets[i].mod == mod && strcmp(assets[i].name, name) == 0) {
+            return assets[i].image.image != NULL ? &assets[i].image : NULL;
+        }
+    }
+    if (n_assets == ASSET_IMAGES) {
+        static bool told;
+        if (!told) {
+            fprintf(stderr, "draw: mods have %d images already, so no more load\n", ASSET_IMAGES);
+            told = true;
+        }
+        return NULL;
+    }
+    char path[1024];
+    snprintf(path, sizeof path, "%s/assets/%s", tgg_mods_path(mod), name);
+    HSD_ImageDesc* d = NULL;
+    if (asset_bytes < ASSET_BYTES) {
+        d = host_png_image(path);
+    }
+    if (d != NULL) {
+        const size_t bytes = (size_t) ((d->width + 3) / 4) * ((d->height + 3) / 4) * 64;
+        if (asset_bytes + bytes > ASSET_BYTES) {
+            fprintf(stderr, "draw: %s won't fit, mods' images are at %u MB already\n", path,
+                    ASSET_BYTES >> 20);
+            free(d->image_ptr);
+            free(d);
+            d = NULL;
+        } else {
+            asset_bytes += bytes;
+        }
+    }
+    assets[n_assets].mod = mod;
+    snprintf(assets[n_assets].name, sizeof assets[n_assets].name, "%s", name);
+    assets[n_assets].image = (tgg_image) { d, NULL };
+    n_assets++;
+    return d != NULL ? &assets[n_assets - 1].image : NULL;
+}
+
+const tgg_image* tgg_image_asset(const char* name)
+{
+    const int mod = tgg_event_mod();
+    return host_image_asset(mod >= 0 ? mod : host_screen_drawing_mod(), name);
+}
+
 void tgg_image_size(const tgg_image* image, int* width, int* height)
 {
     *width = image != NULL ? image->image->width : 0;
@@ -898,4 +1017,9 @@ void host_hud_draw(void)
         }
     }
     end();
+}
+
+void tgg_sound_play(int sound, float volume, float pan)
+{
+    host_audio_play(sound, volume, pan);
 }
