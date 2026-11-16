@@ -236,6 +236,18 @@ def state_shapes(g, rng):
     return out
 
 
+def posts(g, rng):
+    """tgg.post of what it takes and doesn't: over 4 KB, past the 256 it keeps, a function"""
+    if rng.random() < 0.5:
+        return []
+    shapes = [g.value(), g.table(), "state.n", "state", "string.rep('p', 5000)", "function() end",
+              "(function() local t = {} t.self = t return t end)()"]
+    out = [f"pcall(tgg.post, {rng.choice(shapes)})"]
+    if rng.random() < 0.1:
+        out.append("pcall(function() for i = 1, 300 do tgg.post(i) end end)")
+    return out
+
+
 def write_mod(out, seed, idx, data):
     rng = random.Random(f"{seed}-{idx}")
     calls, events, handles, consts, structs = data
@@ -291,7 +303,7 @@ def write_mod(out, seed, idx, data):
             args = ", ".join(f"a{i + 1}" for i in range(len(params)))
             body = handler_body(g, mine, structs, params, rng, per)
             if side == "sim":
-                body += ["state.n += 1"] + state_shapes(g, rng)
+                body += ["state.n += 1"] + state_shapes(g, rng) + posts(g, rng)
             elif rng.random() < 0.3:
                 # A snapshot freed with its load pending, used after it's freed, and dropped
                 body.append("pcall(function() local s = tgg.snapshot.save(); if s then "
@@ -305,6 +317,13 @@ def write_mod(out, seed, idx, data):
             lines += ["\t" + b for b in body]
             lines.append("end")
             lines.append(f"tgg.{how}.{ev}(on_{ev})")
+        if side == "view" and rng.random() < 0.6:
+            # The sim's posts, once each is final: change the value given, and call anything
+            lines.append("local function on_posted(v)")
+            lines.append("\tpcall(function() v.x = v end)")
+            lines += ["\t" + b for b in handler_body(g, mine, structs, [], rng, per)]
+            lines.append("end")
+            lines.append("tgg.on.posted(on_posted)")
         with open(os.path.join(folder, "scripts", f"{side}.luau"), "w") as f:
             f.write("\n".join(lines) + "\n")
     return mod

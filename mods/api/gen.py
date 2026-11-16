@@ -1184,6 +1184,11 @@ def luau_text(table, mods):
                 "TGG_INIT runs: for what needs a setting before the game starts, such as "
                 "`tgg.control.boot_mode`. (view.luau)"))
             out.append("function on.init(fn: () -> ()) end\n\n")
+            out.append(luau_doc(
+                "Runs `fn` once for each value sim.luau gives `tgg.post`, when the frame it was posted "
+                "on is final, so a rollback can't take it back and a re-run doesn't give it twice. In the "
+                "order they were posted, before `advance`'s handlers. (view.luau)"))
+            out.append("function on.posted(fn: (value: any) -> ()) end\n\n")
     # Namespaces: their functions and constants
     spaces = {}
     flat = []
@@ -1264,9 +1269,14 @@ def luau_text(table, mods):
     out.append("local function log(text: string): () end\n\n")
     out.append(luau_doc("The number rounded to a 32-bit float, as the game holds it."))
     out.append("local function f32(x: number): number return x end\n\n")
+    out.append(luau_doc(
+        "Gives `value` to view.luau's `tgg.on.posted` once, when this frame is final. Use it to count "
+        "something once. A frame run again posts again, and only its last run's posts count. Takes what "
+        "state holds, up to 4 KB. Each is kept 600 frames, 256 at a time. (sim.luau)"))
+    out.append("local function post(value: any): () end\n\n")
     names = ["on", "change"] + list(spaces) + [c for c in consts if c not in spaces] + [n for n, _ in flat]
     names += [n for n, *_ in flat_only]
-    names += ["state", "settings", "log", "f32"]
+    names += ["state", "settings", "log", "f32", "post"]
     out.append("return {\n" + "".join(f"\t{n} = {n},\n" for n in names) + "}\n")
     return "".join(out)
 

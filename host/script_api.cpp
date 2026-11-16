@@ -1330,6 +1330,7 @@ void host_script_api_init(void)
     tgg_script_bind("session.menu_input", session_menu_input);
     tgg_script_set_match_pusher(push_match);
     tgg_script_set_session(tgg_session_players);
+    tgg_script_set_frames(tgg_frame, tgg_frame_final);
     tgg_script_bind("snapshot.save", snapshot_save);
     tgg_script_bind("snapshot.load", snapshot_load);
     tgg_script_bind("snapshot.free", snapshot_free);

@@ -83,6 +83,8 @@ here), made from the same table:
 - `tgg.log(text)`, and `tgg.f32(x)` to round a number the way the game would hold it. UCF
   (texturesgg/mods, `ucf/`) does the game's 32-bit arithmetic this way, and `ucf-compare`
   checks it against the C it replaced on every stick value.
+- `tgg.post(value)` in `sim.luau` gives `view.luau`'s `tgg.on.posted` the value once, when
+  its frame is final (see View scripts).
 
 `require("@tgg")` gives the same table as the global `tgg`. Use the require: it's what the
 editor types.
@@ -139,11 +141,14 @@ counters, timers and animations live in plain locals.
 - `tgg.state(defaults)` in `view.luau` is a read-only copy of `sim.luau`'s state, as of the
   last logic frame. Give it the same defaults (a module both files `require`) so the editor
   types it. It's copied only on a frame that reads it after the sim ran.
-- `tgg.on.advance` runs before each logic frame, including the re-run ones of a rollback.
-  `tgg.frame()` is the frame being run and `tgg.frame_final()` the newest frame no rollback
-  can change: count something once by waiting for its frame to be final. The L-cancel
-  trainer (texturesgg/mods, `lcancel-trainer/`) keeps a sequence number in `state` and counts
-  each landing when `frame <= tgg.frame_final()`.
+- `tgg.on.advance` runs before each logic frame, never in a re-run. `tgg.frame()` is the
+  frame being run and `tgg.frame_final()` the newest frame no rollback can change.
+- To count something once, `sim.luau` calls `tgg.post(value)` and `view.luau` gets the value
+  in `tgg.on.posted(function(value) ... end)`, once, when the frame it was posted on is final.
+  A rollback takes back the posts of the frames it runs again, and the re-runs post them
+  again. With rollback off, a post is final at the next frame. The value is anything `state`
+  holds, up to 4 KB, and a post is kept 600 frames, 256 at a time. The L-cancel trainer
+  (texturesgg/mods, `lcancel-trainer/`) posts each landing's result.
 - `tgg.on.frame` runs once per shown frame, and `tgg.on.hud_draw` draws over the match.
 - `tgg.on.init` runs once at startup, after the mod's settings are read, where a C mod's
   `TGG_INIT` runs: the place for `tgg.control.boot_mode` and anything else that needs a

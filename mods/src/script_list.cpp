@@ -46,6 +46,8 @@ const std::vector<Event>& events()
 #undef TGG_SCRIPT_HANDLE
         /* The port's own, where a C mod's TGG_INIT runs: once, after the settings are read */
         {"init", "view", false, false},
+        /* tgg.post's values, given to view.luau once each is final (script.cpp) */
+        {"posted", "view", false, false},
     };
     return k_events;
 }
@@ -107,8 +109,7 @@ bool builtin(const std::string& name, bool sim)
     if (name == "log" || name == "f32" || name == "state") {
         return true;
     }
-    (void) sim;
-    return false;
+    return name == "post" && sim;
 }
 
 static const Call* find_call(const std::string& name)
@@ -289,6 +290,10 @@ struct Lister : AstVisitor {
         }
         if (dot == std::string::npos && builtin(path, sim)) {
             use(path, at);
+            return;
+        }
+        if (path == "post") {
+            refuse(at, "tgg.post is for " + only("sim") + " and what it requires");
             return;
         }
         if (first == "settings") {

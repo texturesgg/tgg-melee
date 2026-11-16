@@ -14,7 +14,8 @@
  *   tgg-script run <mod folder> [frames]
  *       Loads its scripts and runs `tick` for that many logic frames
  *       (default 600), each twice from the same saved state, as synctest
- *       does: says if the second run's state differs or the script faults.
+ *       does: says if the second run's state differs or the script faults. Each frame is
+ *       final two frames later, for tgg.on.posted.
  */
 #include "script.h"
 #include "script_list.h"
@@ -37,6 +38,7 @@ static std::map<int, const void*> g_events; /* event id: the bridge's function *
 static std::vector<std::string> g_event_names;
 static int g_mod = -1;
 static int g_resim;
+static int g_frame;
 static std::vector<std::string> g_log;
 
 extern "C" {
@@ -104,6 +106,17 @@ bool tgg_mods_script_setting(int mod, const char* key, int* kind, int* value, co
 }
 }
 
+/* run's frames, each final two frames on, as with a little rollback */
+static int frame_now(void)
+{
+    return g_frame;
+}
+
+static int frame_final(void)
+{
+    return g_frame - 2;
+}
+
 static void fire(const char* event)
 {
     auto it = g_events.find(tgg_event_id(event));
@@ -166,6 +179,7 @@ static int run(const char* dir, int frames)
         printf("%s: refused, %s\n", id_of(dir).c_str(), why);
         return 1;
     }
+    tgg_script_set_frames(frame_now, frame_final);
     tgg_script_subscribe(0);
     size_t len;
     tgg_script_block_t* block = (tgg_script_block_t*) tgg_script_block(0, &len);
@@ -176,6 +190,11 @@ static int run(const char* dir, int frames)
     std::vector<uint8_t> saved(len), first(len);
     g_mod = 0;
     for (int f = 0; f < frames && !faulted(); f++) {
+        g_frame = f;
+        /* tgg.on.posted runs as advance begins; a view's own advance handlers get no struct */
+        if (tgg_script_event_begin("advance")) {
+            tgg_script_event_end();
+        }
         tgg_scripts_frame();
         tgg_scripts_flush();
         memcpy(saved.data(), block, len);
@@ -196,7 +215,13 @@ static int run(const char* dir, int frames)
     if (faulted()) {
         return 1;
     }
-    printf("ran %d frames twice each, the same, state %u bytes\n", frames, (unsigned) block->len);
+    unsigned given, made;
+    tgg_script_posts(0, &given, &made);
+    printf("ran %d frames twice each, the same, state %u bytes", frames, (unsigned) block->len);
+    if (made != 0) {
+        printf(", %u posted, %u given to the view", made, given);
+    }
+    printf("\n");
     tgg_scripts_stats();
     return 0;
 }

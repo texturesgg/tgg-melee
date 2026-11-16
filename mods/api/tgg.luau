@@ -539,6 +539,11 @@ function on.stage_offered(fn: (stage: StageOffered) -> ()) end
 --- what needs a setting before the game starts, such as `tgg.control.boot_mode`. (view.luau)
 function on.init(fn: () -> ()) end
 
+--- Runs `fn` once for each value sim.luau gives `tgg.post`, when the frame it was posted on is
+--- final, so a rollback can't take it back and a re-run doesn't give it twice. In the order they
+--- were posted, before `advance`'s handlers. (view.luau)
+function on.posted(fn: (value: any) -> ()) end
+
 local change = {}
 
 --- Event `fighter_input` (sim, sim.luau): A fighter's input was read this frame and is about to be
@@ -1663,6 +1668,11 @@ local function log(text: string): () end
 --- The number rounded to a 32-bit float, as the game holds it.
 local function f32(x: number): number return x end
 
+--- Gives `value` to view.luau's `tgg.on.posted` once, when this frame is final. Use it to count
+--- something once. A frame run again posts again, and only its last run's posts count. Takes what
+--- state holds, up to 4 KB. Each is kept 600 frames, 256 at a time. (sim.luau)
+local function post(value: any): () end
+
 return {
 	on = on,
 	change = change,
@@ -1705,4 +1715,5 @@ return {
 	settings = settings,
 	log = log,
 	f32 = f32,
+	post = post,
 }

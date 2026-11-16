@@ -93,6 +93,7 @@ foreach(t
         "pack;../../examples/script-rule;\"class\":\"gameplay\".*\"needs\":\"0\\.9\".*\"sim_writes\":\\[\"event fighter_damage\"\\]"
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:34\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
+        "run;test.posts;ran 600 frames twice each, the same, state [0-9]+ bytes, 60 posted, 59 given to the view"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
         "check;test.top-level;sim.luau:7: changes the top-level variable count from a function. In sim scripts, data that changes goes in state"
         "check;test.not-listed;sim.luau:4: tgg is used only as tgg.<name>"
@@ -114,6 +115,7 @@ if(TGG_LUAU_LSP)
     add_test(NAME script-types-right
         COMMAND ${TGG_LUAU_LSP} analyze --platform standard test.gameplay/scripts/sim.luau
             test.gameplay/scripts/util.luau test.reads/scripts/sim.luau
+            test.posts/scripts/sim.luau test.posts/scripts/view.luau
         WORKING_DIRECTORY ${TGG_SCRIPT_TESTS})
     foreach(t "field;Key 'press_agee' not found in table 'Landing'"
               "handle;Table type 'Player' not compatible with type 'Fighter'")

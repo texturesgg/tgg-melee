@@ -52,6 +52,8 @@ void tgg_scripts_flush(void);
 void tgg_scripts_restored(void);
 /* TGG_SCRIPT_STATS=1: each script mod's costs, once */
 void tgg_scripts_stats(void);
+/* How many values tgg.on.posted has been given, and how many tgg.post made (tgg-script run) */
+void tgg_script_posts(int mod, unsigned* given, unsigned* made);
 /* Hot reload, for tgg mod dev: TGG_SCRIPT_DEV=<mod id> watches that script
  * mod's files. Called once per shown frame, before the frame event: a changed
  * view.luau runs in a fresh state from now, a changed sim.luau from the next
@@ -109,6 +111,8 @@ bool tgg_script_shared_call(int mod, const char* key, int arg_kind, int arg, tgg
 /* The port's tgg_session_players: in a session, gameplay scripts' tick and tick_end
  * don't run outside a match */
 void tgg_script_set_session(int (*players)(void));
+/* The port's tgg_frame and tgg_frame_final, for tgg.post */
+void tgg_script_set_frames(int (*frame)(void), int (*final)(void));
 /* Whether `L` is a sim state, and whether shared code is running now */
 bool tgg_script_is_sim(lua_State* L);
 bool tgg_script_in_shared(void);

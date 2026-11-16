@@ -198,12 +198,25 @@ struct Script {
     /* Where its sim last faulted ("sim.luau:31"), and where it faulted in the last match
      * as it ended, "" for none: a shared screen coming back from it ends the mode */
     std::string fault_at, match_fault_at;
+    /* tgg.post's values, oldest first, numbered in a row up to post_seq: in the block
+     * after the state, so they roll back with it. delivered is the view's: the last
+     * number tgg.on.posted was given. direct: posted with rollback off, each final. */
+    struct Post {
+        int32_t frame;
+        std::vector<uint8_t> value;
+    };
+    std::vector<Post> posts;
+    uint32_t post_seq = 0, delivered = 0;
+    uint32_t given = 0;
+    std::vector<std::vector<uint8_t>> direct;
 };
 
 std::map<int, std::unique_ptr<Script>> g_scripts;
 std::map<std::string, tgg_script_fn> g_bindings;
 bool g_stats;
 int (*g_session_players)(void); /* the port's tgg_session_players; none in the tools */
+/* The port's tgg_frame and tgg_frame_final: without them, rollback is off */
+int (*g_frame)(void), (*g_frame_final)(void);
 
 /* Where sim code is running, innermost last: an event's name, or SHARED for a shared
  * screen's code. Empty at a file's top level. */
@@ -638,6 +651,31 @@ void fault(State* s, const char* where, const char* why)
 
 uint8_t g_scratch[TGG_SCRIPT_STATE_MAX];
 
+/* tgg.post's values after the state, once there have been any: 'P', the last one's
+ * number, how many, then each one's frame, length and bytes */
+size_t write_posts(const Script* sc, uint8_t* p, size_t n, size_t cap, const char** error)
+{
+    if (sc->post_seq == 0) {
+        return n;
+    }
+    Writer w = {p, n, cap, {}, nullptr};
+    w.byte('P');
+    w.u32(sc->post_seq);
+    w.u32((uint32_t) sc->posts.size());
+    for (const Script::Post& post : sc->posts) {
+        w.u32((uint32_t) post.frame);
+        w.u32((uint32_t) post.value.size());
+        for (uint8_t b : post.value) {
+            w.byte(b);
+        }
+    }
+    if (w.len > cap) {
+        *error = "state and tgg.post's values are over 64 KB";
+        return 0;
+    }
+    return w.len;
+}
+
 /* The live state into the block, writing only bytes that differ, so page
  * tracking copies only pages that changed */
 void flush(Script* sc)
@@ -647,7 +685,10 @@ void flush(Script* sc)
         return;
     }
     const char* error = nullptr;
-    const size_t n = serialize(s, g_scratch, sizeof g_scratch, &error);
+    size_t n = serialize(s, g_scratch, sizeof g_scratch, &error);
+    if (error == nullptr) {
+        n = write_posts(sc, g_scratch, n, sizeof g_scratch, &error);
+    }
     if (error != nullptr) {
         fault(s, "writing state", error);
         return;
@@ -684,6 +725,20 @@ void rebuild(Script* sc)
     Reader r = {sc->block->data, 1}; /* past the top table's '{' */
     read_table_into(L, idx, &r);
     lua_pop(L, 1);
+    sc->posts.clear();
+    sc->post_seq = 0;
+    if (r.at < sc->block->len && r.p[r.at] == 'P') {
+        r.at++;
+        sc->post_seq = r.u32();
+        const uint32_t count = r.u32();
+        sc->posts.resize(count);
+        for (Script::Post& post : sc->posts) {
+            post.frame = (int32_t) r.u32();
+            const uint32_t len = r.u32();
+            post.value.assign(r.p + r.at, r.p + r.at + len);
+            r.at += len;
+        }
+    }
 }
 
 /* ---- The script's tgg ------------------------------------------------------------ */
@@ -803,6 +858,53 @@ int api_f32(lua_State* L)
 {
     lua_pushnumber(L, (double) (float) luaL_checknumber(L, 1));
     return 1;
+}
+
+/* tgg.post(value), sim.luau's: view.luau's tgg.on.posted gets the value once, when
+ * the frame it was posted on is final. A post is kept for POST_FRAMES. */
+constexpr int POST_FRAMES = 600, POSTS_MAX = 256;
+constexpr size_t POST_BYTES = 4096;
+
+int api_post(lua_State* L)
+{
+    State* s = state_of(L);
+    Script* sc = s->script;
+    luaL_checkany(L, 1);
+    if (g_where.empty()) {
+        luaL_error(L, "tgg.post works in events, not at the file's top level");
+    }
+    static uint8_t buf[POST_BYTES];
+    Writer w = {buf, 0, sizeof buf, {}, nullptr};
+    write_value(L, 1, &w);
+    if (w.error != nullptr) {
+        luaL_error(L, "tgg.post takes what state holds: %s", w.error);
+    }
+    if (w.len > sizeof buf) {
+        luaL_error(L, "tgg.post takes values up to 4 KB");
+    }
+    const int now = g_frame != nullptr ? g_frame() : -1;
+    if (now < 0) {
+        /* Rollback is off: nothing runs again, so the value is final now */
+        if (!tgg_resim() && sc->direct.size() < POSTS_MAX) {
+            sc->direct.emplace_back(buf, buf + w.len);
+        }
+        return 0;
+    }
+    std::vector<Script::Post>& posts = sc->posts;
+    if (!posts.empty() && posts.back().frame > now) {
+        posts.clear(); /* an earlier match's */
+    }
+    size_t old = 0;
+    while (old < posts.size() && posts[old].frame < now - POST_FRAMES) {
+        old++;
+    }
+    posts.erase(posts.begin(), posts.begin() + (ptrdiff_t) old);
+    if (posts.size() >= POSTS_MAX) {
+        luaL_error(L, "tgg.post keeps %d values at a time, each for %d frames", POSTS_MAX, POST_FRAMES);
+    }
+    posts.push_back({now, std::vector<uint8_t>(buf, buf + w.len)});
+    sc->post_seq++;
+    return 0;
 }
 
 int api_log(lua_State* L)
@@ -1096,6 +1198,8 @@ std::string push_tgg(State* s)
             fn = api_f32;
         } else if (u.name == "log") {
             fn = api_log;
+        } else if (u.name == "post") {
+            fn = api_post;
         } else {
             missing += (missing.empty() ? "" : ", ") + u.name;
             continue;
@@ -1345,7 +1449,7 @@ std::string start_state(State* s, const std::string& file, void (*extra)(lua_Sta
 /* ---- Running handlers -------------------------------------------------------------- */
 
 struct Arg {
-    int kind; /* 0 nil, 1 number, 2 boolean, 3 handle (tag), 4 the struct, 5 a match */
+    int kind; /* 0 nil, 1 number, 2 boolean, 3 handle (tag), 4 the struct, 5 a match, 6 Running::value */
     double n;
     int tag;
     const void* p;
@@ -1371,6 +1475,7 @@ struct Running {
     std::vector<Arg> args;
     const char* struct_name = nullptr; /* the struct argument's name ("dmg"), if any */
     std::vector<Field> fields;
+    std::vector<uint8_t> value; /* a value as state holds it (tgg.on.posted's) */
 };
 std::vector<Running> g_running;
 std::vector<double> g_changed; /* the last event's changed fields, in order */
@@ -1673,9 +1778,12 @@ void tgg_script_subscribe(int mod)
     /* The runtime's own: a fault lasts until the match ends */
     events.insert("match_setup");
     events.insert("match_end");
+    if (events.count("posted") != 0) {
+        events.insert("advance"); /* where tgg.on.posted runs */
+    }
     for (const std::string& e : events) {
-        if (e == "init") {
-            continue; /* not an event: tgg_script_init runs it */
+        if (e == "init" || e == "posted") {
+            continue; /* not events: tgg_script_init and advance run them */
         }
         if (sc->subscribed.insert(e).second) {
             tgg_event_subscribe(tgg_event_id(e.c_str()), tgg_script_event_fn(e.c_str()), mod);
@@ -2039,6 +2147,12 @@ void tgg_script_set_session(int (*players)(void))
     g_session_players = players;
 }
 
+void tgg_script_set_frames(int (*frame)(void), int (*final)(void))
+{
+    g_frame = frame;
+    g_frame_final = final;
+}
+
 bool tgg_script_is_sim(lua_State* L)
 {
     return state_of(L)->sim;
@@ -2160,6 +2274,13 @@ void tgg_scripts_restored(void)
     }
 }
 
+void tgg_script_posts(int mod, unsigned* given, unsigned* made)
+{
+    const Script* sc = script_of(mod);
+    *given = sc != nullptr ? sc->given : 0;
+    *made = sc != nullptr ? sc->post_seq : 0;
+}
+
 void tgg_scripts_stats(void)
 {
     static bool printed;
@@ -2192,11 +2313,51 @@ void tgg_scripts_stats(void)
 
 /* ---- The event bridge (script_events.c) ------------------------------------------- */
 
+/* Before advance's handlers: tgg.on.posted, for each post whose frame is now final,
+ * in order, once */
+void deliver_posts(Script* sc)
+{
+    State* v = sc->view.get();
+    std::vector<std::vector<uint8_t>> due = std::move(sc->direct);
+    sc->direct.clear();
+    if (sc->post_seq < sc->delivered) {
+        sc->delivered = sc->post_seq; /* an older state came back (a save state): its posts were seen */
+    }
+    const int final = g_frame_final != nullptr ? g_frame_final() : INT_MAX;
+    uint32_t seq = sc->post_seq - (uint32_t) sc->posts.size();
+    for (const Script::Post& post : sc->posts) {
+        if (++seq <= sc->delivered) {
+            continue;
+        }
+        if (post.frame > final) {
+            break;
+        }
+        due.push_back(post.value);
+        sc->delivered = seq;
+    }
+    if (v == nullptr || v->handlers.count("posted") == 0) {
+        return;
+    }
+    for (std::vector<uint8_t>& value : due) {
+        if (v->faulted) {
+            break;
+        }
+        refresh_view(sc);
+        g_running.push_back({sc, v, "posted", {{6, 0, 0, nullptr}}});
+        sc->given++;
+        g_running.back().value = std::move(value);
+        tgg_script_event_end();
+    }
+}
+
 bool tgg_script_event_begin(const char* event)
 {
     Script* sc = script_of(tgg_event_mod());
     if (sc == nullptr) {
         return false;
+    }
+    if (strcmp(event, "advance") == 0) {
+        deliver_posts(sc);
     }
     const tgg_script::Event* e = tgg_script::find_event(event);
     const bool sim = e == nullptr || strcmp(e->side, "sim") == 0;
@@ -2316,6 +2477,9 @@ bool tgg_script_event_end(void)
                 } else if (a.kind == 5 && g_match_pusher != nullptr) {
                     /* A table of its own for each handler: a value to keep or change */
                     g_match_pusher(T, a.p);
+                } else if (a.kind == 6) {
+                    Reader v = {r.value.data(), 0};
+                    read_value(T, &v);
                 } else {
                     lua_pushnil(T);
                 }
