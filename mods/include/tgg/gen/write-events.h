@@ -13,7 +13,8 @@ static const char* const tgg_events_for_tgg_fighter_set_facing[] = { "tick", "fi
 static const char* const tgg_events_for_tgg_fighter_set_stocks[] = { "tick", "fighter_spawn", "fighter_update", "fighter_damaged", 0 };
 static const char* const tgg_events_for_tgg_fighter_enter_action[] = { "tick", "fighter_spawn", "fighter_update", "fighter_damaged", 0 };
 static const char* const tgg_events_for_tgg_fighter_set_intangible[] = { "tick", "fighter_spawn", "fighter_update", "fighter_damaged", 0 };
-static const char* const tgg_events_for_tgg_random[] = { "tick", "tick_end", "match_setup", "match_start", "match_end", "fighter_spawn", "fighter_input", "fighter_update", "fighter_turn", "fighter_check", "fighter_damage", "fighter_damaged", "fighter_land", "player_spawn", "results_enter", 0 };
-static const char* const tgg_events_for_tgg_random_float[] = { "tick", "tick_end", "match_setup", "match_start", "match_end", "fighter_spawn", "fighter_input", "fighter_update", "fighter_turn", "fighter_check", "fighter_damage", "fighter_damaged", "fighter_land", "player_spawn", "results_enter", 0 };
+static const char* const tgg_events_for_tgg_fighter_set_attribute[] = { "tick", "fighter_spawn", "fighter_update", "fighter_damaged", 0 };
+static const char* const tgg_events_for_tgg_random[] = { "tick", "tick_end", "match_setup", "match_start", "match_end", "fighter_spawn", "fighter_input", "fighter_update", "fighter_turn", "fighter_check", "fighter_damage", "fighter_damaged", "fighter_land", "fighter_ko", "player_spawn", "results_enter", 0 };
+static const char* const tgg_events_for_tgg_random_float[] = { "tick", "tick_end", "match_setup", "match_start", "match_end", "fighter_spawn", "fighter_input", "fighter_update", "fighter_turn", "fighter_check", "fighter_damage", "fighter_damaged", "fighter_land", "fighter_ko", "player_spawn", "results_enter", 0 };
 
 #endif

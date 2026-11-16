@@ -180,6 +180,15 @@ export type Fighter = {
 	--- respawning does. A longer timer it already has stays. (write; sim; changes a match; from tick,
 	--- fighter_spawn, fighter_update, fighter_damaged; sim.luau only; since 0.9)
 	set_intangible: (self: Fighter, frames: number) -> (),
+	--- The fighter's own `attribute` (one of `tgg.attribute.*`): what `fighter:set_attribute` set this
+	--- match, or else its character's. A metal box, a bunny hood or a size change changes the number
+	--- the game uses but not this one. 0 for one that isn't on the list. (read; sim; since 0.9)
+	attribute: (self: Fighter, attribute: number) -> number,
+	--- Sets the fighter's own `attribute` (one of `tgg.attribute.*`) for the rest of the match, held
+	--- to 0 to 1000. A metal box, a bunny hood or a size change still changes it the way they do.
+	--- Every fighter starts the next match with its character's again. (write; sim; changes a match;
+	--- from tick, fighter_spawn, fighter_update, fighter_damaged; sim.luau only; since 0.9)
+	set_attribute: (self: Fighter, attribute: number, value: number) -> (),
 	--- The content id of the fighter it behaves as: the same as `fighter.character` for the game's own
 	--- fighters, the one an added fighter is built on for the others. Compare this, not the character,
 	--- to check what a fighter can do. (read; sim; since 0.9)
@@ -336,6 +345,11 @@ export type Damage = {
 	source_kind: number,
 	--- With `tgg.source.ITEM`: the item that dealt it. nil otherwise.
 	item: Item?,
+	--- How hard the hit launches, before the game adjusts it for crouching, a charging smash and
+	--- armor. 0 when the damage doesn't launch. In fighter_damage, set it to change the launch. It
+	--- stays between the game's weakest and strongest launch, and damage that doesn't launch can't be
+	--- made to. Changeable with tgg.change.
+	knockback: number,
 }
 
 --- A landing during an aerial, about to get its landing lag, as the fighter_land event passes it
@@ -476,8 +490,8 @@ function on.fighter_turn(fn: (fighter: Fighter, turn: Turn) -> ()) end
 function on.fighter_check(fn: (fighter: Fighter, check: Check) -> ()) end
 
 --- Event `fighter_damage` (sim, sim.luau): Before damage is added to a fighter's percent. Change
---- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Knockback still comes
---- from the hit. Damage the fighter can't take isn't reported.
+--- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback`
+--- to change how hard a launching hit launches. Damage the fighter can't take isn't reported.
 function on.fighter_damage(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 
 --- Event `fighter_damaged` (sim, sim.luau): After that damage was added, with what was added (read
@@ -488,6 +502,11 @@ function on.fighter_damaged(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 --- the landing lag: whether it applies, the frames since the L-cancel press and the window (read
 --- only). Only landings during an aerial come.
 function on.fighter_land(fn: (fighter: Fighter, land: Landing) -> ()) end
+
+--- Event `fighter_ko` (sim, sim.luau): A fighter is KO'd, as the game takes the stock and counts
+--- the KO. `by` is the player who gets the KO, as the results count it, or nil for a self-destruct.
+--- A fighter hit by its own attack counts for its own player. Comes in every mode, stock or not.
+function on.fighter_ko(fn: (fighter: Fighter, by: Player?) -> ()) end
 
 --- Event `player_spawn` (sim, sim.luau): As a multiplayer match is set up, each player's starting
 --- point is set; change `spawn` to move it, or turn the player.
@@ -537,9 +556,9 @@ function change.fighter_turn(fn: (fighter: Fighter, turn: Turn) -> ()) end
 function change.fighter_check(fn: (fighter: Fighter, check: Check) -> ()) end
 
 --- Event `fighter_damage` (sim, sim.luau): Before damage is added to a fighter's percent. Change
---- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Knockback still comes
---- from the hit. Damage the fighter can't take isn't reported. A handler may change `amount`.
---- Changing it makes the mod gameplay.
+--- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback`
+--- to change how hard a launching hit launches. Damage the fighter can't take isn't reported. A
+--- handler may change `amount`, `knockback`. Changing it makes the mod gameplay.
 function change.fighter_damage(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 
 --- Event `player_spawn` (sim, sim.luau): As a multiplayer match is set up, each player's starting
@@ -1423,6 +1442,35 @@ rule_mode.STOCK = 1
 rule_mode.COIN = 2
 rule_mode.BONUS = 3
 
+local attribute = {}
+
+--- How hard the fighter is to launch. Most are 70 to 130.
+attribute.WEIGHT = 0
+--- How fast the fighter speeds up falling, each frame.
+attribute.GRAVITY = 1
+--- The fighter's top falling speed.
+attribute.FALL_SPEED = 2
+--- The fighter's falling speed in a fast fall.
+attribute.FAST_FALL_SPEED = 3
+--- The fighter's top walking speed.
+attribute.WALK_SPEED = 4
+--- The speed a dash starts at.
+attribute.DASH_SPEED = 5
+--- The fighter's top running speed.
+attribute.RUN_SPEED = 6
+--- How fast the fighter slows down on the ground.
+attribute.TRACTION = 7
+--- The fighter's top sideways speed in the air.
+attribute.AIR_SPEED = 8
+--- How fast the fighter slows down sideways in the air.
+attribute.AIR_FRICTION = 9
+--- The upward speed of a full jump.
+attribute.JUMP_SPEED = 10
+--- The upward speed of a short hop.
+attribute.SHORT_HOP_SPEED = 11
+--- How high an air jump goes, against a full jump.
+attribute.AIR_JUMP_MULTIPLIER = 12
+
 local source = {}
 
 --- Damage that isn't a hit.
@@ -1602,6 +1650,7 @@ return {
 	action = action,
 	rule = rule,
 	rule_mode = rule_mode,
+	attribute = attribute,
 	source = source,
 	check = check,
 	align = align,

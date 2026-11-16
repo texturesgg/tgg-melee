@@ -13,6 +13,8 @@ local state = tgg.state({
 	total = 0,
 	match = nil :: tgg.Match?,
 	stocks = 0,
+	kos = {} :: { [string]: number },
+	taken = {} :: { [tgg.Fighter]: number },
 })
 
 -- The match as a value: kept in state, read again each frame
@@ -28,10 +30,37 @@ tgg.on.tick(function()
 	end
 end)
 
+-- Knockback: by default set to what it was; with the change setting launches are a third harder
 tgg.change.fighter_damage(function(fighter, dmg)
 	if dmg.amount < 0 then
 		dmg.amount = 0
 		state.total += tgg.random(3)
+	end
+	if tgg.settings.change then
+		dmg.knockback *= 4 / 3
+	else
+		dmg.knockback = dmg.knockback
+	end
+end)
+
+tgg.on.fighter_damaged(function(fighter, dmg)
+	state.total = (state.total + math.floor(dmg.knockback)) % 1000003
+end)
+
+-- KOs, counted by who got them; with the change setting each KO a fighter takes makes it
+-- floatier and lighter from its next stock, and every few seconds its run speed changes
+tgg.on.fighter_ko(function(fighter, by)
+	local key = if by == nil then "none" else tostring(by)
+	state.kos[key] = (state.kos[key] or 0) + 1
+	state.taken[fighter] = (state.taken[fighter] or 0) + 1
+end)
+
+tgg.on.fighter_spawn(function(fighter)
+	local taken = state.taken[fighter] or 0
+	if tgg.settings.change and taken > 0 then
+		local gravity = fighter:attribute(tgg.attribute.GRAVITY)
+		fighter:set_attribute(tgg.attribute.GRAVITY, gravity * 0.8)
+		fighter:set_attribute(tgg.attribute.WEIGHT, fighter:attribute(tgg.attribute.WEIGHT) - 10 * taken)
 	end
 end)
 
@@ -46,6 +75,10 @@ tgg.on.fighter_update(function(fighter)
 		state.fighters[fighter] = f
 	end
 	f.seen += 1
+	if tgg.settings.change and state.frames % 240 == 0 then
+		fighter:set_attribute(tgg.attribute.RUN_SPEED, 1 + (state.frames / 240) % 3 * 0.5)
+	end
+	state.total = (state.total + math.floor(fighter:attribute(tgg.attribute.RUN_SPEED) * 100)) % 1000003
 	-- keys come and go, so a table's layout depends on its history
 	local key = util.key(state.frames, fighter)
 	state.recent[key] = state.frames
@@ -62,11 +95,11 @@ tgg.on.fighter_update(function(fighter)
 end)
 
 -- Buttons and the trigger: by default changed and changed back, which must leave the game as it
--- was; with the remap setting (the gate's synctest and rollback test) X and Y swap, Z does
+-- was; with the change setting (the gate's synctest and rollback test) X and Y swap, Z does
 -- nothing and a digital L is a light press
 tgg.change.fighter_input(function(fighter, input)
 	local b, t = input.buttons, input.trigger
-	if not tgg.settings.remap then
+	if not tgg.settings.change then
 		input.buttons = bit32.bxor(b, tgg.button.X)
 		input.trigger = 1 - t
 		input.buttons, input.trigger = b, t

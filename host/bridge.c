@@ -156,9 +156,10 @@ void tgg_emit_fighter_damaged(Fighter_GObj* gobj, const tgg_damage* dmg)
 
 int host_spawning_players;
 
-tgg_damage tgg_damage_from(HSD_GObj* source, float amount)
+tgg_damage tgg_damage_from(HSD_GObj* source, float amount, float knockback)
 {
-    tgg_damage dmg = { amount, tgg_fighter_of(source), TGG_SOURCE_NONE, TGG_NO_ITEM };
+    tgg_damage dmg = { amount, tgg_fighter_of(source), TGG_SOURCE_NONE, TGG_NO_ITEM,
+                       knockback };
     if (source != NULL) {
         switch (source->classifier) {
         case HSD_GOBJ_CLASS_FIGHTER:
@@ -186,6 +187,11 @@ void tgg_emit_fighter_land(Fighter_GObj* gobj)
         .window = (int) p_ftCommonData->xE4,
     };
     tgg_run_fighter_land(tgg_fighter_of(gobj), &land);
+}
+
+void tgg_emit_fighter_ko(Fighter_GObj* gobj, int by)
+{
+    tgg_run_fighter_ko(tgg_fighter_of(gobj), by >= 0 && by < 6 ? by : TGG_NO_PLAYER);
 }
 
 void tgg_emit_player_spawn(int port, float* pos, int teams)

@@ -50,9 +50,11 @@ void tgg_emit_fighter_check(Fighter_GObj* gobj, tgg_check* check);
 void tgg_emit_fighter_damage(Fighter_GObj* gobj, tgg_damage* dmg);
 void tgg_emit_fighter_damaged(Fighter_GObj* gobj, const tgg_damage* dmg);
 void tgg_emit_fighter_land(Fighter_GObj* gobj);
+/* `by`: the player slot credited with the KO, 6 for none */
+void tgg_emit_fighter_ko(Fighter_GObj* gobj, int by);
 
 /* The damage a hit from `source` deals: its fighter and what it is */
-tgg_damage tgg_damage_from(HSD_GObj* source, float amount);
+tgg_damage tgg_damage_from(HSD_GObj* source, float amount, float knockback);
 
 /* A player's starting point, `pos` as the game's Vec3 (x, y, z): moved, and
  * the player turned, as subscribers say (host/bridge.c) */

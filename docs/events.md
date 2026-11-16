@@ -52,9 +52,10 @@ parameters, and the `tgg_*` structs.
 | [`fighter_update`](#fighter_update) | sim | `tgg_fighter fighter` | |
 | [`fighter_turn`](#fighter_turn) | sim | `tgg_fighter fighter, tgg_turn* turn` | smash turn |
 | [`fighter_check`](#fighter_check) | sim | `tgg_fighter fighter, tgg_check* check` | pass or fail |
-| [`fighter_damage`](#fighter_damage) | sim | `tgg_fighter fighter, tgg_damage* dmg` | damage |
+| [`fighter_damage`](#fighter_damage) | sim | `tgg_fighter fighter, tgg_damage* dmg` | damage, knockback |
 | [`fighter_damaged`](#fighter_damaged) | sim | `tgg_fighter fighter, const tgg_damage* dmg` | |
 | [`fighter_land`](#fighter_land) | sim | `tgg_fighter fighter, const tgg_landing* land` | |
+| [`fighter_ko`](#fighter_ko) | sim | `tgg_fighter fighter, tgg_player by` | |
 | [`player_spawn`](#player_spawn) | sim | `tgg_spawn* spawn` | where a player starts |
 | [`results_enter`](#results_enter) | sim | `tgg_results* results` | skip the results screen |
 | [`save_loaded`](#save_loaded) | present | none | |
@@ -305,8 +306,8 @@ check's other conditions have already passed. `check->kind` says which check, an
 ### fighter_damage
 
 Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent
-added, or set it to 0 to cancel it. Knockback still comes from the hit itself. Damage the
-fighter can't take at the moment isn't reported.
+added, or set it to 0 to cancel it. Change `dmg->knockback` to change how hard a launching hit
+launches. Damage the fighter can't take at the moment isn't reported.
 
 ```c
 typedef struct tgg_damage {
@@ -314,11 +315,17 @@ typedef struct tgg_damage {
     tgg_fighter source; /* the fighter whose hit dealt it, or TGG_NO_FIGHTER */
     int source_kind;    /* TGG_SOURCE_FIGHTER, _ITEM, _STAGE or _NONE */
     tgg_item item;      /* the item that dealt it, or TGG_NO_ITEM */
+    float knockback;    /* how hard it launches, 0 when it doesn't */
 } tgg_damage;
 ```
 
 `source_kind` says what dealt it: a fighter (then `source` says who), an item (then `item` says
 which, as `tgg/item.h` reads it), the stage (a hazard), or nothing (damage that isn't a hit).
+
+`knockback` is the hit's launch from its damage, angle and the fighter's weight and percent,
+before the game takes off for crouching, a charging smash and armor. Those still apply to
+yours. It stays between the game's weakest and strongest launch (2500), and damage that doesn't
+launch (0) can't be made to.
 
 ### fighter_damaged
 
@@ -346,6 +353,13 @@ A fighter lands during an aerial, before the game picks the landing lag. Read on
 `land->action` is the aerial, `land->lag_applies` is 0 for an auto-cancel, and the lag is
 halved (an L-cancel) when `land->press_age`, the frames since L, R or Z was pressed, is below
 `land->window` (7). An L-cancel trainer is this event and nothing else.
+
+### fighter_ko
+
+A fighter is KO'd, as the game takes the stock and counts the KO. `by` is the player who gets
+the KO, the same one the results screen counts, or `TGG_NO_PLAYER` for a self-destruct. A
+fighter hit by its own attack counts for its own player, as the game counts it. It comes in
+every mode, stock or not. A KO feed or a KO counter is this event.
 
 ### player_spawn
 

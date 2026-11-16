@@ -12,4 +12,16 @@
 /* 0D0FA0 */ void ftCo_800D0FA0(Fighter_GObj* gobj);
 /* 0D105C */ void ftCo_800D105C(Fighter_GObj* gobj);
 
+#ifdef TARGET_PC
+/* The attributes scripts may change (TGG_ATTRIBUTE_ in mods/api/curated.json,
+ * in the same order): the fighter's own value, before a metal box, a bunny
+ * hood or a size change, and setting it for the rest of the match. Values are
+ * held to 0 to 1000; false for an attribute that isn't one of them. */
+#define PC_ATTRIBUTES 13
+bool pc_attribute_get(Fighter* fp, int attr, float* value);
+bool pc_attribute_set(Fighter_GObj* gobj, int attr, float value);
+/* A fighter made for a match starts with the data's attributes (Fighter_Create) */
+void pc_attributes_clear(Fighter* fp);
+#endif
+
 #endif

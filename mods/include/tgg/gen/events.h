@@ -104,6 +104,14 @@ typedef struct tgg_damage {
      * With `TGG_SOURCE_ITEM`: the item that dealt it. TGG_NO_ITEM otherwise.
      */
     tgg_item item;
+    /**
+     * How hard the hit launches, before the game adjusts it for crouching, a
+     * charging smash and armor. 0 when the damage doesn't launch. In
+     * fighter_damage, set it to change the launch. It stays between the game's
+     * weakest and strongest launch, and damage that doesn't launch can't be
+     * made to.
+     */
+    float knockback;
 } tgg_damage;
 
 /**
@@ -336,14 +344,17 @@ typedef struct tgg_stage_offered {
      * input and timers are as the game sees them. */                                              \
     X(SIM, fighter_check, (tgg_fighter fighter, tgg_check* check), (fighter, check))               \
     /* Before damage is added to a fighter's percent. Changing the amount                          \
-     * changes the percent added; knockback still comes from the hit. Damage                       \
-     * the game ignores (while the fighter can't take it) isn't reported. */                       \
+     * changes the percent added, and changing the knockback changes the                           \
+     * launch. Damage the game ignores (while the fighter can't take it)                           \
+     * isn't reported. */                                                                          \
     X(SIM, fighter_damage, (tgg_fighter fighter, tgg_damage* dmg), (fighter, dmg))                 \
     /* After that damage was added, with what was added. */                                        \
     X(SIM, fighter_damaged, (tgg_fighter fighter, const tgg_damage* dmg), (fighter, dmg))          \
     /* A fighter lands during an aerial, before the game picks its landing                         \
      * lag. */                                                                                     \
     X(SIM, fighter_land, (tgg_fighter fighter, const tgg_landing* land), (fighter, land))          \
+    /* A fighter is KO'd, with the player who gets the KO. */                                      \
+    X(SIM, fighter_ko, (tgg_fighter fighter, tgg_player by), (fighter, by))                        \
     /* A player's starting point for the match is set, as the match is set                         \
      * up: it may be moved. */                                                                     \
     X(SIM, player_spawn, (tgg_spawn* spawn), (spawn))                                              \
@@ -511,8 +522,8 @@ typedef void tgg_event_fighter_check_fn(tgg_fighter fighter, tgg_check* check);
 /**
  * Event `fighter_damage` (SIM): before damage is added to a fighter's percent.
  * Change `dmg->amount` to change the percent added, or set it to 0 to cancel
- * it. Knockback still comes from the hit. Damage the fighter can't take isn't
- * reported.
+ * it. Change `dmg->knockback` to change how hard a launching hit launches.
+ * Damage the fighter can't take isn't reported.
  * See https://textures.gg/docs/mods/latest/events#fighter_damage
  */
 typedef void tgg_event_fighter_damage_fn(tgg_fighter fighter, tgg_damage* dmg);
@@ -532,6 +543,15 @@ typedef void tgg_event_fighter_damaged_fn(tgg_fighter fighter, const tgg_damage*
  * See https://textures.gg/docs/mods/latest/events#fighter_land
  */
 typedef void tgg_event_fighter_land_fn(tgg_fighter fighter, const tgg_landing* land);
+
+/**
+ * Event `fighter_ko` (SIM): a fighter is KO'd, as the game takes the stock and
+ * counts the KO. `by` is the player who gets the KO, as the results count it,
+ * or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack counts
+ * for its own player. Comes in every mode, stock or not.
+ * See https://textures.gg/docs/mods/latest/events#fighter_ko
+ */
+typedef void tgg_event_fighter_ko_fn(tgg_fighter fighter, tgg_player by);
 
 /**
  * Event `player_spawn` (SIM): as a multiplayer match is set up, each player's

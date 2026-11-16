@@ -737,6 +737,9 @@ void Fighter_UnkInitLoad_80068914(Fighter_GObj* gobj,
     fp->player_idx = argdata->slot;
 
     fp->is_sub_fighter = argdata->x6.b0;
+#ifdef TARGET_PC
+    pc_attributes_clear(fp);
+#endif
 
     fp->x34_scale.x = Player_GetModelScale(fp->player_idx);
     fp->x61C = argdata->x5;
@@ -2771,6 +2774,9 @@ void Fighter_procAttackColl(Fighter_GObj* gobj)
 /* The object whose hit is being applied, for the fighter_damage event; set
  * only while a hit's damage goes through Fighter_TakeDamage_8006CC7C. */
 static HSD_GObj* pc_damage_source;
+/* Set while a hit's damage goes through, so its knockback (kb_applied, set
+ * just before) can be changed. Other damage doesn't launch. */
+static bool pc_damage_hit;
 
 /* Who the damage a fighter has yet to take this frame came from. The game
  * sums a frame's hits (x1838_percentTemp: the hit that knocks back, other
@@ -2859,11 +2865,13 @@ void Fighter_UnkTakeDamage_8006CC30(Fighter* fp, float arg0)
 {
 #ifdef TARGET_PC
     pc_damage_source = pc_owed_source(fp);
+    pc_damage_hit = true;
     pc_owed_clear(fp);
 #endif
     Fighter_TakeDamage_8006CC7C(fp, arg0);
 #ifdef TARGET_PC
     pc_damage_source = NULL;
+    pc_damage_hit = false;
 #endif
     ftCommon_8007EA90(fp, arg0);
 }
@@ -2872,9 +2880,18 @@ void Fighter_TakeDamage_8006CC7C(Fighter* fp, float damage_amount)
 {
     if (!fp->x2226_b4 || fp->x2226_b3) {
 #ifdef TARGET_PC
-        tgg_damage dmg = tgg_damage_from(pc_damage_source, damage_amount);
+        float kb = pc_damage_hit ? fp->dmg.kb_applied : 0;
+        tgg_damage dmg = tgg_damage_from(pc_damage_source, damage_amount, kb);
         tgg_emit_fighter_damage(fp->gobj, &dmg);
         damage_amount = dmg.amount;
+        if (kb == 0) {
+            dmg.knockback = 0;
+        } else if (dmg.knockback != kb) {
+            float lo = p_ftCommonData->kb_min, hi = p_ftCommonData->x108;
+            kb = dmg.knockback;
+            fp->dmg.kb_applied = !(kb >= lo) ? lo : kb > hi ? hi : kb;
+            dmg.knockback = fp->dmg.kb_applied;
+        }
 #endif
         fp->dmg.x1830_percent += damage_amount;
         if (fp->metal_timer != 0) {

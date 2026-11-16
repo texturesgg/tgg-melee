@@ -60,6 +60,8 @@ void tgg_fighter_set_facing(tgg_fighter fighter, float facing);
 void tgg_fighter_set_stocks(tgg_fighter fighter, int stocks);
 int tgg_fighter_enter_action(tgg_fighter fighter, int action);
 void tgg_fighter_set_intangible(tgg_fighter fighter, int frames);
+float tgg_fighter_attribute(tgg_fighter fighter, int attribute);
+void tgg_fighter_set_attribute(tgg_fighter fighter, int attribute, float value);
 int tgg_random(int n);
 float tgg_random_float(void);
 int tgg_item_kind(tgg_item item);
@@ -532,6 +534,23 @@ static int bind_tgg_fighter_set_intangible(lua_State* L)
     return 0;
 }
 
+static int bind_tgg_fighter_attribute(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    const int a1 = tgg_script_check_int(L, 2, "attribute");
+    lua_pushnumber(L, (double) tgg_fighter_attribute(a0, a1));
+    return 1;
+}
+
+static int bind_tgg_fighter_set_attribute(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    const int a1 = tgg_script_check_int(L, 2, "attribute");
+    const float a2 = tgg_script_check_float(L, 3, "value");
+    tgg_fighter_set_attribute(a0, a1, a2);
+    return 0;
+}
+
 static int bind_tgg_random(lua_State* L)
 {
     const int a0 = tgg_script_check_int(L, 1, "n");
@@ -983,6 +1002,8 @@ static int bind_tgg_stage_name(lua_State* L)
     X("fighter:set_stocks", bind_tgg_fighter_set_stocks) \
     X("fighter:enter_action", bind_tgg_fighter_enter_action) \
     X("fighter:set_intangible", bind_tgg_fighter_set_intangible) \
+    X("fighter:attribute", bind_tgg_fighter_attribute) \
+    X("fighter:set_attribute", bind_tgg_fighter_set_attribute) \
     X("random", bind_tgg_random) \
     X("random_float", bind_tgg_random_float) \
     X("item.kind", bind_tgg_item_kind) \

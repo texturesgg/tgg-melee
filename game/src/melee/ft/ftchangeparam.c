@@ -12,6 +12,10 @@
 #include "inlines.h"
 #include <sysdolphin/baselib/debug.h>
 
+#ifdef TARGET_PC
+static void pc_attributes_apply(Fighter* fp);
+#endif
+
 float ftCo_CalcYScaledKnockback(float arg0, float scale, float arg2)
 {
     HSD_ASSERT(0x1E, scale != 0.0F);
@@ -158,6 +162,7 @@ void ftCo_800D0FA0(Fighter_GObj* gobj)
     fp->co_attrs = *fp->ft_data->x0;
 #ifdef TARGET_PC
     host_registry_attrs(fp->kind, &fp->co_attrs);
+    pc_attributes_apply(fp);
 #endif
     {
         fp->x294_itPickup = *fp->ft_data->x40;
@@ -182,6 +187,7 @@ void ftCo_800D105C(Fighter_GObj* fgp)
     fp->co_attrs = *fp->ft_data->x0;
 #ifdef TARGET_PC
     host_registry_attrs(fp->kind, &fp->co_attrs);
+    pc_attributes_apply(fp);
 #endif
     fp->x294_itPickup = *fp->ft_data->x40;
     fp->x2C4 = *fp->ft_data->x50;
@@ -341,4 +347,87 @@ const int ftCo_AttrFieldCount = (int) (sizeof ftCo_AttrFields / sizeof ftCo_Attr
 #undef F
 #undef I
 #undef B
+#endif
+
+#ifdef TARGET_PC
+/* TGG_ATTRIBUTE_, in order */
+static const unsigned short pc_attribute_offset[PC_ATTRIBUTES] = {
+    offsetof(ftCo_DatAttrs, weight),
+    offsetof(ftCo_DatAttrs, gravity),
+    offsetof(ftCo_DatAttrs, terminal_velocity),
+    offsetof(ftCo_DatAttrs, fast_fall_velocity),
+    offsetof(ftCo_DatAttrs, walk_max_vel),
+    offsetof(ftCo_DatAttrs, dash_initial_velocity),
+    offsetof(ftCo_DatAttrs, dash_max_velocity),
+    offsetof(ftCo_DatAttrs, ground_friction),
+    offsetof(ftCo_DatAttrs, air_drift_max),
+    offsetof(ftCo_DatAttrs, aerial_friction),
+    offsetof(ftCo_DatAttrs, jump_v_initial_velocity),
+    offsetof(ftCo_DatAttrs, hop_v_initial_velocity),
+    offsetof(ftCo_DatAttrs, air_jump_v_multiplier),
+};
+
+/* What scripts set, by fighter handle (player slot * 2 + sub-fighter), put
+ * over the data's each time the game works a fighter's attributes out (it
+ * does again for a metal box, a bunny hood, a mushroom). A sim static, so
+ * rollback keeps it. */
+static struct {
+    unsigned short set;
+    float value[PC_ATTRIBUTES];
+} pc_attributes[6 * 2];
+
+static int pc_attributes_index(const Fighter* fp)
+{
+    int i = fp->player_idx * 2 + (fp->is_sub_fighter ? 1 : 0);
+    return fp->player_idx >= 0 && i < (int) ARRAY_SIZE(pc_attributes) ? i : -1;
+}
+
+static void pc_attributes_apply(Fighter* fp)
+{
+    int i = pc_attributes_index(fp);
+    for (int a = 0; i >= 0 && a < PC_ATTRIBUTES; a++) {
+        if (pc_attributes[i].set & (1u << a)) {
+            *(float*) ((char*) &fp->co_attrs + pc_attribute_offset[a]) = pc_attributes[i].value[a];
+        }
+    }
+}
+
+void pc_attributes_clear(Fighter* fp)
+{
+    int i = pc_attributes_index(fp);
+    if (i >= 0) {
+        pc_attributes[i].set = 0;
+    }
+}
+
+bool pc_attribute_get(Fighter* fp, int attr, float* value)
+{
+    if (attr < 0 || attr >= PC_ATTRIBUTES) {
+        return false;
+    }
+    int i = pc_attributes_index(fp);
+    if (i >= 0 && (pc_attributes[i].set & (1u << attr))) {
+        *value = pc_attributes[i].value[attr];
+        return true;
+    }
+    /* The data's, before a metal box, a bunny hood or a size change */
+    ftCo_DatAttrs own = *fp->ft_data->x0;
+    host_registry_attrs(fp->kind, &own);
+    *value = *(float*) ((char*) &own + pc_attribute_offset[attr]);
+    return true;
+}
+
+bool pc_attribute_set(Fighter_GObj* gobj, int attr, float value)
+{
+    Fighter* fp = GET_FIGHTER(gobj);
+    int i = pc_attributes_index(fp);
+    if (i < 0 || attr < 0 || attr >= PC_ATTRIBUTES || value != value) {
+        return false;
+    }
+    pc_attributes[i].set |= 1u << attr;
+    pc_attributes[i].value[attr] = value < 0 ? 0 : value > 1000 ? 1000 : value;
+    /* Worked out again, as the game does when a fighter turns metal */
+    ftCo_800D105C(gobj);
+    return true;
+}
 #endif

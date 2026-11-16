@@ -4,6 +4,6 @@
   "version": "1.0.0",
   "script": true,
   "settings": [
-    { "key": "remap", "label": "Change the buttons", "default": false }
+    { "key": "change", "label": "Change play", "default": false }
   ]
 }

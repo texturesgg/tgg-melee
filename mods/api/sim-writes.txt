@@ -7,6 +7,7 @@ call tgg_fighter_set_facing
 call tgg_fighter_set_stocks
 call tgg_fighter_enter_action
 call tgg_fighter_set_intangible
+call tgg_fighter_set_attribute
 call tgg_random
 call tgg_random_float
 call tgg_snapshot_load

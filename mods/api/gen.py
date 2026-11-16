@@ -134,7 +134,7 @@ def comment(text, indent=""):
 
 
 SCRIPT = ("sim", "view", "both", "no")
-PARAM_TYPES = {"int", "float", "fighter", "match"}
+PARAM_TYPES = {"int", "float", "fighter", "player", "match"}
 
 
 def param_c(kind, structs):
@@ -638,7 +638,7 @@ def sim_writes_text(table, mods):
 
 def script_name(entry, table):
     """What a call is to a script: ("property", "fighter.percent") for a read of a handle,
-    ("method", "fighter:set_percent") for a write to one, ("function", "random") or
+    ("method", "fighter:set_percent") for a write to one or a read that takes more, ("function", "random") or
     ("function", "stage.camera_left") for the rest, in the namespace of its header. A call
     named for its whole header is that namespace's `current` when it takes nothing
     (tgg_mode: mode.current) and a function of its own when it takes something (tgg_random:
@@ -651,7 +651,7 @@ def script_name(entry, table):
     params = entry.get("params", [])
     if header in HANDLES and params and params[0][1] == header and name.startswith(header + "_"):
         member = name[len(header) + 1:]
-        if entry["access"] == "write":
+        if entry["access"] == "write" or len(params) > 1:
             return "method", f"{header}:{member}"
         return "property", f"{header}.{member}"
     whole = next((e for e in table["functions"] if e["name"] == "tgg_" + header), None)
@@ -1170,7 +1170,9 @@ def luau_text(table, mods):
                 if e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields):
                     doc += " Changing it makes the mod gameplay."
             out.append(luau_doc(doc))
-            params = ", ".join(f"{n}: {luau_param(k)}" for n, k in e["params"])
+            # An event's fighter is always one; a player may be none
+            params = ", ".join(f"{n}: {luau_param(k)}" + ("?" if k == "player" else "")
+                               for n, k in e["params"])
             out.append(f"function {which}.{e['name']}(fn: ({params}) -> ()) end\n\n")
         if which == "on":
             # The port's own (script_list.cpp), where a C mod's TGG_INIT runs

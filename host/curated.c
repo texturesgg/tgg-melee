@@ -10,6 +10,7 @@
 #include <melee/ft/fighter.h>
 #include <melee/ft/ft_0892.h>
 #include <melee/ft/ftcoll.h>
+#include <melee/ft/ftchangeparam.h>
 #include <melee/ft/ftcommon.h>
 #include <melee/ft/kinds/ftCommon/ftCo_Fall.h>
 #include <melee/ft/types.h>
@@ -330,6 +331,22 @@ void tgg_fighter_set_intangible(tgg_fighter fighter, int frames)
     Fighter_GObj* gobj = writable(fighter);
     if (gobj != NULL && frames > 0) {
         ftColl_8007B760(gobj, frames);
+    }
+}
+
+float tgg_fighter_attribute(tgg_fighter fighter, int attribute)
+{
+    Fighter* fp = fighter_of(fighter);
+    float value;
+    return fp != NULL && pc_attribute_get(fp, attribute, &value) ? value : 0;
+}
+
+void tgg_fighter_set_attribute(tgg_fighter fighter, int attribute, float value)
+{
+    MAY_WRITE(tgg_fighter_set_attribute);
+    Fighter_GObj* gobj = writable(fighter);
+    if (gobj != NULL) {
+        pc_attribute_set(gobj, attribute, value);
     }
 }
 

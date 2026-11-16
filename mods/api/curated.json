@@ -1757,6 +1757,78 @@
    ]
   },
   {
+   "prefix": "TGG_ATTRIBUTE_",
+   "header": "fighter",
+   "doc": "A fighter attribute for `tgg_fighter_attribute` and `tgg_fighter_set_attribute`. Speeds are in units a frame.",
+   "values": [
+    [
+     "WEIGHT",
+     "0",
+     "How hard the fighter is to launch. Most are 70 to 130."
+    ],
+    [
+     "GRAVITY",
+     "1",
+     "How fast the fighter speeds up falling, each frame."
+    ],
+    [
+     "FALL_SPEED",
+     "2",
+     "The fighter's top falling speed."
+    ],
+    [
+     "FAST_FALL_SPEED",
+     "3",
+     "The fighter's falling speed in a fast fall."
+    ],
+    [
+     "WALK_SPEED",
+     "4",
+     "The fighter's top walking speed."
+    ],
+    [
+     "DASH_SPEED",
+     "5",
+     "The speed a dash starts at."
+    ],
+    [
+     "RUN_SPEED",
+     "6",
+     "The fighter's top running speed."
+    ],
+    [
+     "TRACTION",
+     "7",
+     "How fast the fighter slows down on the ground."
+    ],
+    [
+     "AIR_SPEED",
+     "8",
+     "The fighter's top sideways speed in the air."
+    ],
+    [
+     "AIR_FRICTION",
+     "9",
+     "How fast the fighter slows down sideways in the air."
+    ],
+    [
+     "JUMP_SPEED",
+     "10",
+     "The upward speed of a full jump."
+    ],
+    [
+     "SHORT_HOP_SPEED",
+     "11",
+     "The upward speed of a short hop."
+    ],
+    [
+     "AIR_JUMP_MULTIPLIER",
+     "12",
+     "How high an air jump goes, against a full jump."
+    ]
+   ]
+  },
+  {
    "prefix": "TGG_SOURCE_",
    "header": "events",
    "doc": "What dealt damage: `tgg_damage`'s `source_kind`.",
@@ -3605,6 +3677,56 @@
    ]
   },
   {
+   "name": "tgg_fighter_attribute",
+   "header": "fighter",
+   "returns": "float",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "attribute",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "The fighter's own `attribute` (one of `TGG_ATTRIBUTE_*`): what `tgg_fighter_set_attribute` set this match, or else its character's. A metal box, a bunny hood or a size change changes the number the game uses but not this one. 0 for one that isn't on the list.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_fighter_set_attribute",
+   "header": "fighter",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "attribute",
+     "int"
+    ],
+    [
+     "value",
+     "float"
+    ]
+   ],
+   "access": "write",
+   "phase": "sim",
+   "since": "0.9",
+   "doc": "Sets the fighter's own `attribute` (one of `TGG_ATTRIBUTE_*`) for the rest of the match, held to 0 to 1000. A metal box, a bunny hood or a size change still changes it the way they do. Every fighter starts the next match with its character's again.",
+   "script": "sim",
+   "events": [
+    "tick",
+    "fighter_spawn",
+    "fighter_update",
+    "fighter_damaged"
+   ]
+  },
+  {
    "name": "tgg_random",
    "header": "random",
    "returns": "int",
@@ -5219,6 +5341,12 @@
      "name": "item",
      "type": "item",
      "doc": "With `TGG_SOURCE_ITEM`: the item that dealt it. TGG_NO_ITEM otherwise."
+    },
+    {
+     "name": "knockback",
+     "type": "float",
+     "doc": "How hard the hit launches, before the game adjusts it for crouching, a charging smash and armor. 0 when the damage doesn't launch. In fighter_damage, set it to change the launch. It stays between the game's weakest and strongest launch, and damage that doesn't launch can't be made to.",
+     "change": true
     }
    ]
   },
@@ -6000,8 +6128,8 @@
      "struct:damage"
     ]
    ],
-   "summary": "Before damage is added to a fighter's percent. Changing the amount changes the percent added; knockback still comes from the hit. Damage the game ignores (while the fighter can't take it) isn't reported.",
-   "doc": "Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent added, or set it to 0 to cancel it. Knockback still comes from the hit. Damage the fighter can't take isn't reported.",
+   "summary": "Before damage is added to a fighter's percent. Changing the amount changes the percent added, and changing the knockback changes the launch. Damage the game ignores (while the fighter can't take it) isn't reported.",
+   "doc": "Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback` to change how hard a launching hit launches. Damage the fighter can't take isn't reported.",
    "script": "sim"
   },
   {
@@ -6036,6 +6164,23 @@
    ],
    "summary": "A fighter lands during an aerial, before the game picks its landing lag.",
    "doc": "A fighter lands during an aerial, before the game picks the landing lag: whether it applies, the frames since the L-cancel press and the window (read only). Only landings during an aerial come.",
+   "script": "sim"
+  },
+  {
+   "name": "fighter_ko",
+   "phase": "sim",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "by",
+     "player"
+    ]
+   ],
+   "summary": "A fighter is KO'd, with the player who gets the KO.",
+   "doc": "A fighter is KO'd, as the game takes the stock and counts the KO. `by` is the player who gets the KO, as the results count it, or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack counts for its own player. Comes in every mode, stock or not.",
    "script": "sim"
   },
   {

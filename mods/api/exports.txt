@@ -96,6 +96,8 @@ tgg_fighter_set_facing
 tgg_fighter_set_stocks
 tgg_fighter_enter_action
 tgg_fighter_set_intangible
+tgg_fighter_attribute
+tgg_fighter_set_attribute
 tgg_random
 tgg_random_float
 tgg_item_kind

@@ -25,6 +25,10 @@
 #include <melee/pl/plstale.h>
 #include <sysdolphin/baselib/random.h>
 
+#ifdef TARGET_PC
+#include <tgg/emit.h>
+#endif
+
 const Quaternion lbl_803B7500 = { 0, 3.1415927f, 0, 0 };
 
 bool ftCo_800D3158(Fighter_GObj* gobj)
@@ -158,6 +162,9 @@ void ftCo_800D34E0(Fighter_GObj* gobj)
     pl_8003D644(fp->player_idx, fp->is_sub_fighter, fp->mv.co.unk_800D34E0.x6C,
                 fp->mv.co.unk_800D34E0.x70);
     Player_SetHPByIndex(fp->player_idx, fp->is_sub_fighter, 0);
+#ifdef TARGET_PC
+    tgg_emit_fighter_ko(gobj, fp->dmg.x18c4_source_ply);
+#endif
 }
 
 void ftCo_800D35FC(Fighter* fp)

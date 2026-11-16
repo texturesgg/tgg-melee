@@ -5,6 +5,37 @@
 
 #include "tgg/gen/handles.h"
 
+/*
+ * A fighter attribute for `tgg_fighter_attribute` and
+ * `tgg_fighter_set_attribute`. Speeds are in units a frame.
+ */
+/** How hard the fighter is to launch. Most are 70 to 130. */
+#define TGG_ATTRIBUTE_WEIGHT              0
+/** How fast the fighter speeds up falling, each frame. */
+#define TGG_ATTRIBUTE_GRAVITY             1
+/** The fighter's top falling speed. */
+#define TGG_ATTRIBUTE_FALL_SPEED          2
+/** The fighter's falling speed in a fast fall. */
+#define TGG_ATTRIBUTE_FAST_FALL_SPEED     3
+/** The fighter's top walking speed. */
+#define TGG_ATTRIBUTE_WALK_SPEED          4
+/** The speed a dash starts at. */
+#define TGG_ATTRIBUTE_DASH_SPEED          5
+/** The fighter's top running speed. */
+#define TGG_ATTRIBUTE_RUN_SPEED           6
+/** How fast the fighter slows down on the ground. */
+#define TGG_ATTRIBUTE_TRACTION            7
+/** The fighter's top sideways speed in the air. */
+#define TGG_ATTRIBUTE_AIR_SPEED           8
+/** How fast the fighter slows down sideways in the air. */
+#define TGG_ATTRIBUTE_AIR_FRICTION        9
+/** The upward speed of a full jump. */
+#define TGG_ATTRIBUTE_JUMP_SPEED          10
+/** The upward speed of a short hop. */
+#define TGG_ATTRIBUTE_SHORT_HOP_SPEED     11
+/** How high an air jump goes, against a full jump. */
+#define TGG_ATTRIBUTE_AIR_JUMP_MULTIPLIER 12
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -235,6 +266,25 @@ int tgg_fighter_enter_action(tgg_fighter fighter, int action);
  * since 0.9)
  */
 void tgg_fighter_set_intangible(tgg_fighter fighter, int frames);
+
+/**
+ * The fighter's own `attribute` (one of `TGG_ATTRIBUTE_*`): what
+ * `tgg_fighter_set_attribute` set this match, or else its character's. A metal
+ * box, a bunny hood or a size change changes the number the game uses but not
+ * this one. 0 for one that isn't on the list.
+ * (read, sim, since 0.9)
+ */
+float tgg_fighter_attribute(tgg_fighter fighter, int attribute);
+
+/**
+ * Sets the fighter's own `attribute` (one of `TGG_ATTRIBUTE_*`) for the rest
+ * of the match, held to 0 to 1000. A metal box, a bunny hood or a size change
+ * still changes it the way they do. Every fighter starts the next match with
+ * its character's again.
+ * (write, sim, from tick, fighter_spawn, fighter_update, fighter_damaged,
+ * since 0.9)
+ */
+void tgg_fighter_set_attribute(tgg_fighter fighter, int attribute, float value);
 
 /**
  * The content id of the fighter it behaves as: the same as
