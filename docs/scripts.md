@@ -404,6 +404,14 @@ faults the same way.
 | A view script, per event | 2 ms by the clock |
 | Memory | 4 MB per sim state, 16 MB per view state |
 
+`tgg-script run` says how much of the sim budget its busiest frame took, and `tgg mod dev`
+logs it once the script runs and again each time the busiest frame passes another tenth.
+Past half, it says so:
+
+```text
+mods: me.combo-counter: sim.luau's busiest logic frame took 3001 of the 5000 safepoints a frame has (60%). That's over half, and running out switches it off until the match ends
+```
+
 `TGG_SCRIPT_STATS=1` logs each script mod's time per frame, save, restore and view state
 copy, its safepoints and its state's size when the game quits.
 

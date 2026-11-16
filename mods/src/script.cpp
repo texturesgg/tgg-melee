@@ -101,7 +101,7 @@ const size_t VIEW_MEMORY = 16u << 20;
 /* Safepoints a sim script may take in one logic frame: about 0.25 ms on the
  * machines step 0 measured (19.5 a microsecond on an M4). Counted, not timed,
  * so it runs out at the same instruction everywhere. */
-const uint32_t SIM_SAFEPOINTS = 5000;
+const uint32_t SIM_SAFEPOINTS = TGG_SCRIPT_SAFEPOINTS;
 /* Loading a file's top level */
 const uint32_t LOAD_SAFEPOINTS = 2000000;
 /* A view script's handlers for one event, by the clock: it isn't simulation */
@@ -208,6 +208,9 @@ struct Script {
     std::vector<Post> posts;
     uint32_t post_seq = 0, delivered = 0;
     uint32_t given = 0;
+    /* TGG_SCRIPT_DEV: the sim state the budget was last said for, and the tenth of it said */
+    const State* dev_sim = nullptr;
+    int dev_tenth = -1;
     std::vector<std::vector<uint8_t>> direct;
 };
 
@@ -1954,6 +1957,21 @@ std::string reload(Script* sc, bool netplay, bool replay, bool sim_changed, bool
 
 } // namespace
 
+static uint32_t busiest(const State* s)
+{
+    return std::max(s->worst_frame, s->safepoints);
+}
+
+static std::string budget_text(uint32_t most)
+{
+    char text[256];
+    snprintf(text, sizeof text, "sim.luau's busiest logic frame took %u of the %u safepoints a frame has (%u%%)%s",
+             (unsigned) most, (unsigned) SIM_SAFEPOINTS, (unsigned) (most * 100ull / SIM_SAFEPOINTS),
+             most * 2 > SIM_SAFEPOINTS ? ". That's over half, and running out switches it off until the match ends"
+                                       : "");
+    return text;
+}
+
 void tgg_scripts_dev_frame(bool netplay, bool replay)
 {
     static const char* dev = getenv("TGG_SCRIPT_DEV");
@@ -1963,6 +1981,20 @@ void tgg_scripts_dev_frame(bool netplay, bool replay)
     for (auto& [mod, sc] : g_scripts) {
         if (sc->id != dev) {
             continue;
+        }
+        /* The budget: once it's used, and again each time the busiest frame passes another
+         * tenth. A reload starts over. */
+        if (const State* s = sc->sim.get()) {
+            if (s != sc->dev_sim) {
+                sc->dev_sim = s;
+                sc->dev_tenth = -1;
+            }
+            const uint32_t most = busiest(s);
+            const int tenth = (int) (most * 10ull / SIM_SAFEPOINTS);
+            if (most != 0 && tenth > sc->dev_tenth) {
+                sc->dev_tenth = tenth;
+                tgg_mods_log("%s: %s", sc->id.c_str(), budget_text(most).c_str());
+            }
         }
         if (sc->stamps.empty()) {
             sc->stamps = stamps_of(sc.get());
@@ -2274,6 +2306,12 @@ void tgg_scripts_restored(void)
     }
 }
 
+void tgg_script_budget(int mod, char* out, size_t len)
+{
+    const Script* sc = script_of(mod);
+    snprintf(out, len, "%s", sc != nullptr && sc->sim != nullptr ? budget_text(busiest(sc->sim.get())).c_str() : "");
+}
+
 void tgg_script_posts(int mod, unsigned* given, unsigned* made)
 {
     const Script* sc = script_of(mod);
@@ -2297,7 +2335,7 @@ void tgg_scripts_stats(void)
             tgg_mods_log("%s: %s %s, memory %zu bytes, %zu peak, %llu safepoints, worst logic frame %u", id,
                          s->sim ? "sim.luau" : "view.luau",
                          (s->sim ? sim_faulted(sc.get()) : s->faulted) ? "faulted" : "ran", s->memory, s->peak,
-                         (unsigned long long) s->all_safepoints, (unsigned) std::max(s->worst_frame, s->safepoints));
+                         (unsigned long long) s->all_safepoints, (unsigned) busiest(s));
         }
         if (sc->block != nullptr) {
             tgg_mods_log("%s: state %u bytes", id, (unsigned) sc->block->len);

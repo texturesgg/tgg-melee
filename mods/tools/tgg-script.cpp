@@ -15,7 +15,8 @@
  *       Loads its scripts and runs `tick` for that many logic frames
  *       (default 600), each twice from the same saved state, as synctest
  *       does: says if the second run's state differs or the script faults. Each frame is
- *       final two frames later, for tgg.on.posted.
+ *       final two frames later, for tgg.on.posted. It says how much of a frame's budget the
+ *       busiest frame took.
  */
 #include "script.h"
 #include "script_list.h"
@@ -222,6 +223,9 @@ static int run(const char* dir, int frames)
         printf(", %u posted, %u given to the view", made, given);
     }
     printf("\n");
+    char budget[256];
+    tgg_script_budget(0, budget, sizeof budget);
+    printf("%s\n", budget);
     tgg_scripts_stats();
     return 0;
 }

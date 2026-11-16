@@ -94,6 +94,7 @@ foreach(t
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:34\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "run;test.posts;ran 600 frames twice each, the same, state [0-9]+ bytes, 60 posted, 59 given to the view"
+        "run;test.busy;took 3001 of the 5000 safepoints a frame has \\(60%\\)\\. That's over half"
         "check;test.bytecode;sim.luau isn't source text \\(bytecode is refused\\)"
         "check;test.top-level;sim.luau:7: changes the top-level variable count from a function. In sim scripts, data that changes goes in state"
         "check;test.not-listed;sim.luau:4: tgg is used only as tgg.<name>"

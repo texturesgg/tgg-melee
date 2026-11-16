@@ -52,6 +52,10 @@ void tgg_scripts_flush(void);
 void tgg_scripts_restored(void);
 /* TGG_SCRIPT_STATS=1: each script mod's costs, once */
 void tgg_scripts_stats(void);
+/* The most safepoints its sim.luau took in one logic frame, said against the budget a
+ * frame has (TGG_SCRIPT_SAFEPOINTS) into out, "" without a sim.luau. tgg-script run says it,
+ * and with TGG_SCRIPT_DEV the port does as it grows. */
+void tgg_script_budget(int mod, char* out, size_t len);
 /* How many values tgg.on.posted has been given, and how many tgg.post made (tgg-script run) */
 void tgg_script_posts(int mod, unsigned* given, unsigned* made);
 /* Hot reload, for tgg mod dev: TGG_SCRIPT_DEV=<mod id> watches that script
@@ -160,6 +164,8 @@ const void* tgg_script_event_fn(const char* event);
 /* The block a sim script's state lives in, between saves: registered like a
  * TGG_STATE variable, compared as its used bytes */
 enum { TGG_SCRIPT_STATE_MAX = 64 * 1024 };
+/* Safepoints a sim script may take in one logic frame */
+enum { TGG_SCRIPT_SAFEPOINTS = 5000 };
 typedef struct tgg_script_block_t {
     uint32_t len;   /* bytes of data */
     uint8_t fault;  /* 0, or 1 faulted in a match, 2 outside one */
