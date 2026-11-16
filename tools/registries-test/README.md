@@ -1,7 +1,7 @@
 # Registries test content
 
 Mods that add fighters, costumes and stages, and the checks that show added content works and
-leaves vanilla alone (tgg-melee-goals/registries-plan.md). They're stress tests, not mods to
+leaves vanilla alone. They're stress tests, not mods to
 publish. Run everything in the dev shell (`direnv exec .`), with `TGG_MELEE_ISO` set to the
 disc image: the files that come from the game's own are made from it, never kept in git.
 

@@ -114,7 +114,7 @@ target_compile_options(melee PRIVATE
     -fno-tree-vectorize
     -fno-fast-math
     # sizeof on a table the registries turn into a pointer would quietly give
-    # the pointer's size (tgg-melee-goals/registries-plan.md)
+    # the pointer's size
     -Werror=sizeof-pointer-div)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     target_compile_options(melee PRIVATE -mfma)

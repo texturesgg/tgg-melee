@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # registry-sites.sh [-l]: the places in game/src/melee the fighter and stage registries
-# depend on (tgg-melee-goals/registries-plan.md), counted per file, so a count that moves
+# depend on (host/registry.c), counted per file, so a count that moves
 # after a change or an upstream decomp merge gets noticed. -l lists every site instead.
 #
 # - tables sized by a kind count ([Ft_Kind_Max], [ChKind_Max], [CKind_...], [NUM_STAGES])

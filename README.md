@@ -2,8 +2,9 @@
 
 A native PC port of Super Smash Bros. Melee (NTSC 1.02), built from the
 [doldecomp/melee](https://github.com/doldecomp/melee) decompilation to be easy to mod. It
-has a mod loader built in: mods are C code written against the game's own source, plus
-game files. You need your own disc image; no game data is in this repository.
+has a mod loader built in: mods are Luau scripts, or C code written against its API or the
+game's own source, plus game files. You need your own disc image; no game data is in this
+repository.
 
 To make mods, see [docs/](docs/README.md).
 
@@ -45,8 +46,8 @@ nix develop .#windows --command bash -c '
   ninja -C build-win'
 ```
 
-`build-win/tgg-melee.exe` runs with the DLLs beside it, with the mod runtime: the built-in unlocks
-and mods built as `mod.dll` against the SDK in `build-win/tgg-melee-sdk`.
+`build-win/tgg-melee.exe` runs with the DLLs beside it, with the mod runtime: script mods,
+and C mods built as `mod.dll` against the SDK in `build-win/tgg-melee-sdk`.
 `scripts/windows-smoke.sh <build dir> <disc image>` runs it under Wine on an X display
 (`TGG_BACKEND=null` draws nothing, `vulkan` goes through Wine's winevulkan). `ctest --test-dir
 build-win` runs the mod runtime's tests and builds the example mods under Wine

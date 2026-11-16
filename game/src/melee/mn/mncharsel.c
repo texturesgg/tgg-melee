@@ -263,8 +263,8 @@ static CSSIcon icons[25 + 1] = {
 #ifdef TARGET_PC
 #undef icons
 /*
- * Added fighters on the character select (tgg-melee-goals/registries-plan.md,
- * step 6). 1P modes keep the vanilla grid. VS and Training show the added
+ * Added fighters on the character select (host/registry.c).
+ * 1P modes keep the vanilla grid. VS and Training show the added
  * fighters in rows of nine under the vanilla rows, each icon a copy of its
  * base's with the fighter's own face art, and scale the whole grid down to
  * fit up to five rows. Past that the grid stays at five rows' size and L and

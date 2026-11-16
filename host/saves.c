@@ -3,7 +3,7 @@
  * Records for fighters mods add: content-saves.json in the data folder.
  *
  * The memory card keeps its layout and only ever holds the game's own
- * characters (tgg-melee-goals/registries-plan.md, Saves). What the game keeps
+ * characters. What the game keeps
  * on the card for a character after a VS match, it keeps here for an added
  * one, by content id:
  *

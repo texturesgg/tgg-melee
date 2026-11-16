@@ -3,7 +3,7 @@
 
 /*
  * A table with a row per fighter (or stage) kind, which the port's
- * registries can lengthen (tgg-melee-goals/registries-plan.md).
+ * registries can lengthen (host/registry.c).
  *
  * On the console it is the original array. On the port the array is
  * `name##_vanilla`, and `name` is a pointer to it, so every `name[kind]` in

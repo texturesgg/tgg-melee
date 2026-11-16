@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! tgg-identity: the game's names, joined on what doesn't change when the
-//! decomp renames something (tgg-melee-goals/api-strategy.md, "The rename map").
+//! decomp renames something, so hooks and mods written against an old name
+//! still find the function or variable under its new one.
 //!
 //!   tgg-identity export --symbols <SDK symbols.txt> --dwarf <melee.elf> -o <identity.json>
 //!   tgg-identity map <old identity.json> <new identity.json> -o <map.json>

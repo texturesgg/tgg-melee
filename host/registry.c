@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * The fighter and stage registries (tgg-melee-goals/registries-plan.md).
+ * The fighter and stage registries.
  *
  * Vanilla stays in the game's own tables. Mods add fighters after it, numbered
  * from 0x22 in load order (0x21 stays "none"), and each added fighter has a

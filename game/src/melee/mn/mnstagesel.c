@@ -116,15 +116,14 @@ struct StageSelUserData {
 
 #ifdef TARGET_PC
 /*
- * Added stages on the stage select (tgg-melee-goals/registries-plan.md, step
- * 10). The table's rows from SSS_FIRST_ADDED are the stages mods add
- * (host/registry.c), in number order. Each icon is a copy of its base's (the
- * same model, at the base's picture) with the stage's own icon art, scaled to
- * the stacked icons' size. The vanilla screen has no room for them, so with
- * added stages L and R turn pages: the first is the vanilla screen as it is,
- * each later one a grid of added stages where the stacked icons are. A stage
- * whose base is locked is hidden and takes no place. With no added stages
- * nothing here runs.
+ * Added stages on the stage select. The table's rows from SSS_FIRST_ADDED
+ * are the stages mods add (host/registry.c), in number order. Each icon is a
+ * copy of its base's (the same model, at the base's picture) with the
+ * stage's own icon art, scaled to the stacked icons' size. The vanilla screen
+ * has no room for them, so with added stages L and R turn pages: the first is
+ * the vanilla screen as it is, each later one a grid of added stages where the
+ * stacked icons are. A stage whose base is locked is hidden and takes no
+ * place. With no added stages nothing here runs.
  */
 #include <melee/kind_table.h>
 
