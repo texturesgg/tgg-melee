@@ -4755,6 +4755,22 @@
    "gameplay": false
   },
   {
+   "name": "tgg_match_start_fresh",
+   "header": "control",
+   "returns": "void",
+   "params": [
+    [
+     "fresh",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.9",
+   "script": "no",
+   "gameplay": false
+  },
+  {
    "name": "tgg_viewer_pad_read",
    "header": "input",
    "returns": "int",

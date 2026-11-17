@@ -11,6 +11,8 @@ CODES = {
     0x801D24FC: 'stadium-monitor',      # Common/PSCameraIndependentMonitor
     0x801D45EC: 'stadium-preload',      # Common/Preload Stadium Transformations
     0x8008653C: 'whispy-blow-dir-fix',  # Online/Core/WhispyBlowDirFix
+    0x800DB880: 'prevent-wobbling',     # External/PreventWobbling (3.14 and later)
+    0x801239A8: 'freeze-glitch-fix',    # External/FreezeGlitchFix
 }
 
 d = open(sys.argv[1], 'rb').read()

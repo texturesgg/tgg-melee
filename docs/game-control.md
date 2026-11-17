@@ -189,6 +189,18 @@ written. Netplay uses it to play every session with everything unlocked: it hold
 unlocks everything, and when the session ends puts back the unlocks it changed, keeping
 whatever else the game recorded, which the save that waited then writes.
 
+## Matches that start the same
+
+The game carries a little stage state from one match to the next: Princess Peach's Castle's
+wind and Kongo Jungle's log bridge. On the console a match on either stage starts differently
+depending on what was played before it in the same sitting. The port keeps that, except where
+two machines or two runs have to agree: in a session, with rollback on, and while a mod asks,
+a match starts that state as a freshly booted game has it, as Slippi does.
+
+`tgg_match_start_fresh(1)` asks, and `tgg_match_start_fresh(0)` lets go. Asks add up, so let
+go of each one. The replay recorder asks while it's loaded and the replay player while a replay
+is loaded, so a recording plays back as it was played.
+
 ## Snapshots
 
 `tgg/snapshot.h` saves the whole simulation and loads it again: save states, taking over from

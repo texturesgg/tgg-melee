@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Frame control (tgg/control.h): pause, single step and speed, for mods;
- * and holding the game's saves (tgg_save_hold, at the end).
+ * holding the game's saves (tgg_save_hold) and matches that start the same
+ * (tgg_match_start_fresh), at the end.
  *
  * The scene loop (gmscene.c) runs one logic frame for each controller report
  * in the pad queue, which a periodic alarm on the OS clock fills once per
@@ -118,6 +119,24 @@ void tgg_save_hold(int hold)
         printf("saves: writing the save that waited\n");
         lbCardGame_SaveChanges();
     }
+}
+
+/* ---- Matches that start the same (tgg_match_start_fresh) ----------------- */
+
+static int fresh_asks;
+
+void tgg_match_start_fresh(int fresh)
+{
+    if (fresh) {
+        fresh_asks++;
+    } else if (fresh_asks > 0) {
+        fresh_asks--;
+    }
+}
+
+int host_match_start_fresh(void)
+{
+    return fresh_asks > 0 || host_online() || host_rollback_enabled() || host_replay_enabled();
 }
 
 int host_save_held(void)

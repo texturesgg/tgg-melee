@@ -32,6 +32,13 @@
 #include <sysdolphin/baselib/psstructs.h>
 #include <sysdolphin/baselib/random.h>
 
+#ifdef TARGET_PC
+#include <host.h>
+
+static f32 grCs_804D45E0;
+static u8 grCs_804D45E4;
+#endif
+
 /// A #Ground seen through the fields the touched callbacks use. The callbacks
 /// receive the Ground itself, so on PC the padding comes from where
 /// #grCastle_GroundVars10 puts them in it (pointers are 8 bytes there).
@@ -191,6 +198,18 @@ void grCastle_801CD338(bool arg0)
 void grCastle_801CD37C(void)
 {
     PAD_STACK(4);
+#ifdef TARGET_PC
+    /* The wind keeps its step and mode (grCs_804D45E0, grCs_804D45E4) from
+     * one match to the next, and the mode decides whether it draws an extra
+     * random number every 300 frames. A match that has to start the same
+     * everywhere (host_match_start_fresh) starts them as a fresh game has
+     * them, as Slippi does (slippi-ssbm-asm Common/Initialize Stage
+     * Data/Reset Castle Wind.asm). */
+    if (host_match_start_fresh()) {
+        grCs_804D45E0 = 0.017453292f;
+        grCs_804D45E4 = 1;
+    }
+#endif
     yakumono_param = Ground_GetYakumonoParam();
 
     stage_info.unk8C.b4 = 0;

@@ -29,6 +29,10 @@
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/spline.h>
 
+#ifdef TARGET_PC
+#include <host.h>
+#endif
+
 static struct grKongo_YakumonoParam* yakumono_param;
 /* 1D7700 */ static void fn_801D7700(void* user_data, int joint_id,
                                      CollData* coll, int coll_x50,
@@ -823,6 +827,19 @@ void grKongo_801D69B0(HSD_GObj* gobj)
     f32 rot_x;
     u32 i;
 
+#ifdef TARGET_PC
+    /* Each log's speed (unk10) stays here from one match to the next; the
+     * loop below resets the angle only, and the first physics step applies
+     * the speed at once, tilting the side platforms players spawn on. A match
+     * that has to start the same everywhere (host_match_start_fresh) starts
+     * them still, as Slippi does (slippi-ssbm-asm Common/Initialize Stage
+     * Data/Reset Kongo Log Bridge.asm). */
+    if (host_match_start_fresh()) {
+        for (i = 0U; i < 0xFU; i += 1) {
+            grKg_803E188C[i].unk10 = 0.0F;
+        }
+    }
+#endif
     for (i = 0U; i < 0xFU; i += 1) {
         grKg_803E188C[i].unk4 =
             Ground_801C3FA4(gobj, (s32) grKg_803E188C[i].unk0);

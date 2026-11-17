@@ -4,6 +4,9 @@ benches_data_ics_ditto 148 frames run, 1 differ
 benches_data_mango_zain_netplay 11405 frames run, 0 differ
 benches_data_old_ver_thegang 1 frames run, 1 differ
 benches_data_short_game_tbh10 132 frames run, 0 differ
+diamond-diamond-1dc7340ea3434298fc19aec5 13438 frames run, 0 differ
+diamond-diamond-75aeae8fe2f583a329229e8e 11102 frames run, 0 differ
+diamond-diamond-da6d7818f74cb4525d639624 10945 frames run, 0 differ
 Game_20250507T005905 10428 frames run, 0 differ
 Game_20250507T010209 10348 frames run, 0 differ
 Game_20250507T010512 13875 frames run, 0 differ
@@ -77,6 +80,7 @@ Game_20260815T011035 7252 frames run, 0 differ
 Game_20260815T011250 7255 frames run, 0 differ
 Game_20260815T011505 9651 frames run, 0 differ
 Game_20260815T011823 9052 frames run, 0 differ
+master-master-b431fed22d4bd26e26bf3ce0 13982 frames run, 0 differ
 slp_actionEdgeCases 2902 frames run, 0 differ
 slp_air_dodge 15040 frames run, 0 differ
 slp_BTTDK 1190 frames run, 0 differ

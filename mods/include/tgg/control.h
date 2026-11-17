@@ -116,6 +116,17 @@ int tgg_fast_forwarding(void);
  */
 void tgg_save_hold(int hold);
 
+/**
+ * Asks that matches start the same wherever they're played (`fresh` nonzero),
+ * or lets go (0). The game carries a little stage state from one match to the
+ * next: Princess Peach's Castle's wind and Kongo Jungle's log bridge. While
+ * any mod asks, a match starts with them as a freshly booted game has them, as
+ * Slippi does. A session (and any match with rollback on) always does. For a
+ * mod that records matches or plays them back. Asks add up: let go of each one.
+ * See https://textures.gg/docs/mods/latest/game-control#matches-that-start-the-same
+ */
+void tgg_match_start_fresh(int fresh);
+
 #ifdef __cplusplus
 }
 #endif

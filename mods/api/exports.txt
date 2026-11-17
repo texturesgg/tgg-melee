@@ -158,6 +158,7 @@ tgg_speed
 tgg_fast_forward
 tgg_fast_forwarding
 tgg_save_hold
+tgg_match_start_fresh
 tgg_viewer_pad_read
 tgg_menu_input
 tgg_key_down

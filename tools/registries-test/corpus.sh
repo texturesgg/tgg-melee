@@ -2,8 +2,9 @@
 # corpus.sh OUT KIND SET: the full corpus (sweep.sh at -j 14) one way, compared per replay with
 # corpus-results/. KIND is vanilla, null-clones (every player a null clone) or bystander (the
 # proof mods loaded, vanilla content played; compared with vanilla). SET is older (the ranked
-# corpus by character) or newer (fixtures, friends, friends2). The bystander needs make.sh's
-# mods in MADE (default /tmp/registries-test/mods). Run it in the dev shell.
+# corpus by character) or newer (fixtures, friends, friends2, and _rules: replays that only match
+# with a rule mod). The bystander needs make.sh's mods in MADE (default
+# /tmp/registries-test/mods). Run it in the dev shell.
 set -uo pipefail
 OUT=${1:?usage: corpus.sh OUT KIND SET}; KIND=${2:?}; SET=${3:?}
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +13,7 @@ C=${CORPUS:-$HOME/dev/texturesgg/slp-corpus}
 MADE=${MADE:-/tmp/registries-test/mods}
 case $SET in
   older) list=$(for d in "$C"/[A-Z]*/; do ls "$d"*.slp; done) ;;
-  newer) list=$(find "$C/friends" "$C/friends2" "$C/_fixtures" -name '*.slp' | sort) ;;
+  newer) list=$(find "$C/friends" "$C/friends2" "$C/_fixtures" "$C/_rules" -name '*.slp' | sort) ;;
   *) echo "corpus.sh: SET is older or newer" >&2; exit 2 ;;
 esac
 case $KIND in

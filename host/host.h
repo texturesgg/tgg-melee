@@ -367,6 +367,11 @@ int host_screen_match_entering(void);
 /* lbCardGame_SaveChanges: a mod holds the saves (tgg_save_hold); the save
  * waits until it lets go */
 int host_save_held(void);
+/* Stage setup (grCastle_801CD37C, grKongo_801D69B0): whether this match starts
+ * the stage state the game carries between matches as a fresh game has it.
+ * Yes in a session, with rollback on, under TGG_REPLAY, and while a mod asks
+ * (tgg_match_start_fresh); otherwise the game carries it, as on the console. */
+int host_match_start_fresh(void);
 void host_screen_match_exit(struct GameModeState* state);
 /* As VS mode enters a match (gmvsmelee.c): a screen's match in place of the
  * saved rules, once */
