@@ -184,6 +184,7 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_UNPACED=1` | runs frames as fast as they go instead of at 60 a second; outside a replay check, add `TGG_SYNC_DISC=1`, or the game's own clock still waits on real time |
 | `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: opens a window and draws nothing in it) |
 | `SDL_AUDIODRIVER=dummy` | no sound |
+| `TGG_AUDIO_LATENCY=1` | logs once a second how much sound waits to be played, and the output's speed and drops ([rollback](rollback.md)) |
 
 An input script is one line per change:
 

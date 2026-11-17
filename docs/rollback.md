@@ -50,7 +50,13 @@ same on every machine, in every re-run, and in a replay of a match played online
 - **Sound.** The game's sound code decides things the simulation reads (whether a voice is
   free, a random pan), so the mixer runs at each boundary, as many 5 ms mixer frames as the
   logic frames so far call for, instead of following the wall clock. A re-run mixes again
-  without playing.
+  without playing. What's heard is then kept in step with the device on the output side
+  only, after the mix: logic frames come at the game's 60 Hz poll rate, a little faster than the
+  59.94 Hz fields the mixer counts them in, and the device plays at its own rate besides, so
+  the sound waiting for the device is kept near 12 ms (about 25 ms on average, plus the
+  device's own buffer) by playing up to 0.5% faster or slower, and whole 5 ms frames are
+  dropped only when far over, as after a hitch or at a speed above 1. The game's sound code
+  never sees any of it. `TGG_AUDIO_LATENCY=1` logs how much is waiting once a second.
 - **The RNG.** Presentation code (particles, effects drawn on screen) draws from the game's
   RNG too, a different number of times on each machine. Each frame starts from the seed the
   frame before it left, so those draws never reach the simulation.

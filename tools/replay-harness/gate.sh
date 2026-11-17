@@ -4,7 +4,8 @@
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
 # one synctest (Ice Climbers on Stadium, with every new object poisoned: TGG_POISON_ALLOC), one
 # rollback test (Kirby and Link on Yoshi's Story), two runs of several matches in a row, and a
-# netplay session between a fresh game and one that played offline first (gate_history).
+# netplay session between a fresh game and one that played offline first (gate_history), and a
+# paced match whose sound must not wait to be heard (gate_audio).
 # A script mode (mods/tests/scripts/test.mode, a shared screen) plays a five-round series from the
 # main menu twice, which must end the same, and one round each under synctest and the rollback test.
 # The clones runs, the synctest and the rollback test also load two test script mods
@@ -103,6 +104,40 @@ gate_mode() { local name=$1; shift
     --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") > "$OUT/$name.log" 2>&1
   echo $? > "$OUT/$name.rc"
 }
+# How long sound waits to be heard: a paced 40-second CPU match playing to a null sink on a private
+# PipeWire with pipewire-pulse and WirePlumber, as on a desktop (/dev/snd and the session's runtime
+# folder are hidden, so nothing is heard), with TGG_AUDIO_LATENCY's line each second. When what the
+# mixer makes and what the device plays drift apart, what waits grows a millisecond a second and
+# never comes back. SDL's dummy device can't show it: it takes samples about 1% fast.
+gate_audio() {
+  local h=$OUT/audio
+  mkdir -p "$h/home" "$h/rt" "$h/pw/pipewire/pipewire.conf.d"; chmod 700 "$h/rt"
+  cat > "$h/pw/pipewire/pipewire.conf.d/null.conf" << 'EOF'
+context.objects = [
+  { factory = adapter
+    args = { factory.name = support.null-audio-sink node.name = "gate-null" media.class = "Audio/Sink"
+             audio.position = [ FL FR ] audio.rate = 48000 node.driver = true priority.driver = 2000
+             priority.session = 2000 } }
+]
+EOF
+  (cd "$TREE" && env -u WAYLAND_DISPLAY -u DISPLAY -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$h/rt" \
+    XDG_CONFIG_HOME="$h/pw" timeout -s ABRT 300 bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb \
+    --tmpfs /run/udev --tmpfs /run/user/$(id -u) --tmpfs /dev/snd bash -c '
+    h=$1; shift
+    pipewire > "$h/pipewire.log" 2>&1 & pw=$!
+    sleep 0.3
+    pipewire-pulse > "$h/pipewire-pulse.log" 2>&1 & pp=$!
+    wireplumber > "$h/wireplumber.log" 2>&1 & wp=$!
+    for _ in $(seq 100); do [ -S "$XDG_RUNTIME_DIR/pulse/native" ] && break; sleep 0.1; done
+    sleep 1
+    "$@"; rc=$?
+    kill $wp $pp $pw
+    exit $rc' _ "$h" env TGG_HEADLESS=1 HOME="$h/home" XDG_DATA_HOME="$h/home/data" \
+    XDG_CACHE_HOME="$h/home/cache" XDG_CONFIG_HOME="$h/home/config" TGG_MODS_DIR=/nonexistent \
+    TGG_NATIVE_PACK="$PACK" SDL_AUDIODRIVER=pulseaudio TGG_AUDIO_LATENCY=1 TGG_SKIP_INTRO=1 \
+    TGG_BOOT_MATCH=fox:cpu9,marth:cpu9,31 TGG_EXIT_FRAME=2400 ./build/tgg-melee "$ISO") > "$OUT/audio.log" 2>&1
+  echo $? > "$OUT/audio.rc"
+}
 # Netplay between games with different histories (history/, test.history): side 1 first plays
 # offline CPU matches on Princess Peach's Castle and Kongo Jungle, which carry stage state to the
 # next match; side 0 comes fresh from boot. Then a session over loopback with fake latency, jitter
@@ -136,7 +171,7 @@ gate_history() {
   done
   wait
 }
-export -f gate_console gate_ctest gate_crawl gate_sync gate_mode gate_history
+export -f gate_console gate_ctest gate_crawl gate_sync gate_mode gate_history gate_audio
 
 awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
   for (f = 60; f < 9000; f += 9) { for (p = 1; p <= 2; p++) { line = f (p == 2 ? " P2" : "");
@@ -167,6 +202,7 @@ awk 'BEGIN { for (f = 400; f < 6000; f += 30) { print f " START"; print f + 4 } 
   echo "2000000 gate_mode mode-synctest $one TGG_SYNCTEST=1 TGG_POISON_ALLOC=1"
   echo "3000000 gate_mode mode-rollback $one TGG_ROLLBACK_TEST=7,guess"
   echo "9500000 gate_history"
+  echo "9400000 gate_audio"
   echo "9000000 gate_console"
   echo "7000000 gate_crawl"
   echo "2000000 gate_ctest"
@@ -217,6 +253,19 @@ for name in synctest-ics-stadium rollback-kirby-link-ys; do
   fi
 done
 
+
+# The sound waiting to be heard: from the 10th second on, the least queued each second averages
+# 30 ms or less (it's about 12 ms; a drift grows it a millisecond a second, 40 ms by then)
+audio=$(grep -a '^audio: queued' "$OUT/audio.log" 2>/dev/null | tail -n +10 |
+  awk '{ l = $6; gsub(/,/, "", l); s += l; q += $3; d += $(NF-1); n++ }
+    END { if (n >= 20) printf "%d s: least %.0f ms on average, queued %.0f ms, dropped %d ms", n, s / n, q / n, d }')
+echo "audio exit $(cat "$OUT/audio.rc" 2>/dev/null): ${audio:-FAILED: no latency readout (pipewire, pipewire-pulse and wireplumber on PATH?)}"
+if [ "$(cat "$OUT/audio.rc" 2>/dev/null)" = 0 ] && [ -n "$audio" ] &&
+  awk '{ exit !($4 <= 30) }' <<< "$audio"; then
+  rm -rf "$OUT/audio" "$OUT/audio.rc"
+else
+  fail
+fi
 # The matches runs: both to the end, several matches each, the same sums
 rc=$(cat "$OUT/matches.rc" "$OUT/matches-jitter.rc" 2>/dev/null | tr '\n' ' ')
 n=$(grep -c '^0 ' "$OUT/matches.sums" 2>/dev/null)

@@ -16,7 +16,8 @@
  * In a match, the mixer runs at each logic frame's boundary
  * instead, as many frames as the logic frames call for: the game's sound code
  * is then a part of the simulation that a re-run repeats, and a re-run's
- * frames aren't played again.
+ * frames aren't played again. What's handed to SDL is kept in step with the
+ * device on the output side only (output_put).
  *
  * Emulated per voice: ADPCM/PCM16/PCM8 decode, loop and end addresses,
  * linear resampling, the volume envelope, the main L/R mix, ITD delays and
@@ -156,6 +157,112 @@ static void output_open(void)
 
 static void plays_mix(s16* out);
 
+/* The mixer and the device run on two clocks. In a match the mixer makes
+ * 16.68 ms of sound per logic frame (host_audio_sim_pump), and logic frames
+ * come from the game's pad poll alarm, 60 Hz of the machine's clock: 0.1%
+ * more sound than the 59.94 Hz fields it's counted in, and the device plays
+ * at its own crystal's rate besides. Left alone the difference waits in the
+ * device's queue, a second of lag every 17 minutes. So the output keeps the
+ * queue near OUT_TARGET_MS: over each window it takes the least that was
+ * queued when new frames came (the device takes a buffer at a time, so that
+ * is the sound that really waits), plays up to 0.5% faster or slower to
+ * close the gap, and drops whole mixer frames only when far over (the burst
+ * after a hitch, fast-forward). It's all after the mix: the game's sound
+ * code, and so the simulation, never sees it. */
+#define OUT_TARGET_MS 12 /* least queued over a window */
+#define OUT_FAR_MS 50    /* least queued above this: drop down to the target */
+#define OUT_DROP_MS 80   /* queued above this: drop frames as they come */
+#define OUT_WINDOW_NS 250000000ull
+#define OUT_MAX_RATIO 0.005f
+#define MS_BYTES(ms) ((ms) * (AX_RATE * 4 / 1000))
+
+static struct {
+    u64 t_window;
+    int qmin;
+    float ratio;
+    int drop; /* bytes to drop, after a window far over */
+    /* TGG_AUDIO_LATENCY=1: a line a second of how long sound waits */
+    int log;
+    u64 t_log;
+    int lmin, lmax;
+    double lsum;
+    u32 n, made, dropped;
+} out = { .qmin = 1 << 30, .ratio = 1.0f, .log = -1, .lmin = 1 << 30 };
+
+static void output_log(u64 now, int queued, u32 frames, bool dropped)
+{
+    if (out.log < 0) {
+        const char* env = getenv("TGG_AUDIO_LATENCY");
+        out.log = env != NULL && env[0] == '1';
+        SDL_AudioSpec dev;
+        int dev_frames = 0;
+        if (out.log && SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &dev, &dev_frames)) {
+            fprintf(stderr, "audio: %s device at %d Hz, %d-sample buffer (%.1f ms)\n",
+                    SDL_GetCurrentAudioDriver(), dev.freq, dev_frames,
+                    dev.freq != 0 ? 1000.0 * dev_frames / dev.freq : 0.0);
+        }
+    }
+    if (!out.log) {
+        return;
+    }
+    if (out.t_log == 0) {
+        out.t_log = now;
+    }
+    out.lmin = queued < out.lmin ? queued : out.lmin;
+    out.lmax = queued > out.lmax ? queued : out.lmax;
+    out.lsum += queued;
+    out.n++;
+    out.made += frames;
+    out.dropped += dropped ? frames : 0;
+    if (now - out.t_log >= 1000000000ull) {
+        const double ms = 1000.0 / (AX_RATE * 4);
+        fprintf(stderr,
+                "audio: queued %.0f ms (least %.0f, most %.0f) plus the device's buffer, "
+                "speed %.4f, made %u ms in %.0f ms, dropped %u ms\n",
+                out.lsum / out.n * ms, out.lmin * ms, out.lmax * ms, out.ratio,
+                out.made * 1000 / AX_RATE, (now - out.t_log) / 1e6,
+                out.dropped * 1000 / AX_RATE);
+        out.t_log = now;
+        out.lmin = 1 << 30;
+        out.lmax = 0;
+        out.lsum = 0;
+        out.n = out.made = out.dropped = 0;
+    }
+}
+
+static void output_put(const s16* samples, u32 frames)
+{
+    const u64 now = now_ns();
+    const int queued = SDL_GetAudioStreamQueued(stream);
+    if (queued < out.qmin) {
+        out.qmin = queued;
+    }
+    if (out.t_window == 0) {
+        out.t_window = now;
+    } else if (now - out.t_window >= OUT_WINDOW_NS) {
+        const int over = out.qmin - MS_BYTES(OUT_TARGET_MS);
+        out.drop = out.qmin > MS_BYTES(OUT_FAR_MS) ? over : 0;
+        float ratio = 1.0f + 0.0002f * (float) over / MS_BYTES(1); /* 0.02% a ms */
+        ratio = ratio > 1.0f + OUT_MAX_RATIO ? 1.0f + OUT_MAX_RATIO
+              : ratio < 1.0f - OUT_MAX_RATIO ? 1.0f - OUT_MAX_RATIO
+              : ratio;
+        if (ratio != out.ratio && SDL_SetAudioStreamFrequencyRatio(stream, ratio)) {
+            out.ratio = ratio;
+        }
+        out.t_window = now;
+        out.qmin = 1 << 30;
+    }
+    bool drop = queued > MS_BYTES(OUT_DROP_MS);
+    if (!drop && out.drop > 0 && queued > MS_BYTES(OUT_TARGET_MS)) {
+        drop = true;
+        out.drop -= (int) frames * 4;
+    }
+    output_log(now, queued, frames, drop);
+    if (!drop) {
+        SDL_PutAudioStreamData(stream, samples, (int) (frames * 4));
+    }
+}
+
 static void output_write(const s16* samples, u32 frames)
 {
     s16 mixed[AX_FRAME * 2];
@@ -169,10 +276,7 @@ static void output_write(const s16* samples, u32 frames)
         wav_bytes += frames * 4;
         wav_header();
     } else if (stream != NULL) {
-        /* A device that isn't taking samples mustn't make them pile up */
-        if (SDL_GetAudioStreamQueued(stream) < AX_RATE * 4 / 2) {
-            SDL_PutAudioStreamData(stream, samples, (int) (frames * 4));
-        }
+        output_put(samples, frames);
     }
 }
 
