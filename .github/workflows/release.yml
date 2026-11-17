@@ -248,17 +248,14 @@ jobs:
           done
           put "$v/SHA256SUMS" dist/SHA256SUMS text/plain "public, max-age=31536000, immutable"
           # docs/<page>.md, docs/include/tgg/<header>.h and docs/index.json
-          # listing both
+          # listing both, in docs/sections.json's reading order
           for f in src/docs/*.md; do
             put "$v/docs/$(basename "$f")" "$f" "text/markdown; charset=utf-8" "public, max-age=31536000, immutable"
           done
           for f in src/mods/include/tgg/*.h; do
             put "$v/docs/include/tgg/$(basename "$f")" "$f" "text/plain; charset=utf-8" "public, max-age=31536000, immutable"
           done
-          jq -n --arg v "$v" \
-            --argjson pages "$(cd src/docs && printf "%s\n" ./*.md | sed "s|^\./||" | sed 's/\.md$//' | jq -R . | jq -s .)" \
-            --argjson headers "$(cd src/mods/include && printf "%s\n" tgg/*.h | jq -R . | jq -s .)" \
-            '{format: 1, version: $v, pages: $pages, headers: $headers}' > docs-index.json
+          src/scripts/docs-index.sh src/docs src/mods/include "$v" > docs-index.json
           put "$v/docs/index.json" docs-index.json application/json "public, max-age=31536000, immutable"
           [ "$LATEST" = true ] || exit 0
           if [ "$PRERELEASE" = true ]; then pointer=latest-prerelease.json; else pointer=latest.json; fi
