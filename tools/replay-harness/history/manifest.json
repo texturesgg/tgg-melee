@@ -1,0 +1,8 @@
+{
+  "api": "tgg-melee/0",
+  "id": "test.history",
+  "name": "Test history",
+  "version": "1.0.0",
+  "depends": { "tgg.netplay": "*" },
+  "description": "Test only: offline matches, then a netplay session."
+}

@@ -3,7 +3,8 @@
 # (default 16), the longest first: the console build (main.dol must match), ctest, the menu crawl
 # with tgg.unlocks, the golden set vanilla and with null clones (golden.sh), and with null clones
 # one synctest (Ice Climbers on Stadium, with every new object poisoned: TGG_POISON_ALLOC), one
-# rollback test (Kirby and Link on Yoshi's Story), and two runs of several matches in a row.
+# rollback test (Kirby and Link on Yoshi's Story), two runs of several matches in a row, and a
+# netplay session between a fresh game and one that played offline first (gate_history).
 # A script mode (mods/tests/scripts/test.mode, a shared screen) plays a five-round series from the
 # main menu twice, which must end the same, and one round each under synctest and the rollback test.
 # The clones runs, the synctest and the rollback test also load two test script mods
@@ -58,7 +59,7 @@ if [ -n "$REV" ]; then
   fi
 fi
 mapfile -t replays < <(golden_replays 2> /dev/null)
-harness_check_mods unlocks "${replays[@]}"
+harness_check_mods "unlocks netplay" "${replays[@]}"
 harness_pack
 export OUT J
 
@@ -102,7 +103,40 @@ gate_mode() { local name=$1; shift
     --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") > "$OUT/$name.log" 2>&1
   echo $? > "$OUT/$name.rc"
 }
-export -f gate_console gate_ctest gate_crawl gate_sync gate_mode
+# Netplay between games with different histories (history/, test.history): side 1 first plays
+# offline CPU matches on Princess Peach's Castle and Kongo Jungle, which carry stage state to the
+# next match; side 0 comes fresh from boot. Then a session over loopback with fake latency, jitter
+# and loss plays a match on each of those stages. Built against this tree's SDK with tgg.netplay
+# from MODS. Each side's sums (TGG_ROLLBACK_SUMS) are compared after the pool.
+gate_history() {
+  local h=$OUT/history base=$((54000 + RANDOM % 500 * 2))
+  mkdir -p "$h"
+  (cd "$TREE" && cmake -S tools/replay-harness/history -B "$h/build" -G Ninja \
+    -DTGG_SDK="$TREE/build/tgg-melee-sdk" -DNETPLAY_INCLUDE="$MODS/netplay/include" &&
+    cmake --build "$h/build") > "$h/build.log" 2>&1 || { echo build > "$h/rc0"; return; }
+  awk 'BEGIN { srand(7); split(",A,B,X,Z,L", b, ",")
+    for (f = 200; f < 8000; f += 8)
+      printf "%d SX=%d SY=%d %s\n", f, int(rand() * 255) - 127, int(rand() * 255) - 127, b[1 + int(rand() * 6)] }' \
+    > "$h/input.txt"
+  local side off
+  for side in 0 1; do
+    off=; [ $side = 1 ] && off=melee/princess-peachs-castle,melee/kongo-jungle
+    mkdir -p "$h/h$side/mods"
+    cp -r "$MODS/netplay/build/mods/"* "$h/build/mods/"* "$h/h$side/mods/"
+    ( (cd "$TREE" && env -u WAYLAND_DISPLAY -u DISPLAY -u XDG_RUNTIME_DIR TGG_HEADLESS=1 HOME=$h/h$side \
+      XDG_DATA_HOME=$h/h$side/data XDG_CACHE_HOME=$h/h$side/cache XDG_CONFIG_HOME=$h/h$side/config \
+      TGG_MODS_DIR="$h/h$side/mods" TGG_NATIVE_PACK="$PACK" SDL_AUDIODRIVER=dummy \
+      TGG_INPUT_SCRIPT="$h/input.txt" TEST_HIST_SIDE=$side TEST_HIST_PORT=$((base + side)) \
+      TEST_HIST_PEER=127.0.0.1:$base TEST_HIST_OFFLINE=$off TEST_HIST_FRAMES=600 TEST_HIST_SECONDS=10 \
+      TEST_HIST_ONLINE=melee/princess-peachs-castle,melee/kongo-jungle TGG_NETPLAY_DELAY=2 \
+      TGG_NETPLAY_FAKE=latency=40,jitter=10,loss=5 TGG_ROLLBACK_SUMS="$h/sums$side" TGG_EXIT_FRAME=5000 \
+      timeout -s ABRT 600 bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb --tmpfs /run/udev \
+      --tmpfs /run/user/$(id -u) ./build/tgg-melee "$ISO") > "$h/side$side.log" 2>&1
+    echo $? > "$h/rc$side" ) &
+  done
+  wait
+}
+export -f gate_console gate_ctest gate_crawl gate_sync gate_mode gate_history
 
 awk 'BEGIN { srand(7); split("A B X Y Z L R", b, " ");
   for (f = 60; f < 9000; f += 9) { for (p = 1; p <= 2; p++) { line = f (p == 2 ? " P2" : "");
@@ -132,6 +166,7 @@ awk 'BEGIN { for (f = 400; f < 6000; f += 30) { print f " START"; print f + 4 } 
   one="TGG_SET=tgg.quick-start:start=Main\\ menu;test.mode:rounds=1;test.mode:seconds=60 TGG_EXIT_FRAME=5000"
   echo "2000000 gate_mode mode-synctest $one TGG_SYNCTEST=1 TGG_POISON_ALLOC=1"
   echo "3000000 gate_mode mode-rollback $one TGG_ROLLBACK_TEST=7,guess"
+  echo "9500000 gate_history"
   echo "9000000 gate_console"
   echo "7000000 gate_crawl"
   echo "2000000 gate_ctest"
@@ -210,6 +245,30 @@ if [ "$(cat "$OUT"/mode*.rc 2>/dev/null | tr -d '\n')" = 0000 ] && [ -n "$done_l
   [ "$(rounds mode-rollback | grep -c round)" -ge 1 ] && grep -qE ' 0 mismatched$' <<< "$sync" &&
   grep -qE '[1-9][0-9]* frames re-run, 0 mismatched$' <<< "$roll"; then
   rm -rf "$OUT"/mode "$OUT"/mode-* "$OUT"/mode*.rc "$OUT/mode.txt"
+else
+  fail
+fi
+
+# Netplay with histories: both online matches played on both sides, netplay's own checks all the
+# same, and every frame's sums the same on both sides (side 1's file starts with its offline
+# matches; each match's frames count from 0)
+h=$OUT/history
+history=$(for side in 0 1; do
+  awk -v o="$h/s$side" '$1 == 0 { m++ } { print > (o ".m" m) }' "$h/sums$side" 2>/dev/null
+  n=$(ls "$h/s$side".m* 2>/dev/null | wc -l)
+  for k in 1 2; do [ "$n" -ge 2 ] && mv "$h/s$side.m$((n - 2 + k))" "$h/online$side.$k"; done
+done
+for k in 1 2; do
+  paste -d' ' <(cut -d' ' -f1-6 "$h/online0.$k" 2>/dev/null) <(cut -d' ' -f1-6 "$h/online1.$k" 2>/dev/null) |
+    awk -v k=$k 'NF == 12 { n++; if (!d && $2" "$3" "$4" "$5" "$6 != $8" "$9" "$10" "$11" "$12) d = $1 }
+      END { printf "match %d %s; ", k, d != "" ? "differs from frame " d : n + 0 " frames the same" }'
+done)
+checks=$(grep -ah 'tgg.netplay: match [12]: checksums' "$h"/side*.log 2>/dev/null | grep -c 'all the same')
+echo "netplay history exit $(cat "$h"/rc* 2>/dev/null | tr '\n' ' '): ${history}netplay's checks $checks of 4 all the same"
+if [ "$(cat "$h"/rc* 2>/dev/null | tr -d '\n')" = 00 ] && [ "$checks" = 4 ] &&
+  [ "$(grep -oE '[0-9]+ frames the same' <<< "$history" | awk '$1 >= 500' | wc -l)" = 2 ] &&
+  ! grep -aq 'desync' "$h"/side*.log; then
+  rm -rf "$h"
 else
   fail
 fi

@@ -7,7 +7,7 @@ with a built port and rule mods built against its SDK (`MODS`).
 
 | Script | Does |
 |---|---|
-| `gate.sh [-j N] OUT` | the check for a change, as one pool of jobs: the console build, ctest, the menu crawl with `tgg.unlocks`, the golden set, one synctest, one rollback test and two several-match runs with null clones (about 2 minutes at the default `-j 16` on a quiet machine) |
+| `gate.sh [-j N] OUT` | the check for a change, as one pool of jobs: the console build, ctest, the menu crawl with `tgg.unlocks`, the golden set, one synctest, one rollback test and two several-match runs with null clones, and a netplay session between a fresh game and one that played offline first (`history/`, with `tgg.netplay` from `MODS`) (about 2 minutes at the default `-j 16` on a quiet machine) |
 | `golden.sh [-j N] OUT` | the golden set (`golden.txt`) less the replays in `golden-skip.txt` (each with its reason), vanilla and with every player a null clone, each replay's result against `golden-baseline.txt` |
 | `sweep.sh [-j N] [-o OUT] <file.slp>...` | any replays, one result line each; the full corpus is both corpus sets |
 | `lib.sh` | what the scripts above share: the kept pack, the rule mods' check, the job pool |
