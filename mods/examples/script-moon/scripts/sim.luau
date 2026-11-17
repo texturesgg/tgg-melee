@@ -8,7 +8,8 @@ local SLOWER = { tgg.attribute.GRAVITY, tgg.attribute.FALL_SPEED, tgg.attribute.
 -- them only the first time a fighter appears, not again after each KO.
 local state = tgg.state({ done = {} :: { [tgg.Fighter]: boolean } })
 
-tgg.on.match_start(function()
+-- Before the match's fighters appear (match_start comes after)
+tgg.on.match_setup(function()
 	state.done = {}
 end)
 
