@@ -54,7 +54,7 @@ enum {
 };
 
 /** One of the viewer's controllers this displayed frame. */
-typedef struct tgg_viewer_pad {
+typedef struct tgg_controller_state {
     /** Nonzero when a controller is plugged into the port. */
     int connected;
     /** TGG_BUTTON_* held now, went down since the last displayed frame, and
@@ -64,13 +64,15 @@ typedef struct tgg_viewer_pad {
     float stick_x, stick_y, cstick_x, cstick_y;
     /** The analog triggers, 0 to 1. */
     float trigger_l, trigger_r;
-} tgg_viewer_pad;
+    /** Room for what later versions add. The port zeroes it. */
+    uint32_t reserved[8];
+} tgg_controller_state;
 
 /**
  * Port `port`'s controller (0 is port 1) this displayed frame. Returns its
  * `connected`; a port with nothing plugged in reads as all zeros.
  */
-int tgg_viewer_pad_read(int port, tgg_viewer_pad* out);
+int tgg_input_controller(int port, tgg_controller_state* out);
 
 /** What a menu acts on, as tgg_menu_input reports it. */
 enum {

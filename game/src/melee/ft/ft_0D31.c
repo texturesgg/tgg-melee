@@ -26,7 +26,7 @@
 #include <sysdolphin/baselib/random.h>
 
 #ifdef TARGET_PC
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 const Quaternion lbl_803B7500 = { 0, 3.1415927f, 0, 0 };

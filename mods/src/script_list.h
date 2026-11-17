@@ -31,12 +31,14 @@ struct Event {
     const char* side; /* "sim" or "view" */
     bool changeable;
     bool gameplay;
+    const char* since;
 };
 /* A constant: "mode.VS" */
 struct Const {
     const char* name;
     double value;
     const char* side;
+    const char* since;
 };
 /* A handle's kind: its light userdata tag, and the numbers tgg.<kind>.at takes */
 struct Handle {
@@ -49,6 +51,8 @@ const std::vector<Event>& events();
 const std::vector<Const>& consts();
 const std::vector<Handle>& handles();
 const Event* find_event(const std::string& name);
+/* "1.9" before "1.10" */
+bool older(const std::string& a, const std::string& b);
 const Const* find_const(const std::string& name);
 
 /* The port's own functions in tgg, which every script has */
@@ -69,6 +73,8 @@ struct Listing {
     std::vector<Use> requires_;        /* "./name", as written; not "@tgg" */
     /* The first use that changes a match: "changes fighter_damage, sim.luau:2" */
     std::string gameplay;
+    /* The lowest API version the names it uses need ("1.3"), or "" for the first */
+    std::string needs;
 };
 
 /* Lists one file of a script: `file` its name as shown ("sim.luau"), `sim`

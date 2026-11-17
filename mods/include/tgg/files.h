@@ -49,6 +49,7 @@ int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* 
 /** Nonzero when `name` ends with `suffix`, letter case aside (".slp"). */
 int tgg_has_suffix(const char* name, const char* suffix);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * The folders Slippi saves replays in by default on this system, most
  * likely first: the Slippi folder in Documents on Windows and macOS, and
@@ -57,11 +58,13 @@ int tgg_has_suffix(const char* name, const char* suffix);
  * that doesn't exist is still listed, so check it with tgg_dir_list.
  */
 int tgg_slippi_folders(const char** out, int max);
+#endif
 
 /** The port's data folder (saves, settings.json, mods), without a trailing
  * '/'. */
 const char* tgg_data_dir(void);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * Add the file at `host_path`, anywhere on this machine, to the game's disc
  * as a new file, and write its disc path to `out` (`cap` bytes; 64 is
@@ -77,7 +80,9 @@ const char* tgg_data_dir(void);
  * See https://textures.gg/docs/mods/latest/files#adding-files
  */
 int tgg_files_add(const char* host_path, const char* like, char* out, int cap);
+#endif
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * A costume to add on top of one of a fighter's own costumes. A match only
  * ever sees `like`, the fighter's own costume this one stands on, so players
@@ -131,6 +136,7 @@ int tgg_files_replace(const char* disc_path, const char* host_path);
  * game knows; -1 for a path it doesn't.
  */
 int tgg_file_looks_only(const char* disc_path);
+#endif
 
 #ifdef __cplusplus
 }

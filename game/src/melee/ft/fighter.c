@@ -96,8 +96,8 @@
 #include <sysdolphin/baselib/random.h>
 
 #ifdef TARGET_PC
-#include <tgg/check.h>
-#include <tgg/emit.h>
+#include <tgg/internal/check.h>
+#include <tgg/internal/emit.h>
 
 static void pc_owed_clear(Fighter* fp);
 #endif

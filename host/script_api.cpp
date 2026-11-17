@@ -223,10 +223,10 @@ int draw_image(lua_State* L)
 
 /* ---- Input ---------------------------------------------------------------------- */
 
-int input_pad(lua_State* L)
+int input_controller(lua_State* L)
 {
-    tgg_viewer_pad pad;
-    if (!tgg_viewer_pad_read(tgg_script_check_int(L, 1, "port"), &pad)) {
+    tgg_controller_state pad;
+    if (!tgg_input_controller(tgg_script_check_int(L, 1, "port"), &pad)) {
         lua_pushnil(L);
         return 1;
     }
@@ -1065,6 +1065,22 @@ int match_missing(lua_State* L)
     return 1;
 }
 
+/* content.stages() and content.characters(): every id, as a list */
+template <int (*count)(void), const char* (*id_of)(int)>
+int content_ids(lua_State* L)
+{
+    const int n = count();
+    lua_createtable(L, n, 0);
+    int at = 0;
+    for (int i = 0; i < n; i++) {
+        if (const char* id = id_of(i)) {
+            lua_pushstring(L, id);
+            lua_rawseti(L, -2, ++at);
+        }
+    }
+    return 1;
+}
+
 /* (true) or (false, why) */
 /* view.luau with a shared screen up: it can't start or end what every game plays */
 bool shared_shown(lua_State* L)
@@ -1101,7 +1117,7 @@ int start_match(lua_State* L, bool boot)
     if (shared_shown(L)) {
         return answer(L, false, "a shared screen starts its matches from sim.luau");
     }
-    return answer(L, tgg_play_match(&m) == 0, "it starts a match from a screen that's showing");
+    return answer(L, tgg_match_play(&m) == 0, "it starts a match from a screen that's showing");
 }
 
 int play_match(lua_State* L)
@@ -1138,7 +1154,7 @@ void choose_done(const tgg_match* match)
 
 int choose_match(lua_State* L)
 {
-    tgg_choose_how how = {};
+    tgg_match_choose_how how = {};
     tgg_match start;
     std::string stage;
     if (!lua_isnoneornil(L, 1)) {
@@ -1157,7 +1173,7 @@ int choose_match(lua_State* L)
         }
         lua_pop(L, 1);
         if (const char* s = match_string(L, 1, "how", "stage")) {
-            if (tgg_stage_kind(s) < 0) {
+            if (tgg_content_stage_number(s) < 0) {
                 return answer(L, false, (std::string(s) + " isn't installed").c_str());
             }
             stage = s;
@@ -1171,7 +1187,7 @@ int choose_match(lua_State* L)
     tgg_script_keep(L, "choose.done", 2);
     g_choose_mod = tgg_script_mod(L);
     g_choose_shared = tgg_script_is_sim(L);
-    return answer(L, tgg_choose_match(&how, choose_done) == 0, "it chooses from a screen that's showing");
+    return answer(L, tgg_match_choose(&how, choose_done) == 0, "it chooses from a screen that's showing");
 }
 
 int screen_close(lua_State* L)
@@ -1190,7 +1206,7 @@ int session_random(lua_State* L)
     if (n < 1) {
         luaL_error(L, "argument #1 (n) is 1 or more");
     }
-    lua_pushnumber(L, (double) (tgg_session_rand() % (uint32_t) n));
+    lua_pushnumber(L, (double) (tgg_session_random() % (uint32_t) n));
     return 1;
 }
 
@@ -1297,17 +1313,17 @@ void host_script_api_init(void)
     tgg_script_bind("draw.bounds", draw_bounds);
     tgg_script_bind("draw.rect", draw_rect);
     tgg_script_bind("draw.text", draw_text);
-    tgg_script_bind("draw.text_fit", text_fit<tgg_text_fit>);
-    tgg_script_bind("draw.text_fit_end", text_fit<tgg_text_fit_end>);
+    tgg_script_bind("draw.text_fit", text_fit<tgg_draw_text_fit>);
+    tgg_script_bind("draw.text_fit_end", text_fit<tgg_draw_text_fit_end>);
     tgg_script_bind("draw.clip", draw_clip);
-    tgg_script_bind("draw.image_stock_icon", image_stock_icon);
-    tgg_script_bind("draw.image_stage", image_stage);
-    tgg_script_bind("draw.image_stage_name", image_stage_name);
-    tgg_script_bind("draw.image_asset", image_asset);
+    tgg_script_bind("image.stock_icon", image_stock_icon);
+    tgg_script_bind("image.stage", image_stage);
+    tgg_script_bind("image.stage_name", image_stage_name);
+    tgg_script_bind("image.asset", image_asset);
     tgg_script_bind("draw.world_to_screen", draw_world_to_screen);
-    tgg_script_bind("draw.image_size", image_size);
+    tgg_script_bind("image.size", image_size);
     tgg_script_bind("draw.image", draw_image);
-    tgg_script_bind("input.pad", input_pad);
+    tgg_script_bind("input.controller", input_controller);
     tgg_script_bind("input.menu", input_menu);
     tgg_script_bind("screen.add", screen_add);
     tgg_script_bind("screen.open", screen_open);
@@ -1322,9 +1338,11 @@ void host_script_api_init(void)
     tgg_script_bind("match.new", match_new);
     tgg_script_bind("match.current", match_current);
     tgg_script_bind("match.missing", match_missing);
-    tgg_script_bind("play_match", play_match);
+    tgg_script_bind("content.stages", content_ids<tgg_content_stage_count, tgg_content_stage_id>);
+    tgg_script_bind("content.characters", content_ids<tgg_content_character_count, tgg_content_character_id>);
+    tgg_script_bind("match.play", play_match);
     tgg_script_bind("control.boot_match", boot_match);
-    tgg_script_bind("screen.choose_match", choose_match);
+    tgg_script_bind("match.choose", choose_match);
     tgg_script_bind("screen.close", screen_close);
     tgg_script_bind("session.random", session_random);
     tgg_script_bind("session.menu_input", session_menu_input);

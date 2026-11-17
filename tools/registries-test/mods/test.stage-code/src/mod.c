@@ -14,7 +14,7 @@ static void (*fd_start)(void);
 
 static void start(void)
 {
-    tgg_log("code-fd starting, as stage %d", tgg_stage_kind("test.stage-code/code-fd"));
+    tgg_log("code-fd starting, as stage %d", tgg_content_stage_number("test.stage-code/code-fd"));
     fd_start();
 }
 
@@ -23,8 +23,8 @@ static void init(void)
     code_fd = grNLa_StageData;
     fd_start = code_fd.on_start;
     code_fd.on_start = start;
-    int kind = tgg_stage_kind("test.stage-code/code-fd");
-    tgg_log("stage %d is %s (%s), %d kinds", kind, tgg_stage_id(kind), tgg_stage_name(kind),
-            tgg_stage_count());
+    int kind = tgg_content_stage_number("test.stage-code/code-fd");
+    tgg_log("stage %d is %s (%s), %d kinds", kind, tgg_content_stage_id(kind), tgg_content_stage_name(tgg_content_stage_id(kind)),
+            tgg_content_stage_count());
 }
 TGG_INIT(init);

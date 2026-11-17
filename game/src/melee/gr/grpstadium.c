@@ -38,7 +38,7 @@
 #include <sysdolphin/baselib/wobj.h>
 
 #ifdef TARGET_PC
-#include <tgg/check.h>
+#include <tgg/internal/check.h>
 #endif
 
 static struct grPStadium_YakumonoParam* yakumono_param;

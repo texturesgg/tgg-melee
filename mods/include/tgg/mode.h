@@ -3,6 +3,8 @@
 #ifndef TGG_TGG_MODE_H
 #define TGG_TGG_MODE_H
 
+#include "tgg/version.h"
+
 /** The game modes. */
 #define TGG_MODE_TITLE                 0
 #define TGG_MODE_MENU                  1
@@ -56,20 +58,20 @@ extern "C" {
 
 /**
  * The game mode now, a `TGG_MODE_*`.
- * (read, sim, since 0.9)
+ * (read, sim, since 1.0)
  */
 int tgg_mode(void);
 
 /**
  * Nonzero while a match is on its pause screen.
- * (read, sim, since 0.9)
+ * (read, sim, since 1.0)
  */
-int tgg_pause_screen(void);
+int tgg_mode_pause_screen(void);
 
 /**
  * Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes,
  * Training and the special VS that are played alone.
- * (read, sim, since 0.9)
+ * (read, sim, since 1.0)
  */
 int tgg_mode_single_player(void);
 

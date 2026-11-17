@@ -101,25 +101,25 @@ it is the game tier ([tiers](tiers.md)). A few places to start:
 Many functions still have address names like `ftCo_80099794`. They work the same as named
 ones.
 
-To ask which fighter a fighter is, use `tgg_fighter_is(fp, Ft_Kind_Zelda)` from
-`tgg/game/fighters.h`, or `switch (FT_CODE(fp->kind))`. Mods can add fighters, and a clone of
+To ask which fighter a fighter is, use `FT_CODE(fp->kind) == Ft_Kind_Zelda` from
+`tgg/game/fighters.h`, `switch (FT_CODE(fp->kind))`, or `tgg_fighter_behaves_as` by handle. Mods can add fighters, and a clone of
 Zelda has its own `fp->kind` and plays as Zelda, so `fp->kind == Ft_Kind_Zelda` is false for
 it. The build warns on that line and names the fix. `fp->kind` is still the fighter's own
 number: keep it to store, and to index the game's per-fighter tables.
 
-A match holds numbers: each player's character kind and costume. The numbers of
+A match holds numbers: each player's character number and costume. The numbers of
 fighters mods add depend on which mods load, so anything that outlives the run (a
 replay's metadata, a file, a message to another game) keeps the content id instead.
 `tgg_match_character` and `tgg_match_stage` read a `tgg_match`'s as content ids, and the rest is in
-`tgg/content.h`: `tgg_character_id(ckind)` is `"melee/mario"` or
-`"tgg.heavy-mario/heavy-mario"`, and `tgg_character_kind(id)` turns it back into this game's
-number, or -1 if it doesn't have that fighter. `tgg_costume_id(player)` is the added
-costume a player picked, `tgg_costume_pick(player, id)` puts a player on one for the next
+`tgg/content.h`: `tgg_content_character_id(ckind)` is `"melee/mario"` or
+`"tgg.heavy-mario/heavy-mario"`, and `tgg_content_character_number(id)` turns it back into this game's
+number, or -1 if it doesn't have that fighter. `tgg_content_costume(player)` is the added
+costume a player picked, `tgg_content_costume_pick(player, id)` puts a player on one for the next
 match, and two games with the same `tgg_content_hash()` number the same fighters the same
 way.
 
-Stages work the same way: `tgg_stage_id(stkind)` is `"melee/final-destination"` or
-`"tgg.pink-fd/pink-fd"`, and `tgg_stage_kind(id)` turns it back. A stage a mod adds plays
+Stages work the same way: `tgg_content_stage_id(stkind)` is `"melee/final-destination"` or
+`"tgg.pink-fd/pink-fd"`, and `tgg_content_stage_number(id)` turns it back. A stage a mod adds plays
 as its base, so to ask which stage a match is on, use `ST_CODE(stkind)` (or
 `GR_CODE(grkind)` for a ground kind) from `melee/kind_table.h`, which is the base's number
 for an added stage. To give an added stage code of its own, see `tgg/game/stages.h`.

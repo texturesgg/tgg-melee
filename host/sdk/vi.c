@@ -18,7 +18,7 @@
 #include "host.h"
 #include "platform.h"
 #include <aurora/aurora.h>
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #include <aurora/event.h>
 #include <dolphin/dvd.h>
 #include <dolphin/vi.h>

@@ -2,7 +2,7 @@
 #include "tgg/gen/handles.h"
 
 int tgg_mode(void);
-int tgg_pause_screen(void);
+int tgg_mode_pause_screen(void);
 tgg_fighter tgg_fighter_at(int port, int follower);
 int tgg_fighter_port(tgg_fighter fighter);
 int tgg_fighter_follower(tgg_fighter fighter);
@@ -93,7 +93,7 @@ float tgg_pad_sdi_threshold(void);
 float tgg_pad_tumble_threshold(void);
 float tgg_pad_spot_dodge_threshold(void);
 int tgg_pad_roll_frames(void);
-float tgg_text_width(float size, const char* text);
+float tgg_draw_text_width(float size, const char* text);
 void tgg_sound_play(int id, float volume, float pan);
 void tgg_boot_mode(int mode);
 void tgg_pause(int paused);
@@ -110,20 +110,14 @@ const char* tgg_menu_shared(int i);
 const char* tgg_menu_label(const char* id);
 int tgg_menu_pick(const char* id);
 void tgg_screen_close(void);
-int tgg_end_match(void);
-void tgg_menu_sound(int sound);
+int tgg_match_finish(void);
+void tgg_sound_menu(int sound);
 int tgg_has_suffix(const char* name, const char* suffix);
 int tgg_in_match(void);
 int tgg_frame(void);
 int tgg_frame_final(void);
-int tgg_character_count(void);
-const char* tgg_character_id(int ckind);
-int tgg_character_kind(const char* id);
-const char* tgg_costume_id(int player);
-int tgg_stage_count(void);
-const char* tgg_stage_id(int stkind);
-int tgg_stage_kind(const char* id);
-const char* tgg_stage_name(int stkind);
+const char* tgg_content_costume(int player);
+const char* tgg_content_stage_name(const char* id);
 
 static int bind_tgg_mode(lua_State* L)
 {
@@ -131,9 +125,9 @@ static int bind_tgg_mode(lua_State* L)
     return 1;
 }
 
-static int bind_tgg_pause_screen(lua_State* L)
+static int bind_tgg_mode_pause_screen(lua_State* L)
 {
-    lua_pushboolean(L, tgg_pause_screen() != 0);
+    lua_pushboolean(L, tgg_mode_pause_screen() != 0);
     return 1;
 }
 
@@ -766,11 +760,11 @@ static int bind_tgg_pad_roll_frames(lua_State* L)
     return 1;
 }
 
-static int bind_tgg_text_width(lua_State* L)
+static int bind_tgg_draw_text_width(lua_State* L)
 {
     const float a0 = tgg_script_check_float(L, 1, "size");
     const char* a1 = tgg_script_check_string(L, 2, "text");
-    lua_pushnumber(L, (double) tgg_text_width(a0, a1));
+    lua_pushnumber(L, (double) tgg_draw_text_width(a0, a1));
     return 1;
 }
 
@@ -883,16 +877,16 @@ static int bind_tgg_screen_close(lua_State* L)
     return 0;
 }
 
-static int bind_tgg_end_match(lua_State* L)
+static int bind_tgg_match_finish(lua_State* L)
 {
-    lua_pushnumber(L, (double) tgg_end_match());
+    lua_pushnumber(L, (double) tgg_match_finish());
     return 1;
 }
 
-static int bind_tgg_menu_sound(lua_State* L)
+static int bind_tgg_sound_menu(lua_State* L)
 {
     const int a0 = tgg_script_check_int(L, 1, "sound");
-    tgg_menu_sound(a0);
+    tgg_sound_menu(a0);
     return 0;
 }
 
@@ -922,63 +916,23 @@ static int bind_tgg_frame_final(lua_State* L)
     return 1;
 }
 
-static int bind_tgg_character_count(lua_State* L)
-{
-    lua_pushnumber(L, (double) tgg_character_count());
-    return 1;
-}
-
-static int bind_tgg_character_id(lua_State* L)
-{
-    const int a0 = tgg_script_check_int(L, 1, "ckind");
-    tgg_script_push_string(L, tgg_character_id(a0));
-    return 1;
-}
-
-static int bind_tgg_character_kind(lua_State* L)
-{
-    const char* a0 = tgg_script_check_string(L, 1, "id");
-    lua_pushnumber(L, (double) tgg_character_kind(a0));
-    return 1;
-}
-
-static int bind_tgg_costume_id(lua_State* L)
+static int bind_tgg_content_costume(lua_State* L)
 {
     const int a0 = tgg_script_check_int(L, 1, "player");
-    tgg_script_push_string(L, tgg_costume_id(a0));
+    tgg_script_push_string(L, tgg_content_costume(a0));
     return 1;
 }
 
-static int bind_tgg_stage_count(lua_State* L)
-{
-    lua_pushnumber(L, (double) tgg_stage_count());
-    return 1;
-}
-
-static int bind_tgg_stage_id(lua_State* L)
-{
-    const int a0 = tgg_script_check_int(L, 1, "stkind");
-    tgg_script_push_string(L, tgg_stage_id(a0));
-    return 1;
-}
-
-static int bind_tgg_stage_kind(lua_State* L)
+static int bind_tgg_content_stage_name(lua_State* L)
 {
     const char* a0 = tgg_script_check_string(L, 1, "id");
-    lua_pushnumber(L, (double) tgg_stage_kind(a0));
-    return 1;
-}
-
-static int bind_tgg_stage_name(lua_State* L)
-{
-    const int a0 = tgg_script_check_int(L, 1, "stkind");
-    tgg_script_push_string(L, tgg_stage_name(a0));
+    tgg_script_push_string(L, tgg_content_stage_name(a0));
     return 1;
 }
 
 #define TGG_SCRIPT_BINDINGS(X) \
     X("mode.current", bind_tgg_mode) \
-    X("mode.pause_screen", bind_tgg_pause_screen) \
+    X("mode.pause_screen", bind_tgg_mode_pause_screen) \
     X("fighter.at", bind_tgg_fighter_at) \
     X("fighter.port", bind_tgg_fighter_port) \
     X("fighter.follower", bind_tgg_fighter_follower) \
@@ -1069,7 +1023,7 @@ static int bind_tgg_stage_name(lua_State* L)
     X("pad.tumble_threshold", bind_tgg_pad_tumble_threshold) \
     X("pad.spot_dodge_threshold", bind_tgg_pad_spot_dodge_threshold) \
     X("pad.roll_frames", bind_tgg_pad_roll_frames) \
-    X("draw.text_width", bind_tgg_text_width) \
+    X("draw.text_width", bind_tgg_draw_text_width) \
     X("sound.play", bind_tgg_sound_play) \
     X("control.boot_mode", bind_tgg_boot_mode) \
     X("control.pause", bind_tgg_pause) \
@@ -1086,18 +1040,12 @@ static int bind_tgg_stage_name(lua_State* L)
     X("menu.label", bind_tgg_menu_label) \
     X("menu.pick", bind_tgg_menu_pick) \
     X("screen.close", bind_tgg_screen_close) \
-    X("screen.end_match", bind_tgg_end_match) \
-    X("sound.menu", bind_tgg_menu_sound) \
+    X("match.finish", bind_tgg_match_finish) \
+    X("sound.menu", bind_tgg_sound_menu) \
     X("files.has_suffix", bind_tgg_has_suffix) \
     X("in_match", bind_tgg_in_match) \
     X("frame", bind_tgg_frame) \
     X("frame_final", bind_tgg_frame_final) \
-    X("content.character_count", bind_tgg_character_count) \
-    X("content.character_id", bind_tgg_character_id) \
-    X("content.character_kind", bind_tgg_character_kind) \
-    X("content.costume_id", bind_tgg_costume_id) \
-    X("content.stage_count", bind_tgg_stage_count) \
-    X("content.stage_id", bind_tgg_stage_id) \
-    X("content.stage_kind", bind_tgg_stage_kind) \
-    X("content.stage_name", bind_tgg_stage_name) \
+    X("content.costume", bind_tgg_content_costume) \
+    X("content.stage_name", bind_tgg_content_stage_name) \
 

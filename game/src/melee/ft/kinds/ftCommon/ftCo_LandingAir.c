@@ -12,7 +12,7 @@
 #include <melee/ft/types.h>
 
 #ifdef TARGET_PC
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 void ftCo_LandingAir_EnterWithLag(Fighter_GObj* gobj)

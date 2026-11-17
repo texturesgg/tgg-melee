@@ -42,7 +42,7 @@
 #include <string.h>
 
 #include "host.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg_mods.h"
 
 static struct {

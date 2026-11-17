@@ -162,7 +162,7 @@ def mutate(r, src, others):
     return b"\n".join(lines)
 
 def manifest(r, seed):
-    m = {"api": "tgg-melee/0", "id": f"fz.src-{seed}", "version": "1.0.0", "script": True}
+    m = {"api": "tgg-melee/1", "id": f"fz.src-{seed}", "version": "1.0.0", "script": True}
     if r.random() < 0.3:
         m["settings"] = r.choice([
             [{"name": "f", "flag": True}],

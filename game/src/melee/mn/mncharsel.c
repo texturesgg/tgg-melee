@@ -5897,7 +5897,7 @@ s32 mnCharSel_802640A0(void)
 }
 
 #ifdef TARGET_PC
-/* A character select is shown: its open panels get the css_panel_draw event
+/* A character select is shown: its open panels get the character_select_panel_draw event
  * (host/draw.c) */
 static int tgg_css_open;
 
@@ -5914,7 +5914,7 @@ void mnCharSel_Scene_OnEnter(void* arg0)
 #ifdef TARGET_PC
     tgg_css_open = 1;
     /* Online, VS mode's character select drives one door per game, and so does
-     * the one a screen opens to choose a match (tgg_choose_match) */
+     * the one a screen opens to choose a match (tgg_match_choose) */
     if (gm_GetCurrentGameMode() == GM_VS || host_screen_choosing()) {
         host_online_css_enter();
     }
@@ -6023,12 +6023,12 @@ static void online_css_frame(void)
         pick.ready = (mine->ckind < CKind_Playable_Count || CH_ADDED(mine->ckind)) &&
                      mnCharSel_804A0BD0[me]->x5 == 0;
         if (host_costume_picked(me, mine->ckind, mine->color) >= 0) {
-            snprintf(pick.costume, sizeof pick.costume, "%s", tgg_costume_id(me));
+            snprintf(pick.costume, sizeof pick.costume, "%s", tgg_content_costume(me));
         }
         host_online_post_pick(&pick);
     }
     /* A joiner's select leaves when the host's match comes, or its choice
-     * (tgg_choose_match) */
+     * (tgg_match_choose) */
     if (me != 0 && (host_online_offered() || host_online_chosen()) && mnCharSel_804D6CF6 == 0) {
         mnCharSel_804D6CF6 = 1;
     }

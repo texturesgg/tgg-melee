@@ -48,7 +48,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/content.h"
 #include "tgg/draw.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 
 extern TextGlyphTexture HSD_SisLib_FontAtlas[287];
 
@@ -139,7 +139,7 @@ int host_glyph(int c, float* left, float* advance)
     return glyph_metrics(c, left, advance);
 }
 
-float tgg_text_width(float size, const char* text)
+float tgg_draw_text_width(float size, const char* text)
 {
     const float s = size / 32.0f;
     float w = 0;
@@ -151,20 +151,20 @@ float tgg_text_width(float size, const char* text)
     return w;
 }
 
-void tgg_text_fit(char* out, int cap, float size, float width, const char* text)
+void tgg_draw_text_fit(char* out, int cap, float size, float width, const char* text)
 {
     if (cap <= 0) {
         return;
     }
     snprintf(out, (size_t) cap, "%s", text != NULL ? text : "");
-    if (tgg_text_width(size, out) <= width) {
+    if (tgg_draw_text_width(size, out) <= width) {
         return;
     }
-    const float dots = tgg_text_width(size, "...");
+    const float dots = tgg_draw_text_width(size, "...");
     int n = (int) strlen(out);
     while (n > 0) {
         out[--n] = '\0';
-        if (tgg_text_width(size, out) + dots <= width) {
+        if (tgg_draw_text_width(size, out) + dots <= width) {
             break;
         }
     }
@@ -174,19 +174,19 @@ void tgg_text_fit(char* out, int cap, float size, float width, const char* text)
 }
 
 
-void tgg_text_fit_end(char* out, int cap, float size, float width, const char* text)
+void tgg_draw_text_fit_end(char* out, int cap, float size, float width, const char* text)
 {
     if (cap <= 0) {
         return;
     }
     text = text != NULL ? text : "";
-    if (tgg_text_width(size, text) <= width) {
+    if (tgg_draw_text_width(size, text) <= width) {
         snprintf(out, (size_t) cap, "%s", text);
         return;
     }
-    const float dots = tgg_text_width(size, "...");
+    const float dots = tgg_draw_text_width(size, "...");
     const char* start = text;
-    while (*start != '\0' && tgg_text_width(size, start) + dots > width) {
+    while (*start != '\0' && tgg_draw_text_width(size, start) + dots > width) {
         start++;
     }
     snprintf(out, (size_t) cap, "...%s", start);
@@ -376,7 +376,7 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
     if (text == NULL) {
         return 0;
     }
-    const float width = tgg_text_width(size, text);
+    const float width = tgg_draw_text_width(size, text);
     FILE* trace = hud.active ? trace_file() : NULL;
     if (trace != NULL) {
         fprintf(trace, "text %a %a %a %d", x, y, size, align);
@@ -601,7 +601,7 @@ static HSD_Archive* open_lang(const char* base)
 
 const tgg_image* tgg_image_stock_icon(const char* character, int costume)
 {
-    int ckind = character != NULL ? tgg_character_kind(character) : -1;
+    int ckind = character != NULL ? tgg_content_character_number(character) : -1;
     if (!ifall.tried) {
         ifall.tried = 1;
         HSD_Archive* a = open_lang("IfAll");
@@ -764,13 +764,13 @@ static const tgg_image* stage_image(int stkind, int name)
 
 const tgg_image* tgg_image_stage(const char* stage)
 {
-    const int stkind = stage != NULL ? tgg_stage_kind(stage) : -1;
+    const int stkind = stage != NULL ? tgg_content_stage_number(stage) : -1;
     return stkind >= 0 ? stage_image(stkind, 0) : NULL;
 }
 
 const tgg_image* tgg_image_stage_name(const char* stage)
 {
-    const int stkind = stage != NULL ? tgg_stage_kind(stage) : -1;
+    const int stkind = stage != NULL ? tgg_content_stage_number(stage) : -1;
     return stkind >= 0 ? stage_image(stkind, 1) : NULL;
 }
 
@@ -978,7 +978,7 @@ static void dev_error(void)
     }
     const tgg_rect b = tgg_draw_bounds();
     char line[160];
-    tgg_text_fit(line, (int) sizeof line, 16.0f, b.w - 24.0f, error);
+    tgg_draw_text_fit(line, (int) sizeof line, 16.0f, b.w - 24.0f, error);
     tgg_draw_rect(b.x, b.y, b.w, 28.0f, (tgg_color) { 120, 20, 20, 230 });
     tgg_draw_text(b.x + 12.0f, b.y + 6.0f, 16.0f, (tgg_color) { 255, 235, 235, 255 }, TGG_ALIGN_LEFT, line);
 }
@@ -992,7 +992,7 @@ static void session_note(void)
     }
     const tgg_rect b = tgg_draw_bounds();
     char line[160];
-    tgg_text_fit(line, (int) sizeof line, 16.0f, b.w - 24.0f, note);
+    tgg_draw_text_fit(line, (int) sizeof line, 16.0f, b.w - 24.0f, note);
     tgg_draw_rect(b.x, b.y + b.h - 28.0f, b.w, 28.0f, (tgg_color) { 20, 20, 30, 220 });
     tgg_draw_text(b.x + 12.0f, b.y + b.h - 22.0f, 16.0f, (tgg_color) { 255, 255, 255, 255 }, TGG_ALIGN_LEFT, line);
 }
@@ -1013,7 +1013,8 @@ void host_hud_draw(void)
      * them out (the four doors 141 apart) */
     for (int port = 0; port < 4; port++) {
         if (host_css_panel_open(port)) {
-            tgg_emit_css_panel_draw(port, 60.0f + 141.0f * (float) port, 393.0f, 97.0f, 19.0f);
+            const tgg_panel panel = {.port = port, .x = 60.0f + 141.0f * (float) port, .y = 393.0f, .w = 97.0f, .h = 19.0f};
+            tgg_emit_character_select_panel_draw(&panel);
         }
     }
     end();

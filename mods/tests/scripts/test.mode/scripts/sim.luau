@@ -14,7 +14,7 @@ local function next_round()
 	match.stage = stage
 	match.stocks, match.time, match.pause = 0, tgg.settings.seconds, false
 	state.stages ..= string.sub(stage, 7, 9) .. " "
-	local ok, why = tgg.play_match(match)
+	local ok, why = tgg.match.play(match)
 	if not ok then
 		tgg.log("play_match: " .. tostring(why))
 	end
@@ -33,7 +33,7 @@ tgg.screen.add("series", {
 	enter = function(from_match)
 		if not from_match then
 			state.round, state.wins, state.done, state.ticks, state.stages = 0, { 0, 0 }, false, 0, ""
-			tgg.screen.choose_match({ start = start_match(), stage = STAGES[1] }, function(match)
+			tgg.match.choose({ start = start_match(), stage = STAGES[1] }, function(match)
 				if match == nil then
 					return tgg.screen.close()
 				end

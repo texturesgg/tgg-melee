@@ -54,7 +54,7 @@ if (in & TGG_MENU_ACCEPT) {
 
 ## Controllers
 
-`tgg_viewer_pad_read(port, &pad)` fills a `tgg_viewer_pad` for port `port` (0 is port 1) and
+`tgg_input_controller(port, &pad)` fills a `tgg_controller_state` for port `port` (0 is port 1) and
 returns whether a controller is there:
 
 - `held`, `pressed` and `released`: `TGG_BUTTON_*` bits (the controller's own, as `PADStatus`

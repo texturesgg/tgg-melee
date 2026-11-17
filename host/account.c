@@ -6,6 +6,8 @@
  */
 #include "platform.h"
 #include "tgg_cli.h"
+/* The port's own code: the API's declarations, without a mod's records */
+#define TGG_RUNTIME 1
 #include "tgg/account.h"
 
 #include <stdio.h>

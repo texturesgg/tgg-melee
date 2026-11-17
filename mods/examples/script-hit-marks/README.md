@@ -13,7 +13,7 @@ assets/mark.png     the mark, your own picture
 ```
 
 `tgg.draw.world_to_screen` turns a point in the stage into screen coordinates, so you can draw
-over a fighter. `tgg.draw.image_asset` loads a PNG from your `assets/` folder.
+over a fighter. `tgg.image.asset` loads a PNG from your `assets/` folder.
 `tgg.sound.play` plays one of the game's sound effects by its number: you hear it, but the
 match never does, so it's fine in netplay. Nothing here changes the game, so anyone can use it
 without the other players having it.

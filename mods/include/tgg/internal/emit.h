@@ -79,14 +79,14 @@ tgg_fighter tgg_fighter_of(HSD_GObj* gobj);
 #define tgg_emit_advance tgg_run_advance
 #define tgg_emit_quit tgg_run_quit
 #define tgg_emit_hud_draw tgg_run_hud_draw
-#define tgg_emit_css_panel_draw tgg_run_css_panel_draw
-#define tgg_emit_state_loaded tgg_run_state_loaded
+#define tgg_emit_character_select_panel_draw tgg_run_character_select_panel_draw
+#define tgg_emit_snapshot_loaded tgg_run_snapshot_loaded
 #define tgg_emit_match_end tgg_run_match_end
 #define tgg_emit_costume_file tgg_run_costume_file
 #define tgg_emit_stage_offered tgg_run_stage_offered
 #define tgg_emit_pad_read tgg_run_pad_read
 #define tgg_emit_save_loaded tgg_run_save_loaded
-#define tgg_emit_rules_defaults tgg_run_rules_defaults
+#define tgg_emit_rules_reset tgg_run_rules_reset
 
 #ifdef __cplusplus
 }

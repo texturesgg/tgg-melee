@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * A match's setup: its rules, its players and its stage, as tgg_boot_match,
- * tgg_play_match and the match events take it.
+ * tgg_match_play and the match events take it.
  *
  *     static tgg_match match;
  *     tgg_match_defaults(&match);
@@ -21,7 +21,7 @@
  * run of the game. Anything that leaves it (a message to another game, a
  * replay, a saved file) carries the content ids instead
  * (tgg_match_character, tgg_match_stage) and sets them again on the other
- * side. The number calls (tgg_match_character_kind, tgg_match_stage_kind)
+ * side. The number calls (tgg_match_character_number, tgg_match_stage_number)
  * are for this run only.
  */
 #ifndef TGG_MATCH_H
@@ -89,13 +89,13 @@ const char* tgg_match_character(const tgg_match* match, int player);
 int tgg_match_set_character(tgg_match* match, int player, const char* id);
 
 /** Player `player`'s character number, for this run only (tgg/content.h). */
-int tgg_match_character_kind(const tgg_match* match, int player);
+int tgg_match_character_number(const tgg_match* match, int player);
 
 /**
  * Player `player`'s costume: 0 is the character's default. An added
  * costume plays as the number its `like` gives, and which added costume a
- * player wears is held by the game for the next match (tgg_costume_pick,
- * tgg_costume_id in tgg/content.h), not in the tgg_match.
+ * player wears is held by the game for the next match (tgg_content_costume_pick,
+ * tgg_content_costume in tgg/content.h), not in the tgg_match.
  */
 int tgg_match_costume(const tgg_match* match, int player);
 void tgg_match_set_costume(tgg_match* match, int player, int costume);
@@ -109,7 +109,7 @@ const char* tgg_match_stage(const tgg_match* match);
 int tgg_match_set_stage(tgg_match* match, const char* id);
 
 /** The stage's number, for this run only (tgg/content.h). */
-int tgg_match_stage_kind(const tgg_match* match);
+int tgg_match_stage_number(const tgg_match* match);
 
 /**
  * The stocks each player starts with in a stock match, or 0 for a time match.

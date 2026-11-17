@@ -31,7 +31,7 @@
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/random.h>
 #ifdef TARGET_PC
-#include <tgg/check.h>
+#include <tgg/internal/check.h>
 #endif
 #include <sysdolphin/baselib/rumble.h>
 

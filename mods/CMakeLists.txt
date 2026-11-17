@@ -90,7 +90,7 @@ foreach(t
         "run;../../examples/script-rule;ran 600 frames twice each, the same"
         "run;../../examples/script-damage-log;ran 600 frames twice each, the same"
         "run;../../examples/script-mirror;ran 600 frames twice each, the same"
-        "pack;../../examples/script-rule;\"class\":\"gameplay\".*\"needs\":\"0\\.9\".*\"sim_writes\":\\[\"event fighter_damage\"\\]"
+        "pack;../../examples/script-rule;\"class\":\"gameplay\".*\"needs\":\"1\\.0\".*\"sim_writes\":\\[\"event fighter_damage\"\\]"
         "check;test.gameplay;^test.gameplay: gameplay \\(changes fighter_damage, sim.luau:34\\)"
         "run;test.gameplay;ran 600 frames twice each, the same"
         "run;test.posts;ran 600 frames twice each, the same, state [0-9]+ bytes, 60 posted, 59 given to the view"

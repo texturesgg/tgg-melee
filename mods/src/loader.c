@@ -24,7 +24,7 @@
 #define TGG_MANIFEST_MAX (64 * 1024)
 #define TGG_LIB_MAX (64 * 1024 * 1024)
 #define TGG_ID_MAX 64
-#define TGG_MANIFEST_API "tgg-melee/0"
+#define TGG_MANIFEST_API "tgg-melee/1"
 
 typedef struct dep {
     char id[TGG_ID_MAX + 1];
@@ -44,6 +44,7 @@ typedef struct mod {
     /* Netplay class: a counted mod is part of the mod-set id (see classify) */
     bool counted;
     bool stable; /* built against the stable tier alone: no game layout */
+    int api_minor; /* the API minor it was built for (1.<minor>), or the lowest its scripts need */
     const char* why_counted; /* a literal, or why_buf, or NULL while free */
     char why_buf[200];       /* the host's reason for a counted file */
     char free_note[64];      /* what the host found that kept a mod free, or "" */
@@ -301,6 +302,7 @@ typedef struct {
     char entry[128];
     char source[48]; /* the registry's reviewed commit, or "" */
     char class_[16]; /* the class the registry's review gave it, or "" */
+    char api_version[16]; /* the lowest API version a script mod needs, as packed, or "" */
     bool has_netplay; /* the removed field: refused */
     bool script;
     dep* deps;
@@ -772,6 +774,8 @@ static int manifest_field(json* j, const char* key, void* user)
         field = m->source, cap = sizeof m->source;
     } else if (strcmp(key, "class") == 0) {
         field = m->class_, cap = sizeof m->class_;
+    } else if (strcmp(key, "api_version") == 0) {
+        field = m->api_version, cap = sizeof m->api_version;
     } else if (strcmp(key, "netplay") == 0) {
         m->has_netplay = true;
     } else if (strcmp(key, "script") == 0) {
@@ -1014,7 +1018,7 @@ static void check_records(mod* m)
 {
     char api[16];
     snprintf(api, sizeof api, "%d.%d", TGG_API_MAJOR, TGG_API_MINOR);
-    bool abi = false, target = false, api_version = false, init = false;
+    bool abi = false, target = false, api_version = false, init = false, experimental = false;
     m->pads = xrealloc(NULL, (size_t) m->n_records * sizeof *m->pads);
     for (int i = 0; i < m->n_records && m->refused == NULL; i++) {
         const tgg_decl* d = &m->records[i];
@@ -1044,15 +1048,23 @@ static void check_records(mod* m)
             target = true;
             break;
         case TGG_KIND_API_VERSION: {
+            /* A mod built for 1.a loads on 1.b when b >= a: minors only add */
             int major = -1, minor = -1;
-            /* Before 1.0 every minor may break what an older one built */
-            if (sscanf(d->symbol, "%d.%d", &major, &minor) != 2 || major != TGG_API_MAJOR ||
-                minor > TGG_API_MINOR || (TGG_API_MAJOR == 0 && minor != TGG_API_MINOR)) {
-                refuse(m, "built against mod API %s, but this game has %s", d->symbol, api);
+            if (sscanf(d->symbol, "%d.%d", &major, &minor) != 2) {
+                refuse(m, "its library has a damaged record");
+            } else if (major != TGG_API_MAJOR) {
+                refuse(m, "it's for tgg-melee API %s, and you have %s. It needs a version of the mod made for API %d",
+                       d->symbol, api, TGG_API_MAJOR);
+            } else if (minor > TGG_API_MINOR) {
+                refuse(m, "it needs tgg-melee API %s, and you have %s. Update tgg-melee", d->symbol, api);
             }
+            m->api_minor = minor;
             api_version = true;
             break;
         }
+        case TGG_KIND_EXPERIMENTAL:
+            experimental = true;
+            break;
         case TGG_KIND_INIT:
             if (init) {
                 refuse(m, "declares TGG_INIT twice");
@@ -1176,6 +1188,12 @@ static void check_records(mod* m)
     if (m->refused == NULL && (!target || !api_version)) {
         refuse(m, "its library wasn't built against this game's SDK");
     }
+    /* Experimental parts can change in any minor, so such a mod loads only on
+     * the minor it was built for */
+    if (m->refused == NULL && experimental && m->api_minor != TGG_API_MINOR) {
+        refuse(m, "it uses experimental parts of tgg-melee API %d.%d, which changed in %s. Rebuild it",
+               TGG_API_MAJOR, m->api_minor, api);
+    }
     /* A mod with no layout is stable tier: it names nothing of the game's
      * but the runtime (tgg_*), so it loads on any layout. One that names
      * the game anyway was built without the SDK's game tier. */
@@ -1213,10 +1231,27 @@ static void open_script(mod* m, const manifest* mf)
     m->script = true;
     m->stable = true;
     const int index = (int) (m - g_mods);
-    if (mf->entry[0] != '\0') {
-        refuse_at(m, DOC_MANIFEST, "a script mod has no \"entry\". Its code goes in scripts/sim.luau and "
-                  "scripts/view.luau");
-        return;
+    /* The lowest API version its names need, as tgg mod build packed it. A
+     * script made for a newer minor would name things this game doesn't have */
+    if (mf->api_version[0] != '\0') {
+        int major = -1, minor = -1;
+        char api[16];
+        snprintf(api, sizeof api, "%d.%d", TGG_API_MAJOR, TGG_API_MINOR);
+        if (sscanf(mf->api_version, "%d.%d", &major, &minor) != 2) {
+            refuse_at(m, DOC_MANIFEST, "its manifest's \"api_version\" isn't a version");
+            return;
+        }
+        if (major != TGG_API_MAJOR) {
+            refuse_at(m, DOC_MANIFEST, "it's for tgg-melee API %s, and you have %s. It needs a version of the mod "
+                      "made for API %d", mf->api_version, api, TGG_API_MAJOR);
+            return;
+        }
+        if (minor > TGG_API_MINOR) {
+            refuse_at(m, DOC_MANIFEST, "it needs tgg-melee API %s, and you have %s. Update tgg-melee", mf->api_version,
+                      api);
+            return;
+        }
+        m->api_minor = minor;
     }
     char* lib = xasprintf("%s/%s", m->path, tgg_plat_library_name());
     FILE* probe = fopen(lib, "rb");
@@ -1377,6 +1412,11 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         count(m, "adds stages");
     }
 
+    if (mf.entry[0] != '\0') {
+        refuse_at(m, DOC_MANIFEST, "its manifest has an \"entry\". The library is always %s now, so just remove it",
+                  tgg_plat_library_name());
+        return true;
+    }
     if (mf.script) {
         open_script(m, &mf);
         return true;
@@ -1387,27 +1427,20 @@ static bool open_mod(const char* dir, const char* name, mod* m)
         return true;
     }
 
-    /* The library: the entry the manifest names, else mod.so (mod.dll on Windows) if there is
-     * one. A mod without one ships files alone. */
-    const bool named = mf.entry[0] != '\0';
-    if (named && (strchr(mf.entry, '/') != NULL || strcmp(mf.entry, "..") == 0)) {
-        refuse(m, "its entry must be a file in its folder");
-        return true;
-    }
-    file = xasprintf("%s/%s", path, named ? mf.entry : tgg_plat_library_name());
-    FILE* probe = named ? NULL : fopen(file, "rb");
-    if (probe != NULL) {
-        fclose(probe);
-    }
-    if (!named && probe == NULL) {
+    /* The library: mod.so (mod.dll on Windows) if there is one. A mod without
+     * one ships files alone. */
+    file = xasprintf("%s/%s", path, tgg_plat_library_name());
+    FILE* probe = fopen(file, "rb");
+    if (probe == NULL) {
         free(file);
         return true;
     }
+    fclose(probe);
     m->lib = file;
     count(m, "code");
     uint8_t* lib = read_file(file, TGG_LIB_MAX, &size);
     if (lib == NULL) {
-        refuse(m, "can't read %s", named ? mf.entry : tgg_plat_library_name());
+        refuse(m, "can't read %s", tgg_plat_library_name());
         return true;
     }
     tgg_sha256 s;

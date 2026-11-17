@@ -85,7 +85,7 @@ function(tgg_mod_game game exe)
         # Not part of the game's options, which the SDK carries
         set_property(TARGET ${game} APPEND PROPERTY COMPILE_OPTIONS "${as_flag}")
     endif()
-    # The game emits events (tgg/emit.h).
+    # The game emits events (tgg/internal/emit.h).
     target_include_directories(${game} PRIVATE "${mods_include}")
     set_target_properties(${game} PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
@@ -328,7 +328,7 @@ set(opts [==[${opts}]==])
     # stable-tier mod gets the API's folders alone.
     set(TGG_SDK_STABLE_INCLUDES "${mods_include};${sdk}/include" PARENT_SCOPE)
     if(glibc)
-        set(TGG_SDK_STABLE_FORCE_INCLUDES "${sdk}/include/tgg/imports.h;${mods_include}/tgg/glibc.h" PARENT_SCOPE)
+        set(TGG_SDK_STABLE_FORCE_INCLUDES "${sdk}/include/tgg/imports.h;${mods_include}/tgg/internal/glibc.h" PARENT_SCOPE)
     else()
         set(TGG_SDK_STABLE_FORCE_INCLUDES "${sdk}/include/tgg/imports.h" PARENT_SCOPE)
     endif()
@@ -336,7 +336,7 @@ set(opts [==[${opts}]==])
     set(TGG_SDK_DEFINITIONS "${defs}" PARENT_SCOPE)
     set(TGG_SDK_OPTIONS "${opts}" PARENT_SCOPE)
     if(glibc)
-        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/glibc.h;${mods_include}/tgg/game/tier.h" PARENT_SCOPE)
+        set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/internal/glibc.h;${mods_include}/tgg/game/tier.h" PARENT_SCOPE)
     else()
         set(TGG_SDK_FORCE_INCLUDES "${sdk}/include/tgg/game_imports.h;${mods_include}/tgg/game/tier.h" PARENT_SCOPE)
     endif()

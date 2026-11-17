@@ -8,7 +8,7 @@
  * included, comes here and goes on to the oldest version of the same
  * function. Functions that are new outright are defined here: glibc 2.36's
  * arc4random, 2.38's strlcpy family, and 2.39's pidfd functions, which go to
- * the system's when it has them. mods/include/tgg/glibc.h does the same for
+ * the system's when it has them. mods/include/tgg/internal/glibc.h does the same for
  * mods, by symbol version alone.
  */
 #define _GNU_SOURCE

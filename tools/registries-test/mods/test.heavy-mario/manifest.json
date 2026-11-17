@@ -1,11 +1,11 @@
 {
-  "api": "tgg-melee/0",
+  "api": "tgg-melee/1",
   "id": "test.heavy-mario",
   "name": "Heavy Mario",
   "version": "0.1.0",
   "content": {
     "fighters": [
-      { "id": "heavy-mario", "name": "Heavy Mario", "base": "melee/mario", "icon": "icon.png", "portrait": "portrait.png", "stock_icon": "stock.png", "result_name": "name.png" }
+      { "id": "heavy-mario", "name": "Heavy Mario", "base": "melee/mario", "attributes": { "weight": 140 }, "icon": "icon.png", "portrait": "portrait.png", "stock_icon": "stock.png", "result_name": "name.png" }
     ]
   }
 }

@@ -12,8 +12,8 @@
  *             }
  *         }
  *         if (all_picked()) {
- *             tgg_match match = make_match(tgg_session_rand() % 6);
- *             tgg_play_match(&match);
+ *             tgg_match match = make_match(tgg_session_random() % 6);
+ *             tgg_match_play(&match);
  *         }
  *     }
  *
@@ -73,7 +73,7 @@ void tgg_session_set_name(const char* name);
  * The session's shared random numbers: the same sequence on every game, as
  * long as only shared code draws from them, the same number of times.
  */
-uint32_t tgg_session_rand(void);
+uint32_t tgg_session_random(void);
 
 /**
  * Starts a VS match set up as `match` says, on every game in the session: the
@@ -85,10 +85,11 @@ uint32_t tgg_session_rand(void);
  * state agrees, and a match that can't start ends the mode. Returns 0, or -1
  * when no screen is shown or the session can't start one.
  */
-int tgg_play_match(const tgg_match* match);
+int tgg_match_play(const tgg_match* match);
 
 /* ---- For netplay mods ---------------------------------------------------- */
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * What a netplay mod gives the port while a session is open. The port runs
  * shared screens in lockstep over it: each game sends its menu input a few
@@ -137,6 +138,7 @@ void tgg_session_posted(int from, const void* data, int len);
 /** A netplay mod passes on the host's offer_match on every other game: the
  * game plays `match` next, through its own menus. */
 void tgg_session_match_offered(const tgg_match* match);
+#endif
 
 #ifdef __cplusplus
 }

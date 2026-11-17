@@ -41,8 +41,8 @@ parameters, and the `tgg_*` structs.
 | [`advance`](#advance) | present | `tgg_advance* adv` | hold the frame |
 | [`quit`](#quit) | present | none | |
 | [`hud_draw`](#hud_draw) | present | none | |
-| [`css_panel_draw`](#css_panel_draw) | present | `int port, float x, float y, float w, float h` | |
-| [`state_loaded`](#state_loaded) | present | none | |
+| [`character_select_panel_draw`](#character_select_panel_draw) | present | `int port, float x, float y, float w, float h` | |
+| [`snapshot_loaded`](#snapshot_loaded) | present | none | |
 | [`match_setup`](#match_setup) | sim | `const tgg_match* match` | |
 | [`match_start`](#match_start) | sim | `const tgg_match* match` | |
 | [`match_end`](#match_end) | sim | none | |
@@ -60,7 +60,7 @@ parameters, and the `tgg_*` structs.
 | [`player_spawn`](#player_spawn) | sim | `tgg_spawn* spawn` | where a player starts |
 | [`results_enter`](#results_enter) | sim | `tgg_results* results` | skip the results screen |
 | [`save_loaded`](#save_loaded) | present | none | |
-| [`rules_defaults`](#rules_defaults) | present | none | |
+| [`rules_reset`](#rules_reset) | present | none | |
 | [`costume_file`](#costume_file) | present | `tgg_costume_file* costume` | the file a costume loads from |
 | [`stage_offered`](#stage_offered) | present | `tgg_stage_offered* stage` | a stage on the stage select |
 
@@ -141,7 +141,7 @@ font, and the game's pictures, in the 640 by 480 screen. Subscribers draw in loa
 later mod draws over an earlier one, and a shown [screen](screens.md) draws before them all.
 Nothing drawn is part of the game's state.
 
-### css_panel_draw
+### character_select_panel_draw
 
 Each displayed frame on a character select, after `hud_draw`, once for each open player panel
 (`port` 0 to 3). `x`, `y`, `w` and `h` are the strip at the bottom of the panel where a name tag
@@ -149,7 +149,7 @@ shows, in the 640 by 480 screen, for a mod to draw a little there with
 [`tgg/draw.h`](drawing.md): direct connect puts each player's name and ping on theirs. Nothing
 drawn is part of the game's state.
 
-### state_loaded
+### snapshot_loaded
 
 A [snapshot](game-control.md#snapshots) was loaded, at the boundary before the next logic
 frame, which runs from it. For presentation code that counts or records things and has to
@@ -393,7 +393,7 @@ erasing it). It can come more than once at boot. Change the save here with
 [`tgg/save.h`](curated.md#tggsaveh): the rules the rules screen starts from, the Random
 Stage Switch list, unlocks.
 
-### rules_defaults
+### rules_reset
 
 The game set the VS rules to its defaults, at boot before the save loads and when the
 player erases their data. Set other defaults with `tgg_save_set_rule`.
@@ -402,7 +402,7 @@ player erases their data. Set other defaults with `tgg_save_set_rule`.
 
 The stage select opens (VS and the other multiplayer modes) and asks about each stage it
 would show. `stage->stage` is the stage's content id (`"melee/battlefield"`); set
-`stage->state` to `TGG_STAGE_OFF` (dimmed, can't be picked) or `TGG_STAGE_HIDDEN`. Stages
+`stage->state` to `TGG_OFFER_OFF` (dimmed, can't be picked) or `TGG_OFFER_HIDDEN`. Stages
 the player hasn't unlocked aren't asked about. Random picks follow the save's Random Stage
 Switch list, not this.
 

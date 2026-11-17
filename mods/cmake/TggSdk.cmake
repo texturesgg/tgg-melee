@@ -167,7 +167,7 @@ foreach(label digest IN ZIP_LISTS layout_labels digests)
     string(APPEND layout "${label} ${digest}\n")
 endforeach()
 
-file(READ "${mods_include}/tgg/mod.h" mod_h)
+file(READ "${mods_include}/tgg/version.h" mod_h)
 string(REGEX MATCH "#define TGG_API_MAJOR ([0-9]+)" _ "${mod_h}")
 set(api_major "${CMAKE_MATCH_1}")
 string(REGEX MATCH "#define TGG_API_MINOR ([0-9]+)" _ "${mod_h}")
@@ -239,7 +239,7 @@ if(NOT locked STREQUAL lock)
             "Mods built before this change load into this game while the API version stays "
             "the same, so decide:\n"
             "- An addition (a new function, event or header): raise TGG_API_MINOR in "
-            "mods/include/tgg/mod.h.\n"
+            "mods/include/tgg/version.h.\n"
             "- A change a built mod would trip on (a type, a record, a signature, how mods "
             "link): raise TGG_API_MAJOR.\n"
             "- Neither (docs, a check, a message): the version stays.\n"
@@ -260,12 +260,12 @@ else()
 endif()
 set(docs_url "https://textures.gg/docs/mods/${docs_version}")
 
-file(MAKE_DIRECTORY "${sdk}/include/tgg/game")
-set(headers mod.h events.h control.h rollback.h import.h draw.h input.h screen.h menu.h settings.h
+file(MAKE_DIRECTORY "${sdk}/include/tgg/game" "${sdk}/include/tgg/internal")
+set(headers mod.h version.h events.h control.h rollback.h internal/import.h draw.h input.h screen.h menu.h settings.h
     files.h net.h restart.h session.h account.h snapshot.h content.h fighter.h match.h
     game/tier.h game/hooks.h game/bridge.h game/events.h game/fighters.h game/stages.h)
 if(glibc)
-    list(APPEND headers glibc.h)
+    list(APPEND headers internal/glibc.h)
 endif()
 foreach(header IN LISTS headers)
     copy_with_docs("${mods_include}/tgg/${header}" "${sdk}/include/tgg/${header}")
@@ -396,7 +396,7 @@ json_list(options ${options})
 # another layout.
 set(force_includes "include/tgg/game_imports.h")
 if(glibc)
-    list(APPEND force_includes "include/tgg/glibc.h")
+    list(APPEND force_includes "include/tgg/internal/glibc.h")
 endif()
 list(APPEND force_includes "include/tgg/game/tier.h")
 # A stable-tier mod gets none of the game: only the API's include folder, the
@@ -404,7 +404,7 @@ list(APPEND force_includes "include/tgg/game/tier.h")
 # compiled (floating point), not how the game's structs are laid out.
 set(stable_force_includes "include/tgg/imports.h")
 if(glibc)
-    list(APPEND stable_force_includes "include/tgg/glibc.h")
+    list(APPEND stable_force_includes "include/tgg/internal/glibc.h")
 endif()
 json_list(force_includes ${force_includes})
 json_list(stable_force_includes ${stable_force_includes})

@@ -589,7 +589,7 @@ release_check() {
     # (the one hooks.md uses) and naming a static variable.
     mkdir -p "$check/static-hook/src"
     cat >"$check/static-hook/manifest.json" <<'EOF'
-{ "api": "tgg-melee/0", "id": "release-check", "name": "Release check", "version": "0.1.0" }
+{ "api": "tgg-melee/1", "id": "release-check", "name": "Release check", "version": "0.1.0" }
 EOF
     cat >"$check/static-hook/src/mod.c" <<'EOF'
 #include "tgg/mod.h"

@@ -1,5 +1,5 @@
 # Writes a mod's import object: what gives the game's functions and variables
-# the mod uses their addresses (tgg/import.h). tgg_add_mod runs it after the
+# the mod uses their addresses (tgg/internal/import.h). tgg_add_mod runs it after the
 # mod's sources are compiled:
 #
 #   cmake -D nm=<nm> -D "objects=<a.o|b.o>" -D out=<imports.c> -P TggImports.cmake
@@ -50,7 +50,7 @@ list(REMOVE_DUPLICATES variables)
 list(SORT functions)
 list(SORT variables)
 
-set(text "/* Written by TggImports.cmake: this mod's use of the game (tgg/import.h). */\n#include \"tgg/import.h\"\n")
+set(text "/* Written by TggImports.cmake: this mod's use of the game (tgg/internal/import.h). */\n#include \"tgg/internal/import.h\"\n")
 foreach(name IN LISTS functions)
     string(APPEND text "TGG_IMPORT_FN(${name})\n")
 endforeach()

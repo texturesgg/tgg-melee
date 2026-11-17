@@ -24,7 +24,7 @@
 
 #ifdef TARGET_PC
 #include <host.h>
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 /* 479D30 */ static HSD_GObjLibInitDataType gobj_init_data;

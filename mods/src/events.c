@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Events: the subscriber lists TGG_ON records fill, in load order, and the
- * functions the port runs them with (tgg_run_<event>, tgg/emit.h).
+ * functions the port runs them with (tgg_run_<event>, tgg/internal/emit.h).
  */
 #include "internal.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 
 #include <stdlib.h>
 #include <string.h>

@@ -16,7 +16,7 @@
 #   include/ folders when it has them. The defaults follow a mod repository's
 #   layout: every src/**/*.c, sorted, and manifest.json. The sources are
 #   compiled to objects, TggImports.cmake writes the import object that gives
-#   the game functions and variables they use their addresses (tgg/import.h),
+#   the game functions and variables they use their addresses (tgg/internal/import.h),
 #   and both are linked. A mod is built for the game tier when its sources
 #   include a game header (melee/, sysdolphin/, dolphin/) or tgg/game/, and
 #   for the stable tier otherwise, with no game on its include path: the
@@ -24,14 +24,20 @@
 #   Beside it, sim-writes.txt records what the mod changes in the simulation:
 #   the calls and events of the SDK's sim-writes.txt it uses (TggImports.cmake).
 #   A manifest with "tier": "stable" makes a game include an error instead.
+#   One with "experimental": true builds with TGG_EXPERIMENTAL (the API's
+#   experimental parts, for its own minor only).
 #   After each build it checks the library
 #   (TggCheck.cmake): a mod using something the game doesn't have, or needing
 #   a newer glibc than the game runs on, fails to build.
 #
 # TGG_MOD_DEBUG=ON builds mods with -O0 -g instead of -O2, for gdb.
+# TGG_API_TARGET_MINOR=k builds mods for API 1.k, older than the SDK's, where
+# what later minors added isn't declared (tgg/version.h). tgg mod build tries
+# the oldest first.
 
 set(TGG_MODS_DIR "${CMAKE_BINARY_DIR}/mods" CACHE PATH "Where mod packages are built")
 option(TGG_MOD_DEBUG "Build mods with -O0 -g, for debugging" OFF)
+set(TGG_API_TARGET_MINOR "" CACHE STRING "The API minor to build mods for (empty: the SDK's)")
 # compile_commands.json in the build folder, for clangd (the template's .clangd
 # points it there).
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -94,8 +100,8 @@ function(tgg_use_sdk dir)
     foreach(field api name compiler processor target)
         string(JSON ${field} GET "${json}" ${field})
     endforeach()
-    if(NOT api STREQUAL "tgg-melee/0")
-        message(FATAL_ERROR "tgg_use_sdk: '${dir}' is a ${api} SDK; this file is for tgg-melee/0")
+    if(NOT api STREQUAL "tgg-melee/1")
+        message(FATAL_ERROR "tgg_use_sdk: '${dir}' is a ${api} SDK; this file is for tgg-melee/1")
     endif()
     tgg_target_triple(ours)
     tgg_processor(ours_processor)
@@ -200,6 +206,12 @@ function(tgg_add_mod name)
     endif()
     get_filename_component(source "${manifest}" DIRECTORY)
     set(out "${TGG_MODS_DIR}/${id}")
+    # "experimental": true builds it with TGG_EXPERIMENTAL: it may use the API's
+    # experimental parts, and loads only on the API minor it's built for
+    string(JSON experimental ERROR_VARIABLE no_experimental GET "${json}" experimental)
+    if(no_experimental OR NOT experimental)
+        set(experimental OFF)
+    endif()
 
     # The tier: game when a source or a header of the mod's own includes the
     # game (melee/, sysdolphin/, dolphin/) or the game tier's API (tgg/game/),
@@ -281,7 +293,7 @@ function(tgg_add_mod name)
 
     # The sources compile to objects first: what they use of the game is read
     # from them (TggImports.cmake) into an import object that is linked in
-    # with them (tgg/import.h).
+    # with them (tgg/internal/import.h).
     set(target tgg-mod-${name})
     set(objects ${target}-objects)
     set(imports "${CMAKE_CURRENT_BINARY_DIR}/${target}-imports.c")
@@ -342,7 +354,15 @@ function(tgg_add_mod name)
         endif()
         # A provider's own TGG_API declarations become exports (tgg/mod.h).
         target_compile_definitions(${compiled} PRIVATE ${mod_definitions} TGG_SELF_${self}=1)
+        if(experimental)
+            target_compile_definitions(${compiled} PRIVATE TGG_EXPERIMENTAL=1)
+        endif()
         target_compile_options(${compiled} PRIVATE ${TGG_SDK_OPTIONS} ${opt})
+        if(NOT TGG_API_TARGET_MINOR STREQUAL "")
+            # A call a later minor added is then undeclared, which must fail the build
+            target_compile_definitions(${compiled} PRIVATE TGG_API_TARGET_MINOR=${TGG_API_TARGET_MINOR})
+            target_compile_options(${compiled} PRIVATE -Werror=implicit-function-declaration)
+        endif()
         foreach(file IN LISTS mod_force_includes)
             target_compile_options(${compiled} PRIVATE "SHELL:-include \"${file}\"")
         endforeach()

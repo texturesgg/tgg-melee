@@ -7,7 +7,7 @@
  */
 #include "internal.h"
 #include "script.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 
 #include <string.h>
 

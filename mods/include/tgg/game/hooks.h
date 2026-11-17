@@ -184,7 +184,7 @@ const void* tgg_original_(const char* symbol);
  * The game's own address of the game function `f`, to use as a value.
  *
  * A game function's address in a mod is the mod's own jump to it
- * (tgg/import.h), so comparing it with a pointer the game stored, or with
+ * (tgg/internal/import.h), so comparing it with a pointer the game stored, or with
  * another mod's, doesn't match with ==, and the build warns where a mod takes
  * one (tools/tgg_fnaddr.c). Whenever you need a game function as a value
  * rather than a call (comparing it with a pointer the game stored, storing it

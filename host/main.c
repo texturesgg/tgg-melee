@@ -11,7 +11,7 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg_mods.h"
 
 /* gmmain.c: the game's main(), renamed on the PC */

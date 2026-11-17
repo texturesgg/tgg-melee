@@ -7,7 +7,7 @@
 #
 # It looks for `->kind` (or ftLib_GetKind(...)) next to `==`/`!=` and an
 # Ft_Kind_ name, and for `switch (x->kind)` with Ft_Kind_ cases. Lines that
-# already go through FT_CODE or tgg_fighter_is are fine. It never fails the
+# already go through FT_CODE are fine. It never fails the
 # build; the text is for people.
 if(NOT DEFINED sources)
     message(FATAL_ERROR "TggKindCheck.cmake: -D sources=... is required")
@@ -24,7 +24,7 @@ foreach(source IN LISTS sources)
     set(pending_switch "")
     foreach(line IN LISTS lines)
         math(EXPR n "${n} + 1")
-        if(line MATCHES "FT_CODE|tgg_fighter_is")
+        if(line MATCHES "FT_CODE")
             continue()
         endif()
         set(what "")
@@ -36,7 +36,7 @@ foreach(source IN LISTS sources)
         if(NOT what STREQUAL "")
             message(NOTICE "warning: ${source}:${n}: compares a fighter's own kind with ${what}; a fighter a mod "
                 "adds has its own kind and behaves as its base, so this is false for a clone. "
-                "Use tgg_fighter_is(fp, ${what}) (tgg/fighters.h), or FT_CODE(fp->kind) == ${what}")
+                "Use FT_CODE(fp->kind) == ${what} (tgg/game/fighters.h)")
         endif()
         if(line MATCHES "switch *\\( *[A-Za-z0-9_]+${raw} *\\)")
             set(pending_switch "${n}")

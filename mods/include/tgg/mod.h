@@ -36,19 +36,12 @@
 #if !defined(TGG_RUNTIME)
 #include "tgg/target.h" /* written by the port's build: TGG_TARGET */
 #endif
+#include "tgg/version.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/** The mod API's major version, carried in every mod as a record. A mod built
- * against another major doesn't load. */
-#define TGG_API_MAJOR 0
-/** The mod API's minor version, carried in every mod as a record. A mod built
- * against a newer minor than the game has doesn't load, and while the major
- * is 0, neither does one built against an older minor.
- * See https://textures.gg/docs/mods/latest/package-format#records */
-#define TGG_API_MINOR 10
 
 /* "TGG1", little-endian: the first field of every record. */
 #define TGG_DECL_MAGIC 0x31474754u
@@ -85,8 +78,11 @@ enum tgg_decl_kind {
     TGG_KIND_SETTING = 12,
     /* The function TGG_INIT names. */
     TGG_KIND_INIT = 13,
-    /* The API version the mod was built against, "major.minor". */
+    /* The API version the mod was built for, "major.minor" (tgg/version.h). */
     TGG_KIND_API_VERSION = 14,
+    /* The mod uses experimental parts of the API (TGG_EXPERIMENTAL), so it
+     * loads only on the minor it was built for. */
+    TGG_KIND_EXPERIMENTAL = 15,
 };
 
 /** One record: a fixed 136 bytes on LP64. The layout is part of the package
@@ -249,6 +245,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  */
 int tgg_resim(void);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * The mod-set id: 16 hex digits over every mod that counts toward netplay, in
  * load order (each one's id, version and the SHA-256 of its library, the
@@ -309,6 +306,7 @@ const char* tgg_mod_set_display(void);
  *                "settings": {"stocks": 4}}]}
  */
 const char* tgg_mod_set_profile(void);
+#endif
 
 /**
  * The version of the mod `id` ("1.2.0") when it's loaded, else NULL: for a
@@ -362,7 +360,10 @@ __attribute__((weak, visibility("hidden"))) const char tgg_self_ = 0;
 #endif
 
 TGG_RECORD_(TGG_KIND_TARGET, TGG_TARGET, 0);
-TGG_RECORD_(TGG_KIND_API_VERSION, TGG_STR_(TGG_API_MAJOR) "." TGG_STR_(TGG_API_MINOR), 0);
+TGG_RECORD_(TGG_KIND_API_VERSION, TGG_STR_(TGG_API_MAJOR) "." TGG_STR_(TGG_API_TARGET_MINOR), 0);
+#ifdef TGG_EXPERIMENTAL
+TGG_RECORD_(TGG_KIND_EXPERIMENTAL, "experimental", 0);
+#endif
 #endif
 
 #ifdef __cplusplus

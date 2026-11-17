@@ -110,6 +110,28 @@ def die(message):
     sys.exit(f"curated.json: {message}")
 
 
+API_MAJOR = 1
+
+
+def since_minor(since, what):
+    """The minor of a "1.N" since, which the generated headers gate on"""
+    m = re.fullmatch(r"(\d+)\.(\d+)", since or "")
+    if not m or int(m.group(1)) != API_MAJOR:
+        die(f"{what}: since is \"{API_MAJOR}.<minor>\", not {since!r}")
+    return int(m.group(2))
+
+
+def gated(text, since, what="", experimental=False):
+    """`text` for a mod built for a target minor at or past `since` (tgg/version.h), and,
+    for an experimental entry, only with TGG_EXPERIMENTAL"""
+    minor = since_minor(since, what)
+    if minor:
+        text = f"#if TGG_API_TARGET_MINOR >= {minor}\n{text}#endif\n"
+    if experimental:
+        text = f"#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)\n{text}#endif\n"
+    return text
+
+
 def write(path, text):
     try:
         with open(path, encoding="utf-8") as f:
@@ -167,9 +189,18 @@ def check_events(table):
                 die(f"{struct['c']}.{field['name']}: unknown type {field['type']}")
             if "gameplay" in field and not field.get("change"):
                 die(f"{struct['c']}.{field['name']}: gameplay is for a field a subscriber changes")
+    for key, struct in structs.items():
+        if struct.get("hand_written"):
+            continue
+        last = 0
+        for field in struct["fields"]:
+            minor = since_minor(field.get("since"), f"{key}.{field['name']}")
+            if minor < last:
+                die(f"{key}.{field['name']}: a struct only grows at the end, so its fields' since never goes down")
+            last = minor
     names = set()
     for event in table.get("events", []):
-        for key in ("name", "phase", "params", "summary", "doc", "script"):
+        for key in ("name", "phase", "params", "summary", "doc", "script", "since"):
             if key not in event:
                 die(f"event {event.get('name', '?')} has no {key}")
         if event["phase"] not in ("sim", "present"):
@@ -245,6 +276,11 @@ def check(table):
     for group in table["constants"]:
         if group["header"] not in headers:
             die(f"{group['prefix']}: no header {group['header']}")
+        since_minor(group.get("since"), group["prefix"])
+    for entry in table["functions"]:
+        since_minor(entry["since"], entry["name"])
+    for event in table["events"]:
+        since_minor(event["since"], event["name"])
 
 
 def sim_event_names(table):
@@ -385,6 +421,7 @@ def header_text(name, table):
         includes.insert(0, "tgg/gen/handles.h")
     if name == "handles":
         includes.insert(0, "<stdint.h>")
+    includes.insert(0, "tgg/version.h")
     for include in includes:
         out += f"#include {include}\n" if include.startswith("<") else f"#include \"{include}\"\n"
     if includes:
@@ -398,11 +435,12 @@ def header_text(name, table):
         else:
             out += comment(group["doc"])
         width = max(len(group["prefix"] + v[0]) for v in group["values"])
+        text = ""
         for value in group["values"]:
             if len(value) > 2:
-                out += comment(value[2])
-            out += f"#define {group['prefix'] + value[0]:<{width}} {value[1]}\n"
-        out += "\n"
+                text += comment(value[2])
+            text += f"#define {group['prefix'] + value[0]:<{width}} {value[1]}\n"
+        out += gated(text, group["since"], group["prefix"]) + "\n"
     if name == "events":
         out += events_text(table)
     if name == "handles":
@@ -414,8 +452,10 @@ def header_text(name, table):
         out += "#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n"
         for entry in functions:
             marks = f"{marks_text(entry)}, since {entry['since']}"
-            out += comment(f"{entry['doc'].strip()}\n({marks})")
-            out += signature(entry) + ";\n\n"
+            if entry.get("experimental"):
+                marks += ", experimental"
+            text = comment(f"{entry['doc'].strip()}\n({marks})") + signature(entry) + ";\n"
+            out += gated(text, entry["since"], entry["name"], entry.get("experimental", False)) + "\n"
         out += "#ifdef __cplusplus\n}\n#endif\n\n"
     return out + "#endif\n"
 
@@ -434,43 +474,52 @@ def events_text(table):
         fields = struct["fields"]
         i = 0
         while i < len(fields):
-            # Neighbors with the same type and doc share a line: float x, y;
+            # Neighbors with the same type, doc and since share a line: float x, y;
             j = i + 1
-            while j < len(fields) and fields[j]["type"] == fields[i]["type"] and fields[j]["doc"] == fields[i]["doc"]:
+            while j < len(fields) and fields[j]["type"] == fields[i]["type"] and fields[j]["doc"] == fields[i]["doc"] \
+                    and fields[j]["since"] == fields[i]["since"]:
                 j += 1
             doc = fields[i]["doc"]
             if any(f.get("change") for f in fields[i:j]) and not any(
                 f.get("gameplay", True) for f in fields[i:j] if f.get("change")
             ):
                 doc += " Changing it never reaches a match."
-            out += comment(doc, "    ")
             names = ", ".join(f["name"] for f in fields[i:j])
-            out += f"    {C_TYPE[fields[i]['type']]} {names};\n"
+            # A field a newer minor added is left out for a mod built for an older one: the
+            # struct it sees is the start of the port's, which only grows at the end
+            out += gated(comment(doc, "    ") + f"    {C_TYPE[fields[i]['type']]} {names};\n",
+                         fields[i]["since"], f"{key}.{fields[i]['name']}")
             i = j
         out += f"}} {struct['c']};\n\n"
-
-    def params_c(event):
-        return ", ".join(f"{param_c(k, structs)} {n}" for n, k in event["params"]) or "void"
 
     out += comment(
         "Every event: its phase, name, parameters and arguments, for the port's emitters and "
         "checks. The events are documented on their tgg_event_<name>_fn types and in the docs.\n"
         f"See {EVENTS_URL}every-event"
     )
-    lines = ["#define TGG_EVENT_LIST(X)"]
     events = table["events"]
-    for event in events:
-        wrapped = textwrap.wrap(event["summary"], 70, break_on_hyphens=False)
-        if len(wrapped) == 1:
-            lines.append(f"    /* {wrapped[0]} */")
-        else:
-            lines.append(f"    /* {wrapped[0]}")
-            lines += [f"     * {w}" for w in wrapped[1:-1]]
-            lines.append(f"     * {wrapped[-1]} */")
-        args = ", ".join(n for n, _ in event["params"])
-        lines.append(f"    X({event['phase'].upper()}, {event['name']}, ({params_c(event)}), ({args}))")
-    width = max(len(l) for l in lines) + 1
-    out += "".join(f"{l:<{width}}\\\n" for l in lines[:-1]) + lines[-1] + "\n\n"
+    # A mod built for an older minor sees only the events it had, and the experimental
+    # ones only with TGG_EXPERIMENTAL
+    stable = [e for e in events if not e.get("experimental")]
+    groups = [(f"TGG_EVENT_LIST_1_{m}", m, False,
+               [e for e in stable if since_minor(e["since"], e["name"]) == m])
+              for m in sorted({since_minor(e["since"], e["name"]) for e in stable})]
+    experimental = [e for e in events if e.get("experimental")]
+    if experimental:
+        groups.append(("TGG_EVENT_LIST_EXPERIMENTAL", 0, True, experimental))
+    if len(groups) == 1 and not groups[0][1]:
+        out += list_lines(table, groups[0][3], "TGG_EVENT_LIST")
+    else:
+        for macro, minor, exp, members in groups:
+            text = list_lines(table, members, macro)
+            if minor or exp:
+                cond = (f"TGG_API_TARGET_MINOR >= {minor}" if minor else "") + \
+                    (" && " if minor and exp else "") + \
+                    ("(defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME))" if exp else "")
+                out += f"#if {cond}\n{text}#else\n#define {macro}(X)\n#endif\n"
+            else:
+                out += text
+        out += "#define TGG_EVENT_LIST(X) " + " ".join(f"{g[0]}(X)" for g in groups) + "\n\n"
     out += (
         "/*\n * One documented type per event: what TGG_ON checks a subscriber against, in\n"
         " * the order of TGG_EVENT_LIST. A subscriber is a function of the type. SIM\n"
@@ -481,9 +530,30 @@ def events_text(table):
         doc = f"Event `{event['name']}` ({event['phase'].upper()}): {text[0].lower()}{text[1:]}"
         if "See https://" not in doc:
             doc += f"\nSee {EVENTS_URL}{event['name']}"
-        out += comment(doc)
-        out += f"typedef void tgg_event_{event['name']}_fn({params_c(event)});\n\n"
+        out += gated(comment(doc) + f"typedef void tgg_event_{event['name']}_fn({params_c(event, structs)});\n",
+                     event["since"], event["name"], event.get("experimental", False)) + "\n"
     return out
+
+
+def params_c(event, structs):
+    return ", ".join(f"{param_c(k, structs)} {n}" for n, k in event["params"]) or "void"
+
+
+def list_lines(table, events, macro):
+    structs = table["structs"]
+    lines = [f"#define {macro}(X)"]
+    for event in events:
+        wrapped = textwrap.wrap(event["summary"], 70, break_on_hyphens=False)
+        if len(wrapped) == 1:
+            lines.append(f"    /* {wrapped[0]} */")
+        else:
+            lines.append(f"    /* {wrapped[0]}")
+            lines += [f"     * {w}" for w in wrapped[1:-1]]
+            lines.append(f"     * {wrapped[-1]} */")
+        args = ", ".join(n for n, _ in event["params"])
+        lines.append(f"    X({event['phase'].upper()}, {event['name']}, ({params_c(event, structs)}), ({args}))")
+    width = max(len(l) for l in lines) + 1
+    return "".join(f"{l:<{width}}\\\n" for l in lines[:-1]) + lines[-1] + "\n\n"
 
 
 def reads_text(table):
@@ -701,7 +771,7 @@ HANDLE_TAG = {"fighter": 1, "player": 2, "item": 3}
 # The handle's kinds' numbers a script can make a handle from (tgg.<kind>.at)
 HANDLE_RANGE = {"fighter": (0, 11), "player": (0, 5), "item": (1, 2147483647)}
 FIELD_KIND = {"float": 0, "int": 1, "bool": 2, "fighter": 3, "player": 4, "item": 5, "string": 6}
-SCRIPT_SINCE = "0.9"
+SCRIPT_SINCE = "1.0"
 
 
 def scripted(entry):
@@ -736,7 +806,7 @@ def script_constants(table, mods):
             values = [(v[0], v[1], v[2] if len(v) > 2 else "") for v in group["values"]]
         for value in values:
             doc = value[2] if len(value) > 2 else ""
-            out.append((f"{ns}.{value[0]}", int(str(value[1]), 0), side, doc))
+            out.append((f"{ns}.{value[0]}", int(str(value[1]), 0), side, doc, group["since"]))
     return out
 
 
@@ -746,8 +816,8 @@ ADAPTED = {
     "tgg_draw_bounds": ("", "Rect"),
     "tgg_draw_rect": ("x: number, y: number, w: number, h: number, color: Color", "()"),
     "tgg_draw_text": ("x: number, y: number, size: number, color: Color, align: number, text: string", "number"),
-    "tgg_text_fit": ("size: number, width: number, text: string", "string"),
-    "tgg_text_fit_end": ("size: number, width: number, text: string", "string"),
+    "tgg_draw_text_fit": ("size: number, width: number, text: string", "string"),
+    "tgg_draw_text_fit_end": ("size: number, width: number, text: string", "string"),
     "tgg_draw_clip": ("rect: Rect?", "()"),
     "tgg_image_stock_icon": ("character: string, costume: number", "Image?"),
     "tgg_image_stage": ("stage: string", "Image?"),
@@ -756,7 +826,7 @@ ADAPTED = {
     "tgg_draw_world_to_screen": ("x: number, y: number", "(number, number, boolean)"),
     "tgg_image_size": ("image: Image", "(number, number)"),
     "tgg_draw_image": ("image: Image, x: number, y: number, w: number, h: number, tint: Color?", "()"),
-    "tgg_viewer_pad_read": ("port: number", "Pad?"),
+    "tgg_input_controller": ("port: number", "Controller?"),
     "tgg_menu_input": ("", "number"),
     "tgg_menu_keyboard": ("done: (text: string?) -> ()", "boolean"),
     "tgg_screen_open": ("screen: Screen", "boolean"),
@@ -766,10 +836,10 @@ ADAPTED = {
     "tgg_snapshot_bytes": ("", "number"),
     "tgg_match_defaults": ("", "Match"),
     "tgg_match_current": ("", "Match?"),
-    "tgg_play_match": ("match: Match", "(boolean, string?)"),
+    "tgg_match_play": ("match: Match", "(boolean, string?)"),
     "tgg_boot_match": ("match: Match", "(boolean, string?)"),
-    "tgg_choose_match": ("how: ChooseHow?, done: (match: Match?) -> ()", "(boolean, string?)"),
-    "tgg_session_rand": ("n: number", "number"),
+    "tgg_match_choose": ("how: ChooseHow?, done: (match: Match?) -> ()", "(boolean, string?)"),
+    "tgg_session_random": ("n: number", "number"),
     "tgg_session_menu_input": ("player: number", "number"),
 }
 
@@ -799,7 +869,11 @@ SCRIPT_ONLY = [
     ("match.missing", "both", "match: Match", "string?",
      "The first character or stage `match` names that isn't installed, as its content id, "
      "or nil when it has them all. For a match from somewhere else (another game, a file): "
-     "tgg.play_match gives false and why for such a match, rather than an error."),
+     "tgg.match.play gives false and why for such a match, rather than an error."),
+    ("content.stages", "both", "", "{ string }",
+     "Every stage there is, its own and the mods' added ones, as content ids (\"melee/battlefield\")."),
+    ("content.characters", "both", "", "{ string }",
+     "Every character there is, its own and the mods' added ones, as content ids (\"melee/fox\")."),
     ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
      "The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts "
      "(a native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions "
@@ -838,10 +912,10 @@ def script_list_text(table, mods):
     for kind in table["handles"]:
         lo, hi = HANDLE_RANGE[kind]
         out.append(f'TGG_SCRIPT_HANDLE("{kind}", {HANDLE_TAG[kind]}, {lo}, {hi})\n')
-    out.append("/* TGG_SCRIPT_CONST(name, value, side) */\n")
-    for name, value, side, _ in script_constants(table, mods):
-        out.append(f'TGG_SCRIPT_CONST("{name}", {value}, "{side}")\n')
-    out.append("/* TGG_SCRIPT_EVENT(name, side, changeable, gameplay) */\n")
+    out.append("/* TGG_SCRIPT_CONST(name, value, side, since) */\n")
+    for name, value, side, _, since in script_constants(table, mods):
+        out.append(f'TGG_SCRIPT_CONST("{name}", {value}, "{side}", "{since}")\n')
+    out.append("/* TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since) */\n")
     structs = table["structs"]
     for e in table["events"]:
         if not scripted(e):
@@ -849,7 +923,23 @@ def script_list_text(table, mods):
         fields = script_changeable(e, structs)
         changes = int(bool(fields))
         plays = int(e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields))
-        out.append(f'TGG_SCRIPT_EVENT("{e["name"]}", "{e["script"]}", {changes}, {plays})\n')
+        out.append(f'TGG_SCRIPT_EVENT("{e["name"]}", "{e["script"]}", {changes}, {plays}, "{e["since"]}")\n')
+    # A script's lowest version counts the fields and handle reads it names, by name, where
+    # a newer minor added them: a name read off anything counts, which can only overstate
+    out.append("/* TGG_SCRIPT_FIELD(name, since): a field or handle read or write a minor after the\n"
+               " * first added, counted wherever a script reads .name or calls :name */\n")
+    added = {}
+    for st in structs.values():
+        for f in st["fields"]:
+            if f.get("since", "1.0") != "1.0":
+                added[f["name"]] = max(added.get(f["name"], "1.0"), f["since"], key=lambda v: since_minor(v, f["name"]))
+    for e in table["functions"]:
+        k, n = script_name(e, table)
+        if scripted(e) and k in ("property", "method") and e["since"] != "1.0":
+            short = re.split(r"[.:]", n)[-1]
+            added[short] = max(added.get(short, "1.0"), e["since"], key=lambda v: since_minor(v, short))
+    for name in sorted(added):
+        out.append(f'TGG_SCRIPT_FIELD("{name}", "{added[name]}")\n')
     # tgg-script check warns when one is compared with a decimal a float can't hold
     out.append("/* TGG_SCRIPT_FLOAT(name): a read (a field, or a function's name) that gives one of\n"
                " * the game's 32-bit floats */\n")
@@ -1086,10 +1176,10 @@ def luau_text(table, mods):
                         "or until nothing refers to it."))
     out.append("export type Snapshot = typeof(newproxy())\n\n")
     out.append(luau_doc(
-        "A controller at this machine, outside the simulation (tgg.input.pad): its buttons as "
+        "A controller at this machine, outside the simulation (tgg.input.controller): its buttons as "
         "tgg.button bits held now, pressed and released since the last shown frame, its sticks -1 to 1 "
         "(up positive) and triggers 0 to 1."))
-    out.append("export type Pad = { held: number, pressed: number, released: number, stick_x: number, "
+    out.append("export type Controller = { held: number, pressed: number, released: number, stick_x: number, "
                "stick_y: number, cstick_x: number, cstick_y: number, trigger_l: number, trigger_r: number }\n\n")
     out.append(luau_doc("A screen tgg.screen.add made."))
     out.append("export type Screen = typeof(newproxy())\n\n")
@@ -1117,7 +1207,7 @@ def luau_text(table, mods):
                 out.append(f"\t{f['name']}: {luau_field_type(f['type'], f)},\n")
             out.append("}\n\n")
     out.append(luau_doc(
-        "How tgg.screen.choose_match chooses: `start` the rules and the picks the character select "
+        "How tgg.match.choose chooses: `start` the rules and the picks the character select "
         "starts from (nil for VS mode's own), `stage` a stage every match plays on, with no stage "
         "select (nil for the players to pick)."))
     out.append("export type ChooseHow = { start: Match?, stage: string? }\n\n")
@@ -1219,7 +1309,7 @@ def luau_text(table, mods):
         spaces.setdefault(ns, []).append((leaf, {"name": name, "doc": doc, "script": side,
                                                  "only": (params, ret)}))
     consts = {}
-    for name, value, side, cdoc in script_constants(table, mods):
+    for name, value, side, cdoc, _ in script_constants(table, mods):
         consts.setdefault(name.split(".")[0], []).append((name.split(".", 1)[1], value, side, cdoc))
     for ns in list(spaces) + [c for c in consts if c not in spaces]:
         out.append(f"local {ns} = {{}}\n\n")

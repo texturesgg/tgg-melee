@@ -9,7 +9,7 @@
 #define TGG_CHECK_H
 
 #ifdef TARGET_PC
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 
 static inline int tgg_check_pass(Fighter_GObj* gobj, int kind, int vanilla)
 {

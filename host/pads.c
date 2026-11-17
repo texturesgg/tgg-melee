@@ -25,7 +25,7 @@
 
 #include "host.h"
 #include "tgg_mods.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 
 static void redo_edges(HSD_PadStatus* mp, s32 count_before)
 {

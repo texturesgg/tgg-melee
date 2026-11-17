@@ -144,14 +144,6 @@ int tgg_net_local_port(const tgg_socket* sock);
 int tgg_net_send(tgg_socket* sock, const tgg_net_addr* to, const void* data, size_t len);
 
 /**
- * tgg_net_send to "host:port", looked up with tgg_net_resolve each time. A
- * numeric address ("192.168.1.20:51000", "[fe80::1%eth0]:51000") costs
- * nothing to read; a name waits for the system to look it up, so look a
- * name up once with tgg_net_resolve and send to the address.
- */
-int tgg_net_send_to(tgg_socket* sock, const char* host_port, const void* data, size_t len);
-
-/**
  * Takes the next datagram waiting, without waiting for one: copies it to
  * `buf` and returns its length (0 is a datagram with nothing in it), with its
  * sender in `*from` (NULL to ignore). Returns TGG_NET_EMPTY when none is
@@ -211,6 +203,8 @@ typedef struct tgg_net_interface {
     int prefix;
     /** TGG_NET_IF_* */
     uint32_t flags;
+    /** Room for what later versions add. The port zeroes it. */
+    uint32_t reserved[4];
 } tgg_net_interface;
 
 /**

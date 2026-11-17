@@ -18,6 +18,8 @@
  * hood or a size change, and setting it for the rest of the match. Values are
  * held to 0 to 1000; false for an attribute that isn't one of them. */
 #define PC_ATTRIBUTES 13
+/* Where TGG_ATTRIBUTE_ `attr` is in ftCo_DatAttrs (a float), or -1 */
+int pc_attribute_offset_of(int attr);
 bool pc_attribute_get(Fighter* fp, int attr, float* value);
 bool pc_attribute_set(Fighter_GObj* gobj, int attr, float value);
 /* A fighter made for a match starts with the data's attributes (Fighter_Create) */

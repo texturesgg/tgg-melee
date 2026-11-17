@@ -44,7 +44,7 @@
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg/game/bridge.h"
 
 static struct {

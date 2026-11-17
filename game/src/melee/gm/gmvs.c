@@ -52,7 +52,7 @@
 #include <sysdolphin/baselib/gobjproc.h>
 
 #ifdef TARGET_PC
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 static u32 lbl_803D5620[] = {

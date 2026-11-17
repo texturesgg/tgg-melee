@@ -3,6 +3,8 @@
 #ifndef TGG_TGG_SAVE_H
 #define TGG_TGG_SAVE_H
 
+#include "tgg/version.h"
+
 /**
  * A rule for `tgg_save_rule` and `tgg_save_set_rule`, with the numbers the
  * game keeps for it.
@@ -35,46 +37,46 @@ extern "C" {
  * count, `TGG_RULE_DAMAGE_RATIO` tenths (10 is 1.0), `TGG_RULE_ITEM_FREQUENCY`
  * -1 for items off and 0 to 4 from very low to very high. -1 for an unknown
  * rule.
- * (read, present, since 0.9)
+ * (read, present, since 1.0)
  */
 int tgg_save_rule(int rule);
 
 /**
  * Sets a rule in the save, as the rules screen would.
- * (write, present, never reaches a match, since 0.9)
+ * (write, present, never reaches a match, since 1.0)
  */
 void tgg_save_set_rule(int rule, int value);
 
 /**
  * A rule's value in a new save: a save whose value is still this one most
  * likely never had it changed.
- * (read, present, since 0.9)
+ * (read, present, since 1.0)
  */
 int tgg_save_rule_default(int rule);
 
 /**
  * Nonzero when the Random Stage Switch list has the stage on: random picks
  * choose among those.
- * (read, present, since 0.9)
+ * (read, present, since 1.0)
  */
 int tgg_save_random_stage(const char* stage);
 
 /**
  * Turns a stage on or off in the Random Stage Switch list.
- * (write, present, never reaches a match, since 0.9)
+ * (write, present, never reaches a match, since 1.0)
  */
 void tgg_save_set_random_stage(const char* stage, int on);
 
 /**
  * Nonzero while the Random Stage Switch list is a new save's, every stage on.
- * (read, present, since 0.9)
+ * (read, present, since 1.0)
  */
 int tgg_save_random_stages_untouched(void);
 
 /**
  * Unlocks every character, stage, option and trophy, as the game's debug build
  * does. Nonzero when the save had something still locked.
- * (write, present, never reaches a match, since 0.9)
+ * (write, present, never reaches a match, since 1.0)
  */
 int tgg_save_unlock_all(void);
 

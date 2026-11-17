@@ -1,0 +1,76 @@
+{
+  "functions": [
+    { "old": "tgg_play_match", "new": "tgg_match_play" },
+    { "old": "tgg_choose_match", "new": "tgg_match_choose" },
+    { "old": "tgg_end_match", "new": "tgg_match_finish" },
+    { "old": "tgg_text_width", "new": "tgg_draw_text_width" },
+    { "old": "tgg_text_fit", "new": "tgg_draw_text_fit" },
+    { "old": "tgg_text_fit_end", "new": "tgg_draw_text_fit_end" },
+    { "old": "tgg_menu_sound", "new": "tgg_sound_menu" },
+    { "old": "tgg_viewer_pad_read", "new": "tgg_input_controller" },
+    { "old": "tgg_character_count", "new": "tgg_content_character_count" },
+    { "old": "tgg_character_id", "new": "tgg_content_character_id" },
+    { "old": "tgg_character_kind", "new": "tgg_content_character_number" },
+    { "old": "tgg_costume_id", "new": "tgg_content_costume" },
+    { "old": "tgg_costume_pick", "new": "tgg_content_costume_pick" },
+    { "old": "tgg_stage_count", "new": "tgg_content_stage_count" },
+    { "old": "tgg_stage_id", "new": "tgg_content_stage_id" },
+    { "old": "tgg_stage_kind", "new": "tgg_content_stage_number" },
+    { "old": "tgg_stage_name", "new": "tgg_content_stage_name" },
+    { "old": "tgg_match_character_kind", "new": "tgg_match_character_number" },
+    { "old": "tgg_match_stage_kind", "new": "tgg_match_stage_number" },
+    { "old": "tgg_pause_screen", "new": "tgg_mode_pause_screen" },
+    { "old": "tgg_session_rand", "new": "tgg_session_random" }
+  ],
+  "types": [
+    { "old": "tgg_viewer_pad", "new": "tgg_controller_state" },
+    { "old": "tgg_choose_how", "new": "tgg_match_choose_how" }
+  ],
+  "enum_constants": [
+    { "old": "TGG_STAGE_ON", "new": "TGG_OFFER_ON" },
+    { "old": "TGG_STAGE_OFF", "new": "TGG_OFFER_OFF" },
+    { "old": "TGG_STAGE_HIDDEN", "new": "TGG_OFFER_HIDDEN" },
+    { "old": "TGG_MODE_HANYU_CSS", "new": "TGG_MODE_DEBUG_CHARACTER_SELECT" },
+    { "old": "TGG_MODE_HANYU_SSS", "new": "TGG_MODE_DEBUG_STAGE_SELECT" }
+  ],
+  "events": [
+    { "old": "state_loaded", "new": "snapshot_loaded" },
+    { "old": "rules_defaults", "new": "rules_reset" },
+    { "old": "css_panel_draw", "new": "character_select_panel_draw" }
+  ],
+  "script": [
+    { "old": "play_match", "new": "match.play" },
+    { "old": "screen.choose_match", "new": "match.choose" },
+    { "old": "screen.end_match", "new": "match.finish" },
+    { "old": "draw.image_stock_icon", "new": "image.stock_icon" },
+    { "old": "draw.image_stage_name", "new": "image.stage_name" },
+    { "old": "draw.image_stage", "new": "image.stage" },
+    { "old": "draw.image_asset", "new": "image.asset" },
+    { "old": "draw.image_size", "new": "image.size" },
+    { "old": "input.pad", "new": "input.controller" },
+    { "old": "content.costume_id", "new": "content.costume" },
+    { "old": "stage.ON", "new": "offer.ON" },
+    { "old": "stage.OFF", "new": "offer.OFF" },
+    { "old": "stage.HIDDEN", "new": "offer.HIDDEN" },
+    { "old": "mode.HANYU_CSS", "new": "mode.DEBUG_CHARACTER_SELECT" },
+    { "old": "mode.HANYU_SSS", "new": "mode.DEBUG_STAGE_SELECT" },
+    { "old": "on.state_loaded", "new": "on.snapshot_loaded" },
+    { "old": "on.rules_defaults", "new": "on.rules_reset" },
+    { "old": "on.css_panel_draw", "new": "on.character_select_panel_draw" }
+  ],
+  "changed": [
+    "tgg_content_stage_name now takes the stage's content id, not its number",
+    "fighter_ko's second argument is a const tgg_ko* (ko->by), not the player",
+    "character_select_panel_draw takes a const tgg_panel* (panel->port, x, y, w, h), not five values",
+    "tgg.content.stage_count and stage_id: use tgg.content.stages(), a list of ids",
+    "tgg.content.character_count and character_id: use tgg.content.characters(), a list of ids",
+    "tgg.content.stage_name takes the stage's content id",
+    "tgg.content.stage_kind and character_kind: the numbers are C only",
+    "a clone's \"attributes\" use the names tgg.attribute has, in lower case (weight, gravity, ...)"
+  ],
+  "gone": [
+    "tgg_screen_at: use tgg_menu_shared",
+    "tgg_net_send_to: use tgg_net_resolve, then tgg_net_send",
+    "tgg_fighter_is: use tgg_fighter_behaves_as"
+  ]
+}

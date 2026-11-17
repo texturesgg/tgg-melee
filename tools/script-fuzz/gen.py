@@ -259,7 +259,7 @@ def write_mod(out, seed, idx, data):
         {"key": "size", "label": "Size", "default": 20, "min": 10, "max": 40},
         {"key": "where", "label": "Where", "choices": ["A", "B"], "default": "A", "local": True},
     ]
-    manifest = {"api": "tgg-melee/0", "id": mod, "name": f"Fuzz {seed} {idx}", "version": "0.1.0",
+    manifest = {"api": "tgg-melee/1", "id": mod, "name": f"Fuzz {seed} {idx}", "version": "0.1.0",
                 "script": True, "settings": settings}
     with open(os.path.join(folder, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=2)

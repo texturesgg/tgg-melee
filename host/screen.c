@@ -200,22 +200,10 @@ const tgg_screen* tgg_screen_shown(void)
     return sc.in_scene && sc.shown != &mods_page ? sc.shown : NULL;
 }
 
-const tgg_screen* tgg_screen_at(int index, const char** id)
-{
-    screens_init();
-    if (index < 0 || index >= g_n_screens) {
-        return NULL;
-    }
-    if (id != NULL) {
-        *id = g_screens[index].full_id;
-    }
-    return g_screens[index].screen;
-}
-
 /* The mode's states (gmscdata.c host_screen_states) */
 enum { STATE_SCREEN = 0, STATE_MATCH = 1, STATE_CSS = 2, STATE_SSS = 3 };
 
-/* tgg_choose_match: the character and stage selects, then the screen again */
+/* tgg_match_choose: the character and stage selects, then the screen again */
 static struct {
     int asked;                          /* the selects open next frame */
     int stage;                          /* the stage every match plays on, or -1 */
@@ -234,7 +222,7 @@ int host_screen_choosing(void)
     return ch.done != NULL && !ch.have;
 }
 
-int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* match))
+int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_match* match))
 {
     if (!sc.in_scene || sc.shown == NULL || how == NULL || done == NULL || ch.done != NULL) {
         return -1;
@@ -243,7 +231,7 @@ int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* ma
     if (how->start != NULL) {
         tgg_match_to_game(how->start, &ch.vs.start);
     }
-    ch.stage = how->stage != NULL ? tgg_stage_kind(how->stage) : -1;
+    ch.stage = how->stage != NULL ? tgg_content_stage_number(how->stage) : -1;
     ch.done = done;
     ch.have = 0;
     ch.asked = 1;
@@ -271,7 +259,7 @@ int tgg_screen_play_match(const tgg_match* match)
     return 0;
 }
 
-int tgg_end_match(void)
+int tgg_match_finish(void)
 {
     if (!tgg_in_match()) {
         return -1;
@@ -542,7 +530,7 @@ void host_screens_frame(void)
     }
 }
 
-void tgg_menu_sound(int sound)
+void tgg_sound_menu(int sound)
 {
     if (!tgg_in_match() && sound >= 0 && sound <= 3) {
         lbAudioAx_80024030(sound);
@@ -653,7 +641,7 @@ static void setting_step(int k, int dir)
     const char* key;
     const tgg_setting* d = tgg_mods_setting(k, &mod, &key);
     if (d == NULL || d->kind == TGG_SETTING_KIND_TEXT) {
-        tgg_menu_sound(3);
+        tgg_sound_menu(3);
         return;
     }
     int* v = d->var;
@@ -670,14 +658,14 @@ static void setting_step(int k, int dir)
         break;
     }
     tgg_mods_setting_changed(k);
-    tgg_menu_sound(2);
+    tgg_sound_menu(2);
 }
 
 static void page_frame(void)
 {
     const uint32_t in = tgg_menu_input();
     if (in & TGG_MENU_BACK) {
-        tgg_menu_sound(0);
+        tgg_sound_menu(0);
         tgg_screen_close();
         return;
     }
@@ -692,14 +680,14 @@ static void page_frame(void)
         } while (!selectable(i) && i != page.sel);
         if (i != page.sel) {
             page.sel = i;
-            tgg_menu_sound(2);
+            tgg_sound_menu(2);
         }
     }
     const Row* r = &page.rows[page.sel];
     if (r->kind == ROW_SETTING && (in & (TGG_MENU_LEFT | TGG_MENU_RIGHT | TGG_MENU_ACCEPT))) {
         setting_step(r->index, in & TGG_MENU_LEFT ? -1 : 1);
     } else if (r->kind == ROW_SCREEN && (in & TGG_MENU_ACCEPT)) {
-        tgg_menu_sound(1);
+        tgg_sound_menu(1);
         tgg_screen_open(g_screens[r->index].screen);
     }
 }
@@ -739,18 +727,18 @@ static void page_draw(void)
         tgg_draw_rect(72, y + 2, 512, ROW_H - 4, on ? GOLD : TGG_RGBA(10, 12, 40, 190));
         const tgg_color fg = on ? INK : WHITE;
         if (r->kind == ROW_SCREEN) {
-            tgg_text_fit(text, sizeof text, 24, 480, g_screens[r->index].screen->title);
+            tgg_draw_text_fit(text, sizeof text, 24, 480, g_screens[r->index].screen->title);
             tgg_draw_text(88, y + 6, 24, fg, TGG_ALIGN_LEFT, text);
             tgg_draw_text(568, y + 6, 24, fg, TGG_ALIGN_RIGHT, ">");
         } else {
             int mod;
             const char* key;
             const tgg_setting* d = tgg_mods_setting(r->index, &mod, &key);
-            tgg_text_fit(text, sizeof text, 22, 230, d->label != NULL ? d->label : key);
+            tgg_draw_text_fit(text, sizeof text, 22, 230, d->label != NULL ? d->label : key);
             tgg_draw_text(88, y + 7, 22, fg, TGG_ALIGN_LEFT, text);
             char value[512], fit[160];
             setting_value(d, value, sizeof value);
-            tgg_text_fit(fit, sizeof fit, 22, 240, value);
+            tgg_draw_text_fit(fit, sizeof fit, 22, 240, value);
             tgg_draw_text(568, y + 7, 22, on ? INK : GOLD, TGG_ALIGN_RIGHT, fit);
         }
     }
@@ -796,7 +784,7 @@ void host_screens_draw(void)
     if (!sc.in_scene && gm_GetCurrentGameMode() == GM_MENU &&
         VIGetRetraceCount() - sc.menu_top_frame <= 2)
     {
-        const float w = tgg_text_width(20, "Y  Mods") + 24;
+        const float w = tgg_draw_text_width(20, "Y  Mods") + 24;
         tgg_draw_rect(600 - w, 444, w, 26, TGG_RGBA(0, 0, 0, 140));
         tgg_draw_text(600 - 12, 447, 20, TGG_RGBA(200, 205, 225, 255), TGG_ALIGN_RIGHT, "Y  Mods");
     }

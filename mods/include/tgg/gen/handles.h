@@ -3,6 +3,7 @@
 #ifndef TGG_TGG_GEN_HANDLES_H
 #define TGG_TGG_GEN_HANDLES_H
 
+#include "tgg/version.h"
 #include <stdint.h>
 
 /**

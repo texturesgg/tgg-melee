@@ -3,8 +3,8 @@
 A mod is built for one of two tiers, and the tier decides which games it loads on.
 
 - **Stable**: the mod uses only `tgg/`. It never sees the game's own structs, so it doesn't
-  depend on how they're laid out. Built once, it loads on every game with its target and API
-  version, across updates of the game's code.
+  depend on how they're laid out. Built once, it loads on every game with its target and the
+  same API major, across updates of the game's code (see [versions](#versions)).
 - **Game**: the mod includes the game's own headers (`melee/`, `sysdolphin/`, `dolphin/`) or
   `tgg/game/`. It sees the game as it is: its structs, its functions, hooks on any of them. It
   carries the [layout id](package-format.md#game-layout-id) of the game it was built for and
@@ -53,7 +53,7 @@ The game tier adds `tgg/game/`:
 | `tgg/game/hooks.h` | `TGG_BEFORE`, `TGG_AFTER`, `TGG_REPLACE`, `TGG_ORIGINAL`, `TGG_GAME_FN`, `TGG_GAME_SYMBOL` ([hooks](hooks.md)) |
 | `tgg/game/bridge.h` | from a handle to the game's object and back: `tgg_fighter_gobj`, `tgg_fighter_of`, `tgg_match_to_game`, `tgg_match_from_game` |
 | `tgg/game/events.h` | the [`pad_read`](events.md#pad_read) event, which hands over the game's pad structs, and `tgg_pad_process` |
-| `tgg/game/fighters.h` | added fighters' codes and `tgg_fighter_is` |
+| `tgg/game/fighters.h` | added fighters' codes and `FT_CODE` |
 | `tgg/game/stages.h` | added stages' codes and `TGG_STAGE` |
 
 and the whole game source in the SDK's `game/`.
@@ -102,11 +102,44 @@ of the ones mods add depend on which mods are loaded. Within one run of the game
 it is. Whatever leaves the run (a netplay message, a replay, a saved preset) carries content
 ids instead: `tgg_match_character` and `tgg_match_stage` read them, and
 `tgg_match_set_character` and `tgg_match_set_stage` set them on the other side.
-`tgg_match_character_kind` and `tgg_match_stage_kind` give the numbers, for this run only.
+`tgg_match_character_number` and `tgg_match_stage_number` give the numbers, for this run only.
+
+## Versions
+
+The mod API has a version, `major.minor` ([`tgg/version.h`](../mods/include/tgg/version.h)).
+A mod built for 1.2 loads on every game with API 1.2 or newer in 1.x: a minor only adds calls,
+events, event fields and constants, and never changes or removes one. Everything in the API
+says in its docs which minor added it (`since 1.0`).
+
+`tgg mod build` builds a C mod for the oldest minor it compiles for, so it loads on as many
+games as it can. A game with an older API refuses a mod that needs a newer one and says to
+update tgg-melee. A script mod needs the newest minor of anything its scripts use.
+
+A new major is the one time things change or go. A mod built for 1.x doesn't load on 2.x; the
+SDK then carries a map of what changed, and `tgg mod fix` moves the mod (see below).
+
+The game tier sits outside this: a game-tier mod loads only on the layout it was built for,
+whatever the API version.
+
+### Experimental parts
+
+A few parts of the API are experimental: what netplay, replays and skins need, which still
+change with them (rollback's controls and checksums, the session provider, the mod-set ids,
+`tgg/account.h`, `tgg/restart.h`, adding and replacing files, the `costume_file` event and a
+few more, marked `experimental` in their docs). A mod that uses them says so in its manifest:
+
+```json
+"experimental": true
+```
+
+It's then built with `TGG_EXPERIMENTAL` and loads only on the API minor it was built for,
+so each tgg-melee update needs a new build of it. Without it, those parts aren't declared.
 
 ## Moving a mod to a new API
 
-When the API renames something, the SDK carries a map of it (`renames/api-<version>.json`),
+When a major renames something, the SDK carries a map of it (`renames/api-<version>.json`),
 as it does for the game's own renames. `tgg mod fix` reads them all and renames exactly the
-spots the compiler points at, then says what's left for you. A change of a type (an event
-that now hands a `tgg_fighter`) is left for you: the compiler names the line.
+spots the compiler points at in a C mod (calls, types, constants, events), and every
+`tgg.<name>` a script mod spells, then says what's left for you. A change of a type (an
+event that now hands a struct) is left for you: the compiler names the line, and `tgg mod
+fix` says what the map says about it.

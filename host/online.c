@@ -70,7 +70,7 @@ static struct {
     host_online_pick posted; /* this game's, as last posted */
     int have_offer;
     StartMeleeData offer;
-    int have_choice; /* the host chose (tgg_choose_match) */
+    int have_choice; /* the host chose (tgg_match_choose) */
     int choice;      /* its stage, or -1: it backed out */
     int backed;      /* the host backed out of the character select */
     int to_vs; /* the host went to VS mode's character select */
@@ -300,7 +300,7 @@ int host_online_backed(void)
     return on.backed;
 }
 
-/* ---- tgg_choose_match: the host's choice ---------------------------------------- */
+/* ---- tgg_match_choose: the host's choice ---------------------------------------- */
 
 void host_online_post_choice(int stage)
 {

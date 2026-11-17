@@ -15,7 +15,7 @@ me.combo-counter/
 
 ```json
 {
-  "api": "tgg-melee/0",
+  "api": "tgg-melee/1",
   "id": "me.combo-counter",
   "version": "1.0.0",
   "script": true
@@ -186,9 +186,9 @@ the part the window shows).
   after it, and `tgg.draw.clip()` ends it.
 - `tgg.draw.text(x, y, size, color, align, text)` returns the width drawn;
   `tgg.draw.text_width` measures, and `text_fit` and `text_fit_end` cut text to a width.
-- `tgg.draw.image_stock_icon("fox", 0)`, `image_stage("battlefield")` and
+- `tgg.image.stock_icon("fox", 0)`, `image_stage("battlefield")` and
   `image_stage_name(...)` give an image, or nil; `tgg.draw.image(img, x, y, w, h, tint)` draws
-  it. `tgg.draw.image_asset("icons/star.png")` is a PNG from your mod's `assets/` folder.
+  it. `tgg.image.asset("icons/star.png")` is a PNG from your mod's `assets/` folder.
 - `tgg.draw.world_to_screen(fighter.x, fighter.y)` gives where a point in the stage is on
   the screen, and whether the camera shows it, so you can draw over a fighter.
 - `tgg.sound.play(id, volume, pan)` plays one of the game's sound effects by its number, and
@@ -222,7 +222,7 @@ tgg.menu.add("main/drills", {
 
 `tgg.menu.change("main/vs", {...})` changes one of the game's own entries, and
 `tgg.screen.open(screen)` shows a screen from code. On a screen, `tgg.input.menu()` is the
-menu buttons pressed this frame (`tgg.menu.ACCEPT`, `tgg.menu.UP`, ...), `tgg.input.pad(port)`
+menu buttons pressed this frame (`tgg.menu.ACCEPT`, `tgg.menu.UP`, ...), `tgg.input.controller(port)`
 a controller's whole state (`held`, `pressed`, `released`, `stick_x`, ... or nil),
 `tgg.sound.menu(tgg.sound.MOVE)` plays a menu sound, and `tgg.menu.keyboard(fn)` asks for
 text and calls `fn` with it, or nil when the player backs out.
@@ -239,13 +239,13 @@ match.stage = "melee/final-destination"
 match.stocks, match.time, match.items = 4, 480, -1
 match.players[1] = { kind = tgg.player.HUMAN, character = "melee/fox", costume = 0, team = 0, cpu_level = 0 }
 match.players[2] = { kind = tgg.player.CPU, character = "melee/falco", costume = 0, team = 0, cpu_level = 9 }
-local ok, why = tgg.play_match(match) -- from a screen
+local ok, why = tgg.match.play(match) -- from a screen
 ```
 
-- `tgg.play_match(match)` starts it from a screen. When it ends, the screen comes back and
+- `tgg.match.play(match)` starts it from a screen. When it ends, the screen comes back and
   its `enter` gets true. A shared screen starts its matches from `sim.luau`. It gives false and why when no screen is showing, or when the match
   names a character or stage that isn't installed.
-- `tgg.screen.choose_match(how, done)` lets the players pick on the game's own character
+- `tgg.match.choose(how, done)` lets the players pick on the game's own character
   select, then its stage select unless `how.stage` sets one. `done` gets the match, or nil if
   they backed out.
 - `tgg.control.boot_match(match)`, from `tgg.on.init`, starts the game straight into a match.
@@ -290,7 +290,7 @@ these. Each one works in shared code only, and anywhere else it's an error at th
   and the rest), the same on every game.
 - `tgg.session.random(n)` is 0 to `n` - 1 from the session's own random numbers. In a match
   use `tgg.random`, which rolls back. `tgg.random` in shared code is an error too.
-- `tgg.play_match`, `tgg.screen.choose_match` and `tgg.screen.close` start, pick and end on
+- `tgg.match.play`, `tgg.match.choose` and `tgg.screen.close` start, pick and end on
   every game.
 
 `tgg.session.players()` is how many games are playing, anywhere. `tgg.session.me()` (which
@@ -424,7 +424,8 @@ A script mod is refused, with the line, when:
 - a file isn't source text: bytecode is refused;
 - it uses a name that isn't in the list, or `tgg` some other way than `tgg.<name>`;
 - a sim file assigns to a top-level variable from a function, or any file assigns a global;
-- its manifest names an `entry`, or it ships a library;
+- it ships a library;
+- it needs a newer mod API than the game has (its `api_version`);
 - a file doesn't parse or its top level fails.
 
 `tgg-script check <mod folder>` (the SDK's `tools/tgg-script`) gives the same answer without

@@ -39,7 +39,7 @@
 #include "tgg/action.h"
 #include "tgg/content.h"
 #include "tgg/fighter.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg/game/bridge.h"
 #include "tgg/gen/write-events.h"
 #include "tgg/item.h"
@@ -113,7 +113,7 @@ int tgg_mode(void)
     return gm_GetCurrentGameMode();
 }
 
-int tgg_pause_screen(void)
+int tgg_mode_pause_screen(void)
 {
     return gm_GetDbPauseFlag(1) != 0;
 }
@@ -133,7 +133,7 @@ static int stage_loaded(void)
 
 const char* tgg_stage(void)
 {
-    return stage_loaded() ? tgg_stage_id(gm_GetStartMeleeRules()->stkind) : NULL;
+    return stage_loaded() ? tgg_content_stage_id(gm_GetStartMeleeRules()->stkind) : NULL;
 }
 
 static Vec3 stage_spawn(int index)
@@ -173,7 +173,7 @@ CAMERA(bottom, Stage_GetCamBoundsBottomOffset)
 const char* tgg_fighter_character(tgg_fighter fighter)
 {
     return fighter_of(fighter) != NULL
-               ? tgg_character_id(Player_GetPlayerCharacter(tgg_fighter_port(fighter)))
+               ? tgg_content_character_id(Player_GetPlayerCharacter(tgg_fighter_port(fighter)))
                : NULL;
 }
 
@@ -228,7 +228,7 @@ READ(on_platform, int, fp->coll_data.floor.index != -1 && (fp->coll_data.floor.f
 const char* tgg_fighter_behaves_as(tgg_fighter fighter)
 {
     const Fighter* fp = fighter_of(fighter);
-    return fp != NULL ? tgg_character_id(host_registry_character_of(FT_CODE(fp->kind))) : NULL;
+    return fp != NULL ? tgg_content_character_id(host_registry_character_of(FT_CODE(fp->kind))) : NULL;
 }
 
 /* ---- Fighter writes ------------------------------------------------------ */
@@ -568,7 +568,7 @@ int tgg_save_rule_default(int rule)
 
 static int random_stage_bit(const char* stage)
 {
-    const int stkind = stage != NULL ? tgg_stage_kind(stage) : -1;
+    const int stkind = stage != NULL ? tgg_content_stage_number(stage) : -1;
     for (int bit = 0; stkind >= 0 && bit < RANDOM_STAGE_BITS; bit++) {
         if (gm_801641CC((u8) bit) == stkind) {
             return bit;

@@ -11,7 +11,7 @@
  * mod can name, statics as "file.c:name", and the mod runtime's functions
  * (each --export name), so a mod's build can check the names it hooks and
  * the symbols it links against. game_imports.h is what every mod source is
- * compiled with (tgg/import.h says how it is used): it sends the game's
+ * compiled with (tgg/internal/import.h says how it is used): it sends the game's
  * functions and header-declared variables through slots the loader fills.
  * imports.h does the same for a stable-tier mod, for the runtime's functions
  * alone, which every layout has.
@@ -1338,7 +1338,7 @@ static bool shared_global(size_t i)
 
 /* Which of the data names the game's headers declare, and cleanly: every
  * occurrence of the name in a header, outside comments, is on a line after
- * "extern". A data name is a macro in mods (tgg/import.h), so a header that
+ * "extern". A data name is a macro in mods (tgg/internal/import.h), so a header that
  * also uses it as a field or a parameter would break; those, and names no
  * header declares, stay out. */
 typedef struct {
@@ -1479,7 +1479,7 @@ static void write_imports(const char* path, const char* dirs_file, char** extra,
         exit(1);
     }
     fprintf(f, "/* Written by tgg-symbols: how a mod reaches the game's functions and\n"
-               " * variables (tgg/import.h). Every mod source is compiled with this first. */\n"
+               " * variables (tgg/internal/import.h). Every mod source is compiled with this first. */\n"
                "#ifndef TGG_GAME_IMPORTS_H\n#define TGG_GAME_IMPORTS_H\n");
     for (size_t i = 0; i < g_n_syms; i++) {
         if (g_syms[i].func && shared_global(i)) {
@@ -1513,7 +1513,7 @@ static void write_stable_imports(const char* path, char** extra, size_t n_extra)
         exit(1);
     }
     fprintf(f, "/* Written by tgg-symbols: how a stable-tier mod reaches the runtime's\n"
-               " * functions (tgg/import.h). Every stable-tier mod source is compiled with this\n"
+               " * functions (tgg/internal/import.h). Every stable-tier mod source is compiled with this\n"
                " * first. */\n"
                "#ifndef TGG_IMPORTS_H\n#define TGG_IMPORTS_H\n");
     for (size_t i = 0; i < n_extra; i++) {

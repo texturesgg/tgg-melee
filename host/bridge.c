@@ -4,7 +4,7 @@
  * and matches as tgg_match (tgg/match.h), the calls tgg/game/bridge.h gives
  * game-tier mods, and the emitters of the events that hand mods a fighter or
  * a match, which take the game's types from the game and its subscribers'
- * types to the core (tgg/emit.h).
+ * types to the core (tgg/internal/emit.h).
  */
 #include <melee/ft/fighter.h>
 #include <melee/ft/forward.h>
@@ -27,7 +27,7 @@
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/content.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg/game/bridge.h"
 #include "tgg/input.h"
 
@@ -196,7 +196,8 @@ void tgg_emit_fighter_land(Fighter_GObj* gobj)
 
 void tgg_emit_fighter_ko(Fighter_GObj* gobj, int by)
 {
-    tgg_run_fighter_ko(tgg_fighter_of(gobj), by >= 0 && by < 6 ? by : TGG_NO_PLAYER);
+    const tgg_ko ko = {.by = by >= 0 && by < 6 ? by : TGG_NO_PLAYER};
+    tgg_run_fighter_ko(tgg_fighter_of(gobj), &ko);
 }
 
 void tgg_emit_player_spawn(int port, float* pos, int teams)
@@ -286,7 +287,7 @@ void tgg_match_set_player(tgg_match* match, int player, int kind)
     }
 }
 
-int tgg_match_character_kind(const tgg_match* match, int player)
+int tgg_match_character_number(const tgg_match* match, int player)
 {
     const uint8_t* p = player_bytes(match, player);
     return p != NULL ? p[0x0] : -1;
@@ -294,14 +295,14 @@ int tgg_match_character_kind(const tgg_match* match, int player)
 
 const char* tgg_match_character(const tgg_match* match, int player)
 {
-    const int ckind = tgg_match_character_kind(match, player);
-    return ckind >= 0 ? tgg_character_id(ckind) : NULL;
+    const int ckind = tgg_match_character_number(match, player);
+    return ckind >= 0 ? tgg_content_character_id(ckind) : NULL;
 }
 
 int tgg_match_set_character(tgg_match* match, int player, const char* id)
 {
     uint8_t* p = player_bytes(match, player);
-    const int ckind = id != NULL ? tgg_character_kind(id) : -1;
+    const int ckind = id != NULL ? tgg_content_character_number(id) : -1;
     if (p == NULL || ckind < 0 || ckind > 0xFF) {
         return -1;
     }
@@ -323,20 +324,20 @@ void tgg_match_set_costume(tgg_match* match, int player, int costume)
     }
 }
 
-int tgg_match_stage_kind(const tgg_match* match)
+int tgg_match_stage_number(const tgg_match* match)
 {
     return match != NULL ? (match->console[0xE] << 8 | match->console[0xF]) : -1;
 }
 
 const char* tgg_match_stage(const tgg_match* match)
 {
-    const int stkind = tgg_match_stage_kind(match);
-    return stkind >= 0 ? tgg_stage_id(stkind) : NULL;
+    const int stkind = tgg_match_stage_number(match);
+    return stkind >= 0 ? tgg_content_stage_id(stkind) : NULL;
 }
 
 int tgg_match_set_stage(tgg_match* match, const char* id)
 {
-    const int stkind = id != NULL ? tgg_stage_kind(id) : -1;
+    const int stkind = id != NULL ? tgg_content_stage_number(id) : -1;
     if (match == NULL || stkind < 0 || stkind > 0xFFFF) {
         return -1;
     }
@@ -589,7 +590,7 @@ const char* host_match_problem(const tgg_match* match, int need_stage, char* buf
         if (tgg_match_player(match, i) == TGG_PLAYER_NONE) {
             continue;
         }
-        const int ckind = tgg_match_character_kind(match, i);
+        const int ckind = tgg_match_character_number(match, i);
         if (tgg_match_character(match, i) == NULL) {
             snprintf(buf, cap, "match.players[%d] plays, so it needs a character", i + 1);
             return buf;

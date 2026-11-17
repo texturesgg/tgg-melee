@@ -41,8 +41,7 @@
 const KindTable* ftData_KindTables(int* n);
 const KindTable* ftKb_KindTables(int* n);
 void ftData_KindAdded(int kind, void* (*alloc)(size_t));
-extern const KindField ftCo_AttrFields[];
-extern const int ftCo_AttrFieldCount;
+int pc_attribute_offset_of(int attr);
 extern int ftKind_count;
 extern const unsigned char* ftKind_codes;
 /* player.c, gm_1601.c, lbaudio_ax.c: the character tables */
@@ -87,7 +86,7 @@ typedef struct Added {
     int base;     /* a fighter kind, vanilla or added */
     int code;     /* the vanilla fighter at the bottom of the chain */
     int ccode;    /* the vanilla character it plays as */
-    /* The record's attributes, resolved: ftCo_AttrFields index and value */
+    /* The record's attributes, resolved: where each is in ftCo_DatAttrs */
     int field[TGG_FIGHTER_ATTRS_MAX];
     /* Its art as game textures, by CH_ART_*: NULL keeps the base's */
     HSD_ImageDesc* art[TGG_FIGHTER_ART_COUNT];
@@ -123,11 +122,19 @@ static int find_fighter(const char* id)
     return -1;
 }
 
+/* A manifest fighter's "attributes" use tgg.attribute's names, in lower case
+ * (TGG_ATTRIBUTE_, in order) */
+static const char* const attribute_names[] = {
+    "weight",     "gravity",    "fall_speed", "fast_fall_speed", "walk_speed",
+    "dash_speed", "run_speed",  "traction",   "air_speed",       "air_friction",
+    "jump_speed", "short_hop_speed", "air_jump_multiplier",
+};
+
 static int find_field(const char* name)
 {
-    for (int f = 0; f < ftCo_AttrFieldCount; f++) {
-        if (strcmp(ftCo_AttrFields[f].name, name) == 0) {
-            return f;
+    for (int i = 0; i < (int) (sizeof attribute_names / sizeof attribute_names[0]); i++) {
+        if (strcmp(attribute_names[i], name) == 0) {
+            return pc_attribute_offset_of(i);
         }
     }
     return -1;
@@ -178,8 +185,8 @@ static const char* add_mod_fighters(int mod, char* why, size_t cap)
         for (int i = 0; i < f->n_attrs; i++) {
             a->field[i] = find_field(f->attrs[i].name);
             if (a->field[i] < 0) {
-                snprintf(why, cap, "%s's attribute %s isn't a field of ftCo_DatAttrs", a->id,
-                         f->attrs[i].name);
+                snprintf(why, cap, "%s's attribute %s isn't one there is. Use one like \"weight\" or "
+                         "\"run_speed\"", a->id, f->attrs[i].name);
                 break;
             }
         }
@@ -543,17 +550,8 @@ static void apply_attrs(int kind, unsigned char* attrs)
     const Added* a = &added[kind - Ft_Kind_Max - 1];
     apply_attrs(a->base, attrs);
     for (int i = 0; i < a->rec->n_attrs; i++) {
-        const KindField* f = &ftCo_AttrFields[a->field[i]];
-        const double v = a->rec->attrs[i].value;
-        if (f->type == 'f') {
-            float x = (float) v;
-            memcpy(attrs + f->offset, &x, sizeof x);
-        } else if (f->type == 'i') {
-            int x = (int) v;
-            memcpy(attrs + f->offset, &x, sizeof x);
-        } else {
-            attrs[f->offset] = (unsigned char) v;
-        }
+        const float x = (float) a->rec->attrs[i].value;
+        memcpy(attrs + a->field[i], &x, sizeof x);
     }
 }
 
@@ -1278,12 +1276,12 @@ const char* host_song_file(int song)
 
 /* ---- Content ids (tgg/content.h) -------------------------------------------- */
 
-int tgg_character_count(void)
+int tgg_content_character_count(void)
 {
     return n_added > 0 ? kind_of_added(n_added) : ChKind_Max;
 }
 
-const char* tgg_character_id(int ckind)
+const char* tgg_content_character_id(int ckind)
 {
     static char ids[ChKind_Max][32];
     if (ckind >= 0 && ckind < ChKind_Max) {
@@ -1302,13 +1300,13 @@ const char* tgg_character_id(int ckind)
     return i >= 0 && i < n_added ? added[i].id : NULL;
 }
 
-int tgg_character_kind(const char* id)
+int tgg_content_character_number(const char* id)
 {
     if (id == NULL) {
         return -1;
     }
-    for (int ck = 0; ck < tgg_character_count(); ck++) {
-        const char* own = tgg_character_id(ck);
+    for (int ck = 0; ck < tgg_content_character_count(); ck++) {
+        const char* own = tgg_content_character_id(ck);
         if (own != NULL && strcmp(own, id) == 0) {
             return ck;
         }
@@ -1316,12 +1314,12 @@ int tgg_character_kind(const char* id)
     return -1;
 }
 
-const char* tgg_costume_id(int player)
+const char* tgg_content_costume(int player)
 {
     return player >= 0 && player < 6 && picks[player] >= 0 ? costumes[picks[player]].id : NULL;
 }
 
-int tgg_costume_pick(int player, const char* id)
+int tgg_content_costume_pick(int player, const char* id)
 {
     if (player < 0 || player >= 6) {
         return -1;
@@ -1336,12 +1334,12 @@ int tgg_costume_pick(int player, const char* id)
     return -1;
 }
 
-int tgg_stage_count(void)
+int tgg_content_stage_count(void)
 {
     return n_stages > 0 ? ST_ADDED_FIRST + n_stages : St_Kind_Last + 1;
 }
 
-const char* tgg_stage_id(int stkind)
+const char* tgg_content_stage_id(int stkind)
 {
     static char ids[St_Kind_Last + 1][40];
     if (stkind >= 0 && stkind <= St_Kind_Last && vanilla_stages[stkind].id != NULL) {
@@ -1354,14 +1352,18 @@ const char* tgg_stage_id(int stkind)
     return i >= 0 ? added_stages[i].id : NULL;
 }
 
-int tgg_stage_kind(const char* id)
+int tgg_content_stage_number(const char* id)
 {
     return id != NULL ? find_stage(id) : -1;
 }
 
-const char* tgg_stage_name(int stkind)
+const char* tgg_content_stage_name(const char* id)
 {
-    if (stkind >= 0 && stkind <= St_Kind_Last) {
+    const int stkind = tgg_content_stage_number(id);
+    if (stkind < 0) {
+        return NULL;
+    }
+    if (stkind <= St_Kind_Last && stkind <= St_Kind_Last) {
         return vanilla_stages[stkind].name;
     }
     const int i = stage_index(stkind);
@@ -1371,8 +1373,8 @@ const char* tgg_stage_name(int stkind)
 uint64_t tgg_content_hash(void)
 {
     uint64_t h = 0xcbf29ce484222325ull;
-    for (int ck = 0; ck < tgg_character_count(); ck++) {
-        const char* id = tgg_character_id(ck);
+    for (int ck = 0; ck < tgg_content_character_count(); ck++) {
+        const char* id = tgg_content_character_id(ck);
         for (const char* c = id != NULL ? id : ""; ; c++) {
             h = (h ^ (unsigned char) *c) * 0x100000001b3ull;
             if (*c == '\0') {

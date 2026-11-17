@@ -270,15 +270,6 @@ static std::string json_list(const std::set<std::string>& items)
     return out + "]";
 }
 
-/* "0.9" before "0.10" */
-static bool older(const std::string& a, const std::string& b)
-{
-    unsigned a1 = 0, a2 = 0, b1 = 0, b2 = 0;
-    sscanf(a.c_str(), "%u.%u", &a1, &a2);
-    sscanf(b.c_str(), "%u.%u", &b1, &b2);
-    return a1 != b1 ? a1 < b1 : a2 < b2;
-}
-
 static void add_file(const char* name, const void* data, size_t len, void* user)
 {
     (void) data;
@@ -295,27 +286,23 @@ static int pack(const char* dir)
         fprintf(stderr, "%s: refused, %s\n", id.c_str(), so.refused);
         return 1;
     }
-    /* The lowest version: the newest `since` among the calls used, else the
-     * first version with scripts */
-    std::string needs;
-    for (const tgg_script::Call& c : tgg_script::calls()) {
-        if (needs.empty() || older(c.since, needs)) {
-            needs = c.since;
-        }
-    }
+    /* The lowest API version the script needs: the newest `since` among the
+     * names, events, constants and fields its files use (the lister counts
+     * them), else the first */
+    std::string needs = "1.0";
     std::set<std::string> uses, writes, files;
     for (bool sim : {true, false}) {
         const tgg_script::Listing* l = tgg_script::listing_of(0, sim);
         if (l == nullptr) {
             continue;
         }
+        if (!l->needs.empty() && tgg_script::older(needs, l->needs)) {
+            needs = l->needs;
+        }
         for (const tgg_script::Use& u : l->names) {
             uses.insert("tgg." + u.name);
             for (const tgg_script::Call& c : tgg_script::calls()) {
                 if (u.name == c.name) {
-                    if (older(needs, c.since)) {
-                        needs = c.since;
-                    }
                     if (c.gameplay == 1 || (c.gameplay == 2 && sim)) {
                         writes.insert("call " + u.name);
                     }

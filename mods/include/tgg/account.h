@@ -29,6 +29,7 @@
 extern "C" {
 #endif
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 typedef enum tgg_account_state {
     TGG_ACCOUNT_IDLE,    /* nothing asked */
     TGG_ACCOUNT_WORKING, /* tgg is getting it */
@@ -58,6 +59,7 @@ void tgg_account_poll(tgg_account_status* status);
 
 /** Stop getting one; the state goes back to IDLE. */
 void tgg_account_cancel(void);
+#endif
 
 #ifdef __cplusplus
 }

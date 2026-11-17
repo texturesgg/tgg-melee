@@ -37,6 +37,7 @@
 extern "C" {
 #endif
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 typedef enum tgg_restart_state {
     TGG_RESTART_IDLE,        /* nothing asked */
     TGG_RESTART_WORKING,     /* tgg is checking and fetching: step, steps, label, bytes, total */
@@ -86,6 +87,7 @@ const char* tgg_restarted(const char* mod);
  * return). -1 in any other game.
  */
 int tgg_restart_back(void);
+#endif
 
 #ifdef __cplusplus
 }

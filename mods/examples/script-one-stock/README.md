@@ -9,7 +9,7 @@ scripts/view.luau   the menu entry, the screen and the matches it starts
 .luaurc             types the editor checks against (build/tgg.luau)
 ```
 
-A match is a plain table (`tgg.Match`): change its fields and hand it to `tgg.play_match`.
+A match is a plain table (`tgg.Match`): change its fields and hand it to `tgg.match.play`.
 
 ## Run it
 

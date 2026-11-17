@@ -3,6 +3,8 @@
 #ifndef TGG_TGG_ACTION_H
 #define TGG_TGG_ACTION_H
 
+#include "tgg/version.h"
+
 /** The common action states. */
 #define TGG_ACTION_DEAD_DOWN                    0
 #define TGG_ACTION_DEAD_LEFT                    1

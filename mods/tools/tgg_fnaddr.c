@@ -4,7 +4,7 @@
  *
  *   tgg-fnaddr <object>...
  *
- * A game function's address in a mod is the mod's own jump to it (tgg/import.h),
+ * A game function's address in a mod is the mod's own jump to it (tgg/internal/import.h),
  * so comparing it with a pointer the game stored is silently false. Every
  * reference to a game function in a mod's objects is a relocation against
  * tgg_fn_<name>. A call or jump is fine; anything else takes the address, and

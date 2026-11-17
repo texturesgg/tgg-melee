@@ -602,25 +602,6 @@ int tgg_net_send(tgg_socket* sock, const tgg_net_addr* to, const void* data, siz
     return system_error(sock->mod, "sending", err);
 }
 
-int tgg_net_send_to(tgg_socket* sock, const char* host_port, const void* data, size_t len)
-{
-    if (!valid(sock) || sock->stream) {
-        return TGG_NET_ERR_ARG;
-    }
-    if (in_simulation(sock->mod)) {
-        return TGG_NET_ERR_SIMULATION;
-    }
-    tgg_net_addr to;
-    const int err = resolve(host_port, 0, &to);
-    if (err != TGG_NET_OK) {
-        return err;
-    }
-    if (to.port == 0) {
-        return TGG_NET_ERR_ARG;
-    }
-    return tgg_net_send(sock, &to, data, len);
-}
-
 int tgg_net_recv(tgg_socket* sock, void* buf, size_t cap, tgg_net_addr* from)
 {
     if (!valid(sock) || sock->stream) {

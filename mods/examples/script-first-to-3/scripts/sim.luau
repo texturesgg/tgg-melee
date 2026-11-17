@@ -13,7 +13,7 @@ local function next_round()
 	local match = state.picks -- a plain table, so it lives in state
 	match.stage = STAGES[tgg.session.random(#STAGES) + 1]
 	match.stocks, match.time = 1, 180
-	tgg.play_match(match)
+	tgg.match.play(match)
 end
 
 tgg.screen.add("first-to-3", {
@@ -21,7 +21,7 @@ tgg.screen.add("first-to-3", {
 	enter = function(from_match)
 		if not from_match then -- opened from the menu
 			state.wins, state.done = { 0, 0, 0, 0 }, false
-			tgg.screen.choose_match({ stage = STAGES[1] }, function(match)
+			tgg.match.choose({ stage = STAGES[1] }, function(match)
 				if match == nil then
 					return tgg.screen.close()
 				end

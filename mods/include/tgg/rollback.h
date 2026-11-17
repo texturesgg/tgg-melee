@@ -48,6 +48,7 @@
 extern "C" {
 #endif
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /** The most frames tgg_rollback_init keeps. */
 #define TGG_ROLLBACK_MAX 30
 
@@ -77,6 +78,7 @@ enum {
  * See https://textures.gg/docs/mods/latest/rollback#turning-it-on
  */
 int tgg_rollback_init(int frames);
+#endif
 
 /**
  * The current match's frame: how many logic frames the match ran before this
@@ -89,6 +91,7 @@ int tgg_rollback_init(int frames);
  */
 int tgg_frame(void);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * Rolls back to `frame`: before the next frame runs, the port restores the
  * state saved before `frame` ran and runs `frame` and every frame after it
@@ -100,7 +103,9 @@ int tgg_frame(void);
  * See https://textures.gg/docs/mods/latest/rollback#rolling-back
  */
 int tgg_rollback(int frame);
+#endif
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * Says the input of every frame up to `frame` is final: they will never be
  * rolled back. The port can then report on them for good (the replay check
@@ -111,6 +116,7 @@ int tgg_rollback(int frame);
  * See https://textures.gg/docs/mods/latest/rollback#confirming-frames
  */
 void tgg_rollback_confirm(int frame);
+#endif
 
 /**
  * The newest frame that is final: it and every frame before it will never
@@ -123,6 +129,7 @@ void tgg_rollback_confirm(int frame);
  */
 int tgg_frame_final(void);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * The checksum of the simulation after `frame` ran, from its latest run, for
  * two machines to compare: the frame counter, the RNG seed, each fighter's and
@@ -158,6 +165,7 @@ typedef struct tgg_frame_parts {
  * See https://textures.gg/docs/mods/latest/rollback#checksums
  */
 int tgg_frame_checksum_parts(int frame, tgg_frame_parts* out);
+#endif
 
 #ifdef __cplusplus
 }

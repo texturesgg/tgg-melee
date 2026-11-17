@@ -491,9 +491,9 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_mod_set_all tgg_mod_set_display tgg_mod_set_profile tgg_restart_with tgg_restart_poll
         tgg_restart_trust tgg_restart_cancel tgg_restarted tgg_restart_back tgg_game_build
         tgg_match_to_game tgg_match_from_game tgg_fighter_at tgg_fighter_port tgg_fighter_follower
-        tgg_fighter_gobj tgg_fighter_of tgg_character_count tgg_character_id tgg_character_kind
-        tgg_costume_id tgg_costume_pick tgg_stage_count tgg_stage_id tgg_stage_kind tgg_stage_name
-        tgg_content_hash tgg_net_open_ tgg_net_close tgg_net_local_port tgg_net_send tgg_net_send_to
+        tgg_fighter_gobj tgg_fighter_of tgg_content_character_count tgg_content_character_id tgg_content_character_number
+        tgg_content_costume tgg_content_costume_pick tgg_content_stage_count tgg_content_stage_id tgg_content_stage_number tgg_content_stage_name
+        tgg_content_hash tgg_net_open_ tgg_net_close tgg_net_local_port tgg_net_send
         tgg_net_recv tgg_net_wait tgg_net_resolve tgg_net_addr_format tgg_net_addr_equal
         tgg_net_interfaces tgg_net_host_name tgg_net_time_ms tgg_net_error tgg_net_connect_
         tgg_net_connected tgg_net_write tgg_net_read tgg_net_random tgg_net_trust_roots
@@ -542,3 +542,8 @@ if(WIN32)
     target_link_libraries(net-test PRIVATE ws2_32 iphlpapi bcrypt crypt32)
 endif()
 add_test(NAME net COMMAND net-test)
+
+# The mod API's structs keep the sizes mods built for 1.0 lay them out with
+add_executable(sizes-test host/tests/sizes.c)
+target_include_directories(sizes-test PRIVATE mods/include)
+add_test(NAME sizes COMMAND sizes-test)

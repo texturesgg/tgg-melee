@@ -5,7 +5,7 @@
 #         -D glibc=<oldest glibc> -P TggCheck.cmake
 #
 # - The library takes nothing from the game by name: every game function and
-#   variable a mod uses goes through its import object (tgg/import.h), which
+#   variable a mod uses goes through its import object (tgg/internal/import.h), which
 #   the loader fills. A symbol left undefined that isn't the C library's is a
 #   name the mod used without the SDK's headers, or one of the GameCube SDK
 #   functions the game calls (OSReport, VIGetRetraceCount), which are the

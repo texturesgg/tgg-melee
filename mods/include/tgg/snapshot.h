@@ -59,7 +59,7 @@ tgg_snapshot* tgg_snapshot_save(void);
 
 /**
  * Loads `s` at the next boundary between logic frames, as tgg_snapshot_save
- * saves: the next logic frame runs from it, and the `state_loaded` event
+ * saves: the next logic frame runs from it, and the `snapshot_loaded` event
  * comes. 0, or a TGG_SNAPSHOT_* reason it won't. A snapshot loads only into
  * the match it was saved in. Loading one saved the same frame is fine: the
  * save happens first.

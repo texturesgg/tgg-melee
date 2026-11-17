@@ -22,16 +22,18 @@ const std::vector<Call>& calls()
 {
     static const std::vector<Call> k_calls = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where) {#kind, name, c_name, side, gameplay, since, where},
-#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
-#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since)
+#define TGG_SCRIPT_CONST(name, value, side, since)
 #define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#define TGG_SCRIPT_FIELD(name, since)
 #include "script_list.inc"
 #undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
+#undef TGG_SCRIPT_FIELD
     };
     return k_calls;
 }
@@ -40,20 +42,22 @@ const std::vector<Event>& events()
 {
     static const std::vector<Event> k_events = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
-#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay) {name, side, changeable != 0, gameplay != 0},
-#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since) {name, side, changeable != 0, gameplay != 0, since},
+#define TGG_SCRIPT_CONST(name, value, side, since)
 #define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#define TGG_SCRIPT_FIELD(name, since)
 #include "script_list.inc"
 #undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
+#undef TGG_SCRIPT_FIELD
         /* The port's own, where a C mod's TGG_INIT runs: once, after the settings are read */
-        {"init", "view", false, false},
+        {"init", "view", false, false, "1.0"},
         /* tgg.post's values, given to view.luau once each is final (script.cpp) */
-        {"posted", "view", false, false},
+        {"posted", "view", false, false, "1.0"},
     };
     return k_events;
 }
@@ -62,16 +66,18 @@ const std::vector<Const>& consts()
 {
     static const std::vector<Const> k_consts = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
-#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
-#define TGG_SCRIPT_CONST(name, value, side) {name, (double) (value), side},
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since)
+#define TGG_SCRIPT_CONST(name, value, side, since) {name, (double) (value), side, since},
 #define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#define TGG_SCRIPT_FIELD(name, since)
 #include "script_list.inc"
 #undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
+#undef TGG_SCRIPT_FIELD
     };
     return k_consts;
 }
@@ -80,16 +86,18 @@ const std::vector<Handle>& handles()
 {
     static const std::vector<Handle> k_handles = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
-#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
-#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since)
+#define TGG_SCRIPT_CONST(name, value, side, since)
 #define TGG_SCRIPT_FLOAT(name)
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest) {name, tag, (double) (lowest), (double) (highest)},
+#define TGG_SCRIPT_FIELD(name, since)
 #include "script_list.inc"
 #undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
+#undef TGG_SCRIPT_FIELD
     };
     return k_handles;
 }
@@ -99,18 +107,60 @@ static const std::set<std::string>& float_names()
 {
     static const std::set<std::string> k_floats = {
 #define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
-#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay)
-#define TGG_SCRIPT_CONST(name, value, side)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since)
+#define TGG_SCRIPT_CONST(name, value, side, since)
 #define TGG_SCRIPT_FLOAT(name) name,
 #define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#define TGG_SCRIPT_FIELD(name, since)
 #include "script_list.inc"
 #undef TGG_SCRIPT_FLOAT
 #undef TGG_SCRIPT_CALL
 #undef TGG_SCRIPT_EVENT
 #undef TGG_SCRIPT_CONST
 #undef TGG_SCRIPT_HANDLE
+#undef TGG_SCRIPT_FIELD
     };
     return k_floats;
+}
+
+/* The fields and handle reads a newer minor added, by name: the version a
+ * script that names one needs */
+static const char* field_since(const char* name)
+{
+    struct Field {
+        const char* name;
+        const char* since;
+    };
+    static const Field k_fields[] = {
+#define TGG_SCRIPT_CALL(kind, name, c_name, side, gameplay, since, where)
+#define TGG_SCRIPT_EVENT(name, side, changeable, gameplay, since)
+#define TGG_SCRIPT_CONST(name, value, side, since)
+#define TGG_SCRIPT_FLOAT(name)
+#define TGG_SCRIPT_HANDLE(name, tag, lowest, highest)
+#define TGG_SCRIPT_FIELD(name, since) {name, since},
+#include "script_list.inc"
+#undef TGG_SCRIPT_FLOAT
+#undef TGG_SCRIPT_CALL
+#undef TGG_SCRIPT_EVENT
+#undef TGG_SCRIPT_CONST
+#undef TGG_SCRIPT_HANDLE
+#undef TGG_SCRIPT_FIELD
+        {nullptr, nullptr},
+    };
+    for (const Field* f = k_fields; f->name != nullptr; f++) {
+        if (strcmp(f->name, name) == 0) {
+            return f->since;
+        }
+    }
+    return nullptr;
+}
+
+bool older(const std::string& a, const std::string& b)
+{
+    unsigned a1 = 0, a2 = 0, b1 = 0, b2 = 0;
+    sscanf(a.c_str(), "%u.%u", &a1, &a2);
+    sscanf(b.c_str(), "%u.%u", &b1, &b2);
+    return a1 != b1 ? a1 < b1 : a2 < b2;
 }
 
 const Const* find_const(const std::string& name)
@@ -256,6 +306,14 @@ struct Lister : AstVisitor {
         return true;
     }
 
+    /* The lowest API version the file needs goes up to `since` */
+    void raise(const char* since)
+    {
+        if (since != nullptr && (out->needs.empty() || older(out->needs, since))) {
+            out->needs = since;
+        }
+    }
+
     void use(const std::string& name, const Location& at)
     {
         bool seen = false;
@@ -266,6 +324,11 @@ struct Lister : AstVisitor {
             out->names.push_back({name, file, (int) at.begin.line + 1});
         }
         const Call* c = find_call(name);
+        if (c != nullptr) {
+            raise(c->since);
+        } else if (const Const* k = find_const(name)) {
+            raise(k->since);
+        }
         if (c != nullptr && (c->gameplay == 1 || (c->gameplay == 2 && sim)) && out->gameplay.empty()) {
             out->gameplay = (strcmp(c->kind, "method") == 0 ? "calls " : "uses tgg.") + name + ", " + where(at);
         }
@@ -299,6 +362,7 @@ struct Lister : AstVisitor {
             refuse(at, ev + " has nothing to change, so watch it with tgg.on." + ev);
             return;
         }
+        raise(e->since);
         (change ? out->change : out->on).push_back({ev, file, (int) at.begin.line + 1});
         if (change && e->gameplay && out->gameplay.empty()) {
             out->gameplay = "changes " + ev + ", " + where(at);
@@ -459,6 +523,8 @@ struct Lister : AstVisitor {
 
     bool visit(AstExprIndexName* node) override
     {
+        /* .name on anything: a field or handle read a newer minor added counts */
+        raise(field_since(node->index.value));
         if (handled.count(node) != 0) {
             return true;
         }

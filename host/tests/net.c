@@ -97,6 +97,14 @@ static void addresses(void)
     EQ(strlen(small), 7);
 }
 
+/* A datagram to "host:port" */
+static int send_to(tgg_socket* sock, const char* host_port, const void* data, size_t len)
+{
+    tgg_net_addr to;
+    const int err = tgg_net_resolve(host_port, 0, &to);
+    return err != TGG_NET_OK ? err : tgg_net_send(sock, &to, data, len);
+}
+
 static void datagrams(void)
 {
     tgg_socket* a = NULL;
@@ -112,7 +120,7 @@ static void datagrams(void)
     EQ(tgg_net_wait(b, 0), 0);
 
     snprintf(to_b, sizeof to_b, "127.0.0.1:%d", port_b);
-    EQ(tgg_net_send_to(a, to_b, "hello", 5), TGG_NET_OK);
+    EQ(send_to(a, to_b, "hello", 5), TGG_NET_OK);
     EQ(tgg_net_wait(b, 2000), 1);
     EQ(tgg_net_recv(b, buf, sizeof buf, &from), 5);
     CHECK(memcmp(buf, "hello", 5) == 0);
@@ -129,8 +137,8 @@ static void datagrams(void)
     /* Too big for the buffer: dropped, the next one still comes */
     char big[200];
     memset(big, 'x', sizeof big);
-    EQ(tgg_net_send_to(a, to_b, big, sizeof big), TGG_NET_OK);
-    EQ(tgg_net_send_to(a, to_b, "after", 5), TGG_NET_OK);
+    EQ(send_to(a, to_b, big, sizeof big), TGG_NET_OK);
+    EQ(send_to(a, to_b, "after", 5), TGG_NET_OK);
     EQ(tgg_net_wait(b, 2000), 1);
     EQ(tgg_net_recv(b, buf, 10, &from), TGG_NET_ERR_TOO_BIG);
     EQ(tgg_net_wait(b, 2000), 1);
@@ -140,7 +148,7 @@ static void datagrams(void)
     /* IPv6 loopback, where this system has it */
     char to_b6[48];
     snprintf(to_b6, sizeof to_b6, "[::1]:%d", port_b);
-    const int sent6 = tgg_net_send_to(a, to_b6, "six", 3);
+    const int sent6 = send_to(a, to_b6, "six", 3);
     if (sent6 == TGG_NET_OK && tgg_net_wait(b, 500) == 1) {
         EQ(tgg_net_recv(b, buf, sizeof buf, &from), 3);
         EQ(from.family, TGG_NET_IPV6);

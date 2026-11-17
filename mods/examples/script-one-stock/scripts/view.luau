@@ -14,12 +14,12 @@ local function play()
 		return
 	end
 	match.stocks, match.time, match.items = 1, 120, -1
-	local ok, why = tgg.play_match(match)
+	local ok, why = tgg.match.play(match)
 	problem = if ok then "" else `Can't start it: {why}`
 end
 
 local function choose()
-	tgg.screen.choose_match(nil, function(match)
+	tgg.match.choose(nil, function(match)
 		if match == nil then
 			tgg.screen.close() -- backed out of the character select
 			return

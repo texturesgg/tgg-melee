@@ -66,7 +66,7 @@ foreach(name 0-core a-stack aa-user b-conflict c-layout d-stack e-core f-orphan 
     # The hooks list holds a string equal to a key the loader reads ("id"),
     # which a sloppy parser would mistake for the key.
     file(WRITE "${manifest}"
-        "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.2.0\", "
+        "{\"api\": \"tgg-melee/1\", \"id\": \"test.${name}\", \"version\": \"1.2.0\", "
         "\"depends\": {${depends_${name}}}${class_${name}}, "
         "\"hooks\": {\"before\": [\"id\"]}}\n")
     tgg_add_mod(${name} SOURCES mod_${name}.c MANIFEST "${manifest}")
@@ -91,7 +91,7 @@ file(WRITE "${TGG_MODS_DIR}/test.q-badapi/assets/script-api.json"
 
 # A mod of files alone: no library, no layout.
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/manifest.json"
-    "{\"api\": \"tgg-melee/0\", \"id\": \"test.j-skin\", \"version\": \"1.0.0\"}\n")
+    "{\"api\": \"tgg-melee/1\", \"id\": \"test.j-skin\", \"version\": \"1.0.0\"}\n")
 file(WRITE "${TGG_MODS_DIR}/test.j-skin/files/Sub/skin.dat" "skin\n")
 
 # More mods of files alone: n-stage, which the test marks as having a file that
@@ -99,17 +99,17 @@ file(WRITE "${TGG_MODS_DIR}/test.j-skin/files/Sub/skin.dat" "skin\n")
 # k-events depends on.
 foreach(name n-stage p-art)
     file(WRITE "${TGG_MODS_DIR}/test.${name}/manifest.json"
-        "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.0.0\"}\n")
+        "{\"api\": \"tgg-melee/1\", \"id\": \"test.${name}\", \"version\": \"1.0.0\"}\n")
     file(WRITE "${TGG_MODS_DIR}/test.${name}/files/x.dat" "x\n")
 endforeach()
 
 # A manifest that still has the removed "netplay" field is refused.
 file(WRITE "${TGG_MODS_DIR}/test.r-netplay/manifest.json"
-    "{\"api\": \"tgg-melee/0\", \"id\": \"test.r-netplay\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
+    "{\"api\": \"tgg-melee/1\", \"id\": \"test.r-netplay\", \"version\": \"1.0.0\", \"netplay\": \"cosmetic\"}\n")
 
 # A folder named by a built-in module's id is refused.
 file(WRITE "${TGG_MODS_DIR}/test.builtin/manifest.json"
-    "{\"api\": \"tgg-melee/0\", \"id\": \"test.builtin\", \"version\": \"1.0.0\"}\n")
+    "{\"api\": \"tgg-melee/1\", \"id\": \"test.builtin\", \"version\": \"1.0.0\"}\n")
 
 add_test(NAME mods COMMAND tgg-mods-test "${TGG_MODS_DIR}")
 
@@ -129,7 +129,7 @@ set(names_fa-silenced)
 tgg_fnaddr_tool(fnaddr)
 foreach(name fa-call fa-code fa-table fa-compare fa-silenced)
     file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json"
-        "{\"api\": \"tgg-melee/0\", \"id\": \"test.${name}\", \"version\": \"1.0.0\"}\n")
+        "{\"api\": \"tgg-melee/1\", \"id\": \"test.${name}\", \"version\": \"1.0.0\"}\n")
     tgg_add_mod(${name} SOURCES mod_${name}.c
         MANIFEST "${CMAKE_CURRENT_BINARY_DIR}/manifests/${name}.json")
     add_test(NAME fnaddr-${name}

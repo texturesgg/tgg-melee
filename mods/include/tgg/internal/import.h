@@ -72,7 +72,7 @@
             "ldr x16, [x16, _tgg_gf_" #name "@PAGEOFF]\n"                      \
             "br x16\n");
 #else
-#error "tgg/import.h: no jump for this architecture"
+#error "tgg/internal/import.h: no jump for this architecture"
 #endif
 
 #endif

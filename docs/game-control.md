@@ -41,7 +41,7 @@ rules saved in the options. `tgg_match_defaults` fills in what the game starts f
 menu, and a player whose kind is `TGG_PLAYER_NONE` isn't in the match.
 
 Characters and stages are set and read by content id (`"melee/fox"`). The numbers behind them
-(`tgg_match_character_kind`, `tgg_match_stage_kind`) depend on which mods are loaded, so
+(`tgg_match_character_number`, `tgg_match_stage_number`) depend on which mods are loaded, so
 they're good within one run only: anything that leaves the game (a netplay message, a replay,
 a saved preset) carries the content ids and sets them again on the other side.
 
@@ -235,7 +235,7 @@ take together. Free each with `tgg_snapshot_free`, in any order.
 A snapshot loads only into the match it was saved in (`TGG_SNAPSHOT_OTHER_MATCH` otherwise),
 and saving outside a match returns `NULL`. While a netplay session is on, both refuse
 (`TGG_SNAPSHOT_ONLINE`): a mod built on them is an [offline mod](manifest.md#offline-mods).
-After a load, the [`state_loaded`](events.md#state_loaded) event comes, and rollback can't go
+After a load, the [`snapshot_loaded`](events.md#snapshot_loaded) event comes, and rollback can't go
 back past it.
 
 ## Fast forward

@@ -7,8 +7,8 @@ works, for people changing it. To write mods, start with [docs/](../docs/README.
 include/tgg/mod.h       the API mods are written against
 include/tgg/events.h    the events mods subscribe to
 include/tgg/control.h   what mods call to drive the game: boot match, frame control (host/boot.c, host/control.c)
-include/tgg/emit.h      how the port's own code emits events (not in the SDK)
-include/tgg/check.h     TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
+include/tgg/internal/emit.h  how the port's own code emits events (not in the SDK)
+include/tgg/internal/check.h TGG_CHECK, the fighter_check event at a check's call site (not in the SDK)
 src/                    the core: loader, hook table, events and symbols, the same on every platform
 src/platform.h          what the core needs from a platform
 src/linux/              the Linux backend: ELF files, dlopen, mprotect, the System V dispatcher
@@ -83,7 +83,7 @@ The tests (`tests/`) use only `tgg_mods.h`, so they run against whatever backend
 Each event in `TGG_EVENT_LIST` gets a `tgg_emit_<name>` function
 (`src/events.c`), which the game calls at the event's point under `TARGET_PC`. An emitter
 with no subscribers costs a check of a count. Present events don't run while frames are
-re-run. `fighter_check` sites use `TGG_CHECK(gobj, kind, vanilla)` (`include/tgg/check.h`),
+re-run. `fighter_check` sites use `TGG_CHECK(gobj, kind, vanilla)` (`include/tgg/internal/check.h`),
 which is the vanilla expression off PC, so the console build still matches.
 
 The stable events, with the structs they pass, are entries of the curated table
@@ -127,7 +127,7 @@ isn't 1, 2, 4 or 8 bytes).
 A mod doesn't link against the game, and no operating system loader looks anything up in the
 executable: the loader hands over every address, the same way on every platform. Every mod
 source is compiled with `game_imports.h` (written by `tgg-symbols` into the SDK, described in
-`include/tgg/import.h`) first:
+`include/tgg/internal/import.h`) first:
 
 - A game function keeps its name in the source and gets `tgg_fn_<name>` in the object file
   (`#pragma redefine_extname`). The mod's import object defines that as one jump through a

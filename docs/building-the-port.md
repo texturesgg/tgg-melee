@@ -79,10 +79,17 @@ mod built with `--debug`.
 and of the mod build scripts. When they change, the build stops and names what changed, since
 mods built before would still load into the game. Decide what the change is:
 
-- An addition (a function, an event, a header): raise `TGG_API_MINOR` in `tgg/mod.h`. Mods
-  built before keep loading; mods built after need this game or newer.
+- An addition (a function, an event, an event field, a constant, a header): raise
+  `TGG_API_MINOR` in `tgg/version.h`, and give the new entries in `mods/api/curated.json` that
+  minor as their `since`. A mod built for an older minor doesn't see them, so it keeps loading,
+  and `tgg mod build` builds a mod that doesn't use them for the older minor. A struct mods
+  fill in or hand over in arrays never grows: a new field goes in its `reserved` room
+  (`host/tests/sizes.c` holds the sizes). An event's struct grows only at its end.
+- An experimental entry (`"experimental": true`) can change in any minor: mods that use them
+  are built with `TGG_EXPERIMENTAL` and load only on their own minor.
 - Anything a built mod would trip on (a type, a record, a signature, how mods link): raise
-  `TGG_API_MAJOR`. Every mod has to be rebuilt.
+  `TGG_API_MAJOR`, and write `mods/renames/api-<version>.json` for `tgg mod fix`. Every mod
+  has to be rebuilt.
 - Neither (a doc comment's wording is already ignored; a check or a message in the build
   scripts): the version stays.
 

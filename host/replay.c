@@ -77,7 +77,7 @@
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/control.h"
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg/fighter.h"
 #include "tgg/game/bridge.h"
 #include "tgg/gen/reads.h"
@@ -553,7 +553,7 @@ bool host_replay_open(void)
 
     const u8* info = rp.info;
     /* A stage from a mod this game doesn't have: the match can't load it */
-    if (be16(info + 0xE) >= 0x149 && tgg_stage_id(be16(info + 0xE)) == NULL) {
+    if (be16(info + 0xE) >= 0x149 && tgg_content_stage_id(be16(info + 0xE)) == NULL) {
         fprintf(stderr, "replay: %s: stage %u is from a mod this game doesn't have\n", rp.path,
                 be16(info + 0xE));
         fprintf(stderr, "replay: DIFFERS\n");

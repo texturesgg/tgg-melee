@@ -4,7 +4,7 @@ Every mod has a `manifest.json` in its folder:
 
 ```json
 {
-  "api": "tgg-melee/0",
+  "api": "tgg-melee/1",
   "id": "me.combo-counter",
   "name": "Combo counter",
   "version": "1.2.0",
@@ -16,20 +16,72 @@ Every mod has a `manifest.json` in its folder:
 
 | Field | Meaning |
 |---|---|
-| `api` | `tgg-melee/0`, always |
+| `api` | `tgg-melee/1`, always |
 | `id` | the mod's id: 1 to 64 of `a-z`, `0-9`, `.`, `-` and `_` |
 | `name` | the name players see |
 | `version` | a [semantic version](https://semver.org), like `1.2.0` |
 | `depends` | the mods this one needs, each with a version range |
-| `entry` | the library's file name, when it isn't `mod.so` (`mod.dll` on Windows). Leave it out |
 | `class` | optional: `offline` for a mod that's off in netplay (see [offline mods](#offline-mods)). `display` is given by textures.gg's review, not written by hand |
 | `script` | `true` for a [script mod](scripts.md): Luau in `scripts/`, no library |
+| `tier` | optional: `stable` or `game` pins a C mod's [tier](tiers.md), so the build refuses one that doesn't match |
+| `experimental` | optional: `true` lets a C mod use the API's [experimental parts](tiers.md#experimental-parts). It then loads only on the API minor it was built for |
+| `content` | fighters, stages and costumes the mod adds (see [content](#content)) |
+| `settings` | a script mod's settings ([scripts](scripts.md#settings)). A C mod declares its own in code |
+| `slippi` | the Slippi gecko codes the mod does the same as, for matching Slippi replays and rules (see [Slippi codes](#slippi-codes)) |
 | `description`, `license` | optional |
 | `icon`, `screenshots`, `tags`, `homepage` | optional: what a mod store shows. See [store listing](#store-listing) |
 
-The game reads `api`, `id`, `version`, `entry`, `script` and `depends`, and ignores any other
-field, except `netplay`: that field is gone, and a manifest that still has it is refused
-(see [below](#what-counts-for-netplay)).
+The game reads `api`, `id`, `version`, `script`, `depends`, `content` and `settings`, and
+ignores any other field, except `netplay` and `entry`. Those are gone, and a manifest that
+still has one is refused. The library is always `mod.so` (`mod.dll` on Windows).
+
+## Content
+
+A mod adds fighters, stages and costumes in `content`, with their files in `assets/`:
+
+```json
+"content": {
+  "fighters": [
+    { "id": "heavy-mario", "name": "Heavy Mario", "base": "melee/mario",
+      "attributes": { "weight": 140, "run_speed": 1.2 },
+      "icon": "icon.png", "portrait": "portrait.png", "stock_icon": "stock.png",
+      "result_name": "name.png" }
+  ],
+  "stages": [
+    { "id": "pink-fd", "name": "Pink FD", "base": "melee/final-destination",
+      "file": "GrNLa-pink.dat", "music": ["melee/final-destination"], "random": true,
+      "icon": "icon.png", "name_art": "name.png" }
+  ],
+  "costumes": [ ... ]
+}
+```
+
+A fighter plays as its `base` (`melee/<name>`, or a fighter this mod or one it depends on
+adds), with its own name and art. `attributes` change the base's, by the names
+[`tgg.attribute`](curated.md) has, in lower case: `weight`, `gravity`, `fall_speed`,
+`fast_fall_speed`, `walk_speed`, `dash_speed`, `run_speed`, `traction`, `air_speed`,
+`air_friction`, `jump_speed`, `short_hop_speed` and `air_jump_multiplier`.
+
+A stage stands on its `base`, with its own `file` when it has one, up to two songs in
+`music` (`melee/<song>`, or a file in `assets/`), and `random` false to keep it out of
+random stage select. Costumes are in [files](files.md#adding-costumes).
+
+Their content ids are `<mod id>/<id>`. Art is PNG files; left out, the base's shows.
+
+## Slippi codes
+
+A mod that does what a Slippi gecko code does says so, so a Slippi replay or ruleset that
+used the code can be matched with the mod:
+
+```json
+"slippi": [
+  { "code": "0x801D45EC", "name": "Frozen Pokemon Stadium", "versions": "*" }
+]
+```
+
+`code` is the code's address (or a fact from the replay's Game Start, like
+`frozen-stadium`), `versions` the Slippi versions it holds for (`*`, every one), and
+`unless` the codes that, run alongside it, make it not apply.
 
 ## Ids
 

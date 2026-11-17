@@ -36,7 +36,7 @@ static struct {
     uint32_t tick;      /* the next shared tick to run */
     uint32_t sent;      /* the next tick to send this game's input for */
     uint32_t input[TGG_SESSION_MAX];
-    int matched;        /* tgg_play_match started a match: the screen waits for it */
+    int matched;        /* tgg_match_play started a match: the screen waits for it */
 } ses;
 
 /* ---- Checking the games agree ------------------------------------------------ */
@@ -60,7 +60,7 @@ static struct {
     char text[160]; /* what the note says */
     int frames;     /* for how many more shown frames */
     int pending;    /* the shown screen closes at its next frame */
-    /* A shared screen's tgg_play_match: the match starts once every game's check
+    /* A shared screen's tgg_match_play: the match starts once every game's check
      * for the call agrees, so a mode the games disagree on never starts one */
     int waiting;
     uint32_t wait_seq;
@@ -223,7 +223,7 @@ uint32_t tgg_session_menu_input(int player)
     return player >= 0 && player < TGG_SESSION_MAX ? ses.input[player] : 0;
 }
 
-uint32_t tgg_session_rand(void)
+uint32_t tgg_session_random(void)
 {
     if (!ses.rand_seeded) {
         /* Offline: new numbers each run, or TGG_RNG_SEED's, as the game's own */
@@ -267,7 +267,7 @@ static int screen_shared(void)
     return shown != NULL && shown->shared;
 }
 
-int tgg_play_match(const tgg_match* match)
+int tgg_match_play(const tgg_match* match)
 {
     if (tgg_screen_shown() == NULL || match == NULL) {
         return -1;

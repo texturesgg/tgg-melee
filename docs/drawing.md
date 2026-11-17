@@ -55,9 +55,9 @@ The font has the letters, digits and the usual punctuation; it draws punctuation
 game's own text does, with the full-width forms (`/` and `-` come out wide). A character
 the font doesn't have is left out.
 
-- `tgg_text_width(size, text)` is the width without drawing it.
-- `tgg_text_fit(out, cap, size, width, text)` cuts text to fit a width, with `...` at the end.
-- `tgg_text_fit_end(...)` keeps the end and cuts the start, for paths:
+- `tgg_draw_text_width(size, text)` is the width without drawing it.
+- `tgg_draw_text_fit(out, cap, size, width, text)` cuts text to fit a width, with `...` at the end.
+- `tgg_draw_text_fit_end(...)` keeps the end and cuts the start, for paths:
   `.../Slippi/2026-08`.
 
 Those three work anywhere, not only while drawing.
@@ -109,7 +109,7 @@ the fighters' and the stage's. A number that isn't there plays nothing.
 The sound is only heard. It plays beside the game's own sounds but never becomes part of the
 match, so rollback, replays and netplay don't see it. Up to 16 play at once (a new one
 replaces the oldest), each for 10 seconds at most, and they stop when their bank is unloaded.
-`tgg_menu_sound` plays the menus' own four sounds outside a match.
+`tgg_sound_menu` plays the menus' own four sounds outside a match.
 
 ## Clipping
 

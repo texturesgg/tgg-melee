@@ -106,6 +106,7 @@ void tgg_fast_forward(int frames);
 /** The logic frames a fast forward has left to run, 0 for none. */
 int tgg_fast_forwarding(void);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * Holds the game's saves to the memory card (`hold` nonzero), or lets them go
  * (0). Holding first finishes a save being written; while any mod holds, a
@@ -115,7 +116,9 @@ int tgg_fast_forwarding(void);
  * See https://textures.gg/docs/mods/latest/game-control#saves
  */
 void tgg_save_hold(int hold);
+#endif
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * Asks that matches start the same wherever they're played (`fresh` nonzero),
  * or lets go (0). The game carries a little stage state from one match to the
@@ -126,6 +129,7 @@ void tgg_save_hold(int hold);
  * See https://textures.gg/docs/mods/latest/game-control#matches-that-start-the-same
  */
 void tgg_match_start_fresh(int fresh);
+#endif
 
 #ifdef __cplusplus
 }

@@ -25,7 +25,7 @@
 #define KEYS 256
 
 static struct {
-    tgg_viewer_pad pad[4];
+    tgg_controller_state pad[4];
     u8 key[KEYS], key_before[KEYS];
     uint32_t menu;
     /* Each direction's repeat countdown, from when it went down */
@@ -61,7 +61,7 @@ static uint32_t directions(void)
 {
     uint32_t d = 0;
     for (int p = 0; p < 4; p++) {
-        const tgg_viewer_pad* pad = &in.pad[p];
+        const tgg_controller_state* pad = &in.pad[p];
         if (!pad->connected) {
             continue;
         }
@@ -91,7 +91,7 @@ void host_viewer_input_update(void)
     memset(raw, 0, sizeof raw);
     PADRead(raw);
     for (int p = 0; p < 4; p++) {
-        tgg_viewer_pad* pad = &in.pad[p];
+        tgg_controller_state* pad = &in.pad[p];
         const uint32_t before = pad->held;
         if (raw[p].err != PAD_ERR_NONE) {
             memset(pad, 0, sizeof *pad);
@@ -159,7 +159,7 @@ void host_viewer_input_update(void)
     in.menu = menu;
 }
 
-int tgg_viewer_pad_read(int port, tgg_viewer_pad* out)
+int tgg_input_controller(int port, tgg_controller_state* out)
 {
     if (port < 0 || port > 3 || in_simulation()) {
         memset(out, 0, sizeof *out);

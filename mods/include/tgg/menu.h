@@ -91,6 +91,8 @@ typedef struct tgg_menu_entry {
      * on the host's game only: a connect mod's own entry, to see or leave the
      * session. */
     int online;
+    /** Room for what later versions add: leave it zero. */
+    const void* reserved[4];
 } tgg_menu_entry;
 
 /** Adds entry `id` ("<menu>/<name>", a new name): `var` is a static const

@@ -31,7 +31,7 @@ tgg.on.hud_draw(function()
 		end
 	end
 
-	local image = tgg.draw.image_asset("mark.png")
+	local image = tgg.image.asset("mark.png")
 	if image == nil then
 		return
 	end

@@ -2,7 +2,7 @@
  * does, then checks what loaded and how hooks behave. */
 #include "host.h"
 
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg_mods.h"
 
 #include <stdio.h>

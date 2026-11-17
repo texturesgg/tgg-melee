@@ -26,7 +26,7 @@
 #include <melee/ft/types.h>
 
 #ifdef TARGET_PC
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 bool ftCo_800C97A8(Fighter_GObj* gobj)

@@ -38,7 +38,7 @@ my-costume/
 
 ```json
 {
-  "api": "tgg-melee/0",
+  "api": "tgg-melee/1",
   "id": "my-costume",
   "name": "My costume",
   "version": "1.0.0"

@@ -141,7 +141,7 @@ static void on_frame(void)
     }
     if (tgg_in_match()) {
         if (playing == 1 && ++offline_frames == frames) {
-            tgg_end_match();
+            tgg_match_finish();
         }
         return;
     }

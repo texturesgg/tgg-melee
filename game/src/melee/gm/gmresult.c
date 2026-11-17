@@ -86,7 +86,7 @@ HSD_Archive* lbl_804D65B8;
 
 #ifdef TARGET_PC
 #include <melee/gm/gmscene.h>
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 MatchEnd* fn_80174274(void)

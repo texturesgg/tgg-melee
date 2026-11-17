@@ -53,6 +53,8 @@ typedef struct tgg_setting {
     const char* def_text;
     const char* const* choices;
     int n_choices;
+    /** Room for what later versions add. The TGG_SETTING_ macros zero it. */
+    const void* reserved[4];
 } tgg_setting;
 
 #define TGG_SETTING_DESC_ TGG_CAT_(tgg_setting_, __LINE__)

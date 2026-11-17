@@ -71,16 +71,16 @@ void tgg_draw_rect(float x, float y, float w, float h, tgg_color color);
 float tgg_draw_text(float x, float y, float size, tgg_color color, int align, const char* text);
 
 /** The width `text` takes at `size`, without drawing it. Works anywhere. */
-float tgg_text_width(float size, const char* text);
+float tgg_draw_text_width(float size, const char* text);
 
-/** Like tgg_text_fit, but keeps the end of `text` and cuts its start (".../Slippi/2026-08"): for paths. */
-void tgg_text_fit_end(char* out, int cap, float size, float width, const char* text);
+/** Like tgg_draw_text_fit, but keeps the end of `text` and cuts its start (".../Slippi/2026-08"): for paths. */
+void tgg_draw_text_fit_end(char* out, int cap, float size, float width, const char* text);
 
 /**
  * Text cut to fit `width`: the longest start of `text` that fits, with "..."
  * when it was cut, written to `out` (`cap` bytes). Works anywhere.
  */
-void tgg_text_fit(char* out, int cap, float size, float width, const char* text);
+void tgg_draw_text_fit(char* out, int cap, float size, float width, const char* text);
 
 /**
  * Limits the drawing that follows to a rectangle (a scrolling list, say);
@@ -151,6 +151,21 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
  * when their bank goes. Call it from hud_draw or a screen's draw function.
  */
 void tgg_sound_play(int id, float volume, float pan);
+
+/** The game's menu sounds, for tgg_sound_menu. */
+enum {
+    TGG_SOUND_BACK = 0,
+    TGG_SOUND_ACCEPT = 1,
+    TGG_SOUND_MOVE = 2,
+    TGG_SOUND_ERROR = 3,
+};
+
+/**
+ * Plays one of the game's menu sounds, as its own menus do: moving the
+ * cursor, accepting, going back, or a choice that can't be made. Does
+ * nothing while a match is running.
+ */
+void tgg_sound_menu(int sound);
 
 #ifdef __cplusplus
 }

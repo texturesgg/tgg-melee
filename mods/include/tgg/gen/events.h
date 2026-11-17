@@ -3,6 +3,7 @@
 #ifndef TGG_TGG_GEN_EVENTS_H
 #define TGG_TGG_GEN_EVENTS_H
 
+#include "tgg/version.h"
 #include "tgg/gen/handles.h"
 #include "tgg/fighter.h"
 #include "tgg/match.h"
@@ -81,11 +82,11 @@
  * What the stage select does with a stage: `tgg_stage_offered`'s `state`.
  */
 /** Shown, and the player can pick it: what the game does. */
-#define TGG_STAGE_ON     0
+#define TGG_OFFER_ON     0
 /** Shown dimmed, where the game puts it, and it can't be picked. */
-#define TGG_STAGE_OFF    1
+#define TGG_OFFER_OFF    1
 /** Not shown. */
-#define TGG_STAGE_HIDDEN 2
+#define TGG_OFFER_HIDDEN 2
 
 /**
  * Damage being added to a fighter's percent, as the fighter_damage event
@@ -297,12 +298,35 @@ typedef struct tgg_stage_offered {
     /** The stage, as a content id ("melee/battlefield"). */
     const char* stage;
     /**
-     * `TGG_STAGE_ON`, `TGG_STAGE_OFF` or `TGG_STAGE_HIDDEN`. A subscriber may
+     * `TGG_OFFER_ON`, `TGG_OFFER_OFF` or `TGG_OFFER_HIDDEN`. A subscriber may
      * change it; each sees the previous one's. Changing it never reaches a
      * match.
      */
     int state;
 } tgg_stage_offered;
+
+/** A KO, as the fighter_ko event passes it. */
+typedef struct tgg_ko {
+    /** The player who gets the KO, or TGG_NO_PLAYER for a self-destruct. */
+    tgg_player by;
+} tgg_ko;
+
+/**
+ * The name strip at the bottom of a player's panel on the character select, as
+ * the character_select_panel_draw event passes it, in the 640 by 480 screen.
+ */
+typedef struct tgg_panel {
+    /** The panel's player slot, 0 to 3. */
+    int port;
+    /** The strip's left edge. */
+    float x;
+    /** The strip's top edge. */
+    float y;
+    /** The strip's width. */
+    float w;
+    /** The strip's height. */
+    float h;
+} tgg_panel;
 
 /**
  * Every event: its phase, name, parameters and arguments, for the port's
@@ -310,79 +334,87 @@ typedef struct tgg_stage_offered {
  * types and in the docs.
  * See https://textures.gg/docs/mods/latest/events#every-event
  */
-#define TGG_EVENT_LIST(X)                                                                          \
-    /* Each logic frame, before the game's objects run, in every scene. */                         \
-    X(SIM, tick, (void), ())                                                                       \
-    /* Each logic frame, after the game's objects ran, in every scene. */                          \
-    X(SIM, tick_end, (void), ())                                                                   \
-    /* Once per displayed frame, before the next one starts. */                                    \
-    X(PRESENT, frame, (void), ())                                                                  \
-    /* Before each logic frame runs, in every scene, outside the simulation:                       \
-     * the frame may be held, and earlier frames rolled back. */                                   \
-    X(PRESENT, advance, (tgg_advance* adv), (adv))                                                 \
-    /* The game is about to exit. */                                                               \
-    X(PRESENT, quit, (void), ())                                                                   \
-    /* Each displayed frame, after the scene is drawn: draw over it with                           \
-     * tgg/draw.h, in every scene. */                                                              \
-    X(PRESENT, hud_draw, (void), ())                                                               \
-    /* Each displayed frame on a character select, after hud_draw: for each                        \
-     * open player panel, its name strip to draw on. */                                            \
-    X(PRESENT, css_panel_draw, (int port, float x, float y, float w, float h), (port, x, y, w, h)) \
-    /* A snapshot was loaded (tgg/snapshot.h): the simulation jumped. */                           \
-    X(PRESENT, state_loaded, (void), ())                                                           \
-    /* A match's setup starts, before the stage and the players draw from the                      \
-     * RNG. */                                                                                     \
-    X(SIM, match_setup, (const tgg_match* match), (match))                                         \
-    /* A match (any mode) is set up, before its first frame. */                                    \
-    X(SIM, match_start, (const tgg_match* match), (match))                                         \
-    /* A match scene is leaving, after GAME! or a quit. */                                         \
-    X(SIM, match_end, (void), ())                                                                  \
-    /* A fighter appears: at the start of a match, and after each KO. */                           \
-    X(SIM, fighter_spawn, (tgg_fighter fighter), (fighter))                                        \
-    /* A fighter's input was read this frame and is about to be acted on: its                      \
-     * sticks, buttons and trigger may be changed, and each subscriber sees                        \
-     * the previous one's change. The fighter's state and stick timers are                         \
-     * already set. */                                                                             \
-    X(SIM, fighter_input, (tgg_fighter fighter, tgg_input* input), (fighter, input))               \
-    /* After a fighter's update each frame. */                                                     \
-    X(SIM, fighter_update, (tgg_fighter fighter), (fighter))                                       \
-    /* A fighter in a tilt turn that hasn't turned yet checks its input: its                       \
-     * facing is already the direction it is turning to, and the turn state                        \
-     * and animation are as the game left them this frame. */                                      \
-    X(SIM, fighter_turn, (tgg_fighter fighter, tgg_turn* turn), (fighter, turn))                   \
-    /* The game is about to decide one of its checks (`TGG_CHECK_*`), at the                       \
-     * point it does so: its earlier conditions have held, its fighter's                           \
-     * input and timers are as the game sees them. */                                              \
-    X(SIM, fighter_check, (tgg_fighter fighter, tgg_check* check), (fighter, check))               \
-    /* The stage is about to decide one of its checks (`TGG_CHECK_*`), at the                      \
-     * point it does so. */                                                                        \
-    X(SIM, stage_check, (tgg_check* check), (check))                                               \
-    /* Before damage is added to a fighter's percent. Changing the amount                          \
-     * changes the percent added, and changing the knockback changes the                           \
-     * launch. Damage the game ignores (while the fighter can't take it)                           \
-     * isn't reported. */                                                                          \
-    X(SIM, fighter_damage, (tgg_fighter fighter, tgg_damage* dmg), (fighter, dmg))                 \
-    /* After that damage was added, with what was added. */                                        \
-    X(SIM, fighter_damaged, (tgg_fighter fighter, const tgg_damage* dmg), (fighter, dmg))          \
-    /* A fighter lands during an aerial, before the game picks its landing                         \
-     * lag. */                                                                                     \
-    X(SIM, fighter_land, (tgg_fighter fighter, const tgg_landing* land), (fighter, land))          \
-    /* A fighter is KO'd, with the player who gets the KO. */                                      \
-    X(SIM, fighter_ko, (tgg_fighter fighter, tgg_player by), (fighter, by))                        \
-    /* A player's starting point for the match is set, as the match is set                         \
-     * up: it may be moved. */                                                                     \
-    X(SIM, player_spawn, (tgg_spawn* spawn), (spawn))                                              \
-    /* The results screen is about to open after a match: it may be skipped. */                    \
-    X(SIM, results_enter, (tgg_results* results), (results))                                       \
-    /* The save is ready: loaded from the memory card, or made new. */                             \
-    X(PRESENT, save_loaded, (void), ())                                                            \
-    /* The game set the rules to its defaults, at boot before the save loads. */                   \
-    X(PRESENT, rules_defaults, (void), ())                                                         \
-    /* A fighter costume is about to load from the disc: another file may be                       \
-     * named in its place. */                                                                      \
-    X(PRESENT, costume_file, (tgg_costume_file* costume), (costume))                               \
-    /* The stage select opens: each stage is offered, and may be refused. */                       \
+#define TGG_EVENT_LIST_1_0(X)                                                             \
+    /* Each logic frame, before the game's objects run, in every scene. */                \
+    X(SIM, tick, (void), ())                                                              \
+    /* Each logic frame, after the game's objects ran, in every scene. */                 \
+    X(SIM, tick_end, (void), ())                                                          \
+    /* Once per displayed frame, before the next one starts. */                           \
+    X(PRESENT, frame, (void), ())                                                         \
+    /* Before each logic frame runs, in every scene, outside the simulation:              \
+     * the frame may be held, and earlier frames rolled back. */                          \
+    X(PRESENT, advance, (tgg_advance* adv), (adv))                                        \
+    /* The game is about to exit. */                                                      \
+    X(PRESENT, quit, (void), ())                                                          \
+    /* Each displayed frame, after the scene is drawn: draw over it with                  \
+     * tgg/draw.h, in every scene. */                                                     \
+    X(PRESENT, hud_draw, (void), ())                                                      \
+    /* Each displayed frame on a character select, after hud_draw: for each               \
+     * open player panel, its name strip to draw on. */                                   \
+    X(PRESENT, character_select_panel_draw, (const tgg_panel* panel), (panel))            \
+    /* A snapshot was loaded (tgg/snapshot.h): the simulation jumped. */                  \
+    X(PRESENT, snapshot_loaded, (void), ())                                               \
+    /* A match's setup starts, before the stage and the players draw from the             \
+     * RNG. */                                                                            \
+    X(SIM, match_setup, (const tgg_match* match), (match))                                \
+    /* A match (any mode) is set up, before its first frame. */                           \
+    X(SIM, match_start, (const tgg_match* match), (match))                                \
+    /* A match scene is leaving, after GAME! or a quit. */                                \
+    X(SIM, match_end, (void), ())                                                         \
+    /* A fighter appears: at the start of a match, and after each KO. */                  \
+    X(SIM, fighter_spawn, (tgg_fighter fighter), (fighter))                               \
+    /* A fighter's input was read this frame and is about to be acted on: its             \
+     * sticks, buttons and trigger may be changed, and each subscriber sees               \
+     * the previous one's change. The fighter's state and stick timers are                \
+     * already set. */                                                                    \
+    X(SIM, fighter_input, (tgg_fighter fighter, tgg_input* input), (fighter, input))      \
+    /* After a fighter's update each frame. */                                            \
+    X(SIM, fighter_update, (tgg_fighter fighter), (fighter))                              \
+    /* A fighter in a tilt turn that hasn't turned yet checks its input: its              \
+     * facing is already the direction it is turning to, and the turn state               \
+     * and animation are as the game left them this frame. */                             \
+    X(SIM, fighter_turn, (tgg_fighter fighter, tgg_turn* turn), (fighter, turn))          \
+    /* The game is about to decide one of its checks (`TGG_CHECK_*`), at the              \
+     * point it does so: its earlier conditions have held, its fighter's                  \
+     * input and timers are as the game sees them. */                                     \
+    X(SIM, fighter_check, (tgg_fighter fighter, tgg_check* check), (fighter, check))      \
+    /* The stage is about to decide one of its checks (`TGG_CHECK_*`), at the             \
+     * point it does so. */                                                               \
+    X(SIM, stage_check, (tgg_check* check), (check))                                      \
+    /* Before damage is added to a fighter's percent. Changing the amount                 \
+     * changes the percent added, and changing the knockback changes the                  \
+     * launch. Damage the game ignores (while the fighter can't take it)                  \
+     * isn't reported. */                                                                 \
+    X(SIM, fighter_damage, (tgg_fighter fighter, tgg_damage* dmg), (fighter, dmg))        \
+    /* After that damage was added, with what was added. */                               \
+    X(SIM, fighter_damaged, (tgg_fighter fighter, const tgg_damage* dmg), (fighter, dmg)) \
+    /* A fighter lands during an aerial, before the game picks its landing                \
+     * lag. */                                                                            \
+    X(SIM, fighter_land, (tgg_fighter fighter, const tgg_landing* land), (fighter, land)) \
+    /* A fighter is KO'd, with the player who gets the KO. */                             \
+    X(SIM, fighter_ko, (tgg_fighter fighter, const tgg_ko* ko), (fighter, ko))            \
+    /* A player's starting point for the match is set, as the match is set                \
+     * up: it may be moved. */                                                            \
+    X(SIM, player_spawn, (tgg_spawn* spawn), (spawn))                                     \
+    /* The results screen is about to open after a match: it may be skipped. */           \
+    X(SIM, results_enter, (tgg_results* results), (results))                              \
+    /* The save is ready: loaded from the memory card, or made new. */                    \
+    X(PRESENT, save_loaded, (void), ())                                                   \
+    /* The game set the rules to its defaults, at boot before the save loads. */          \
+    X(PRESENT, rules_reset, (void), ())                                                   \
+    /* The stage select opens: each stage is offered, and may be refused. */              \
     X(PRESENT, stage_offered, (tgg_stage_offered* stage), (stage))
+
+#if (defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME))
+#define TGG_EVENT_LIST_EXPERIMENTAL(X)                                       \
+    /* A fighter costume is about to load from the disc: another file may be \
+     * named in its place. */                                                \
+    X(PRESENT, costume_file, (tgg_costume_file* costume), (costume))
+
+#else
+#define TGG_EVENT_LIST_EXPERIMENTAL(X)
+#endif
+#define TGG_EVENT_LIST(X) TGG_EVENT_LIST_1_0(X) TGG_EVENT_LIST_EXPERIMENTAL(X)
 
 /*
  * One documented type per event: what TGG_ON checks a subscriber against, in
@@ -449,24 +481,24 @@ typedef void tgg_event_quit_fn(void);
 typedef void tgg_event_hud_draw_fn(void);
 
 /**
- * Event `css_panel_draw` (PRESENT): each displayed frame on a character
- * select, after hud_draw, once for each open player panel (`port` 0 to 3): the
- * strip at the bottom of the panel where a name tag shows, at (x, y), `w` by
- * `h`, in the 640x480 screen. Draw there with tgg/draw.h: a player's name,
- * their ping. Nothing drawn is part of the game's state.
- * See https://textures.gg/docs/mods/latest/events#css_panel_draw
+ * Event `character_select_panel_draw` (PRESENT): each displayed frame on a
+ * character select, after hud_draw, once for each open player panel: the strip
+ * at the bottom of the panel where a name tag shows (`panel`). Draw there with
+ * tgg/draw.h: a player's name, their ping. Nothing drawn is part of the game's
+ * state.
+ * See https://textures.gg/docs/mods/latest/events#character_select_panel_draw
  */
-typedef void tgg_event_css_panel_draw_fn(int port, float x, float y, float w, float h);
+typedef void tgg_event_character_select_panel_draw_fn(const tgg_panel* panel);
 
 /**
- * Event `state_loaded` (PRESENT): a snapshot was loaded (tgg/snapshot.h), at
- * the boundary before the next logic frame, which runs from it. For
+ * Event `snapshot_loaded` (PRESENT): a snapshot was loaded (tgg/snapshot.h),
+ * at the boundary before the next logic frame, which runs from it. For
  * presentation code that counts or records things: a trainer's rate, a replay
  * recorder, which should stop recording the match (its replay can't play back
  * past a jump).
- * See https://textures.gg/docs/mods/latest/events#state_loaded
+ * See https://textures.gg/docs/mods/latest/events#snapshot_loaded
  */
-typedef void tgg_event_state_loaded_fn(void);
+typedef void tgg_event_snapshot_loaded_fn(void);
 
 /**
  * Event `match_setup` (SIM): a match's setup starts (the matches match_start
@@ -568,12 +600,12 @@ typedef void tgg_event_fighter_land_fn(tgg_fighter fighter, const tgg_landing* l
 
 /**
  * Event `fighter_ko` (SIM): a fighter is KO'd, as the game takes the stock and
- * counts the KO. `by` is the player who gets the KO, as the results count it,
- * or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack counts
- * for its own player. Comes in every mode, stock or not.
+ * counts the KO. `ko->by` is the player who gets the KO, as the results count
+ * it, or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack
+ * counts for its own player. Comes in every mode, stock or not.
  * See https://textures.gg/docs/mods/latest/events#fighter_ko
  */
-typedef void tgg_event_fighter_ko_fn(tgg_fighter fighter, tgg_player by);
+typedef void tgg_event_fighter_ko_fn(tgg_fighter fighter, const tgg_ko* ko);
 
 /**
  * Event `player_spawn` (SIM): as a multiplayer match is set up, each player's
@@ -598,12 +630,13 @@ typedef void tgg_event_results_enter_fn(tgg_results* results);
 typedef void tgg_event_save_loaded_fn(void);
 
 /**
- * Event `rules_defaults` (PRESENT): the game set the rules to its defaults, at
+ * Event `rules_reset` (PRESENT): the game set the rules to its defaults, at
  * boot before the save loads: set other defaults with tgg_save_set_rule.
- * See https://textures.gg/docs/mods/latest/events#rules_defaults
+ * See https://textures.gg/docs/mods/latest/events#rules_reset
  */
-typedef void tgg_event_rules_defaults_fn(void);
+typedef void tgg_event_rules_reset_fn(void);
 
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * Event `costume_file` (PRESENT): a fighter costume is about to load, before a
  * match or when a fighter is picked. Name another file in `costume->file` to
@@ -615,6 +648,7 @@ typedef void tgg_event_rules_defaults_fn(void);
  * See https://textures.gg/docs/mods/latest/events#costume_file
  */
 typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
+#endif
 
 /**
  * Event `stage_offered` (PRESENT): the stage select opens (VS and the other
@@ -633,7 +667,7 @@ extern "C" {
 /**
  * Nonzero from the `match_start` event until the `match_end` event, so while a
  * match scene is running. Use it in `tick` to skip the menus.
- * (read, sim, since 0.9)
+ * (read, sim, since 1.0)
  */
 int tgg_in_match(void);
 

@@ -1,4 +1,4 @@
-# Package format (tgg-melee/0)
+# Package format (tgg-melee/1)
 
 What tools, installers and registries read from a mod and from a tgg-melee
 build. Every value here except the author's manifest fields comes from the
@@ -37,7 +37,8 @@ found after. The library is a shared object on Linux and a DLL on Windows.
 | 11 | content | `<kind>:<id>`, such as `screen:browser` (`TGG_SCREEN`, `tgg/screen.h`) | its description |
 | 12 | setting | the setting's key (`tgg/settings.h`) | its `tgg_setting` |
 | 13 | init function | empty | the function |
-| 14 | API version | `major.minor` | none |
+| 14 | API version | `major.minor`: the minor it was built for (`TGG_API_TARGET_MINOR`) | none |
+| 15 | experimental | `experimental`: built with `TGG_EXPERIMENTAL` | none |
 
 A kind 9 record's name is NUL-terminated within bytes 8-119, and bytes 120-127
 hold the variable's size, a little-endian 64-bit integer. Rollback saves and
@@ -56,8 +57,8 @@ conflict.
 
 The loader refuses a library without a target and API version, one whose target
 differs from the game's, one whose layout id (a game-tier library) differs from the
-game's, one built against another API major or a newer minor (while the major is 0,
-any other minor), one with more than one init function, one subscribing to an event
+game's, one built for another API major or a newer minor, one with an experimental
+record built for any other minor, one with more than one init function, one subscribing to an event
 the game doesn't have, and one with a record kind it doesn't know. A library
 without a layout id is stable-tier, and is refused if it has a hook, names a game
 symbol, or adds a stage.
@@ -106,7 +107,8 @@ docs/                 these docs
 compile_flags.txt     the flags, for clangd and other editors reading the SDK
 game/                 the game's source directory, whole: headers and code
 include/game/<n>/     the headers of the game's other include directories
-include/tgg/          the mod API (mod.h, events.h, control.h), target.h, import.h, imports.h, game_imports.h and glibc.h
+include/tgg/          the mod API (mod.h, events.h, control.h), target.h, imports.h and game_imports.h
+include/tgg/internal/ import.h and glibc.h, which the build uses and mods never include
 include/tgg/game/     the game tier's API (hooks.h, bridge.h), and layout.h
 ```
 
@@ -119,8 +121,8 @@ A build tool reads `tgg-game-sdk.json`:
 
 ```json
 {
-  "api": "tgg-melee/0",
-  "api_version": "0.2",
+  "api": "tgg-melee/1",
+  "api_version": "1.0",
   "name": "tgg-melee",
   "version": "0.1.0",
   "game_abi": "9a90bcd78a9a2256",
@@ -131,7 +133,7 @@ A build tool reads `tgg-game-sdk.json`:
   "include_dirs": ["include/game/0", "include/game/1", "game", "include/game/3", "include"],
   "definitions": ["TARGET_PC", "bool=int"],
   "options": ["-std=gnu17", "-Wno-error=incompatible-pointer-types", "-fno-strict-aliasing", "-fwrapv", "-ftrivial-auto-var-init=zero", "-ffp-contract=off", "-fno-fast-math"],
-  "force_includes": ["include/tgg/game_imports.h", "include/tgg/glibc.h", "include/tgg/game/tier.h"],
+  "force_includes": ["include/tgg/game_imports.h", "include/tgg/internal/glibc.h", "include/tgg/game/tier.h"],
   "libraries": ["m"],
   "glibc": "2.34",
   "symbols": "symbols.txt",
@@ -139,7 +141,7 @@ A build tool reads `tgg-game-sdk.json`:
     "include_dirs": ["include"],
     "definitions": [],
     "options": ["-std=gnu17", "..."],
-    "force_includes": ["include/tgg/imports.h", "include/tgg/glibc.h"]
+    "force_includes": ["include/tgg/imports.h", "include/tgg/internal/glibc.h"]
   }
 }
 ```
@@ -181,7 +183,7 @@ named `mod.so`. CMake projects pass the SDK's `toolchain.cmake` as `CMAKE_TOOLCH
 finds that GCC (or the one `TGG_MACOS_GCC` names) and the macOS SDK through `xcrun`, so it needs
 the Xcode command line tools.
 
-`tgg/glibc.h` binds calls to glibc functions that newer glibc releases gave
+`tgg/internal/glibc.h` binds calls to glibc functions that newer glibc releases gave
 new symbol versions (`acosf`, and `strtol` under `_GNU_SOURCE`) to their
 oldest versions, so a mod built against any glibc loads on the oldest one the
 game runs on. The math functions' old versions are in libm, hence `-lm`.
@@ -190,7 +192,7 @@ A library takes nothing from the game by name. Every source is compiled with
 `include/tgg/game_imports.h`, which gives each game function the object-file name
 `tgg_fn_<name>` and turns each game variable a header declares cleanly into a pointer,
 `tgg_gd_<name>`. The build reads those undefined names from the objects and links in an
-import object that defines them (`include/tgg/import.h`: `TGG_IMPORT_FN(name)` and
+import object that defines them (`include/tgg/internal/import.h`: `TGG_IMPORT_FN(name)` and
 `TGG_IMPORT_DATA(name)` per name), each a slot and a kind 7 record; `TggImports.cmake` writes
 it for CMake projects. The loader fills the slots from its own table, so the only undefined
 symbols a library keeps are the C library's. A library loads only if the game has every symbol
@@ -254,24 +256,25 @@ Changing any of these needs a matching change to `tgg`.
 ## Port section
 
 The executable has a section named `tgg_port` holding five NUL-terminated
-strings: `tgg-melee/0`, the layout id, `tgg-melee`, the target triple and the
+strings: `tgg-melee/1`, the layout id, `tgg-melee`, the target triple and the
 game's version. Installers read it to tell which packages fit a build.
 `tgg-melee --version` prints the same.
 
 ## Manifest
 
 `manifest.json` sits beside the library in the installed folder and in the
-package zip. The loader reads `api`, `id`, `version`, `entry` and
-`depends`. A manifest with a `netplay` field is refused: the loader works out
-what counts toward the mod-set id itself. It ignores any other field.
+package zip. The loader reads `api`, `id`, `version`, `script`, `depends`,
+`content`, `settings` and, for a script mod, `api_version`. A manifest with a
+`netplay` or `entry` field is refused: the loader works out what counts toward
+the mod-set id itself, and the library is always `mod.so` (`mod.dll` on
+Windows). It ignores any other field.
 
 | Field | Written by | Meaning |
 |---|---|---|
-| `api` | author | `tgg-melee/0` |
+| `api` | author | `tgg-melee/1` |
 | `id` | author | 1 to 64 of `a-z`, `0-9`, `.`, `-`, `_`; names the installed folder |
 | `name` | author | shown to players |
 | `version` | author | a [semantic version](https://semver.org); enters the mod-set id as written |
-| `entry` | author | the library's file name; default `mod.so` (`mod.dll` on Windows) when that file exists. A mod without a library ships files alone |
 | `depends` | author | `{ "mod-id": "range" }` for every mod this one needs, imports included |
 | `description`, `license` | author | optional |
 | `tier` | author or packer | `stable` or `game`, the library's [tier](tiers.md). The packer writes it from the library (`game` when it carries a layout record); an author who writes it first pins it, and the build and packer refuse a library that doesn't match |
@@ -286,7 +289,9 @@ what counts toward the mod-set id itself. It ignores any other field.
 | `settings` | author | a script mod's settings ([scripts.md](scripts.md)) |
 | `scripts` | packer | a script mod's files under `scripts/`, as `files` lists them: exactly the ones the port reads |
 | `uses` | packer | a script mod's list, from `tgg-script pack`: `tgg.<name>`, `on <event>`, `change <event>`. For stores and reviews; the port lists the scripts itself at load |
-| `api_version` | packer | the mod API `major.minor` a library was built against, or the lowest one a script mod's names need |
+| `api_version` | packer | the oldest mod API `major.minor` the mod loads on: the minor a library was built for (`tgg mod build` picks the oldest it compiles for), or the newest `since` of what a script mod uses |
+| `experimental` | author or packer | `true` when the library was built with `TGG_EXPERIMENTAL` (kind 15): it loads only on the minor `api_version` names. Absent otherwise |
+| `content`, `slippi` | author | what the mod adds and the Slippi codes it does the same as ([manifest](manifest.md#content)) |
 | `class` | registry builder | `display` when textures.gg's review found it only changes what a player sees; then it stays out of the mod-set id while its library replaces nothing and doesn't use `pad_read`. Absent elsewhere |
 
 A range is a version (`1.2.3`, exactly; `1.2`, any 1.2.x), `^1.2` (the same

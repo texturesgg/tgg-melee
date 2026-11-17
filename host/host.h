@@ -321,7 +321,7 @@ int host_online_offered(void);
 int host_online_take_offer(struct StartMeleeData* out);
 /* gmvsmelee.c: the match the host offered started */
 void host_online_offer_used(void);
-/* tgg_choose_match online: the host posts its choice (a stage kind, -1 for
+/* tgg_match_choose online: the host posts its choice (a stage kind, -1 for
  * backing out); the other games' selects leave when it comes */
 /* The host backs out of the character select, and every game's select with it */
 void host_online_post_back(void);
@@ -350,10 +350,10 @@ struct MatchExitInfo;
 extern struct StartMeleeData host_screen_start;
 extern struct MatchExitInfo host_screen_exit;
 void host_screen_match_enter(struct GameModeState* state);
-/* tgg_choose_match: the mode's character and stage select states */
+/* tgg_match_choose: the mode's character and stage select states */
 extern struct CSSData host_choose_css;
 extern struct SSSData host_choose_sss;
-int host_screen_choosing(void); /* the selects are open for tgg_choose_match */
+int host_screen_choosing(void); /* the selects are open for tgg_match_choose */
 /* mncharsel.c: a character select is shown and its panel `port` is open */
 int host_css_panel_open(int port);
 void host_choose_css_enter(struct GameModeState* state);

@@ -40,7 +40,7 @@
 #include <sysdolphin/baselib/jobj.h>
 
 #ifdef TARGET_PC
-#include <tgg/check.h>
+#include <tgg/internal/check.h>
 #else
 #define TGG_CHECK(gobj, kind, vanilla) (vanilla)
 #endif

@@ -18,10 +18,10 @@ static void frame(void)
     const uint32_t in = tgg_menu_input();
     if (in & TGG_MENU_DOWN) {
         selected = (selected + 1) % 3;
-        tgg_menu_sound(TGG_SOUND_MOVE);
+        tgg_sound_menu(TGG_SOUND_MOVE);
     }
     if (in & TGG_MENU_BACK) {
-        tgg_menu_sound(TGG_SOUND_BACK);
+        tgg_sound_menu(TGG_SOUND_BACK);
         tgg_screen_close();
     }
 }
@@ -68,7 +68,7 @@ They're all presentation code. The screen scene runs no game logic of its own, s
 nothing in a screen to roll back, and a screen can read files, the clock or the viewer's
 input freely. `tgg_screen_shown()` is the screen shown now, or `NULL`.
 
-`tgg_menu_sound(TGG_SOUND_MOVE)` plays the game's own menu sounds: `TGG_SOUND_MOVE`,
+`tgg_sound_menu(TGG_SOUND_MOVE)` plays the game's own menu sounds: `TGG_SOUND_MOVE`,
 `TGG_SOUND_ACCEPT`, `TGG_SOUND_BACK` and `TGG_SOUND_ERROR`. It does nothing during a match.
 
 Switching happens at the end of the displayed frame: `tgg_screen_open`, `tgg_screen_close`
@@ -80,7 +80,7 @@ and `tgg_screen_play_match` return at once, and the current screen's `frame` fin
 same `tgg_match` that [`tgg_boot_match`](game-control.md#starting-a-match) takes: its
 rules, stage and players are used as given. The port loads the fighters and the stage as the
 character and stage selects would, and plays the match. When the match ends (GAME!, time, a
-quit, or `tgg_end_match`), the screen is shown again with no results screen in between, and
+quit, or `tgg_match_finish`), the screen is shown again with no results screen in between, and
 its `enter` gets `from_match` nonzero, so it can keep its place:
 
 ```c
@@ -96,14 +96,14 @@ Everything the match does goes through the usual events: `match_setup` (where a 
 its seed), `match_start`, `pad_read` and the rest. The match is an ordinary match for
 rollback, synctest and hooks.
 
-`tgg_end_match()` (in `tgg/screen.h`) ends the match that's running from presentation code, as
+`tgg_match_finish()` (in `tgg/screen.h`) ends the match that's running from presentation code, as
 if it had reached its end: a replay viewer's "back" key, say. The game leaves the match at
 the end of the displayed frame and goes on to whatever follows it. It's for one player's
 game; nothing sends it to another player.
 
 ## Choosing a match
 
-`tgg_choose_match(&how, done)` lets the players choose a match on the game's own screens: the
+`tgg_match_choose(&how, done)` lets the players choose a match on the game's own screens: the
 character select, then the stage select unless `how.stage` fixes the stage (a content id
 such as `"melee/final-destination"`, or NULL to pick one). `how.start` gives the rules and the picks the select starts from, or NULL
 for VS mode's own. When they're done the screen comes back and `done` is called once, with
@@ -121,8 +121,8 @@ static void chosen(const tgg_match* match)
 static void frame(void)
 {
     if (tgg_menu_input() & TGG_MENU_ACCEPT) {
-        const tgg_choose_how how = { NULL, NULL }; /* the saved rules, the stage select */
-        tgg_choose_match(&how, chosen);
+        const tgg_match_choose_how how = { NULL, NULL }; /* the saved rules, the stage select */
+        tgg_match_choose(&how, chosen);
     }
 }
 ```
@@ -146,8 +146,8 @@ static void party_frame(void)
         }
     }
     if (everyone_picked()) {
-        tgg_match match = make_match(tgg_session_rand() % 6);
-        tgg_play_match(&match);
+        tgg_match match = make_match(tgg_session_random() % 6);
+        tgg_match_play(&match);
     }
 }
 
@@ -160,9 +160,9 @@ TGG_SCREEN("party", party);
   Offline it runs every displayed frame, with this machine's input as player 0.
 - `tgg_session_players()` is how many games play (1 offline, up to 4), `tgg_session_me()`
   this game's place (0 is the host).
-- `tgg_session_rand()` gives the same random numbers on every game, as long as only shared
+- `tgg_session_random()` gives the same random numbers on every game, as long as only shared
   code draws from it.
-- `tgg_play_match(&data)` starts the match on every game, offline or online. Every game calls
+- `tgg_match_play(&data)` starts the match on every game, offline or online. Every game calls
   it with the same `data`, which shared code makes sure of. The screen's `frame` stops
   there until the match ends and the screen comes back, on every game at the same tick.
 - Keep what `frame` decides in `TGG_STATE` or in variables only shared code writes, and

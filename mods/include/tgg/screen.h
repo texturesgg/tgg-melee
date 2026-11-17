@@ -34,6 +34,8 @@
 #ifndef TGG_SCREEN_H
 #define TGG_SCREEN_H
 
+/* A screen draws itself and plays the menu sounds: tgg/draw.h comes with it */
+#include "tgg/draw.h"
 #include "tgg/match.h"
 #include "tgg/mod.h"
 
@@ -62,6 +64,8 @@ typedef struct tgg_screen {
      * it decides is the same everywhere (tgg/session.h). Offline it runs as any
      * screen. */
     int shared;
+    /** Room for what later versions add: leave it zero. */
+    const void* reserved[4];
 } tgg_screen;
 
 /**
@@ -93,27 +97,21 @@ void tgg_screen_close(void);
  * as NULL). */
 const tgg_screen* tgg_screen_shown(void);
 
-/**
- * Declared screen `index`, in load order, or NULL past the last. `id` (may
- * be NULL) gets its full id, "<mod id>/<screen id>", the same on every game
- * with the mod: a lobby lists the shared ones (tgg_screen.shared) to offer
- * them, and the games in a session open the one picked by its id.
- */
-const tgg_screen* tgg_screen_at(int index, const char** id);
-
+#if defined(TGG_EXPERIMENTAL) || defined(TGG_RUNTIME)
 /**
  * From a screen: leaves it for a VS match set up as `match` says (as
  * tgg_boot_match takes one: rules, stage, players), loading its fighters and
  * stage as the character and stage selects would. After the match ends
- * (GAME!, a quit, or tgg_end_match) the screen is shown again, with no
+ * (GAME!, a quit, or tgg_match_finish) the screen is shown again, with no
  * results screen in between, and its `enter` gets from_match nonzero. The
  * port copies `match`. Returns 0, or -1 when no screen is shown.
  * See https://textures.gg/docs/mods/latest/screens#playing-a-match
  */
 int tgg_screen_play_match(const tgg_match* match);
+#endif
 
-/** How tgg_choose_match chooses. */
-typedef struct tgg_choose_how {
+/** How tgg_match_choose chooses. */
+typedef struct tgg_match_choose_how {
     /** The rules, and the picks the character select starts from; NULL for
      * VS mode's own (the saved rules and the last picks). */
     const tgg_match* start;
@@ -121,7 +119,9 @@ typedef struct tgg_choose_how {
      * ("melee/final-destination"), with no stage select; NULL for the players
      * to pick one on the stage select. */
     const char* stage;
-} tgg_choose_how;
+    /** Room for what later versions add: leave it zero. */
+    const void* reserved[4];
+} tgg_match_choose_how;
 
 /**
  * From a screen: the players choose a match on the game's own character
@@ -134,7 +134,7 @@ typedef struct tgg_choose_how {
  * screen is shown.
  * See https://textures.gg/docs/mods/latest/screens#choosing-a-match
  */
-int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* match));
+int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_match* match));
 
 /**
  * Ends the match that's running, as if it had reached its end: the game
@@ -142,22 +142,7 @@ int tgg_choose_match(const tgg_choose_how* how, void (*done)(const tgg_match* ma
  * (back to the screen that started it, or the results). Call it from
  * presentation code. Returns 0, or -1 when no match is running.
  */
-int tgg_end_match(void);
-
-/** The game's menu sounds, for tgg_menu_sound. */
-enum {
-    TGG_SOUND_BACK = 0,
-    TGG_SOUND_ACCEPT = 1,
-    TGG_SOUND_MOVE = 2,
-    TGG_SOUND_ERROR = 3,
-};
-
-/**
- * Plays one of the game's menu sounds, as its own menus do: moving the
- * cursor, accepting, going back, or a choice that can't be made. Does
- * nothing while a match is running.
- */
-void tgg_menu_sound(int sound);
+int tgg_match_finish(void);
 
 #ifdef __cplusplus
 }

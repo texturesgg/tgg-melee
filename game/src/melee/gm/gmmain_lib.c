@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <tgg/emit.h>
+#include <tgg/internal/emit.h>
 #endif
 
 #include "forward.h"
@@ -1378,7 +1378,7 @@ void gmMainLib_8015FBA4(void)
     gmMainLib_8045A6C0.x1850 = gmMainLib_DefaultGameRules;
     resetSaveData();
 #ifdef TARGET_PC
-    tgg_emit_rules_defaults();
+    tgg_emit_rules_reset();
 #endif
 }
 

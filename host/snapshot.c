@@ -12,7 +12,7 @@
  * The state is state.c's host_snapshot_*: rollback's state and ARAM, in
  * pages shared with the newest live snapshot. After a load, rollback can't
  * go back past it and ARAM's undo log is dropped (its entries are of the
- * timeline before), and the state_loaded event tells presentation code.
+ * timeline before), and the snapshot_loaded event tells presentation code.
  */
 #include <stdbool.h>
 #include <stdio.h>
@@ -23,7 +23,7 @@
 
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
-#include "tgg/emit.h"
+#include "tgg/internal/emit.h"
 #include "tgg/snapshot.h"
 
 int tgg_in_match(void);
@@ -156,7 +156,7 @@ void host_snapshots_boundary(void)
             host_hold_interrupts(false);
             host_aram_forget(host_aram_mark());
             host_rollback_loaded();
-            tgg_emit_state_loaded();
+            tgg_emit_snapshot_loaded();
         }
     }
 }

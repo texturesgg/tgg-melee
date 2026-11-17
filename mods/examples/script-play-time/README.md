@@ -27,4 +27,4 @@ The total is in `mod-data/me.play-time/seconds.txt` in the game's data folder
 ## Try
 
 - Keep a total for each character: `tgg.fighter.at(0).character` names who player 1 is.
-- Show it on the character select screen with `tgg.on.css_panel_draw`.
+- Show it on the character select screen with `tgg.on.character_select_panel_draw`.

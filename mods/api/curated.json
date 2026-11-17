@@ -23,7 +23,7 @@
   "match": {
    "file": "tgg/match.h",
    "hand_written": true,
-   "doc": "A match's setup: its rules, its players and its stage, as `tgg_play_match`, `tgg_boot_match` and the match events take it. C reads and changes a `tgg_match` with the calls below; scripts get the same setup as a plain table, `Match`, built with `tgg.match.new()` and read with `tgg.match.current()`. Characters and stages are content ids in the table, so it can be kept in `state` and sent to another game."
+   "doc": "A match's setup: its rules, its players and its stage, as `tgg_match_play`, `tgg_boot_match` and the match events take it. C reads and changes a `tgg_match` with the calls below; scripts get the same setup as a plain table, `Match`, built with `tgg.match.new()` and read with `tgg.match.current()`. Characters and stages are content ids in the table, so it can be kept in `state` and sent to another game."
   },
   "session": {
    "file": "tgg/session.h",
@@ -36,7 +36,7 @@
   },
   "save": {
    "file": "tgg/save.h",
-   "doc": "The save's settings and unlocks: the VS rules the rules screen starts from, the item switch, the Random Stage Switch list, and unlocking everything. These change what the menus offer, not a match being played. The save comes from the memory card at boot: change it from `save_loaded` ([events](events.md#save_loaded)), and set other default rules from `rules_defaults`."
+   "doc": "The save's settings and unlocks: the VS rules the rules screen starts from, the item switch, the Random Stage Switch list, and unlocking everything. These change what the menus offer, not a match being played. The save comes from the memory card at boot: change it from `save_loaded` ([events](events.md#save_loaded)), and set other default rules from `rules_reset`."
   },
   "events": {
    "file": "tgg/gen/events.h",
@@ -1489,7 +1489,8 @@
      "FIGHTER_FIRST",
      341
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "header": "mode",
@@ -1676,7 +1677,8 @@
      "SINGLE_BUTTON_VS",
      44
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "prefix": "TGG_RULE_",
@@ -1731,7 +1733,8 @@
      "ITEM_FREQUENCY",
      "11"
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "prefix": "TGG_RULE_MODE_",
@@ -1754,7 +1757,8 @@
      "BONUS",
      "3"
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "prefix": "TGG_ATTRIBUTE_",
@@ -1826,7 +1830,8 @@
      "12",
      "How high an air jump goes, against a full jump."
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "prefix": "TGG_SOURCE_",
@@ -1853,7 +1858,8 @@
      "3",
      "The stage: a hazard."
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "prefix": "TGG_CHECK_",
@@ -1915,10 +1921,11 @@
      10,
      "The fighter counts toward the side the other fighters are on, which decides which way Whispy Woods blows and where some attacks aim. Asked for each awake opponent. pass is the game's answer: yes."
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
-   "prefix": "TGG_STAGE_",
+   "prefix": "TGG_OFFER_",
    "header": "events",
    "doc": "What the stage select does with a stage: `tgg_stage_offered`'s `state`.",
    "values": [
@@ -1937,50 +1944,58 @@
      "2",
      "Not shown."
     ]
-   ]
+   ],
+   "since": "1.0"
   },
   {
    "header": "player",
    "prefix": "TGG_PLAYER_",
    "hand_written": true,
    "file": "tgg/match.h",
-   "script": "both"
+   "script": "both",
+   "since": "1.0"
   },
   {
    "header": "draw",
    "prefix": "TGG_ALIGN_",
    "hand_written": true,
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
    "header": "snapshot",
    "prefix": "TGG_SNAPSHOT_",
    "hand_written": true,
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
    "header": "input",
    "prefix": "TGG_BUTTON_",
    "hand_written": true,
-   "script": "both"
+   "script": "both",
+   "since": "1.0"
   },
   {
    "header": "input",
    "prefix": "TGG_MENU_",
    "hand_written": true,
-   "script": "both"
+   "script": "both",
+   "since": "1.0"
   },
   {
    "header": "input",
    "prefix": "TGG_KEY_",
    "hand_written": true,
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
-   "header": "screen",
+   "header": "draw",
    "prefix": "TGG_SOUND_",
    "hand_written": true,
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   }
  ],
  "functions": [
@@ -1991,18 +2006,18 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The game mode now, a `TGG_MODE_*`.",
    "script": "both"
   },
   {
-   "name": "tgg_pause_screen",
+   "name": "tgg_mode_pause_screen",
    "header": "mode",
    "returns": "bool",
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero while a match is on its pause screen.",
    "script": "both"
   },
@@ -2022,7 +2037,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The fighter in player slot `port` (0 to 5), the follower of the pair when `follower` is nonzero, or `TGG_NO_FIGHTER` when there isn't one now.",
    "script": "both"
   },
@@ -2038,7 +2053,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The fighter's player slot (0 to 5), or -1 for `TGG_NO_FIGHTER`.",
    "script": "both",
    "dump": false
@@ -2055,7 +2070,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero for the follower of a pair (Nana).",
    "script": "both",
    "dump": false
@@ -2072,7 +2087,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The fighter's character as a content id (`\"melee/fox\"`). The follower of a pair has the pair's.",
    "script": "both"
   },
@@ -2088,7 +2103,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The action state, a `TGG_ACTION_*` (`tgg/action.h`).",
    "script": "both"
   },
@@ -2104,7 +2119,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The frame of the action state's animation.",
    "script": "both"
   },
@@ -2120,7 +2135,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The position, in stage units.",
    "script": "both"
   },
@@ -2136,7 +2151,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The position, in stage units.",
    "script": "both"
   },
@@ -2152,7 +2167,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "1 facing right, -1 facing left.",
    "script": "both"
   },
@@ -2168,7 +2183,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero on the ground, 0 in the air.",
    "script": "both"
   },
@@ -2184,7 +2199,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Its own speed in the air: what it moves by from its own actions.",
    "script": "both"
   },
@@ -2200,7 +2215,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Its own vertical speed.",
    "script": "both"
   },
@@ -2216,7 +2231,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The speed knockback gives it.",
    "script": "both"
   },
@@ -2232,7 +2247,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The speed knockback gives it.",
    "script": "both"
   },
@@ -2248,7 +2263,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Its speed along the ground.",
    "script": "both"
   },
@@ -2264,7 +2279,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Its damage percent.",
    "script": "both"
   },
@@ -2280,7 +2295,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Stocks left.",
    "script": "both"
   },
@@ -2296,7 +2311,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The shield's health.",
    "script": "both"
   },
@@ -2312,7 +2327,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Frames of hitlag left.",
    "script": "both"
   },
@@ -2328,7 +2343,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Jumps used since it last touched the ground or a ledge, the first jump included.",
    "script": "both"
   },
@@ -2344,7 +2359,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Jumps it has in all, the first included.",
    "script": "both"
   },
@@ -2360,7 +2375,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Frames since L, R or Z was last pressed (up to 255), as the game counts them for L-canceling: a landing's lag is halved when it's below the window (`tgg_landing` in the fighter_land event).",
    "script": "both"
   },
@@ -2376,7 +2391,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Frames left of the intangibility a ledge grab gives.",
    "script": "both"
   },
@@ -2392,7 +2407,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero while a computer player controls it.",
    "script": "both"
   },
@@ -2408,7 +2423,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero while it's out of play: KO'd and not back yet, or still entering the stage.",
    "script": "both"
   },
@@ -2424,7 +2439,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Who plays player `player` in the match now: `TGG_PLAYER_HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`).",
    "script": "both"
   },
@@ -2440,7 +2455,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The player's team in a team match: 0 red, 1 blue, 2 green.",
    "script": "both"
   },
@@ -2456,7 +2471,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The player's stocks left.",
    "script": "both"
   },
@@ -2472,7 +2487,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD.",
    "script": "view"
   },
@@ -2488,7 +2503,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no HUD.",
    "script": "view"
   },
@@ -2504,7 +2519,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both",
    "script_name": "match.new",
    "script_doc": "A new match with the game's own defaults, the same on every machine (never this save's rules): a time match with no time limit, items on, every player slot empty, no stage."
@@ -2525,7 +2540,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2548,7 +2563,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2568,7 +2583,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2591,12 +2606,12 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
   {
-   "name": "tgg_match_character_kind",
+   "name": "tgg_match_character_number",
    "header": "match",
    "returns": "int",
    "params": [
@@ -2611,7 +2626,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2630,7 +2645,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2653,7 +2668,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2669,7 +2684,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2688,12 +2703,12 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
   {
-   "name": "tgg_match_stage_kind",
+   "name": "tgg_match_stage_number",
    "header": "match",
    "returns": "int",
    "params": [
@@ -2704,7 +2719,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2719,7 +2734,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2738,7 +2753,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2754,7 +2769,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2773,7 +2788,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2789,7 +2804,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2808,7 +2823,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2828,7 +2843,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2851,7 +2866,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2871,7 +2886,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2894,7 +2909,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2910,7 +2925,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2929,7 +2944,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2945,7 +2960,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2964,7 +2979,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -2980,7 +2995,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -2999,7 +3014,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -3015,7 +3030,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -3034,7 +3049,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -3050,7 +3065,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -3069,7 +3084,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -3085,7 +3100,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both",
    "script_name": "match.current",
    "script_doc": "The match being played, as its match_start event handed it, or nil outside a match."
@@ -3097,7 +3112,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both"
   },
   {
@@ -3107,7 +3122,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -3122,7 +3137,7 @@
    ],
    "access": "read",
    "phase": "shared",
-   "since": "0.9",
+   "since": "1.0",
    "script": "sim"
   },
   {
@@ -3137,7 +3152,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -3152,24 +3167,23 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
   {
-   "name": "tgg_session_rand",
+   "name": "tgg_session_random",
    "header": "session",
    "returns": "u32",
    "params": [],
    "access": "write",
    "phase": "shared",
-   "since": "0.9",
+   "since": "1.0",
    "script": "sim",
-   "script_name": "session.random",
    "script_doc": "A roll of the session's shared random numbers: 0 to `n` - 1 (`n` from 1), the same on every game. From a shared screen's code; in a match, tgg.random."
   },
   {
-   "name": "tgg_play_match",
+   "name": "tgg_match_play",
    "header": "session",
    "returns": "int",
    "params": [
@@ -3180,9 +3194,9 @@
    ],
    "access": "write",
    "phase": "shared",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both",
-   "script_name": "play_match",
+   "script_name": "match.play",
    "script_doc": "Starts a VS match set up as `match` says, on every game in the session (offline, just this one). From a screen: in sim.luau, a shared screen's code, and in view.luau a screen that isn't shared. The screen's `frame` doesn't run again until the match ends and the screen comes back. Gives true, or false and why: no screen is shown, or the match names a character or stage that isn't installed (tgg.match.missing)."
   },
   {
@@ -3197,9 +3211,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_session_posted",
@@ -3221,9 +3236,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_session_match_offered",
@@ -3237,9 +3253,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_mode_single_player",
@@ -3248,7 +3265,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero in a 1P mode: Classic, Adventure, All-Star, the Stadium modes, Training and the special VS that are played alone.",
    "script": "both"
   },
@@ -3259,7 +3276,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The stage being played, as a content id (\"melee/battlefield\"), or NULL outside a match.",
    "script": "both"
   },
@@ -3275,7 +3292,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Where the stage's own starting point `index` (0 to 3) is, across; 0 outside a match.",
    "script": "both"
   },
@@ -3291,7 +3308,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Where the stage's own starting point `index` (0 to 3) is, up; 0 outside a match.",
    "script": "both"
   },
@@ -3302,7 +3319,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The camera's bounds: how far left it goes, in stage units; 0 outside a match.",
    "script": "both"
   },
@@ -3313,7 +3330,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How far right the camera goes, in stage units; 0 outside a match.",
    "script": "both"
   },
@@ -3324,7 +3341,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How high the camera goes, in stage units; 0 outside a match.",
    "script": "both"
   },
@@ -3335,7 +3352,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How low the camera goes, in stage units; 0 outside a match.",
    "script": "both"
   },
@@ -3351,7 +3368,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "A rule's value in the save, a `TGG_RULE_*`: `TGG_RULE_STOCKS` is the stock count, `TGG_RULE_DAMAGE_RATIO` tenths (10 is 1.0), `TGG_RULE_ITEM_FREQUENCY` -1 for items off and 0 to 4 from very low to very high. -1 for an unknown rule.",
    "script": "view"
   },
@@ -3371,7 +3388,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Sets a rule in the save, as the rules screen would.",
    "script": "view",
    "gameplay": false
@@ -3388,7 +3405,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "A rule's value in a new save: a save whose value is still this one most likely never had it changed.",
    "script": "view"
   },
@@ -3404,7 +3421,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero when the Random Stage Switch list has the stage on: random picks choose among those.",
    "script": "view"
   },
@@ -3424,7 +3441,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Turns a stage on or off in the Random Stage Switch list.",
    "script": "view",
    "gameplay": false
@@ -3436,7 +3453,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero while the Random Stage Switch list is a new save's, every stage on.",
    "script": "view"
   },
@@ -3447,7 +3464,7 @@
    "params": [],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Unlocks every character, stage, option and trophy, as the game's debug build does. Nonzero when the save had something still locked.",
    "script": "view",
    "gameplay": false
@@ -3468,7 +3485,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Moves the fighter to `x`, as if it had moved there itself this frame. Held to -10000 to 10000.",
    "script": "sim",
    "events": [
@@ -3494,7 +3511,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Moves the fighter to `y`, as if it had moved there itself this frame. Held to -10000 to 10000.",
    "script": "sim",
    "events": [
@@ -3520,7 +3537,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Sets the fighter's own horizontal speed (not knockback), in units a frame, held to -1000 to 1000.",
    "script": "sim",
    "events": [
@@ -3546,7 +3563,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Sets the fighter's own vertical speed (not knockback), in units a frame, up positive, held to -1000 to 1000.",
    "script": "sim",
    "events": [
@@ -3572,7 +3589,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Sets the fighter's percent, 0 to 999, and the HUD's with it.",
    "script": "sim",
    "events": [
@@ -3598,7 +3615,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Turns the fighter: 1 faces right, -1 left (the sign is what counts).",
    "script": "sim",
    "events": [
@@ -3624,7 +3641,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Sets the stocks left of the fighter's player, 0 to 99.",
    "script": "sim",
    "events": [
@@ -3650,7 +3667,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Puts the fighter in an action state the way the game itself enters it: `TGG_ACTION_WAIT` on the ground, `TGG_ACTION_FALL` in the air. Returns 0, changing nothing, for any other state, or one that doesn't fit where the fighter is.",
    "script": "sim",
    "events": [
@@ -3676,7 +3693,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Makes the fighter intangible (hits pass through it) for at least `frames` more frames, as respawning does. A longer timer it already has stays.",
    "script": "sim",
    "events": [
@@ -3702,7 +3719,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The fighter's own `attribute` (one of `TGG_ATTRIBUTE_*`): what `tgg_fighter_set_attribute` set this match, or else its character's. A metal box, a bunny hood or a size change changes the number the game uses but not this one. 0 for one that isn't on the list.",
    "script": "both"
   },
@@ -3726,7 +3743,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Sets the fighter's own `attribute` (one of `TGG_ATTRIBUTE_*`) for the rest of the match, held to 0 to 1000. A metal box, a bunny hood or a size change still changes it the way they do. Every fighter starts the next match with its character's again.",
    "script": "sim",
    "events": [
@@ -3748,7 +3765,7 @@
    ],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "A roll of the game's random numbers: 0 to `n` - 1 (`n` from 1). Rolls back with the match.",
    "script": "sim",
    "events": [
@@ -3762,7 +3779,7 @@
    "params": [],
    "access": "write",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "A roll of the game's random numbers: at least 0 and below 1. Rolls back with the match.",
    "script": "sim",
    "events": [
@@ -3781,7 +3798,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The item's kind, the game's own number for it, or -1 for TGG_NO_ITEM.",
    "script": "both"
   },
@@ -3797,7 +3814,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The item's position, x.",
    "script": "both"
   },
@@ -3813,7 +3830,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The item's position, y.",
    "script": "both"
   },
@@ -3829,7 +3846,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The fighter holding or that last threw the item, or TGG_NO_FIGHTER.",
    "script": "both"
   },
@@ -3845,7 +3862,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The content id of the fighter it behaves as: the same as `tgg_fighter_character` for the game's own fighters, the one an added fighter is built on for the others. Compare this, not the character, to check what a fighter can do.",
    "script": "both"
   },
@@ -3861,7 +3878,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The controller port (0 to 3) the fighter is on, or -1 for none. A fighter the computer plays has one too: `tgg_fighter_cpu` says whether the controller is read.",
    "script": "both"
   },
@@ -3877,7 +3894,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The control stick the fighter acts on this frame, -1 to 1, after `fighter_input`.",
    "script": "both"
   },
@@ -3893,7 +3910,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The control stick the fighter acts on this frame, -1 to 1 (up positive), after `fighter_input`.",
    "script": "both"
   },
@@ -3909,7 +3926,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The control stick the fighter acted on the frame before, -1 to 1.",
    "script": "both"
   },
@@ -3925,7 +3942,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The control stick the fighter acted on the frame before, -1 to 1 (up positive).",
    "script": "both"
   },
@@ -3941,7 +3958,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The C-stick the fighter acts on this frame, -1 to 1, after `fighter_input`.",
    "script": "both"
   },
@@ -3957,7 +3974,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The C-stick the fighter acts on this frame, -1 to 1 (up positive), after `fighter_input`.",
    "script": "both"
   },
@@ -3973,7 +3990,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The buttons the fighter acts on this frame, as TGG_BUTTON_* bits, after `fighter_input`. As the game counts them: Z holds A too.",
    "script": "both"
   },
@@ -3989,7 +4006,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The buttons that went down this frame, as TGG_BUTTON_* bits, after `fighter_input`. In hitlag the game adds up the presses until hitlag ends.",
    "script": "both"
   },
@@ -4005,7 +4022,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How far the fighter's shield is pressed this frame, 0 to 1, after `fighter_input`. As the game counts it: L or R pressed all the way down is 1, and Z is a light press.",
    "script": "both"
   },
@@ -4021,7 +4038,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Frames since the control stick's x last crossed the smash threshold (0 on the frame it crossed). A move that uses the press sets it to 254.",
    "script": "both"
   },
@@ -4037,7 +4054,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Frames since the control stick's y last crossed the smash threshold (0 on the frame it crossed). A move that uses the press sets it to 254.",
    "script": "both"
   },
@@ -4053,7 +4070,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Like `tgg_fighter_stick_x_age`, but no move resets it.",
    "script": "both"
   },
@@ -4069,7 +4086,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Like `tgg_fighter_stick_y_age`, but no move resets it.",
    "script": "both"
   },
@@ -4085,7 +4102,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero while the fighter stands on a platform it can drop through.",
    "script": "both"
   },
@@ -4101,7 +4118,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The control stick of controller `port` (0 to 3) in this frame's input, raw: -128 to 127, as the controller reports it. 0 with no controller.",
    "script": "both"
   },
@@ -4117,7 +4134,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The control stick of controller `port` in this frame's input, raw, up positive.",
    "script": "both"
   },
@@ -4133,7 +4150,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The C-stick of controller `port` in this frame's input, raw.",
    "script": "both"
   },
@@ -4149,7 +4166,7 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "The C-stick of controller `port` in this frame's input, raw, up positive.",
    "script": "both"
   },
@@ -4160,7 +4177,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How far the stick must point, -1 to 1, for a turn to become a dash back. 0 before the game has read its fighter data (PlCo.dat).",
    "script": "both"
   },
@@ -4171,7 +4188,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How far the stick must point for smash DI. 0 before the game has read its fighter data (PlCo.dat).",
    "script": "both"
   },
@@ -4182,7 +4199,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How far the stick must point sideways to get out of tumble. 0 before the game has read its fighter data (PlCo.dat).",
    "script": "both"
   },
@@ -4193,7 +4210,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "How far down the stick (or C-stick) must point for a spot dodge (a negative number). 0 before the game has read its fighter data (PlCo.dat).",
    "script": "both"
   },
@@ -4204,7 +4221,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Frames within which a sideways stick counts as a roll rather than a hold. 0 before the game has read its fighter data (PlCo.dat).",
    "script": "both"
   },
@@ -4215,7 +4232,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4246,7 +4263,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4282,12 +4299,12 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
   {
-   "name": "tgg_text_width",
+   "name": "tgg_draw_text_width",
    "header": "draw",
    "returns": "float",
    "params": [
@@ -4302,11 +4319,11 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
-   "name": "tgg_text_fit_end",
+   "name": "tgg_draw_text_fit_end",
    "header": "draw",
    "returns": "void",
    "params": [
@@ -4333,11 +4350,11 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
-   "name": "tgg_text_fit",
+   "name": "tgg_draw_text_fit",
    "header": "draw",
    "returns": "void",
    "params": [
@@ -4364,7 +4381,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4379,7 +4396,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4407,7 +4424,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "script_doc": "Where a point in the stage's world (a fighter's `fighter.x` and `fighter.y`) is on the screen, in the coordinates drawing uses: its x and y, and whether it's inside the camera's view. Outside a match there's no stage camera, so it's 0, 0, false."
   },
@@ -4431,7 +4448,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false,
    "script_name": "sound.play"
@@ -4452,8 +4469,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "view"
+   "since": "1.0",
+   "script": "view",
+   "script_name": "image.stock_icon"
   },
   {
    "name": "tgg_image_stage",
@@ -4467,8 +4485,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "view"
+   "since": "1.0",
+   "script": "view",
+   "script_name": "image.stage"
   },
   {
    "name": "tgg_image_stage_name",
@@ -4482,8 +4501,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "view"
+   "since": "1.0",
+   "script": "view",
+   "script_name": "image.stage_name"
   },
   {
    "name": "tgg_image_asset",
@@ -4497,8 +4517,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "view"
+   "since": "1.0",
+   "script": "view",
+   "script_name": "image.asset"
   },
   {
    "name": "tgg_image_size",
@@ -4520,8 +4541,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "view"
+   "since": "1.0",
+   "script": "view",
+   "script_name": "image.size"
   },
   {
    "name": "tgg_draw_image",
@@ -4555,7 +4577,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4566,7 +4588,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4581,7 +4603,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": true
   },
@@ -4597,7 +4619,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4608,7 +4630,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4623,7 +4645,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false,
    "script_doc": "Starts the game straight into `match`, with no opening, title or menus. Call it from tgg.on.init: once the game has started it does nothing. Gives true, or false and why (a character or stage that isn't installed). After the match the game goes on to its results and menus as usual."
@@ -4640,7 +4662,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4656,7 +4678,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4667,7 +4689,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4682,7 +4704,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4698,7 +4720,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4709,7 +4731,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4724,7 +4746,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4735,7 +4757,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4750,9 +4772,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_match_start_fresh",
@@ -4766,12 +4789,13 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
-   "name": "tgg_viewer_pad_read",
+   "name": "tgg_input_controller",
    "header": "input",
    "returns": "int",
    "params": [
@@ -4786,9 +4810,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
-   "script_name": "input.pad"
+   "script_name": "input.controller"
   },
   {
    "name": "tgg_menu_input",
@@ -4797,7 +4821,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "script_name": "input.menu"
   },
@@ -4813,7 +4837,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4828,7 +4852,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4838,7 +4862,7 @@
    "params": [],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4854,7 +4878,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4870,7 +4894,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.10",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4885,7 +4909,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.10",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4900,7 +4924,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.10",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4916,7 +4940,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false
   },
@@ -4927,7 +4951,7 @@
    "params": [],
    "access": "write",
    "phase": "shared",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both"
   },
   {
@@ -4937,26 +4961,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "view"
-  },
-  {
-   "name": "tgg_screen_at",
-   "header": "screen",
-   "returns": "const struct:screen",
-   "params": [
-    [
-     "index",
-     "int"
-    ],
-    [
-     "id",
-     "out string"
-    ]
-   ],
-   "access": "read",
-   "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -4971,12 +4976,13 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
-   "name": "tgg_choose_match",
+   "name": "tgg_match_choose",
    "header": "screen",
    "returns": "int",
    "params": [
@@ -4991,24 +4997,26 @@
    ],
    "access": "write",
    "phase": "shared",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both",
-   "script_doc": "From a screen: the players pick on the game's own character select, then its stage select unless `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed out. From a shared screen's code `done` is shared code too, and every game gets the same match. Gives false when no screen is shown."
+   "script_doc": "From a screen: the players pick on the game's own character select, then its stage select unless `how.stage` fixes the stage. Then `done` runs once with what they chose, or nil if they backed out. From a shared screen's code `done` is shared code too, and every game gets the same match. Gives false when no screen is shown.",
+   "script_name": "match.choose"
   },
   {
-   "name": "tgg_end_match",
+   "name": "tgg_match_finish",
    "header": "screen",
    "returns": "int",
    "params": [],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_name": "match.finish"
   },
   {
-   "name": "tgg_menu_sound",
-   "header": "screen",
+   "name": "tgg_sound_menu",
+   "header": "draw",
    "returns": "void",
    "params": [
     [
@@ -5018,7 +5026,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view",
    "gameplay": false,
    "script_name": "sound.menu"
@@ -5039,7 +5047,7 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
    "gameplay": false
   },
@@ -5063,7 +5071,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -5082,7 +5090,7 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -5101,8 +5109,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "no"
+   "since": "1.0",
+   "script": "no",
+   "experimental": true
   },
   {
    "name": "tgg_data_dir",
@@ -5111,7 +5120,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no"
   },
   {
@@ -5138,9 +5147,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_costume_add_",
@@ -5158,9 +5168,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_files_replace",
@@ -5178,9 +5189,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": true
+   "gameplay": true,
+   "experimental": true
   },
   {
    "name": "tgg_file_looks_only",
@@ -5194,8 +5206,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "no"
+   "since": "1.0",
+   "script": "no",
+   "experimental": true
   },
   {
    "name": "tgg_in_match",
@@ -5204,7 +5217,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "doc": "Nonzero from the `match_start` event until the `match_end` event, so while a match scene is running. Use it in `tick` to skip the menus.",
    "script": "both",
    "script_name": "in_match"
@@ -5221,9 +5234,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_frame",
@@ -5232,7 +5246,7 @@
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both"
   },
   {
@@ -5247,8 +5261,9 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
-   "script": "no"
+   "since": "1.0",
+   "script": "no",
+   "experimental": true
   },
   {
    "name": "tgg_rollback_confirm",
@@ -5262,9 +5277,10 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
    "name": "tgg_frame_final",
@@ -5273,7 +5289,7 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "view"
   },
   {
@@ -5292,8 +5308,9 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "no"
+   "since": "1.0",
+   "script": "no",
+   "experimental": true
   },
   {
    "name": "tgg_frame_checksum_parts",
@@ -5311,36 +5328,37 @@
    ],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "no"
+   "since": "1.0",
+   "script": "no",
+   "experimental": true
   },
   {
-   "name": "tgg_character_count",
+   "name": "tgg_content_character_count",
    "header": "content",
    "returns": "int",
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
-   "script": "both"
+   "since": "1.0",
+   "script": "no"
   },
   {
-   "name": "tgg_character_id",
+   "name": "tgg_content_character_id",
    "header": "content",
    "returns": "string",
    "params": [
     [
-     "ckind",
+     "number",
      "int"
     ]
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
-   "script": "both"
+   "since": "1.0",
+   "script": "no"
   },
   {
-   "name": "tgg_character_kind",
+   "name": "tgg_content_character_number",
    "header": "content",
    "returns": "int",
    "params": [
@@ -5351,11 +5369,11 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
-   "script": "both"
+   "since": "1.0",
+   "script": "no"
   },
   {
-   "name": "tgg_costume_id",
+   "name": "tgg_content_costume",
    "header": "content",
    "returns": "string",
    "params": [
@@ -5366,11 +5384,11 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both"
   },
   {
-   "name": "tgg_costume_pick",
+   "name": "tgg_content_costume_pick",
    "header": "content",
    "returns": "int",
    "params": [
@@ -5385,37 +5403,38 @@
    ],
    "access": "write",
    "phase": "present",
-   "since": "0.9",
+   "since": "1.0",
    "script": "no",
-   "gameplay": false
+   "gameplay": false,
+   "experimental": true
   },
   {
-   "name": "tgg_stage_count",
+   "name": "tgg_content_stage_count",
    "header": "content",
    "returns": "int",
    "params": [],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
-   "script": "both"
+   "since": "1.0",
+   "script": "no"
   },
   {
-   "name": "tgg_stage_id",
+   "name": "tgg_content_stage_id",
    "header": "content",
    "returns": "string",
    "params": [
     [
-     "stkind",
+     "number",
      "int"
     ]
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
-   "script": "both"
+   "since": "1.0",
+   "script": "no"
   },
   {
-   "name": "tgg_stage_kind",
+   "name": "tgg_content_stage_number",
    "header": "content",
    "returns": "int",
    "params": [
@@ -5426,22 +5445,22 @@
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
-   "script": "both"
+   "since": "1.0",
+   "script": "no"
   },
   {
-   "name": "tgg_stage_name",
+   "name": "tgg_content_stage_name",
    "header": "content",
    "returns": "string",
    "params": [
     [
-     "stkind",
-     "int"
+     "id",
+     "string"
     ]
    ],
    "access": "read",
    "phase": "sim",
-   "since": "0.9",
+   "since": "1.0",
    "script": "both"
   },
   {
@@ -5451,8 +5470,9 @@
    "params": [],
    "access": "read",
    "phase": "present",
-   "since": "0.9",
-   "script": "no"
+   "since": "1.0",
+   "script": "no",
+   "experimental": true
   }
  ],
  "sim_writes_elsewhere": [],
@@ -5465,28 +5485,33 @@
      "name": "amount",
      "type": "float",
      "doc": "The percent to add. In fighter_damage, set it to change the percent added; 0 cancels it. Knockback is not affected.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "source",
      "type": "fighter",
-     "doc": "The fighter whose hit dealt it, or TGG_NO_FIGHTER for damage from anything else (an item, a stage hazard) or that isn't a hit. The game adds up a frame's hits on a fighter and applies them at once: when several dealt it, this is the one that dealt the most."
+     "doc": "The fighter whose hit dealt it, or TGG_NO_FIGHTER for damage from anything else (an item, a stage hazard) or that isn't a hit. The game adds up a frame's hits on a fighter and applies them at once: when several dealt it, this is the one that dealt the most.",
+     "since": "1.0"
     },
     {
      "name": "source_kind",
      "type": "int",
-     "doc": "What dealt it: `TGG_SOURCE_FIGHTER` (then `source` says who), `TGG_SOURCE_ITEM`, `TGG_SOURCE_STAGE`, or `TGG_SOURCE_NONE` for damage that isn't a hit."
+     "doc": "What dealt it: `TGG_SOURCE_FIGHTER` (then `source` says who), `TGG_SOURCE_ITEM`, `TGG_SOURCE_STAGE`, or `TGG_SOURCE_NONE` for damage that isn't a hit.",
+     "since": "1.0"
     },
     {
      "name": "item",
      "type": "item",
-     "doc": "With `TGG_SOURCE_ITEM`: the item that dealt it. TGG_NO_ITEM otherwise."
+     "doc": "With `TGG_SOURCE_ITEM`: the item that dealt it. TGG_NO_ITEM otherwise.",
+     "since": "1.0"
     },
     {
      "name": "knockback",
      "type": "float",
      "doc": "How hard the hit launches, before the game adjusts it for crouching, a charging smash and armor. 0 when the damage doesn't launch. In fighter_damage, set it to change the launch. It stays between the game's weakest and strongest launch, and damage that doesn't launch can't be made to.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     }
    ]
   },
@@ -5497,22 +5522,26 @@
     {
      "name": "action",
      "type": "int",
-     "doc": "The aerial it lands from: `TGG_ACTION_ATTACK_AIR_N` to `_LW` (tgg/action.h), or a fighter's own (Peach's float attacks)."
+     "doc": "The aerial it lands from: `TGG_ACTION_ATTACK_AIR_N` to `_LW` (tgg/action.h), or a fighter's own (Peach's float attacks).",
+     "since": "1.0"
     },
     {
      "name": "lag_applies",
      "type": "bool",
-     "doc": "Nonzero when the aerial's landing lag applies: 0 is an auto-cancel, with nothing to L-cancel."
+     "doc": "Nonzero when the aerial's landing lag applies: 0 is an auto-cancel, with nothing to L-cancel.",
+     "since": "1.0"
     },
     {
      "name": "press_age",
      "type": "int",
-     "doc": "Frames since L, R or Z was last pressed."
+     "doc": "Frames since L, R or Z was last pressed.",
+     "since": "1.0"
     },
     {
      "name": "window",
      "type": "int",
-     "doc": "The L-cancel window: the landing lag is halved when press_age is below it (7 frames)."
+     "doc": "The L-cancel window: the landing lag is halved when press_age is below it (7 frames).",
+     "since": "1.0"
     }
    ]
   },
@@ -5523,30 +5552,35 @@
     {
      "name": "port",
      "type": "int",
-     "doc": "The player slot (0 is port 1)."
+     "doc": "The player slot (0 is port 1).",
+     "since": "1.0"
     },
     {
      "name": "x",
      "type": "float",
      "doc": "Where the player appears, in stage units; a change is held to -10000 to 10000.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "y",
      "type": "float",
      "doc": "Where the player appears, in stage units; a change is held to -10000 to 10000.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "facing",
      "type": "float",
      "doc": "1 facing right, -1 facing left.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "teams",
      "type": "bool",
-     "doc": "Nonzero in a team match."
+     "doc": "Nonzero in a team match.",
+     "since": "1.0"
     }
    ]
   },
@@ -5558,7 +5592,8 @@
      "name": "skip",
      "type": "bool",
      "doc": "Set it to nonzero to skip the screen: the game goes on to what follows it, as when a player leaves it.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     }
    ]
   },
@@ -5570,37 +5605,43 @@
      "name": "stick_x",
      "type": "float",
      "doc": "The control stick, -1 to 1 on each axis; a change past that is held to it.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "stick_y",
      "type": "float",
      "doc": "The control stick, -1 to 1 on each axis; a change past that is held to it.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "cstick_x",
      "type": "float",
      "doc": "The C-stick, -1 to 1 on each axis; a change past that is held to it.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "cstick_y",
      "type": "float",
      "doc": "The C-stick, -1 to 1 on each axis; a change past that is held to it.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "buttons",
      "type": "int",
      "doc": "The buttons held, as TGG_BUTTON_* bits, as the controller (or the computer player) has them. Change them and the game works out the rest from yours, as it does from a controller: L, R or the trigger hold the shield, Z holds A and the shield, and a button counts as pressed on the frame it goes down. START can't be changed.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "trigger",
      "type": "float",
      "doc": "How far the further analog trigger is pressed, 0 to 1, past the game's dead zone. A change past that is held to it.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     }
    ]
   },
@@ -5612,13 +5653,15 @@
      "name": "smash",
      "type": "bool",
      "doc": "Nonzero makes it a smash turn: the fighter turns now and dashes back if its stick still points the new way.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     },
     {
      "name": "follower_too",
      "type": "bool",
      "change": true,
-     "doc": "With `smash`: nonzero makes the follower of the pair (Nana) dash back with it, as it would have had it read the same stick."
+     "doc": "With `smash`: nonzero makes the follower of the pair (Nana) dash back with it, as it would have had it read the same stick.",
+     "since": "1.0"
     }
    ]
   },
@@ -5629,13 +5672,15 @@
     {
      "name": "kind",
      "type": "int",
-     "doc": "Which check this is, a `TGG_CHECK_*`."
+     "doc": "Which check this is, a `TGG_CHECK_*`.",
+     "since": "1.0"
     },
     {
      "name": "pass",
      "type": "bool",
      "doc": "What the game decided; a subscriber may change it to overrule the game. Each subscriber sees the previous one's value.",
-     "change": true
+     "change": true,
+     "since": "1.0"
     }
    ]
   },
@@ -5646,14 +5691,16 @@
     {
      "name": "frame",
      "type": "int",
-     "doc": "The frame about to run (tgg_frame(): -1 outside a match, or when rollback is off)."
+     "doc": "The frame about to run (tgg_frame(): -1 outside a match, or when rollback is off).",
+     "since": "1.0"
     },
     {
      "name": "hold",
      "type": "bool",
      "doc": "Set it to nonzero to hold the frame: it doesn't run now, the game draws the scene again, and advance comes again for the same frame on the next displayed frame.",
      "change": true,
-     "gameplay": false
+     "gameplay": false,
+     "since": "1.0"
     }
    ]
   },
@@ -5664,24 +5711,28 @@
     {
      "name": "character",
      "type": "string",
-     "doc": "The character, as a content id (\"melee/fox\"; both Ice Climbers are \"melee/ice-climbers\"), and its costume index (0 is the default)."
+     "doc": "The character, as a content id (\"melee/fox\"; both Ice Climbers are \"melee/ice-climbers\"), and its costume index (0 is the default).",
+     "since": "1.0"
     },
     {
      "name": "costume",
      "type": "int",
-     "doc": "The character, as a content id (\"melee/fox\"; both Ice Climbers are \"melee/ice-climbers\"), and its costume index (0 is the default)."
+     "doc": "The character, as a content id (\"melee/fox\"; both Ice Climbers are \"melee/ice-climbers\"), and its costume index (0 is the default).",
+     "since": "1.0"
     },
     {
      "name": "disc_file",
      "type": "string",
-     "doc": "The disc's file for it: \"PlFxOr.dat\"."
+     "doc": "The disc's file for it: \"PlFxOr.dat\".",
+     "since": "1.0"
     },
     {
      "name": "file",
      "type": "string",
      "doc": "The file the game loads: disc_file, or another disc path a subscriber names (one tgg_files_add gave), which has to hold the same roots. Each subscriber sees the previous one's choice. The string must outlive the load.",
      "change": true,
-     "gameplay": false
+     "gameplay": false,
+     "since": "1.0"
     }
    ]
   },
@@ -5692,14 +5743,16 @@
     {
      "name": "stage",
      "type": "string",
-     "doc": "The stage, as a content id (\"melee/battlefield\")."
+     "doc": "The stage, as a content id (\"melee/battlefield\").",
+     "since": "1.0"
     },
     {
      "name": "state",
      "type": "int",
-     "doc": "`TGG_STAGE_ON`, `TGG_STAGE_OFF` or `TGG_STAGE_HIDDEN`. A subscriber may change it; each sees the previous one's.",
+     "doc": "`TGG_OFFER_ON`, `TGG_OFFER_OFF` or `TGG_OFFER_HIDDEN`. A subscriber may change it; each sees the previous one's.",
      "change": true,
-     "gameplay": false
+     "gameplay": false,
+     "since": "1.0"
     }
    ]
   },
@@ -5710,19 +5763,23 @@
    "fields": [
     {
      "name": "r",
-     "type": "u8"
+     "type": "u8",
+     "since": "1.0"
     },
     {
      "name": "g",
-     "type": "u8"
+     "type": "u8",
+     "since": "1.0"
     },
     {
      "name": "b",
-     "type": "u8"
+     "type": "u8",
+     "since": "1.0"
     },
     {
      "name": "a",
-     "type": "u8"
+     "type": "u8",
+     "since": "1.0"
     }
    ]
   },
@@ -5733,66 +5790,80 @@
    "fields": [
     {
      "name": "x",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "y",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "w",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "h",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     }
    ]
   },
   "viewer_pad": {
-   "c": "tgg_viewer_pad",
+   "c": "tgg_controller_state",
    "hand_written": true,
    "script": "view",
    "fields": [
     {
      "name": "connected",
-     "type": "bool"
+     "type": "bool",
+     "since": "1.0"
     },
     {
      "name": "held",
-     "type": "u32"
+     "type": "u32",
+     "since": "1.0"
     },
     {
      "name": "pressed",
-     "type": "u32"
+     "type": "u32",
+     "since": "1.0"
     },
     {
      "name": "released",
-     "type": "u32"
+     "type": "u32",
+     "since": "1.0"
     },
     {
      "name": "stick_x",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "stick_y",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "cstick_x",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "cstick_y",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "trigger_l",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     },
     {
      "name": "trigger_r",
-     "type": "float"
+     "type": "float",
+     "since": "1.0"
     }
    ]
   },
@@ -5803,42 +5874,50 @@
    "fields": [
     {
      "name": "title",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "enter",
-     "type": "callback:enter"
+     "type": "callback:enter",
+     "since": "1.0"
     },
     {
      "name": "frame",
-     "type": "callback:action"
+     "type": "callback:action",
+     "since": "1.0"
     },
     {
      "name": "draw",
-     "type": "callback:action"
+     "type": "callback:action",
+     "since": "1.0"
     },
     {
      "name": "leave",
-     "type": "callback:action"
+     "type": "callback:action",
+     "since": "1.0"
     },
     {
      "name": "shared",
-     "type": "bool"
+     "type": "bool",
+     "since": "1.0"
     }
    ]
   },
   "choose_how": {
-   "c": "tgg_choose_how",
+   "c": "tgg_match_choose_how",
    "hand_written": true,
    "script": "view",
    "fields": [
     {
      "name": "start",
-     "type": "match"
+     "type": "match",
+     "since": "1.0"
     },
     {
      "name": "stage",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     }
    ],
    "luau": "ChooseHow"
@@ -5850,51 +5929,63 @@
    "fields": [
     {
      "name": "label",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "description",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "after",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "hidden",
-     "type": "bool"
+     "type": "bool",
+     "since": "1.0"
     },
     {
      "name": "screen",
-     "type": "const struct:screen"
+     "type": "const struct:screen",
+     "since": "1.0"
     },
     {
      "name": "action",
-     "type": "callback:action"
+     "type": "callback:action",
+     "since": "1.0"
     },
     {
      "name": "submenu",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "describe",
-     "type": "callback:describe"
+     "type": "callback:describe",
+     "since": "1.0"
     },
     {
      "name": "leave",
-     "type": "callback:action"
+     "type": "callback:action",
+     "since": "1.0"
     },
     {
      "name": "picture",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "shared",
-     "type": "bool"
+     "type": "bool",
+     "since": "1.0"
     },
     {
      "name": "online",
-     "type": "bool"
+     "type": "bool",
+     "since": "1.0"
     }
    ]
   },
@@ -5905,19 +5996,23 @@
    "fields": [
     {
      "name": "name",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "is_dir",
-     "type": "bool"
+     "type": "bool",
+     "since": "1.0"
     },
     {
      "name": "size",
-     "type": "u64"
+     "type": "u64",
+     "since": "1.0"
     },
     {
      "name": "mtime",
-     "type": "i64"
+     "type": "i64",
+     "since": "1.0"
     }
    ]
   },
@@ -5928,27 +6023,33 @@
    "fields": [
     {
      "name": "id",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "fighter",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "file",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "like",
-     "type": "int"
+     "type": "int",
+     "since": "1.0"
     },
     {
      "name": "portrait",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     },
     {
      "name": "stock_icon",
-     "type": "string"
+     "type": "string",
+     "since": "1.0"
     }
    ]
   },
@@ -5962,58 +6063,69 @@
      "name": "stage",
      "type": "string",
      "optional": true,
-     "doc": "The stage, as a content id (\"melee/battlefield\"); nil for none chosen yet."
+     "doc": "The stage, as a content id (\"melee/battlefield\"); nil for none chosen yet.",
+     "since": "1.0"
     },
     {
      "name": "stocks",
      "type": "int",
-     "doc": "The stocks each player starts with, 1 to 99, or 0 for a time match."
+     "doc": "The stocks each player starts with, 1 to 99, or 0 for a time match.",
+     "since": "1.0"
     },
     {
      "name": "time",
      "type": "int",
-     "doc": "The time limit in seconds, 0 to 5999; 0 is no limit."
+     "doc": "The time limit in seconds, 0 to 5999; 0 is no limit.",
+     "since": "1.0"
     },
     {
      "name": "teams",
      "type": "bool",
-     "doc": "True for a team match."
+     "doc": "True for a team match.",
+     "since": "1.0"
     },
     {
      "name": "items",
      "type": "int",
-     "doc": "How often items appear: -1 off, 0 to 4 very low to very high."
+     "doc": "How often items appear: -1 off, 0 to 4 very low to very high.",
+     "since": "1.0"
     },
     {
      "name": "damage_ratio",
      "type": "float",
-     "doc": "The damage ratio, 0.5 to 2; 1 is the usual."
+     "doc": "The damage ratio, 0.5 to 2; 1 is the usual.",
+     "since": "1.0"
     },
     {
      "name": "friendly_fire",
      "type": "bool",
-     "doc": "True when team members can hit each other."
+     "doc": "True when team members can hit each other.",
+     "since": "1.0"
     },
     {
      "name": "self_destruct",
      "type": "int",
-     "doc": "What a self-destruct costs a player's score: 0, -1 or -2."
+     "doc": "What a self-destruct costs a player's score: 0, -1 or -2.",
+     "since": "1.0"
     },
     {
      "name": "pause",
      "type": "bool",
-     "doc": "True when players can pause."
+     "doc": "True when players can pause.",
+     "since": "1.0"
     },
     {
      "name": "players",
      "type": "list:match_player",
-     "doc": "The six player slots, port 1 first. A slot left out is empty. Online, the session's first game plays the first human slot, the second game the second, and so on."
+     "doc": "The six player slots, port 1 first. A slot left out is empty. Online, the session's first game plays the first human slot, the second game the second, and so on.",
+     "since": "1.0"
     },
     {
      "name": "rest",
      "type": "string",
      "optional": true,
-     "doc": "The rest of the setup, which the fields above don't name (handicaps, the item list and the like), so a match read and played again stays the same. Leave it as it is. It's only kept within one run of the game: a match saved to a file and read back later starts from the defaults for these."
+     "doc": "The rest of the setup, which the fields above don't name (handicaps, the item list and the like), so a match read and played again stays the same. Leave it as it is. It's only kept within one run of the game: a match saved to a file and read back later starts from the defaults for these.",
+     "since": "1.0"
     }
    ]
   },
@@ -6026,28 +6138,81 @@
     {
      "name": "kind",
      "type": "int",
-     "doc": "Who plays it: tgg.player.HUMAN, CPU, DEMO or NONE (empty)."
+     "doc": "Who plays it: tgg.player.HUMAN, CPU, DEMO or NONE (empty).",
+     "since": "1.0"
     },
     {
      "name": "character",
      "type": "string",
      "optional": true,
-     "doc": "The character, as a content id (\"melee/fox\"); nil when the slot has none."
+     "doc": "The character, as a content id (\"melee/fox\"); nil when the slot has none.",
+     "since": "1.0"
     },
     {
      "name": "costume",
      "type": "int",
-     "doc": "The costume, 0 the character's default."
+     "doc": "The costume, 0 the character's default.",
+     "since": "1.0"
     },
     {
      "name": "team",
      "type": "int",
-     "doc": "The team in a team match: 0 red, 1 blue, 2 green."
+     "doc": "The team in a team match: 0 red, 1 blue, 2 green.",
+     "since": "1.0"
     },
     {
      "name": "cpu_level",
      "type": "int",
-     "doc": "A computer player's level, 1 to 9. 0 gives a computer player level 9."
+     "doc": "A computer player's level, 1 to 9. 0 gives a computer player level 9.",
+     "since": "1.0"
+    }
+   ]
+  },
+  "ko": {
+   "c": "tgg_ko",
+   "doc": "A KO, as the fighter_ko event passes it.",
+   "fields": [
+    {
+     "name": "by",
+     "type": "player",
+     "doc": "The player who gets the KO, or TGG_NO_PLAYER for a self-destruct.",
+     "since": "1.0"
+    }
+   ]
+  },
+  "panel": {
+   "c": "tgg_panel",
+   "doc": "The name strip at the bottom of a player's panel on the character select, as the character_select_panel_draw event passes it, in the 640 by 480 screen.",
+   "fields": [
+    {
+     "name": "port",
+     "type": "int",
+     "doc": "The panel's player slot, 0 to 3.",
+     "since": "1.0"
+    },
+    {
+     "name": "x",
+     "type": "float",
+     "doc": "The strip's left edge.",
+     "since": "1.0"
+    },
+    {
+     "name": "y",
+     "type": "float",
+     "doc": "The strip's top edge.",
+     "since": "1.0"
+    },
+    {
+     "name": "w",
+     "type": "float",
+     "doc": "The strip's width.",
+     "since": "1.0"
+    },
+    {
+     "name": "h",
+     "type": "float",
+     "doc": "The strip's height.",
+     "since": "1.0"
     }
    ]
   }
@@ -6059,7 +6224,8 @@
    "params": [],
    "summary": "Each logic frame, before the game's objects run, in every scene.",
    "doc": "Each logic frame, before the game's objects run, in every scene, menus included. Check tgg_in_match() if you only care about matches.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "tick_end",
@@ -6067,7 +6233,8 @@
    "params": [],
    "summary": "Each logic frame, after the game's objects ran, in every scene.",
    "doc": "Each logic frame, after the game's objects ran, in every scene: the pair of `tick`. A frame runs pad_read, tick, the game's objects, then tick_end. It runs while the match is on the game's own pause screen (the objects ran paused; gm_GetDbPauseFlag(1) is nonzero), and not while tgg_pause holds the simulation, when no logic frame runs at all. Synctest runs each frame from tick to tick_end twice, from the input pad_read left.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "frame",
@@ -6075,7 +6242,8 @@
    "params": [],
    "summary": "Once per displayed frame, before the next one starts.",
    "doc": "Once per displayed frame, before the next one starts. It never runs during a re-run, so it's the place for logging, timing and anything that must happen once.",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
    "name": "advance",
@@ -6089,7 +6257,8 @@
    "summary": "Before each logic frame runs, in every scene, outside the simulation: the frame may be held, and earlier frames rolled back.",
    "doc": "Before each logic frame runs, in every scene, once per frame and never during a re-run. Nothing a subscriber does here is part of the simulation. Set `adv->hold` to keep the frame from running until the next displayed frame; call tgg_rollback (tgg/rollback.h) to run earlier frames again first. Netplay reads the network here. With the game running behind, several logic frames run per displayed frame, each with its own advance.",
    "script": "view",
-   "script_change": false
+   "script_change": false,
+   "since": "1.0"
   },
   {
    "name": "quit",
@@ -6097,7 +6266,8 @@
    "params": [],
    "summary": "The game is about to exit.",
    "doc": "The game is about to exit (the window closed, the replay check or TGG_EXIT_FRAME ended the run). The last chance to save or say goodbye; keep it short. Not called on a crash.",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
    "name": "hud_draw",
@@ -6105,44 +6275,31 @@
    "params": [],
    "summary": "Each displayed frame, after the scene is drawn: draw over it with tgg/draw.h, in every scene.",
    "doc": "Each displayed frame, after the scene is drawn and before it is shown, in every scene. The tgg/draw.h calls work here: rectangles, text in the game's font and the game's images, in the 640x480 screen. Subscribers draw in load order, so a later mod draws over an earlier one. Nothing drawn is part of the game's state.\nSee https://textures.gg/docs/mods/latest/drawing",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
-   "name": "css_panel_draw",
+   "name": "character_select_panel_draw",
    "phase": "present",
    "params": [
     [
-     "port",
-     "int"
-    ],
-    [
-     "x",
-     "float"
-    ],
-    [
-     "y",
-     "float"
-    ],
-    [
-     "w",
-     "float"
-    ],
-    [
-     "h",
-     "float"
+     "panel",
+     "const struct:panel"
     ]
    ],
    "summary": "Each displayed frame on a character select, after hud_draw: for each open player panel, its name strip to draw on.",
-   "doc": "Each displayed frame on a character select, after hud_draw, once for each open player panel (`port` 0 to 3): the strip at the bottom of the panel where a name tag shows, at (x, y), `w` by `h`, in the 640x480 screen. Draw there with tgg/draw.h: a player's name, their ping. Nothing drawn is part of the game's state.",
-   "script": "view"
+   "doc": "Each displayed frame on a character select, after hud_draw, once for each open player panel: the strip at the bottom of the panel where a name tag shows (`panel`). Draw there with tgg/draw.h: a player's name, their ping. Nothing drawn is part of the game's state.",
+   "script": "view",
+   "since": "1.0"
   },
   {
-   "name": "state_loaded",
+   "name": "snapshot_loaded",
    "phase": "present",
    "params": [],
    "summary": "A snapshot was loaded (tgg/snapshot.h): the simulation jumped.",
    "doc": "A snapshot was loaded (tgg/snapshot.h), at the boundary before the next logic frame, which runs from it. For presentation code that counts or records things: a trainer's rate, a replay recorder, which should stop recording the match (its replay can't play back past a jump).",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
    "name": "match_setup",
@@ -6155,7 +6312,8 @@
    ],
    "summary": "A match's setup starts, before the stage and the players draw from the RNG.",
    "doc": "A match's setup starts (the matches match_start reports), before the stage and the players draw from the game's RNG: where a replay or netplay sets the seed the match starts from (tgg/game/). `match` is the setup the match is made from, to read: a mod chooses a match with tgg_boot_match. tgg_in_match() is still 0.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "match_start",
@@ -6168,7 +6326,8 @@
    ],
    "summary": "A match (any mode) is set up, before its first frame.",
    "doc": "A match of any mode is set up, before its first frame. `match` is the match's setup (rules, stage, players). Reset your per-match state here.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "match_end",
@@ -6176,7 +6335,8 @@
    "params": [],
    "summary": "A match scene is leaving, after GAME! or a quit.",
    "doc": "A match scene is leaving, after GAME! or a quit. tgg_in_match() is still nonzero while it runs.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_spawn",
@@ -6189,7 +6349,8 @@
    ],
    "summary": "A fighter appears: at the start of a match, and after each KO.",
    "doc": "A fighter appears, at the start of a match and after each KO.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_input",
@@ -6206,7 +6367,8 @@
    ],
    "summary": "A fighter's input was read this frame and is about to be acted on: its sticks, buttons and trigger may be changed, and each subscriber sees the previous one's change. The fighter's state and stick timers are already set.",
    "doc": "A fighter's input was read this frame and is about to be acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous one's change. Its state and stick timers are already set; the shield timers and which buttons went down follow your changes. This changes how the game plays, so every code mod counts for netplay.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_update",
@@ -6219,7 +6381,8 @@
    ],
    "summary": "After a fighter's update each frame.",
    "doc": "After a fighter's update each frame.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_turn",
@@ -6236,7 +6399,8 @@
    ],
    "summary": "A fighter in a tilt turn that hasn't turned yet checks its input: its facing is already the direction it is turning to, and the turn state and animation are as the game left them this frame.",
    "doc": "A fighter in a tilt turn that hasn't turned yet checks its input. Its facing is already the direction it is turning to. Set `turn->smash` to nonzero to make it a smash turn.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_check",
@@ -6253,7 +6417,8 @@
    ],
    "summary": "The game is about to decide one of its checks (`TGG_CHECK_*`), at the point it does so: its earlier conditions have held, its fighter's input and timers are as the game sees them.",
    "doc": "The game is about to decide one of its checks (`check->kind`), at the point it does so, after its other conditions held. Change `check->pass` to overrule it.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "stage_check",
@@ -6266,7 +6431,8 @@
    ],
    "summary": "The stage is about to decide one of its checks (`TGG_CHECK_*`), at the point it does so.",
    "doc": "The stage is about to decide one of its checks (`check->kind`), at the point it does so. Change `check->pass` to overrule it.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_damage",
@@ -6283,7 +6449,8 @@
    ],
    "summary": "Before damage is added to a fighter's percent. Changing the amount changes the percent added, and changing the knockback changes the launch. Damage the game ignores (while the fighter can't take it) isn't reported.",
    "doc": "Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback` to change how hard a launching hit launches. Damage the fighter can't take isn't reported.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_damaged",
@@ -6300,7 +6467,8 @@
    ],
    "summary": "After that damage was added, with what was added.",
    "doc": "After that damage was added, with what was added (read only).",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_land",
@@ -6317,7 +6485,8 @@
    ],
    "summary": "A fighter lands during an aerial, before the game picks its landing lag.",
    "doc": "A fighter lands during an aerial, before the game picks the landing lag: whether it applies, the frames since the L-cancel press and the window (read only). Only landings during an aerial come.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "fighter_ko",
@@ -6328,13 +6497,14 @@
      "fighter"
     ],
     [
-     "by",
-     "player"
+     "ko",
+     "const struct:ko"
     ]
    ],
    "summary": "A fighter is KO'd, with the player who gets the KO.",
-   "doc": "A fighter is KO'd, as the game takes the stock and counts the KO. `by` is the player who gets the KO, as the results count it, or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack counts for its own player. Comes in every mode, stock or not.",
-   "script": "sim"
+   "doc": "A fighter is KO'd, as the game takes the stock and counts the KO. `ko->by` is the player who gets the KO, as the results count it, or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack counts for its own player. Comes in every mode, stock or not.",
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "player_spawn",
@@ -6347,7 +6517,8 @@
    ],
    "summary": "A player's starting point for the match is set, as the match is set up: it may be moved.",
    "doc": "As a multiplayer match is set up, each player's starting point is set; change `spawn` to move it, or turn the player.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "results_enter",
@@ -6360,7 +6531,8 @@
    ],
    "summary": "The results screen is about to open after a match: it may be skipped.",
    "doc": "The results screen after a match is about to open; set `results->skip` to go on without it.",
-   "script": "sim"
+   "script": "sim",
+   "since": "1.0"
   },
   {
    "name": "save_loaded",
@@ -6368,15 +6540,17 @@
    "params": [],
    "summary": "The save is ready: loaded from the memory card, or made new.",
    "doc": "The save's main block is ready, loaded from the memory card or made new: change it with tgg/save.h. It can come more than once at boot.",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
-   "name": "rules_defaults",
+   "name": "rules_reset",
    "phase": "present",
    "params": [],
    "summary": "The game set the rules to its defaults, at boot before the save loads.",
    "doc": "The game set the rules to its defaults, at boot before the save loads: set other defaults with tgg_save_set_rule.",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   },
   {
    "name": "costume_file",
@@ -6389,7 +6563,9 @@
    ],
    "summary": "A fighter costume is about to load from the disc: another file may be named in its place.",
    "doc": "A fighter costume is about to load, before a match or when a fighter is picked. Name another file in `costume->file` to load it instead, such as a skin added with tgg_files_add. While rollback is on (netplay) the game only takes a file that changes nothing but looks (tgg_file_looks_only); for any other it loads the disc's and logs why, so a skin never changes who a player can play. The game keeps a loaded costume until the scene changes.",
-   "script": "no"
+   "script": "no",
+   "since": "1.0",
+   "experimental": true
   },
   {
    "name": "stage_offered",
@@ -6402,7 +6578,8 @@
    ],
    "summary": "The stage select opens: each stage is offered, and may be refused.",
    "doc": "The stage select opens (VS and the other multiplayer modes), and asks about each stage it would show. A subscriber may turn a stage off (shown dimmed in its place, and it can't be picked) or hide it. Stages the player hasn't unlocked aren't asked about. Random picks follow the game's Random Stage Switch, not this.",
-   "script": "view"
+   "script": "view",
+   "since": "1.0"
   }
  ],
  "handles": {
