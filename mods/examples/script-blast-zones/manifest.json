@@ -1,0 +1,7 @@
+{
+  "api": "tgg-melee/1",
+  "id": "blast-zones",
+  "name": "Blast Zones",
+  "version": "0.1.0",
+  "script": true
+}

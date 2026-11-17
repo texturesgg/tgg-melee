@@ -1,0 +1,7 @@
+{
+  "api": "tgg-melee/1",
+  "id": "slow-fall",
+  "name": "Slow Fall",
+  "version": "0.1.0",
+  "script": true
+}

@@ -1,6 +1,6 @@
 --!strict
--- What the player sees and hears: a mark where each hit landed, fading over half a second,
--- and a sound for it from the side of the screen it's on.
+-- What the player sees and hears: a mark and a ring where each hit landed, fading over half
+-- a second, and a sound for it from the side of the screen it's on.
 local tgg = require("@tgg")
 local marks = require("./marks")
 
@@ -46,6 +46,8 @@ tgg.on.hud_draw(function()
 					then { r = 255, g = 120, b = 80, a = fade }
 					else { r = 255, g = 255, b = 255, a = fade }
 				tgg.draw.image(image, x - size / 2, y - size / 2, size, size, tint)
+				-- A ring that grows as the mark fades
+				tgg.draw.circle_outline(x, y, size / 2 + (SHOWN - frames), 2, tint)
 			end
 		end
 		left[slot] = math.max(frames - 1, 0)

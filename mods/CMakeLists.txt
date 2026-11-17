@@ -86,6 +86,9 @@ foreach(t
         "run;../../examples/script-moon;ran 600 frames twice each, the same"
         "check;../../examples/script-hit-marks;: display"
         "run;../../examples/script-hit-marks;ran 600 frames twice each, the same"
+        "check;../../examples/script-blast-zones;: display"
+        "check;../../examples/script-slow-fall;: gameplay \\(calls fighter:set_attribute"
+        "run;../../examples/script-slow-fall;ran 600 frames twice each, the same"
         "check;test.mode;^test.mode: gameplay \\(uses tgg.session.random"
         "run;../../examples/script-rule;ran 600 frames twice each, the same"
         "run;../../examples/script-damage-log;ran 600 frames twice each, the same"
@@ -131,7 +134,7 @@ if(TGG_LUAU_LSP)
     # The templates and examples a script mod starts from
     foreach(template script-rule script-hud script-screen script-damage-log script-mirror
             script-play-time script-one-stock script-first-to-3 script-no-shield script-moon
-            script-hit-marks)
+            script-hit-marks script-blast-zones script-slow-fall)
         add_test(NAME script-types-${template}
             COMMAND ${CMAKE_COMMAND} -D lsp=${TGG_LUAU_LSP}
                 -D template=${CMAKE_CURRENT_SOURCE_DIR}/examples/${template}

@@ -15,7 +15,9 @@ build and run it.
 | [script-first-to-3](script-first-to-3) | a mode that plays online: a shared screen in sim.luau, rounds and a score in state |
 | [script-no-shield](script-no-shield) | a rule about buttons: L, R and the triggers do nothing |
 | [script-moon](script-moon) | a rule about falling and launches: fighter attributes and knockback |
-| [script-hit-marks](script-hit-marks) | drawing over fighters with your own picture, and the game's sounds |
+| [script-hit-marks](script-hit-marks) | drawing over fighters with your own picture and a shape, and the game's sounds |
+| [script-blast-zones](script-blast-zones) | the stage's blast zones and camera bounds, drawn over the stage and as a map with shapes |
+| [script-slow-fall](script-slow-fall) | a rule for one fighter: Game & Watch falls slowly after his up special, set each frame from his state |
 | [template](template) | the smallest useful C mod: `TGG_INIT` and one event. `tgg mod new --native` starts from it |
 | [damage-log](damage-log) | events, and state that rolls back with `TGG_STATE` |
 | [lcancel-trainer](lcancel-trainer) | an after hook on a game function, reading fighter and controller state |
@@ -25,7 +27,7 @@ build and run it.
 For a bigger example, the `tgg.ucf` mod (UCF, in its own
 repository) uses three events, two replacements and per-controller state.
 
-Every C example has code, so it counts toward the mod-set id; the script examples count only when they change the game (script-rule, script-mirror, script-first-to-3, script-no-shield, script-moon).
+Every C example has code, so it counts toward the mod-set id; the script examples count only when they change the game (script-rule, script-mirror, script-first-to-3, script-no-shield, script-moon, script-slow-fall).
 
 The port's build checks that every example builds against its SDK
 (`ctest --test-dir build -R example`).
