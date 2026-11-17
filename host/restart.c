@@ -38,6 +38,9 @@ static size_t g_line_len, g_line_cap;
 static char g_source[1024];
 static char g_mod[128];
 static char g_then[256];
+/* NEEDS_TRUST: the publishers' account ids, ", " between, in the order of
+ * g_status.trust's names; what `tgg --trust` takes back on a yes */
+static char g_trust_ids[sizeof ((tgg_restart_status*) 0)->trust];
 
 void host_restart_args(int argc, char** argv)
 {
@@ -53,7 +56,8 @@ static void fail(const char* message)
     snprintf(g_status.message, sizeof g_status.message, "%s", message);
 }
 
-/* Start tgg on g_source, trusting each of `publishers` (", " between) */
+/* Start tgg on g_source, trusting each of the publisher account ids `publishers`
+ * (", " between) */
 static int start(const char* publishers, int remember)
 {
     char* tgg = tgg_path();
@@ -62,7 +66,7 @@ static int start(const char* publishers, int remember)
     }
     const char* argv[40] = {tgg, "profile", "prepare", g_source, "--machine"};
     int n = 5;
-    char names[sizeof g_status.trust];
+    char names[sizeof g_trust_ids];
     snprintf(names, sizeof names, "%s", publishers != NULL ? publishers : "");
     for (char* name = names; *name != '\0' && n < 36;) {
         char* sep = strstr(name, ", ");
@@ -226,14 +230,21 @@ static void line(const char* s)
     } else if (strcmp(event, "needs-trust") == 0) {
         g_status.state = TGG_RESTART_NEEDS_TRUST;
         g_status.trust[0] = '\0';
+        g_trust_ids[0] = '\0';
         const jval* list = jget(v, "publishers");
         for (const jval* m = list != NULL ? list->child : NULL; m != NULL; m = m->next) {
             const char* name = jstr(m, "name");
-            const size_t used = strlen(g_status.trust);
-            if (name != NULL) {
-                snprintf(g_status.trust + used, sizeof g_status.trust - used, "%s%s",
-                         used > 0 ? ", " : "", name);
+            /* A tgg from before account ids names publishers alone */
+            const char* id = jstr(m, "id") != NULL ? jstr(m, "id") : name;
+            if (name == NULL || id == NULL) {
+                continue;
             }
+            const size_t used = strlen(g_status.trust);
+            snprintf(g_status.trust + used, sizeof g_status.trust - used, "%s%s",
+                     used > 0 ? ", " : "", name);
+            const size_t used_ids = strlen(g_trust_ids);
+            snprintf(g_trust_ids + used_ids, sizeof g_trust_ids - used_ids, "%s%s",
+                     used_ids > 0 ? ", " : "", id);
         }
     } else if (strcmp(event, "error") == 0) {
         const char* message = jstr(v, "message");
@@ -309,8 +320,8 @@ int tgg_restart_trust(int yes, int remember)
         memset(&g_status, 0, sizeof g_status);
         return 0;
     }
-    char publishers[sizeof g_status.trust];
-    snprintf(publishers, sizeof publishers, "%s", g_status.trust);
+    char publishers[sizeof g_trust_ids];
+    snprintf(publishers, sizeof publishers, "%s", g_trust_ids);
     return start(publishers, remember);
 }
 

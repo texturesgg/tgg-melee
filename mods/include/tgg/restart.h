@@ -40,7 +40,7 @@ extern "C" {
 typedef enum tgg_restart_state {
     TGG_RESTART_IDLE,        /* nothing asked */
     TGG_RESTART_WORKING,     /* tgg is checking and fetching: step, steps, label, bytes, total */
-    TGG_RESTART_NEEDS_TRUST, /* mods whose publishers need the player's yes: trust */
+    TGG_RESTART_NEEDS_TRUST, /* native mods whose publishers need the player's yes: trust */
     TGG_RESTART_NOT_NEEDED,  /* the running game already plays it as it was played */
     TGG_RESTART_FAILED,      /* message says why */
 } tgg_restart_state;
@@ -50,7 +50,7 @@ typedef struct tgg_restart_status {
     int step, steps;     /* of WORKING, from 0 */
     double bytes, total; /* of the current step; total 0 when unknown */
     char label[128];     /* "Downloading Legal stages" */
-    char trust[256];     /* NEEDS_TRUST: the publishers, ", " between */
+    char trust[256];     /* NEEDS_TRUST: who published the native code, ", " between */
     char message[256];   /* FAILED */
 } tgg_restart_status;
 
