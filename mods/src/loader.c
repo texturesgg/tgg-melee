@@ -1242,13 +1242,12 @@ static void open_script(mod* m, const manifest* mf)
             return;
         }
         if (major != TGG_API_MAJOR) {
-            refuse_at(m, DOC_MANIFEST, "it's for tgg-melee API %s, and you have %s. It needs a version of the mod "
-                      "made for API %d", mf->api_version, api, TGG_API_MAJOR);
+            refuse(m, "it's for tgg-melee API %s, and you have %s. It needs a version of the mod made for API %d",
+                   mf->api_version, api, TGG_API_MAJOR);
             return;
         }
         if (minor > TGG_API_MINOR) {
-            refuse_at(m, DOC_MANIFEST, "it needs tgg-melee API %s, and you have %s. Update tgg-melee", mf->api_version,
-                      api);
+            refuse(m, "it needs tgg-melee API %s, and you have %s. Update tgg-melee", mf->api_version, api);
             return;
         }
         m->api_minor = minor;

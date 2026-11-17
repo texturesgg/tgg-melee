@@ -46,7 +46,9 @@ that explains it (this one, or the page for what went wrong). What the messages 
 | The log says | What to do |
 |---|---|
 | `built for game layout X, this game is Y; rebuild it` | The game you're running isn't the one the mod was built for. `tgg mod build` and `tgg mod dev` use the SDK of the game in use (`tgg port list` shows which), so rebuild. If you build with CMake, point `-DTGG_SDK` at `$(tgg sdk path)` again. |
-| `built against mod API X, this game has Y` | The same: rebuild against the current SDK. |
+| `it needs tgg-melee API X, and you have Y. Update tgg-melee` | The mod, C or script, uses parts of the API that are newer than your tgg-melee. Update tgg-melee. |
+| `it's for tgg-melee API X, and you have Y. It needs a version of the mod made for API Z` | The mod was made for another major version of the API. Get a version of the mod made for yours. |
+| `it uses experimental parts of tgg-melee API X, which changed in Y. Rebuild it` | Experimental parts can change in any version ([tiers](tiers.md#experimental-parts)). Rebuild the mod against the current SDK. |
 | `its library wasn't built against this game's SDK` | Build with `tgg_add_mod` from the SDK, or include `tgg/mod.h` in at least one source file. |
 | `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't have, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. `tgg_add_mod` catches this when it builds the mod. |
 | `can't find X: it is not a symbol of the game` | The mod was built against a game that had `X` and this one doesn't: rebuild against the current SDK. |
