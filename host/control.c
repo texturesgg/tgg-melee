@@ -114,7 +114,19 @@ void tgg_save_hold(int hold)
         }
         return;
     }
-    if (saves.holds > 0 && --saves.holds == 0 && saves.waiting) {
+    if (saves.holds > 0 && --saves.holds == 0) {
+        host_saves_frame();
+    }
+}
+
+int tgg_in_match(void);
+
+/* The save that waited, once nothing holds saves and the card is set up: a
+ * hold can end between a scene's reset and its card loading (a netplay
+ * session closing as the game leaves a match), and the game can't save then */
+void host_saves_frame(void)
+{
+    if (saves.holds == 0 && saves.waiting && !tgg_in_match() && lbCardGame_Enabled()) {
         saves.waiting = 0;
         printf("saves: writing the save that waited\n");
         lbCardGame_SaveChanges();

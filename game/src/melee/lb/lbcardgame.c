@@ -350,3 +350,10 @@ void lbCardGame_Init(void)
         manifest[2 + i].data = &gmMainLib_GetNameTagDataBanks()[i];
     }
 }
+
+#ifdef TARGET_PC
+int lbCardGame_Enabled(void)
+{
+    return _p(enable) ? 1 : 0;
+}
+#endif

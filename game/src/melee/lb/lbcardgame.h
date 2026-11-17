@@ -29,4 +29,10 @@ typedef enum {
 /* 01D1F4 */ void lbCardGame_Reset(void);
 /* 01D21C */ void lbCardGame_Init(void);
 
+#ifdef TARGET_PC
+/* Whether the memory card is set up to save now: off between a scene's
+ * reset and its archive loading */
+int lbCardGame_Enabled(void);
+#endif
+
 #endif

@@ -672,6 +672,7 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
     host_snapshots_boundary();
     host_online_frame();
     host_menu_frame();
+    host_saves_frame();
     /* A match that started with no frame out of a match between (sudden death
      * after a tie) is a new one: nothing before its first frame rolls back */
     const int new_match = rb.active && rb.match != host_match_number();

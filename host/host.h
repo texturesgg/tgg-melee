@@ -367,6 +367,8 @@ int host_screen_match_entering(void);
 /* lbCardGame_SaveChanges: a mod holds the saves (tgg_save_hold); the save
  * waits until it lets go */
 int host_save_held(void);
+/* Each logic frame: writes the save that waited for a hold, once it can */
+void host_saves_frame(void);
 /* Stage setup (grCastle_801CD37C, grKongo_801D69B0): whether this match starts
  * the stage state the game carries between matches as a fresh game has it.
  * Yes in a session, with rollback on, under TGG_REPLAY, and while a mod asks
