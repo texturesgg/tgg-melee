@@ -110,7 +110,9 @@ gate_mode() { local name=$1; shift
 # mixer makes and what the device plays drift apart, what waits grows a millisecond a second and
 # never comes back. SDL's dummy device can't show it: it takes samples about 1% fast.
 gate_audio() {
-  local h=$OUT/audio
+  local h=$OUT/audio missing=
+  for tool in pipewire pipewire-pulse wireplumber; do command -v $tool > /dev/null || missing="$missing $tool"; done
+  if [ -n "$missing" ]; then echo "$missing" > "$OUT/audio.missing"; echo 127 > "$OUT/audio.rc"; return; fi
   mkdir -p "$h/home" "$h/rt" "$h/pw/pipewire/pipewire.conf.d"; chmod 700 "$h/rt"
   cat > "$h/pw/pipewire/pipewire.conf.d/null.conf" << 'EOF'
 context.objects = [
@@ -259,10 +261,11 @@ done
 audio=$(grep -a '^audio: queued' "$OUT/audio.log" 2>/dev/null | tail -n +10 |
   awk '{ l = $6; gsub(/,/, "", l); s += l; q += $3; d += $(NF-1); n++ }
     END { if (n >= 20) printf "%d s: least %.0f ms on average, queued %.0f ms, dropped %d ms", n, s / n, q / n, d }')
-echo "audio exit $(cat "$OUT/audio.rc" 2>/dev/null): ${audio:-FAILED: no latency readout (pipewire, pipewire-pulse and wireplumber on PATH?)}"
+why=$( { [ -s "$OUT/audio.missing" ] && echo "FAILED: not on PATH:$(cat "$OUT/audio.missing")"; } || grep -am1 '^tgg-melee: no audio' "$OUT/audio.log" 2>/dev/null)
+echo "audio exit $(cat "$OUT/audio.rc" 2>/dev/null): ${audio:-${why:-FAILED: no latency readout}}"
 if [ "$(cat "$OUT/audio.rc" 2>/dev/null)" = 0 ] && [ -n "$audio" ] &&
   awk '{ exit !($4 <= 30) }' <<< "$audio"; then
-  rm -rf "$OUT/audio" "$OUT/audio.rc"
+  rm -rf "$OUT/audio" "$OUT/audio.rc" "$OUT/audio.missing"
 else
   fail
 fi
