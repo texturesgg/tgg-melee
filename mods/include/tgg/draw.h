@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Drawing over the game: rectangles, text in the game's own font, and
+ * Drawing over the game: rectangles and other shapes, text in the game's own font, and
  * images from the game's own files, on top of every scene.
  *
  *     static void on_hud(void)
@@ -96,6 +96,59 @@ void tgg_draw_clip(const tgg_rect* rect);
  * there's no stage camera: both get 0 and the result is 0.
  */
 int tgg_draw_world_to_screen(float x, float y, float* sx, float* sy);
+
+/** The limits on shapes: how many a mod draws in a frame, and a polygon's points. */
+enum {
+    TGG_DRAW_MAX_SHAPES = 2000,
+    TGG_DRAW_MAX_POINTS = 64,
+};
+
+/**
+ * Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every
+ * shape, rectangles included, counts toward the TGG_DRAW_MAX_SHAPES a mod
+ * draws in a frame; past that the rest aren't drawn and the log says so once.
+ * See https://textures.gg/docs/mods/latest/drawing#shapes
+ */
+void tgg_draw_line(float x0, float y0, float x1, float y1, float width, tgg_color color);
+
+/** Fills the triangle with corners (x0, y0), (x1, y1) and (x2, y2). */
+void tgg_draw_triangle(float x0, float y0, float x1, float y1, float x2, float y2, tgg_color color);
+
+/**
+ * Fills a convex polygon. `points` holds its corners in order as x, y pairs,
+ * and `count` says how many corners: 3 to TGG_DRAW_MAX_POINTS. A polygon that
+ * isn't convex comes out wrong (it's filled as triangles from the first corner).
+ */
+void tgg_draw_polygon(const float* points, int count, tgg_color color);
+
+/**
+ * Draws a polygon's outline, `width` across and centered on its edges, the
+ * last corner joined back to the first. Any shape works, convex or not.
+ */
+void tgg_draw_polygon_outline(const float* points, int count, float width, tgg_color color);
+
+/** Draws a rectangle's outline, `width` across, inside the rectangle. */
+void tgg_draw_rect_outline(float x, float y, float w, float h, float width, tgg_color color);
+
+/** Fills a circle around (x, y). */
+void tgg_draw_circle(float x, float y, float radius, tgg_color color);
+
+/** Draws a circle's outline, `width` across and centered on the circle. */
+void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_color color);
+
+/**
+ * Draws a line between two points in the stage's world (like
+ * tgg_draw_world_to_screen's), `width` across on the screen. Draws nothing
+ * outside a match.
+ */
+void tgg_draw_world_line(float x0, float y0, float x1, float y1, float width, tgg_color color);
+
+/**
+ * Draws the outline of a box in the stage's world, from corner (x0, y0) to
+ * corner (x1, y1) (around a fighter, or the blast zones), `width` across on
+ * the screen. Draws nothing outside a match.
+ */
+void tgg_draw_world_box(float x0, float y0, float x1, float y1, float width, tgg_color color);
 
 /** An image from the game's files, which the port loads and keeps. */
 typedef struct tgg_image tgg_image;

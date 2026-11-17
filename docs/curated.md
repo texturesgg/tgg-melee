@@ -202,6 +202,10 @@ The stage of the match being played: which one, as a content id, and its own sta
 | `tgg_stage_camera_right()` | read, sim | `tgg.stage.camera_right` | 1.0 | How far right the camera goes, in stage units; 0 outside a match. |
 | `tgg_stage_camera_top()` | read, sim | `tgg.stage.camera_top` | 1.0 | How high the camera goes, in stage units; 0 outside a match. |
 | `tgg_stage_camera_bottom()` | read, sim | `tgg.stage.camera_bottom` | 1.0 | How low the camera goes, in stage units; 0 outside a match. |
+| `tgg_stage_blast_zone_left()` | read, sim | `tgg.stage.blast_zone_left` | 1.0 | The left blast zone: a fighter past it is KO'd. In stage units; 0 outside a match. |
+| `tgg_stage_blast_zone_right()` | read, sim | `tgg.stage.blast_zone_right` | 1.0 | The right blast zone: a fighter past it is KO'd. In stage units; 0 outside a match. |
+| `tgg_stage_blast_zone_top()` | read, sim | `tgg.stage.blast_zone_top` | 1.0 | The top blast zone: a fighter knocked up past it is KO'd (one that only jumps or flies up there isn't). In stage units; 0 outside a match. |
+| `tgg_stage_blast_zone_bottom()` | read, sim | `tgg.stage.blast_zone_bottom` | 1.0 | The bottom blast zone: a fighter below it is KO'd. In stage units; 0 outside a match. |
 
 ## `tgg/save.h`
 
@@ -271,7 +275,7 @@ The controllers as the simulation reads them, and the game's own thresholds for 
 
 ## `tgg/draw.h`
 
-Drawing over the game: rectangles, text in the game's own font, and images from the game's files or the mod's own, in `hud_draw` and a screen's draw function. Also the game's sound effects, heard but never part of a match. Drawing and sounds never touch the game's state.
+Drawing over the game: rectangles and other shapes, text in the game's own font, and images from the game's files or the mod's own, in `hud_draw` and a screen's draw function. Also the game's sound effects, heard but never part of a match. Drawing and sounds never touch the game's state.
 
 Written by hand; the table describes it, and its comments are the docs.
 
@@ -285,6 +289,15 @@ Written by hand; the table describes it, and its comments are the docs.
 | `tgg_draw_text_fit(out, cap, size, width, text)` | read, present | `tgg.draw.text_fit` (view only) | 1.0 | Text cut to fit `width`: the longest start of `text` that fits, with "..." when it was cut, written to `out` (`cap` bytes). Works anywhere. |
 | `tgg_draw_clip(rect)` | write, present, never reaches a match | `tgg.draw.clip` (view only) | 1.0 | Limits the drawing that follows to a rectangle (a scrolling list, say); NULL draws everywhere again. Set it back to NULL when done: a clip lasts until the frame's drawing ends. |
 | `tgg_draw_world_to_screen(x, y, sx, sy)` | read, present | `tgg.draw.world_to_screen` (view only) | 1.0 | Where a point in the stage's world (a fighter's `tgg_fighter_x` and `tgg_fighter_y`) is on the screen, in the coordinates drawing uses: `sx` and `sy` get it, and the result is nonzero when it's inside the camera's view. Outside a match there's no stage camera: both get 0 and the result is 0. |
+| `tgg_draw_line(x0, y0, x1, y1, width, color)` | write, present, never reaches a match | `tgg.draw.line` (view only) | 1.0 | Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every shape, rectangles included, counts toward the TGG_DRAW_MAX_SHAPES a mod draws in a frame; past that the rest aren't drawn and the log says so once. |
+| `tgg_draw_triangle(x0, y0, x1, y1, x2, y2, color)` | write, present, never reaches a match | `tgg.draw.triangle` (view only) | 1.0 | Fills the triangle with corners (x0, y0), (x1, y1) and (x2, y2). |
+| `tgg_draw_polygon(points, count, color)` | write, present, never reaches a match | `tgg.draw.polygon` (view only) | 1.0 | Fills a convex polygon. `points` holds its corners in order as x, y pairs, and `count` says how many corners: 3 to TGG_DRAW_MAX_POINTS. A polygon that isn't convex comes out wrong (it's filled as triangles from the first corner). |
+| `tgg_draw_polygon_outline(points, count, width, color)` | write, present, never reaches a match | `tgg.draw.polygon_outline` (view only) | 1.0 | Draws a polygon's outline, `width` across and centered on its edges, the last corner joined back to the first. Any shape works, convex or not. |
+| `tgg_draw_rect_outline(x, y, w, h, width, color)` | write, present, never reaches a match | `tgg.draw.rect_outline` (view only) | 1.0 | Draws a rectangle's outline, `width` across, inside the rectangle. |
+| `tgg_draw_circle(x, y, radius, color)` | write, present, never reaches a match | `tgg.draw.circle` (view only) | 1.0 | Fills a circle around (x, y). |
+| `tgg_draw_circle_outline(x, y, radius, width, color)` | write, present, never reaches a match | `tgg.draw.circle_outline` (view only) | 1.0 | Draws a circle's outline, `width` across and centered on the circle. |
+| `tgg_draw_world_line(x0, y0, x1, y1, width, color)` | write, present, never reaches a match | `tgg.draw.world_line` (view only) | 1.0 | Draws a line between two points in the stage's world (like tgg_draw_world_to_screen's), `width` across on the screen. Draws nothing outside a match. |
+| `tgg_draw_world_box(x0, y0, x1, y1, width, color)` | write, present, never reaches a match | `tgg.draw.world_box` (view only) | 1.0 | Draws the outline of a box in the stage's world, from corner (x0, y0) to corner (x1, y1) (around a fighter, or the blast zones), `width` across on the screen. Draws nothing outside a match. |
 | `tgg_sound_play(id, volume, pan)` | write, present, never reaches a match | `tgg.sound.play` (view only) | 1.0 | Plays one of the game's sound effects by its number, `id` (bank * 10000 + index, as the game's sound tables count them). You only hear a sound whose bank is loaded: the menu and common sounds anywhere, and in a match the fighters' and the stage's. `volume` goes from 0 to 1 and `pan` from -1 (left) to 1 (right). The sound is only heard, it's never part of the match. Up to 16 play at once, each for 10 seconds at most, and they stop when their bank goes. Call it from hud_draw or a screen's draw function. |
 | `tgg_image_stock_icon(character, costume)` | read, present | `tgg.image.stock_icon` (view only) | 1.0 | The stock icon of a fighter in a costume, as the game's HUD shows it: `character` is its content id ("melee/fox") and `costume` its color, 0 to 5. NULL when the game has none. Works anywhere; the first call for an image reads it from the disc. |
 | `tgg_image_stage(stage)` | read, present | `tgg.image.stage` (view only) | 1.0 | A stage's icon from the stage select (the picture on its button, 64 by 56), by its content id ("melee/battlefield"), or NULL for a stage the stage select doesn't show. |

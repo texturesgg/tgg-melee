@@ -44,6 +44,10 @@ float tgg_stage_camera_left(void);
 float tgg_stage_camera_right(void);
 float tgg_stage_camera_top(void);
 float tgg_stage_camera_bottom(void);
+float tgg_stage_blast_zone_left(void);
+float tgg_stage_blast_zone_right(void);
+float tgg_stage_blast_zone_top(void);
+float tgg_stage_blast_zone_bottom(void);
 int tgg_save_rule(int rule);
 void tgg_save_set_rule(int rule, int value);
 int tgg_save_rule_default(int rule);
@@ -408,6 +412,30 @@ static int bind_tgg_stage_camera_top(lua_State* L)
 static int bind_tgg_stage_camera_bottom(lua_State* L)
 {
     lua_pushnumber(L, (double) tgg_stage_camera_bottom());
+    return 1;
+}
+
+static int bind_tgg_stage_blast_zone_left(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_stage_blast_zone_left());
+    return 1;
+}
+
+static int bind_tgg_stage_blast_zone_right(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_stage_blast_zone_right());
+    return 1;
+}
+
+static int bind_tgg_stage_blast_zone_top(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_stage_blast_zone_top());
+    return 1;
+}
+
+static int bind_tgg_stage_blast_zone_bottom(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_stage_blast_zone_bottom());
     return 1;
 }
 
@@ -974,6 +1002,10 @@ static int bind_tgg_content_stage_name(lua_State* L)
     X("stage.camera_right", bind_tgg_stage_camera_right) \
     X("stage.camera_top", bind_tgg_stage_camera_top) \
     X("stage.camera_bottom", bind_tgg_stage_camera_bottom) \
+    X("stage.blast_zone_left", bind_tgg_stage_blast_zone_left) \
+    X("stage.blast_zone_right", bind_tgg_stage_blast_zone_right) \
+    X("stage.blast_zone_top", bind_tgg_stage_blast_zone_top) \
+    X("stage.blast_zone_bottom", bind_tgg_stage_blast_zone_bottom) \
     X("save.rule", bind_tgg_save_rule) \
     X("save.set_rule", bind_tgg_save_set_rule) \
     X("save.rule_default", bind_tgg_save_rule_default) \

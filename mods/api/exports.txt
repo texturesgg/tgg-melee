@@ -80,6 +80,10 @@ tgg_stage_camera_left
 tgg_stage_camera_right
 tgg_stage_camera_top
 tgg_stage_camera_bottom
+tgg_stage_blast_zone_left
+tgg_stage_blast_zone_right
+tgg_stage_blast_zone_top
+tgg_stage_blast_zone_bottom
 tgg_save_rule
 tgg_save_set_rule
 tgg_save_rule_default
@@ -137,6 +141,15 @@ tgg_draw_text_fit_end
 tgg_draw_text_fit
 tgg_draw_clip
 tgg_draw_world_to_screen
+tgg_draw_line
+tgg_draw_triangle
+tgg_draw_polygon
+tgg_draw_polygon_outline
+tgg_draw_rect_outline
+tgg_draw_circle
+tgg_draw_circle_outline
+tgg_draw_world_line
+tgg_draw_world_box
 tgg_sound_play
 tgg_image_stock_icon
 tgg_image_stage

@@ -229,21 +229,54 @@ static int outside(const char* what)
     return 1;
 }
 
+/* Rectangles and shapes: triangles with a color at each corner, kept here and
+ * drawn together, so a run of shapes is one draw. Anything else that draws
+ * (text, an image, a clip, the frame's end) draws them first, so what's on
+ * screen keeps the order of the calls. */
+typedef struct {
+    float x, y;
+    tgg_color color;
+} batch_vertex;
+#define BATCH_VERTICES 65532 /* the most one GXBegin takes, in whole triangles */
+static batch_vertex batch[BATCH_VERTICES];
+static int n_batch;
+
+static void flush(void)
+{
+    if (n_batch == 0) {
+        return;
+    }
+    GXBegin(GX_TRIANGLES, GX_VTXFMT0, (u16) n_batch);
+    for (int i = 0; i < n_batch; i++) {
+        GXPosition3f32(batch[i].x, batch[i].y, 0.0f);
+        GXColor4u8(batch[i].color.r, batch[i].color.g, batch[i].color.b, batch[i].color.a);
+    }
+    GXEnd();
+    n_batch = 0;
+}
+
 static void set_mode(int mode)
 {
     if (g_mode == mode) {
         return;
     }
+    flush();
     g_mode = mode;
     GXClearVtxDesc();
     GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
     GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
     if (mode == MODE_COLOR) {
+        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GXSetNumChans(1);
+        GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE,
+                      GX_AF_NONE);
         GXSetNumTexGens(0);
-        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR_NULL);
-        GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-        GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_A0);
+        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+        GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+        GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
     } else {
+        GXSetNumChans(0);
         GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
         GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
         GXSetNumTexGens(1);
@@ -305,6 +338,7 @@ void tgg_draw_clip(const tgg_rect* r)
     if (outside("tgg_draw_clip")) {
         return;
     }
+    flush();
     const float width = hud.right - hud.left;
     if (r == NULL) {
         GXSetScissor(0, 0, 640, 480);
@@ -325,27 +359,44 @@ void tgg_draw_clip(const tgg_rect* r)
     GXSetScissor((u32) x0, (u32) y0, (u32) (x1 - x0 + 0.5f), (u32) (y1 - y0 + 0.5f));
 }
 
+/* A stage point on the screen, in drawing's coordinates (see
+ * tgg_draw_world_to_screen); 0 when there's no match camera to say. `in_view`,
+ * when not NULL, gets whether the camera shows it. */
+static int project(float x, float y, float* sx, float* sy, int* in_view)
+{
+    *sx = *sy = 0;
+    if (in_view != NULL) {
+        *in_view = 0;
+    }
+    /* The game's projection refuses points past 50000 */
+    if (!tgg_in_match() || !(x > -50000.0f && x < 50000.0f && y > -50000.0f && y < 50000.0f)) {
+        return 0;
+    }
+    HSD_GObj* camera = Camera_80030A50();
+    HSD_CObj* cobj = camera != NULL ? GET_COBJ(camera) : NULL;
+    const Vec3 world = { x, y, 0 };
+    Vec3 screen;
+    if (cobj == NULL || lbVector_WorldToScreen(cobj, &world, &screen, 1) == NULL ||
+        screen.x != screen.x || screen.y != screen.y)
+    {
+        return 0;
+    }
+    if (in_view != NULL) {
+        *in_view = screen.x >= 0 && screen.x < 640 && screen.y >= 0 && screen.y < 480;
+    }
+    /* The game's 640 columns fill the window, which drawing widens past 640
+     * when it's wider than 4:3 */
+    const tgg_rect b = tgg_draw_bounds();
+    *sx = host_clamp(b.x + screen.x * b.w / 640.0f, 100000.0f);
+    *sy = host_clamp(screen.y, 100000.0f);
+    return 1;
+}
+
 int tgg_draw_world_to_screen(float x, float y, float* sx, float* sy)
 {
-    float px = 0, py = 0;
-    int in_view = 0;
-    /* The game's projection refuses points past 50000 */
-    if (tgg_in_match() && x > -50000.0f && x < 50000.0f && y > -50000.0f && y < 50000.0f) {
-        HSD_GObj* camera = Camera_80030A50();
-        HSD_CObj* cobj = camera != NULL ? GET_COBJ(camera) : NULL;
-        const Vec3 world = { x, y, 0 };
-        Vec3 screen;
-        if (cobj != NULL && lbVector_WorldToScreen(cobj, &world, &screen, 1) != NULL &&
-            screen.x == screen.x && screen.y == screen.y)
-        {
-            in_view = screen.x >= 0 && screen.x < 640 && screen.y >= 0 && screen.y < 480;
-            /* The game's 640 columns fill the window, which drawing widens
-             * past 640 when it's wider than 4:3 */
-            const tgg_rect b = tgg_draw_bounds();
-            px = host_clamp(b.x + screen.x * b.w / 640.0f, 100000.0f);
-            py = host_clamp(screen.y, 100000.0f);
-        }
-    }
+    float px, py;
+    int in_view;
+    project(x, y, &px, &py, &in_view);
     if (sx != NULL) {
         *sx = px;
     }
@@ -355,20 +406,367 @@ int tgg_draw_world_to_screen(float x, float y, float* sx, float* sy)
     return in_view;
 }
 
-void tgg_draw_rect(float x, float y, float w, float h, tgg_color color)
+/* ---- Shapes ------------------------------------------------------------------ */
+
+/* How many shapes (rectangles included) each mod has drawn this frame: past
+ * TGG_DRAW_MAX_SHAPES a mod's shapes are dropped, and a script's call is an error */
+/* The mod whose event subscriber is running (mods/src/events.c), or -1 */
+int tgg_event_mod(void);
+#define SHAPE_MODS 1024
+static struct {
+    unsigned frame;
+    int n;
+    int told;
+} shape_count[SHAPE_MODS];
+static unsigned shape_frame = 1;
+
+/* The mod drawing now: the one whose event subscriber runs, or whose screen
+ * draws; -1 for the port's own drawing, which has no cap */
+static int drawing_mod(void)
 {
-    if (outside("tgg_draw_rect") || w <= 0 || h <= 0) {
-        return;
+    const int mod = tgg_event_mod();
+    return mod >= 0 ? mod : host_screen_drawing_mod();
+}
+
+int host_draw_shapes_left(void)
+{
+    const int mod = drawing_mod();
+    if (mod < 0) {
+        return TGG_DRAW_MAX_SHAPES;
     }
+    const int i = mod < SHAPE_MODS ? mod : SHAPE_MODS - 1;
+    return shape_count[i].frame != shape_frame ? TGG_DRAW_MAX_SHAPES : TGG_DRAW_MAX_SHAPES - shape_count[i].n;
+}
+
+/* Counts one shape for the mod drawing, or says no (once in the log) */
+static int take_shape(const char* what)
+{
+    if (outside(what)) {
+        return 0;
+    }
+    const int mod = drawing_mod();
+    if (mod < 0) {
+        return 1;
+    }
+    const int i = mod < SHAPE_MODS ? mod : SHAPE_MODS - 1;
+    if (shape_count[i].frame != shape_frame) {
+        shape_count[i].frame = shape_frame;
+        shape_count[i].n = 0;
+    }
+    if (shape_count[i].n >= TGG_DRAW_MAX_SHAPES) {
+        if (!shape_count[i].told) {
+            shape_count[i].told = 1;
+            fprintf(stderr, "draw: %s drew more than %d shapes in a frame, so the rest aren't drawn\n",
+                    tgg_mods_id(mod), TGG_DRAW_MAX_SHAPES);
+        }
+        return 0;
+    }
+    shape_count[i].n++;
+    return 1;
+}
+
+static int is_finite(float v)
+{
+    return v == v && v - v == 0;
+}
+
+/* A coordinate as drawn: far past any screen is as good as infinity */
+static float coord(float v)
+{
+    return host_clamp(v, 100000.0f);
+}
+
+static void tri(float x0, float y0, float x1, float y1, float x2, float y2, tgg_color c)
+{
+    if (n_batch + 3 > BATCH_VERTICES) {
+        flush();
+    }
+    batch[n_batch++] = (batch_vertex) { coord(x0), coord(y0), c };
+    batch[n_batch++] = (batch_vertex) { coord(x1), coord(y1), c };
+    batch[n_batch++] = (batch_vertex) { coord(x2), coord(y2), c };
+}
+
+static void fill_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3,
+                      float y3, tgg_color c)
+{
+    tri(x0, y0, x1, y1, x2, y2, c);
+    tri(x0, y0, x2, y2, x3, y3, c);
+}
+
+static void trace_floats(const char* what, const float* v, int n, tgg_color color)
+{
     FILE* trace = trace_file();
     if (trace != NULL) {
-        fprintf(trace, "rect %a %a %a %a", x, y, w, h);
+        fputs(what, trace);
+        for (int i = 0; i < n; i++) {
+            fprintf(trace, " %a", v[i]);
+        }
         trace_color(trace, color);
         fputc('\n', trace);
     }
+}
+
+/* Whether every value is a number: a shape with NaN or infinity isn't drawn */
+static int all_finite(const float* v, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (!is_finite(v[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Starts a shape: counted, traced, and its values checked */
+static int shape(const char* what, const char* name, const float* v, int n, tgg_color color)
+{
+    if (!take_shape(what)) {
+        return 0;
+    }
+    trace_floats(name, v, n, color);
+    if (!all_finite(v, n)) {
+        return 0;
+    }
     set_mode(MODE_COLOR);
-    GXSetTevColor(GX_TEVREG0, (GXColor) { color.r, color.g, color.b, color.a });
-    quad(x, y, x + w, y + h, 0, 0, 0, 0, 0);
+    return 1;
+}
+
+void tgg_draw_rect(float x, float y, float w, float h, tgg_color color)
+{
+    const float v[] = { x, y, w, h };
+    if (!(w > 0 && h > 0) || !shape("tgg_draw_rect", "rect", v, 4, color)) {
+        return;
+    }
+    fill_quad(x, y, x + w, y, x + w, y + h, x, y + h, color);
+}
+
+void tgg_draw_rect_outline(float x, float y, float w, float h, float width, tgg_color color)
+{
+    const float v[] = { x, y, w, h, width };
+    if (!(w > 0 && h > 0 && width > 0) ||
+        !shape("tgg_draw_rect_outline", "rect_outline", v, 5, color))
+    {
+        return;
+    }
+    /* Inside the rectangle, four pieces that don't overlap */
+    const float t = width;
+    if (2 * t >= w || 2 * t >= h) {
+        fill_quad(x, y, x + w, y, x + w, y + h, x, y + h, color);
+        return;
+    }
+    fill_quad(x, y, x + w, y, x + w, y + t, x, y + t, color);
+    fill_quad(x, y + h - t, x + w, y + h - t, x + w, y + h, x, y + h, color);
+    fill_quad(x, y + t, x + t, y + t, x + t, y + h - t, x, y + h - t, color);
+    fill_quad(x + w - t, y + t, x + w, y + t, x + w, y + h - t, x + w - t, y + h - t, color);
+}
+
+static void line(float x0, float y0, float x1, float y1, float width, tgg_color color)
+{
+    x0 = coord(x0), y0 = coord(y0), x1 = coord(x1), y1 = coord(y1);
+    const float dx = x1 - x0, dy = y1 - y0;
+    const float len = sqrtf(dx * dx + dy * dy);
+    if (!(len > 0)) {
+        return;
+    }
+    const float half = (width < 100000.0f ? width : 100000.0f) / 2;
+    const float nx = -dy / len * half, ny = dx / len * half;
+    fill_quad(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, color);
+}
+
+void tgg_draw_line(float x0, float y0, float x1, float y1, float width, tgg_color color)
+{
+    const float v[] = { x0, y0, x1, y1, width };
+    if (!(width > 0) || !shape("tgg_draw_line", "line", v, 5, color)) {
+        return;
+    }
+    line(x0, y0, x1, y1, width, color);
+}
+
+void tgg_draw_triangle(float x0, float y0, float x1, float y1, float x2, float y2, tgg_color color)
+{
+    const float v[] = { x0, y0, x1, y1, x2, y2 };
+    if (!shape("tgg_draw_triangle", "triangle", v, 6, color)) {
+        return;
+    }
+    tri(x0, y0, x1, y1, x2, y2, color);
+}
+
+/* A polygon's points, as given: TGG_DRAW_MAX_POINTS at most, 3 at least */
+static int points_ok(const char* what, const float* points, int count)
+{
+    if (points != NULL && count >= 3 && count <= TGG_DRAW_MAX_POINTS) {
+        return 1;
+    }
+    if (hud.active) {
+        static int told;
+        if (!told) {
+            told = 1;
+            fprintf(stderr, "draw: %s takes 3 to %d points, not %d\n", what, TGG_DRAW_MAX_POINTS,
+                    points != NULL ? count : 0);
+        }
+    }
+    return 0;
+}
+
+void tgg_draw_polygon(const float* points, int count, tgg_color color)
+{
+    if (!points_ok("tgg_draw_polygon", points, count) ||
+        !shape("tgg_draw_polygon", "polygon", points, 2 * count, color))
+    {
+        return;
+    }
+    for (int i = 1; i + 1 < count; i++) {
+        tri(points[0], points[1], points[2 * i], points[2 * i + 1], points[2 * i + 2],
+            points[2 * i + 3], color);
+    }
+}
+
+/* A closed path's outline, `width` across and centered on the path, with
+ * mitered corners (a sharp one reaches at most twice the width out) */
+static void outline(const float* p, int count, float width, tgg_color color)
+{
+    float outer[2 * TGG_DRAW_MAX_POINTS], inner[2 * TGG_DRAW_MAX_POINTS];
+    float pts[2 * TGG_DRAW_MAX_POINTS];
+    int n = 0;
+    /* Points equal to the one before have no direction: left out */
+    for (int i = 0; i < count; i++) {
+        const float x = coord(p[2 * i]), y = coord(p[2 * i + 1]);
+        if (n == 0 || x != pts[2 * n - 2] || y != pts[2 * n - 1]) {
+            pts[2 * n] = x;
+            pts[2 * n + 1] = y;
+            n++;
+        }
+    }
+    if (n > 1 && pts[0] == pts[2 * n - 2] && pts[1] == pts[2 * n - 1]) {
+        n--;
+    }
+    if (n < 2) {
+        return;
+    }
+    const float half = (width < 100000.0f ? width : 100000.0f) / 2;
+    for (int i = 0; i < n; i++) {
+        const int a = (i + n - 1) % n, b = (i + 1) % n;
+        float ex0 = pts[2 * i] - pts[2 * a], ey0 = pts[2 * i + 1] - pts[2 * a + 1];
+        float ex1 = pts[2 * b] - pts[2 * i], ey1 = pts[2 * b + 1] - pts[2 * i + 1];
+        const float l0 = sqrtf(ex0 * ex0 + ey0 * ey0), l1 = sqrtf(ex1 * ex1 + ey1 * ey1);
+        ex0 /= l0, ey0 /= l0, ex1 /= l1, ey1 /= l1;
+        /* Each edge's normal, and the corner's direction between them */
+        const float nx0 = -ey0, ny0 = ex0, nx1 = -ey1, ny1 = ex1;
+        float mx = nx0 + nx1, my = ny0 + ny1;
+        const float ml = sqrtf(mx * mx + my * my);
+        if (ml > 1e-4f) {
+            mx /= ml, my /= ml;
+        } else {
+            mx = nx1, my = ny1; /* the path turns back on itself */
+        }
+        float d = mx * nx1 + my * ny1;
+        d = d > 0.25f ? d : 0.25f;
+        outer[2 * i] = pts[2 * i] + mx * half / d;
+        outer[2 * i + 1] = pts[2 * i + 1] + my * half / d;
+        inner[2 * i] = pts[2 * i] - mx * half / d;
+        inner[2 * i + 1] = pts[2 * i + 1] - my * half / d;
+    }
+    for (int i = 0; i < n; i++) {
+        const int j = (i + 1) % n;
+        fill_quad(outer[2 * i], outer[2 * i + 1], outer[2 * j], outer[2 * j + 1], inner[2 * j],
+                  inner[2 * j + 1], inner[2 * i], inner[2 * i + 1], color);
+    }
+}
+
+void tgg_draw_polygon_outline(const float* points, int count, float width, tgg_color color)
+{
+    if (!points_ok("tgg_draw_polygon_outline", points, count) || !(width > 0)) {
+        return;
+    }
+    float v[2 * TGG_DRAW_MAX_POINTS + 1];
+    memcpy(v, points, sizeof(float) * 2 * (size_t) count);
+    v[2 * count] = width;
+    if (!shape("tgg_draw_polygon_outline", "polygon_outline", v, 2 * count + 1, color)) {
+        return;
+    }
+    outline(points, count, width, color);
+}
+
+/* Enough sides for a circle to look round at its size */
+static int circle_sides(float radius)
+{
+    const int n = (int) (radius / 2) + 16;
+    return n < 96 ? n : 96;
+}
+
+/* The corners of a circle with n sides around (0, 0), radius 1, the last
+ * equal to the first: turned one step at a time, without a sine each */
+static void circle_corners(int n, float* c, float* s)
+{
+    const double step = 6.283185307179586 / n, cd = cos(step), sd = sin(step);
+    double x = 1, y = 0;
+    for (int i = 0; i < n; i++) {
+        c[i] = (float) x, s[i] = (float) y;
+        const double nx = x * cd - y * sd;
+        y = y * cd + x * sd, x = nx;
+    }
+    c[n] = 1, s[n] = 0;
+}
+
+void tgg_draw_circle(float x, float y, float radius, tgg_color color)
+{
+    const float v[] = { x, y, radius };
+    if (!(radius > 0) || !shape("tgg_draw_circle", "circle", v, 3, color)) {
+        return;
+    }
+    x = coord(x), y = coord(y), radius = coord(radius);
+    const int n = circle_sides(radius);
+    float c[97], s[97];
+    circle_corners(n, c, s);
+    for (int i = 0; i < n; i++) {
+        tri(x, y, x + radius * c[i], y + radius * s[i], x + radius * c[i + 1],
+            y + radius * s[i + 1], color);
+    }
+}
+
+void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_color color)
+{
+    const float v[] = { x, y, radius, width };
+    if (!(radius > 0 && width > 0) ||
+        !shape("tgg_draw_circle_outline", "circle_outline", v, 4, color))
+    {
+        return;
+    }
+    x = coord(x), y = coord(y), radius = coord(radius), width = coord(width);
+    /* Centered on the circle */
+    const float r0 = radius > width / 2 ? radius - width / 2 : 0, r1 = radius + width / 2;
+    const int n = circle_sides(r1);
+    float c[97], s[97];
+    circle_corners(n, c, s);
+    for (int i = 0; i < n; i++) {
+        fill_quad(x + r1 * c[i], y + r1 * s[i], x + r1 * c[i + 1], y + r1 * s[i + 1],
+                  x + r0 * c[i + 1], y + r0 * s[i + 1], x + r0 * c[i], y + r0 * s[i], color);
+    }
+}
+
+void tgg_draw_world_line(float x0, float y0, float x1, float y1, float width, tgg_color color)
+{
+    const float v[] = { x0, y0, x1, y1, width };
+    float a[2], b[2];
+    if (!(width > 0) || !shape("tgg_draw_world_line", "world_line", v, 5, color) ||
+        !project(x0, y0, &a[0], &a[1], NULL) || !project(x1, y1, &b[0], &b[1], NULL))
+    {
+        return;
+    }
+    line(a[0], a[1], b[0], b[1], width, color);
+}
+
+void tgg_draw_world_box(float x0, float y0, float x1, float y1, float width, tgg_color color)
+{
+    const float v[] = { x0, y0, x1, y1, width };
+    float p[8];
+    if (!(width > 0) || !shape("tgg_draw_world_box", "world_box", v, 5, color) ||
+        !project(x0, y0, &p[0], &p[1], NULL) || !project(x1, y0, &p[2], &p[3], NULL) ||
+        !project(x1, y1, &p[4], &p[5], NULL) || !project(x0, y1, &p[6], &p[7], NULL))
+    {
+        return;
+    }
+    outline(p, 4, width, color);
 }
 
 float tgg_draw_text(float x, float y, float size, tgg_color color, int align, const char* text)
@@ -780,8 +1178,6 @@ const tgg_image* tgg_image_stage_name(const char* stage)
  * ASSET_BYTES of pixels between all mods; one that won't load is remembered
  * too, so it's tried and logged once. */
 #define ASSET_IMAGES 256
-/* The mod whose event subscriber is running (mods/src/events.c), or -1 */
-int tgg_event_mod(void);
 #define ASSET_BYTES (64u << 20)
 static struct {
     int mod;
@@ -939,11 +1335,13 @@ static void begin(void)
     GXSetTevDirect(GX_TEVSTAGE0);
     GXSetFog(GX_FOG_NONE, 0, 0, 0, 0, (GXColor) { 0, 0, 0, 0 });
     g_mode = MODE_NONE;
+    shape_frame++;
     hud.active = 1;
 }
 
 static void end(void)
 {
+    flush();
     hud.active = 0;
     GXSetScissor(0, 0, 640, 480);
     HSD_StateInvalidate(-1);

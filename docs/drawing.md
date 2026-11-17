@@ -1,9 +1,9 @@
 # Drawing
 
-A mod can draw over the game: rectangles, text in the game's own font, pictures from the
-game's files or its own, and it can play the game's sound effects. It draws in the [`hud_draw`](events.md#hud_draw) event, or in a
-[screen](screens.md)'s `draw` function. The functions are in
-[`tgg/draw.h`](../mods/include/tgg/draw.h).
+A mod can draw over the game: rectangles and other shapes, text in the game's own font,
+pictures from the game's files or its own, and it can play the game's sound effects. It draws
+in the [`hud_draw`](events.md#hud_draw) event, or in a [screen](screens.md)'s `draw` function.
+The functions are in [`tgg/draw.h`](../mods/include/tgg/draw.h).
 
 ```c
 #include "tgg/draw.h"
@@ -43,6 +43,33 @@ tgg_draw_text(b.x + b.w - 16, 16, 20, white, TGG_ALIGN_RIGHT, "top right, any wi
 `tgg_draw_rect(x, y, w, h, color)` fills a rectangle. Colors are `TGG_RGBA(r, g, b, a)`, 0 to
 255; an alpha below 255 blends with what's under it. Later calls draw over earlier ones, and
 a later mod draws over an earlier one in load order.
+
+## Shapes
+
+| Function | Draws |
+|---|---|
+| `tgg_draw_line(x0, y0, x1, y1, width, color)` | a straight line, `width` across |
+| `tgg_draw_triangle(x0, y0, x1, y1, x2, y2, color)` | a filled triangle |
+| `tgg_draw_polygon(points, count, color)` | a filled convex polygon: `points` holds `count` corners as x, y pairs, 3 to `TGG_DRAW_MAX_POINTS` (64) |
+| `tgg_draw_circle(x, y, radius, color)` | a filled circle |
+| `tgg_draw_rect_outline(x, y, w, h, width, color)` | a rectangle's outline, inside the rectangle |
+| `tgg_draw_polygon_outline(points, count, width, color)` | a polygon's outline, centered on its edges; any shape, convex or not |
+| `tgg_draw_circle_outline(x, y, radius, width, color)` | a circle's outline, centered on the circle |
+
+```c
+static const float arrow[] = { 300, 200, 340, 240, 300, 280 };
+tgg_draw_polygon(arrow, 3, TGG_RGBA(255, 200, 0, 255));
+tgg_draw_circle_outline(320, 240, 60, 3, TGG_RGBA(255, 255, 255, 180));
+```
+
+A polygon that isn't convex comes out wrong when filled (it's filled as triangles from its
+first corner); its outline is fine. A width, a radius or a size of 0 or less draws nothing, and
+so does a shape with a NaN or infinite number in it.
+
+A mod draws `TGG_DRAW_MAX_SHAPES` (2000) shapes a frame at most, rectangles included. Past
+that, the rest of the frame's shapes aren't drawn and the log says so once; in a script, the
+call is an error at its line. Shapes are drawn together after your drawing code runs, so a few
+hundred a frame cost little.
 
 ## Text
 
@@ -97,6 +124,17 @@ float x, y;
 if (tgg_draw_world_to_screen(tgg_fighter_x(f), tgg_fighter_y(f) + 20, &x, &y)) {
     tgg_draw_text(x, y - 24, 20, white, TGG_ALIGN_CENTER, "here");
 }
+```
+
+`tgg_draw_world_line(x0, y0, x1, y1, width, color)` and `tgg_draw_world_box(x0, y0, x1, y1,
+width, color)` take stage points directly: a line between two, and the outline of a box from
+one corner to the other. The width is on the screen. They draw nothing outside a match. With
+the stage's own numbers from `tgg/stage.h`, the blast zones are one call:
+
+```c
+tgg_draw_world_box(tgg_stage_blast_zone_left(), tgg_stage_blast_zone_bottom(),
+                   tgg_stage_blast_zone_right(), tgg_stage_blast_zone_top(), 3,
+                   TGG_RGBA(255, 70, 60, 230));
 ```
 
 ## Sounds

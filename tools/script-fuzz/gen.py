@@ -50,6 +50,9 @@ def load():
             c["params"] = ["match"]
         if c["name"] == "session.random":
             c["params"] = ["int"]
+        if c["name"] in ("draw.polygon", "draw.polygon_outline"):
+            # A script's list of points carries its own count
+            c["params"] = [p for p in c["params"] if p != "int"]
     for e in table["events"]:
         if e["name"] in events:
             events[e["name"]]["params"] = [p[1] for p in e["params"]]
@@ -145,6 +148,8 @@ class Gen:
             return self.handle(t)
         if t in ("color", "rect"):
             return self.table(depth)
+        if t == "points":
+            return self.points(depth)
         if t in ("match", "mut match"):
             return self.match(depth)
         if t.endswith("struct:choose_how"):
@@ -153,6 +158,41 @@ class Gen:
         if t.startswith("callback:"):
             return self.r.choice(["function(m) local _ = m and m.players end", "print", self.value(depth + 1)])
         return self.value(depth + 1)
+
+    def points(self, depth=0):
+        """A polygon's corners: too few, odd, at and past the most, with holes, NaN, huge,
+        text and tables in them, and tables whose metamethods error"""
+        r = self.r
+        k = r.randrange(9)
+        if k == 0:
+            return r.choice(["{}", "{1}", "{1, 2, 3, 4}", "{1, 2, 3, 4, 5}"])
+        if k == 1:
+            n = r.choice([127, 128, 129, 130, 1000])
+            return "(function() local t = {} for i = 1, %d do t[i] = i * 3 %% 640 end return t end)()" % n
+        if k == 2:
+            return "{1, 2, nil, 4, 5, 6}"
+        if k == 3:
+            return "setmetatable({1, 2, 3, 4, 5, 6}, {__index = function() error('i') end, __len = function() return 1e9 end})"
+        if k == 4:
+            return "{%s}" % ", ".join(self.value(depth + 1) for _ in range(r.choice([6, 8])))
+        n = 2 * r.randrange(3, 65)
+        return "{%s}" % ", ".join(self.number() if r.random() < 0.2 else str(r.uniform(-50, 700))
+                                   for _ in range(n))
+
+    def burst(self, calls):
+        """A frame's shapes past tgg.draw.MAX_SHAPES, with text between them (each draws the
+        shapes before it), and coordinates from tame to NaN and huge"""
+        shapes = [c for c in calls if c["name"].startswith("draw.") and "color" in c["params"]
+                  and c["name"] not in ("draw.text", "draw.image")]
+        if not shapes:
+            return []
+        c = self.r.choice(shapes)
+        args = ", ".join(self.typed(p) if self.r.random() < 0.3 or p == "points"
+                         else ("{r = 255, g = 0, b = 0, a = 128}" if p == "color" else str(self.r.uniform(-20, 660)))
+                         for p in c["params"])
+        n = self.r.choice([10, 400, 2100])
+        return [f"pcall(function() for i = 1, {n} do tgg.{c['name']}({args}); "
+                f"if i % 97 == 0 then tgg.draw.text(10, 10, 20, {{r = 1, g = 2, b = 3}}, 0, 'x') end end end)"]
 
     def match(self, depth=0):
         """A match table: the real one, one with junk in its fields, or junk"""
@@ -297,11 +337,17 @@ def write_mod(out, seed, idx, data):
             lines.append(f"pcall(tgg.menu.change, {g.text()}, {g.table()})")
         lines += [g.call(rng.choice(mine)) for _ in range(rng.randrange(1, 6))]
         mine_events = [e for e, v in events.items() if v["side"] == side]
-        for ev in rng.sample(mine_events, k=min(len(mine_events), rng.randrange(3, 9))):
+        chosen = rng.sample(mine_events, k=min(len(mine_events), rng.randrange(3, 9)))
+        if side == "view" and "hud_draw" in mine_events and "hud_draw" not in chosen and rng.random() < 0.6:
+            chosen.append("hud_draw")
+        for ev in chosen:
             v = events[ev]
             params = v.get("params", [])
             args = ", ".join(f"a{i + 1}" for i in range(len(params)))
             body = handler_body(g, mine, structs, params, rng, per)
+            if ev == "hud_draw":
+                # First, before a line that faults the view can stop it
+                body = g.burst(mine) + body
             if side == "sim":
                 body += ["state.n += 1"] + state_shapes(g, rng) + posts(g, rng)
             elif rng.random() < 0.3:

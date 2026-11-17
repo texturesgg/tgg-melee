@@ -189,8 +189,17 @@ the part the window shows).
 - `tgg.image.stock_icon("fox", 0)`, `image_stage("battlefield")` and
   `image_stage_name(...)` give an image, or nil; `tgg.draw.image(img, x, y, w, h, tint)` draws
   it. `tgg.image.asset("icons/star.png")` is a PNG from your mod's `assets/` folder.
+- Shapes: `tgg.draw.line(x0, y0, x1, y1, width, color)`, `triangle`, `polygon(points, color)`
+  with `points` as `{x0, y0, x1, y1, ...}`, `circle`, and outlines: `rect_outline`,
+  `polygon_outline`, `circle_outline`. A mod draws `tgg.draw.MAX_SHAPES` (2000) shapes a frame
+  at most, rectangles included; one more is an error.
 - `tgg.draw.world_to_screen(fighter.x, fighter.y)` gives where a point in the stage is on
   the screen, and whether the camera shows it, so you can draw over a fighter.
+  `tgg.draw.world_line` and `tgg.draw.world_box` take stage units straight away:
+  `tgg.draw.world_box(f.x - 8, f.y, f.x + 8, f.y + 18, 2, color)` is a box around a fighter.
+- `tgg.stage.blast_zone_left()` (and `_right`, `_top`, `_bottom`) and
+  `tgg.stage.camera_left()` (and the rest) are the stage's blast zones and camera bounds, in
+  the same units.
 - `tgg.sound.play(id, volume, pan)` plays one of the game's sound effects by its number, and
   `tgg.sound.menu(tgg.sound.MOVE)` plays a menu sound. You hear them, the match never does.
 

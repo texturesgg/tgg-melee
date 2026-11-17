@@ -45,6 +45,7 @@ const char* host_match_problem(const tgg_match* match, int need_stage, char* buf
 void host_session_stop_mode(const char* name, const char* why);
 int host_session_stopping(void);
 const tgg_image* host_image_asset(int mod, const char* name);
+int host_draw_shapes_left(void);
 }
 
 namespace {
@@ -124,11 +125,102 @@ int draw_bounds(lua_State* L)
     return 1;
 }
 
+/* A shape past the mod's TGG_DRAW_MAX_SHAPES this frame is an error at its line */
+void shape_room(lua_State* L)
+{
+    if (host_draw_shapes_left() <= 0) {
+        luaL_error(L, "tgg.draw: a mod draws %d shapes a frame at most (tgg.draw.MAX_SHAPES)",
+                   TGG_DRAW_MAX_SHAPES);
+    }
+}
+
+/* n floats from arguments first.. on */
+void check_floats(lua_State* L, int first, const char* const* names, int n, float* out)
+{
+    for (int i = 0; i < n; i++) {
+        out[i] = tgg_script_check_float(L, first + i, names[i]);
+    }
+}
+
+/* A polygon's corners: a list of x, y numbers, 3 to TGG_DRAW_MAX_POINTS of
+ * them, read without the table's metamethods. Returns how many corners. */
+int check_points(lua_State* L, int idx, float* out)
+{
+    luaL_checktype(L, idx, LUA_TTABLE);
+    const int n = lua_objlen(L, idx);
+    if (n % 2 != 0 || n < 6 || n > 2 * TGG_DRAW_MAX_POINTS) {
+        luaL_error(L, "argument #%d (points) needs x, y pairs for 3 to %d corners, not %d numbers",
+                   idx, TGG_DRAW_MAX_POINTS, n);
+    }
+    for (int i = 0; i < n; i++) {
+        lua_rawgeti(L, idx, i + 1);
+        if (!lua_isnumber(L, -1)) {
+            luaL_error(L, "argument #%d (points) needs numbers, and item %d isn't one", idx, i + 1);
+        }
+        const double v = lua_tonumber(L, -1);
+        lua_pop(L, 1);
+        if (!std::isfinite(v)) {
+            luaL_error(L, "argument #%d (points) needs finite numbers, and item %d isn't", idx, i + 1);
+        }
+        out[i] = (float) v;
+    }
+    return n / 2;
+}
+
 int draw_rect(lua_State* L)
 {
     const float x = tgg_script_check_float(L, 1, "x"), y = tgg_script_check_float(L, 2, "y");
     const float w = tgg_script_check_float(L, 3, "w"), h = tgg_script_check_float(L, 4, "h");
-    tgg_draw_rect(x, y, w, h, check_color(L, 5));
+    const tgg_color color = check_color(L, 5);
+    shape_room(L);
+    tgg_draw_rect(x, y, w, h, color);
+    return 0;
+}
+
+const char* const k_line[] = { "x0", "y0", "x1", "y1", "width" };
+const char* const k_rect_outline[] = { "x", "y", "w", "h", "width" };
+const char* const k_triangle[] = { "x0", "y0", "x1", "y1", "x2", "y2" };
+const char* const k_circle[] = { "x", "y", "radius", "width" };
+
+
+/* The shapes given as numbers then a color: tgg_draw_line and its kind */
+template <int N, const char* const* Names, void (*Draw)(const float*, tgg_color)>
+int draw_numbers(lua_State* L)
+{
+    float v[N];
+    check_floats(L, 1, Names, N, v);
+    const tgg_color color = check_color(L, N + 1);
+    shape_room(L);
+    Draw(v, color);
+    return 0;
+}
+
+void line_(const float* v, tgg_color c) { tgg_draw_line(v[0], v[1], v[2], v[3], v[4], c); }
+void world_line_(const float* v, tgg_color c) { tgg_draw_world_line(v[0], v[1], v[2], v[3], v[4], c); }
+void world_box_(const float* v, tgg_color c) { tgg_draw_world_box(v[0], v[1], v[2], v[3], v[4], c); }
+void rect_outline_(const float* v, tgg_color c) { tgg_draw_rect_outline(v[0], v[1], v[2], v[3], v[4], c); }
+void triangle_(const float* v, tgg_color c) { tgg_draw_triangle(v[0], v[1], v[2], v[3], v[4], v[5], c); }
+void circle_(const float* v, tgg_color c) { tgg_draw_circle(v[0], v[1], v[2], c); }
+void circle_outline_(const float* v, tgg_color c) { tgg_draw_circle_outline(v[0], v[1], v[2], v[3], c); }
+
+int draw_polygon(lua_State* L)
+{
+    float points[2 * TGG_DRAW_MAX_POINTS];
+    const int n = check_points(L, 1, points);
+    const tgg_color color = check_color(L, 2);
+    shape_room(L);
+    tgg_draw_polygon(points, n, color);
+    return 0;
+}
+
+int draw_polygon_outline(lua_State* L)
+{
+    float points[2 * TGG_DRAW_MAX_POINTS];
+    const int n = check_points(L, 1, points);
+    const float width = tgg_script_check_float(L, 2, "width");
+    const tgg_color color = check_color(L, 3);
+    shape_room(L);
+    tgg_draw_polygon_outline(points, n, width, color);
     return 0;
 }
 
@@ -1312,6 +1404,15 @@ void host_script_api_init(void)
 #endif
     tgg_script_bind("draw.bounds", draw_bounds);
     tgg_script_bind("draw.rect", draw_rect);
+    tgg_script_bind("draw.line", draw_numbers<5, k_line, line_>);
+    tgg_script_bind("draw.triangle", draw_numbers<6, k_triangle, triangle_>);
+    tgg_script_bind("draw.polygon", draw_polygon);
+    tgg_script_bind("draw.polygon_outline", draw_polygon_outline);
+    tgg_script_bind("draw.rect_outline", draw_numbers<5, k_rect_outline, rect_outline_>);
+    tgg_script_bind("draw.circle", draw_numbers<3, k_circle, circle_>);
+    tgg_script_bind("draw.circle_outline", draw_numbers<4, k_circle, circle_outline_>);
+    tgg_script_bind("draw.world_line", draw_numbers<5, k_line, world_line_>);
+    tgg_script_bind("draw.world_box", draw_numbers<5, k_line, world_box_>);
     tgg_script_bind("draw.text", draw_text);
     tgg_script_bind("draw.text_fit", text_fit<tgg_draw_text_fit>);
     tgg_script_bind("draw.text_fit_end", text_fit<tgg_draw_text_fit_end>);

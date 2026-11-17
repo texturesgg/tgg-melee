@@ -67,7 +67,7 @@
   "draw": {
    "file": "tgg/draw.h",
    "hand_written": true,
-   "doc": "Drawing over the game: rectangles, text in the game's own font, and images from the game's files or the mod's own, in `hud_draw` and a screen's draw function. Also the game's sound effects, heard but never part of a match. Drawing and sounds never touch the game's state."
+   "doc": "Drawing over the game: rectangles and other shapes, text in the game's own font, and images from the game's files or the mod's own, in `hud_draw` and a screen's draw function. Also the game's sound effects, heard but never part of a match. Drawing and sounds never touch the game's state."
   },
   "snapshot": {
    "file": "tgg/snapshot.h",
@@ -1963,6 +1963,13 @@
    "since": "1.0"
   },
   {
+   "header": "draw",
+   "prefix": "TGG_DRAW_",
+   "hand_written": true,
+   "script": "view",
+   "since": "1.0"
+  },
+  {
    "header": "snapshot",
    "prefix": "TGG_SNAPSHOT_",
    "hand_written": true,
@@ -3357,6 +3364,50 @@
    "script": "both"
   },
   {
+   "name": "tgg_stage_blast_zone_left",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "1.0",
+   "doc": "The left blast zone: a fighter past it is KO'd. In stage units; 0 outside a match.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_stage_blast_zone_right",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "1.0",
+   "doc": "The right blast zone: a fighter past it is KO'd. In stage units; 0 outside a match.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_stage_blast_zone_top",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "1.0",
+   "doc": "The top blast zone: a fighter knocked up past it is KO'd (one that only jumps or flies up there isn't). In stage units; 0 outside a match.",
+   "script": "both"
+  },
+  {
+   "name": "tgg_stage_blast_zone_bottom",
+   "header": "stage",
+   "returns": "float",
+   "params": [],
+   "access": "read",
+   "phase": "sim",
+   "since": "1.0",
+   "doc": "The bottom blast zone: a fighter below it is KO'd. In stage units; 0 outside a match.",
+   "script": "both"
+  },
+  {
    "name": "tgg_save_rule",
    "header": "save",
    "returns": "int",
@@ -4427,6 +4478,305 @@
    "since": "1.0",
    "script": "view",
    "script_doc": "Where a point in the stage's world (a fighter's `fighter.x` and `fighter.y`) is on the screen, in the coordinates drawing uses: its x and y, and whether it's inside the camera's view. Outside a match there's no stage camera, so it's 0, 0, false."
+  },
+  {
+   "name": "tgg_draw_line",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x0",
+     "float"
+    ],
+    [
+     "y0",
+     "float"
+    ],
+    [
+     "x1",
+     "float"
+    ],
+    [
+     "y1",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false,
+   "script_doc": "Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every shape, rectangles included, counts toward the tgg.draw.MAX_SHAPES a mod draws in a frame, and a shape past that is an error."
+  },
+  {
+   "name": "tgg_draw_triangle",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x0",
+     "float"
+    ],
+    [
+     "y0",
+     "float"
+    ],
+    [
+     "x1",
+     "float"
+    ],
+    [
+     "y1",
+     "float"
+    ],
+    [
+     "x2",
+     "float"
+    ],
+    [
+     "y2",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_draw_polygon",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "points",
+     "points"
+    ],
+    [
+     "count",
+     "int"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false,
+   "script_doc": "Fills a convex polygon. `points` holds its corners in order as x, y pairs, `{x0, y0, x1, y1, x2, y2, ...}`: 3 to tgg.draw.MAX_POINTS corners. A polygon that isn't convex comes out wrong (it's filled as triangles from the first corner)."
+  },
+  {
+   "name": "tgg_draw_polygon_outline",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "points",
+     "points"
+    ],
+    [
+     "count",
+     "int"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false,
+   "script_doc": "Draws a polygon's outline, `width` across and centered on its edges, the last corner joined back to the first. `points` is as tgg.draw.polygon takes it. Any shape works, convex or not."
+  },
+  {
+   "name": "tgg_draw_rect_outline",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "w",
+     "float"
+    ],
+    [
+     "h",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_draw_circle",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "radius",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_draw_circle_outline",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x",
+     "float"
+    ],
+    [
+     "y",
+     "float"
+    ],
+    [
+     "radius",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_draw_world_line",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x0",
+     "float"
+    ],
+    [
+     "y0",
+     "float"
+    ],
+    [
+     "x1",
+     "float"
+    ],
+    [
+     "y1",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
+  },
+  {
+   "name": "tgg_draw_world_box",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "x0",
+     "float"
+    ],
+    [
+     "y0",
+     "float"
+    ],
+    [
+     "x1",
+     "float"
+    ],
+    [
+     "y1",
+     "float"
+    ],
+    [
+     "width",
+     "float"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
   },
   {
    "name": "tgg_sound_play",

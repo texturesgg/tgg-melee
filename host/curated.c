@@ -166,6 +166,19 @@ CAMERA(right, Stage_GetCamBoundsRightOffset)
 CAMERA(top, Stage_GetCamBoundsTopOffset)
 CAMERA(bottom, Stage_GetCamBoundsBottomOffset)
 
+#define BLAST_ZONE(name, getter)                                                                 \
+    float tgg_stage_blast_zone_##name(void)                                                      \
+    {                                                                                            \
+        return stage_loaded() ? getter() : 0.0f;                                                 \
+    }
+
+BLAST_ZONE(left, Stage_GetBlastZoneLeftOffset)
+BLAST_ZONE(right, Stage_GetBlastZoneRightOffset)
+BLAST_ZONE(top, Stage_GetBlastZoneTopOffset)
+BLAST_ZONE(bottom, Stage_GetBlastZoneBottomOffset)
+
+#undef BLAST_ZONE
+
 #undef CAMERA
 
 /* ---- tgg/fighter.h ------------------------------------------------------- */

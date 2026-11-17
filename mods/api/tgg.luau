@@ -769,6 +769,22 @@ function stage.camera_top(): number return nil :: any end
 --- How low the camera goes, in stage units; 0 outside a match. (read; sim; since 1.0)
 function stage.camera_bottom(): number return nil :: any end
 
+--- The left blast zone: a fighter past it is KO'd. In stage units; 0 outside a match. (read; sim;
+--- since 1.0)
+function stage.blast_zone_left(): number return nil :: any end
+
+--- The right blast zone: a fighter past it is KO'd. In stage units; 0 outside a match. (read; sim;
+--- since 1.0)
+function stage.blast_zone_right(): number return nil :: any end
+
+--- The top blast zone: a fighter knocked up past it is KO'd (one that only jumps or flies up there
+--- isn't). In stage units; 0 outside a match. (read; sim; since 1.0)
+function stage.blast_zone_top(): number return nil :: any end
+
+--- The bottom blast zone: a fighter below it is KO'd. In stage units; 0 outside a match. (read;
+--- sim; since 1.0)
+function stage.blast_zone_bottom(): number return nil :: any end
+
 local save = {}
 
 --- A rule's value in the save, a `tgg.rule.*`: `tgg.rule.STOCKS` is the stock count,
@@ -875,10 +891,52 @@ function draw.clip(rect: Rect?): () end
 --- a match there's no stage camera, so it's 0, 0, false. (read; present; view.luau only; since 1.0)
 function draw.world_to_screen(x: number, y: number): (number, number, boolean) return nil :: any, nil :: any, nil :: any end
 
+--- Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every shape, rectangles
+--- included, counts toward the tgg.draw.MAX_SHAPES a mod draws in a frame, and a shape past that is
+--- an error. (write; present; view.luau only; since 1.0)
+function draw.line(x0: number, y0: number, x1: number, y1: number, width: number, color: Color): () end
+
+--- Fills the triangle with corners (x0, y0), (x1, y1) and (x2, y2). (write; present; view.luau
+--- only; since 1.0)
+function draw.triangle(x0: number, y0: number, x1: number, y1: number, x2: number, y2: number, color: Color): () end
+
+--- Fills a convex polygon. `points` holds its corners in order as x, y pairs, `{x0, y0, x1, y1, x2,
+--- y2, ...}`: 3 to tgg.draw.MAX_POINTS corners. A polygon that isn't convex comes out wrong (it's
+--- filled as triangles from the first corner). (write; present; view.luau only; since 1.0)
+function draw.polygon(points: {number}, color: Color): () end
+
+--- Draws a polygon's outline, `width` across and centered on its edges, the last corner joined back
+--- to the first. `points` is as tgg.draw.polygon takes it. Any shape works, convex or not. (write;
+--- present; view.luau only; since 1.0)
+function draw.polygon_outline(points: {number}, width: number, color: Color): () end
+
+--- Draws a rectangle's outline, `width` across, inside the rectangle. (write; present; view.luau
+--- only; since 1.0)
+function draw.rect_outline(x: number, y: number, w: number, h: number, width: number, color: Color): () end
+
+--- Fills a circle around (x, y). (write; present; view.luau only; since 1.0)
+function draw.circle(x: number, y: number, radius: number, color: Color): () end
+
+--- Draws a circle's outline, `width` across and centered on the circle. (write; present; view.luau
+--- only; since 1.0)
+function draw.circle_outline(x: number, y: number, radius: number, width: number, color: Color): () end
+
+--- Draws a line between two points in the stage's world (like tgg.draw.world_to_screen's), `width`
+--- across on the screen. Draws nothing outside a match. (write; present; view.luau only; since 1.0)
+function draw.world_line(x0: number, y0: number, x1: number, y1: number, width: number, color: Color): () end
+
+--- Draws the outline of a box in the stage's world, from corner (x0, y0) to corner (x1, y1) (around
+--- a fighter, or the blast zones), `width` across on the screen. Draws nothing outside a match.
+--- (write; present; view.luau only; since 1.0)
+function draw.world_box(x0: number, y0: number, x1: number, y1: number, width: number, color: Color): () end
+
 --- Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255,
 --- 255, 255) leaves them as they are). nil draws nothing. (write; present; view.luau only; since
 --- 1.0)
 function draw.image(image: Image, x: number, y: number, w: number, h: number, tint: Color?): () end
+
+draw.MAX_SHAPES = 2000
+draw.MAX_POINTS = 64
 
 local sound = {}
 

@@ -628,6 +628,8 @@ struct HSD_ImageDesc* host_png_image(const char* path);
 const struct tgg_image* host_image_asset(int mod, const char* name);
 /* screen.c: the mod whose screen is drawing, or -1 */
 int host_screen_drawing_mod(void);
+/* How many more shapes the mod drawing now may draw this frame (tgg/draw.h, TGG_DRAW_MAX_SHAPES) */
+int host_draw_shapes_left(void);
 /* An added fighter's attributes over its copy of its base's (ftCo_DatAttrs) */
 void host_registry_attrs(int kind, void* attrs);
 /* TGG_CLONE_SWAP: the fighter kind a player gets instead of `kind` */
