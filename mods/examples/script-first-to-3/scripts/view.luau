@@ -8,8 +8,9 @@ local GOLD = { r = 255, g = 200, b = 0 }
 local screen = tgg.screen.add("first-to-3", {
 	draw = function()
 		tgg.draw.text(320, 60, 30, WHITE, tgg.align.CENTER, if state.done then "Winner!" else "First to 3")
-		for p = 0, 3 do
-			local player = state.picks and state.picks.players[p + 1]
+		local players = if state.picks then state.picks.players else {}
+		for p = 0, #players - 1 do
+			local player = players[p + 1]
 			if player and player.kind ~= tgg.player.NONE then
 				local name = tgg.session.name(p) or ("P" .. p + 1)
 				local color = if state.done and p == state.winner then GOLD else WHITE

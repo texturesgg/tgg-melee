@@ -3,15 +3,16 @@
 -- saved with the frame, so a rollback or a replay puts it back as it was.
 local tgg = require("@tgg")
 
-local state = tgg.state({ landings = { 0, 0, 0, 0 } })
+local state = tgg.state({ landings = {} :: { number } })
 
-tgg.on.match_start(function()
-	state.landings = { 0, 0, 0, 0 }
+-- One count for each of the match's players, however many it has
+tgg.on.match_start(function(match)
+	state.landings = table.create(#match.players, 0)
 end)
 
 tgg.on.fighter_land(function(fighter)
-	local port = fighter.port
-	if port >= 0 and port < 4 and not fighter.follower then
-		state.landings[port + 1] += 1
+	local slot = fighter.port + 1
+	if state.landings[slot] ~= nil and not fighter.follower then
+		state.landings[slot] += 1
 	end
 end)

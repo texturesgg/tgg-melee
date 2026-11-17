@@ -33,8 +33,8 @@ frame wrote, declare it:
 
 ```c
 static struct {
-    int combo[4];
-    float meter[4];
+    int combo[TGG_MATCH_PLAYERS]; /* one for each of a match's players */
+    float meter[TGG_MATCH_PLAYERS];
 } state;
 TGG_STATE(state);
 ```

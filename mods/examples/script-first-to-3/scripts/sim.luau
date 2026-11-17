@@ -20,12 +20,13 @@ tgg.screen.add("first-to-3", {
 	title = "First to 3",
 	enter = function(from_match)
 		if not from_match then -- opened from the menu
-			state.wins, state.done = { 0, 0, 0, 0 }, false
+			state.done = false
 			tgg.match.choose({ stage = STAGES[1] }, function(match)
 				if match == nil then
 					return tgg.screen.close()
 				end
 				state.picks = match
+				state.wins = table.create(#match.players, 0)
 				next_round()
 			end)
 		elseif state.winner >= 0 then -- back from a round
@@ -50,7 +51,10 @@ tgg.screen.add("first-to-3", {
 -- The last one standing takes the round
 tgg.on.match_end(function()
 	state.winner = -1
-	for p = 0, 3 do
+	if state.picks == nil then
+		return
+	end
+	for p = 0, #state.picks.players - 1 do
 		local f = tgg.fighter.at(p, false)
 		if f and f.stocks > 0 then
 			state.winner = p
