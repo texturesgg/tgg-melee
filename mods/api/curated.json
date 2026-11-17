@@ -4859,6 +4859,52 @@
    "gameplay": false
   },
   {
+   "name": "tgg_menu_shared",
+   "header": "menu",
+   "returns": "string",
+   "params": [
+    [
+     "i",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.10",
+   "script": "view"
+  },
+  {
+   "name": "tgg_menu_label",
+   "header": "menu",
+   "returns": "string",
+   "params": [
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "read",
+   "phase": "present",
+   "since": "0.10",
+   "script": "view"
+  },
+  {
+   "name": "tgg_menu_pick",
+   "header": "menu",
+   "returns": "int",
+   "params": [
+    [
+     "id",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "0.10",
+   "script": "view",
+   "gameplay": false
+  },
+  {
    "name": "tgg_screen_open",
    "header": "screen",
    "returns": "int",

@@ -1000,6 +1000,21 @@ function menu.back(): () end
 --- (write; present; view.luau only; since 0.9)
 function menu.keyboard(done: (text: string?) -> ()): boolean return nil :: any end
 
+--- The id of entry `i` (from 0) among the main menu's entries that play online (`shared`, with a
+--- screen), in the menu's order: "main/first-to-3". nil past the last. For a mod that lists the
+--- modes there are to play online, such as a match maker. (read; present; view.luau only; since
+--- 0.10)
+function menu.shared(i: number): string? return nil :: any end
+
+--- Entry `id`'s label, or nil when there's no such entry. (read; present; view.luau only; since
+--- 0.10)
+function menu.label(id: string): string? return nil :: any end
+
+--- Picks the main menu's shared entry `id` as if the player had: opens its screen, and on the host
+--- of a netplay session, on every game. From presentation code. 0, or -1 when `id` isn't a shared
+--- entry with a screen or the screen can't open. (write; present; view.luau only; since 0.10)
+function menu.pick(id: string): number return nil :: any end
+
 --- Adds an entry to one of the game's menus, by its id ("main/drills": the menu, then the entry's
 --- own name). Called while view.luau loads. (view.luau)
 function menu.add(id: string, entry: MenuEntry): () end

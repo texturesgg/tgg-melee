@@ -165,6 +165,9 @@ tgg_key_down
 tgg_key_pressed
 tgg_menu_back
 tgg_menu_keyboard
+tgg_menu_shared
+tgg_menu_label
+tgg_menu_pick
 tgg_screen_open
 tgg_screen_close
 tgg_screen_shown

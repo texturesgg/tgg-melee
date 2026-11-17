@@ -107,6 +107,21 @@ void tgg_menu_back(void);
  * frame; the submenu is back on the entry. 0, or -1 outside a submenu. */
 int tgg_menu_keyboard(void (*done)(const char* text));
 
+/** The id of entry `i` (from 0) among the main menu's entries that play
+ * online (`shared`, with a screen), in the menu's order: "main/first-to-3".
+ * NULL past the last. For a mod that lists the modes there are to play
+ * online, such as a match maker. */
+const char* tgg_menu_shared(int i);
+
+/** Entry `id`'s label, or NULL when there's no such entry. */
+const char* tgg_menu_label(const char* id);
+
+/** Picks the main menu's shared entry `id` as if the player had: opens its
+ * screen, and on the host of a netplay session, on every game. From
+ * presentation code. 0, or -1 when `id` isn't a shared entry with a screen
+ * or the screen can't open. */
+int tgg_menu_pick(const char* id);
+
 /** Changes the game's entry `id` ("main/data"): its label, description,
  * place, whether it shows, or what A does. One mod per entry. */
 #define TGG_MENU_CHANGE(id, var) TGG_RECORD_(TGG_KIND_CONTENT, "menu-change:" id, &(var))

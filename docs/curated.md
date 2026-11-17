@@ -349,6 +349,9 @@ Written by hand; the table describes it, and its comments are the docs.
 |---|---|---|---|---|
 | `tgg_menu_back()` | write, present, never reaches a match | `tgg.menu.back` (view only) | 0.9 | From an entry's action in a submenu: goes back to the entry it opened from, as B does (without calling `leave`). |
 | `tgg_menu_keyboard(done)` | write, present, never reaches a match | `tgg.menu.keyboard` (view only) | 0.9 | From an entry's action in a submenu: opens the game's own Name Entry keyboard, for up to four characters (a room code). `done` gets what was typed, in ASCII, or NULL when the player backs out, on the next displayed frame; the submenu is back on the entry. 0, or -1 outside a submenu. |
+| `tgg_menu_shared(i)` | read, present | `tgg.menu.shared` (view only) | 0.10 | The id of entry `i` (from 0) among the main menu's entries that play online (`shared`, with a screen), in the menu's order: "main/first-to-3". NULL past the last. For a mod that lists the modes there are to play online, such as a match maker. |
+| `tgg_menu_label(id)` | read, present | `tgg.menu.label` (view only) | 0.10 | Entry `id`'s label, or NULL when there's no such entry. |
+| `tgg_menu_pick(id)` | write, present, never reaches a match | `tgg.menu.pick` (view only) | 0.10 | Picks the main menu's shared entry `id` as if the player had: opens its screen, and on the host of a netplay session, on every game. From presentation code. 0, or -1 when `id` isn't a shared entry with a screen or the screen can't open. |
 
 ## `tgg/screen.h`
 

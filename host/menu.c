@@ -973,3 +973,54 @@ static void keyboard_frame(void)
         g_kb.done(g_kb.cancelled ? NULL : g_kb.text);
     }
 }
+
+/* ---- Shared entries, for a match maker ------------------------------------- */
+
+/* The main menu's shared entry `id`, or NULL */
+static const Entry* shared_entry(int index, const char* id)
+{
+    menus_init();
+    const Rows* menu = &g_menus[MENU_KIND_MAIN];
+    int n = 0;
+    for (int r = 0; r < menu->n; r++) {
+        const Entry* e = &menu->rows[r];
+        if (e->e == NULL || !e->e->shared || e->e->screen == NULL || entry_hidden(e)) {
+            continue;
+        }
+        if (id != NULL ? strcmp(e->id, id) == 0 : n == index) {
+            return e;
+        }
+        n++;
+    }
+    return NULL;
+}
+
+const char* tgg_menu_shared(int i)
+{
+    const Entry* e = i >= 0 ? shared_entry(i, NULL) : NULL;
+    return e != NULL ? e->id : NULL;
+}
+
+const char* tgg_menu_label(const char* id)
+{
+    menus_init();
+    for (int m = 0; id != NULL && m < MENUS + g_n_subs; m++) {
+        for (int r = 0; r < g_menus[m].n; r++) {
+            const Entry* e = &g_menus[m].rows[r];
+            if (strcmp(e->id, id) == 0) {
+                return e->e != NULL && e->e->label != NULL ? e->e->label : e->id;
+            }
+        }
+    }
+    return NULL;
+}
+
+int tgg_menu_pick(const char* id)
+{
+    const Entry* e = id != NULL ? shared_entry(0, id) : NULL;
+    if (e == NULL) {
+        return -1;
+    }
+    tgg_log_from(e->mod, "menus: %s picked by a mod", e->id);
+    return tgg_screen_open(e->e->screen);
+}

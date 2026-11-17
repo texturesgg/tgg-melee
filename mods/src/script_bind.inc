@@ -106,6 +106,9 @@ int tgg_fast_forwarding(void);
 int tgg_key_down(int key);
 int tgg_key_pressed(int key);
 void tgg_menu_back(void);
+const char* tgg_menu_shared(int i);
+const char* tgg_menu_label(const char* id);
+int tgg_menu_pick(const char* id);
 void tgg_screen_close(void);
 int tgg_end_match(void);
 void tgg_menu_sound(int sound);
@@ -853,6 +856,27 @@ static int bind_tgg_menu_back(lua_State* L)
     return 0;
 }
 
+static int bind_tgg_menu_shared(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "i");
+    tgg_script_push_string(L, tgg_menu_shared(a0));
+    return 1;
+}
+
+static int bind_tgg_menu_label(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "id");
+    tgg_script_push_string(L, tgg_menu_label(a0));
+    return 1;
+}
+
+static int bind_tgg_menu_pick(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "id");
+    lua_pushnumber(L, (double) tgg_menu_pick(a0));
+    return 1;
+}
+
 static int bind_tgg_screen_close(lua_State* L)
 {
     tgg_screen_close();
@@ -1058,6 +1082,9 @@ static int bind_tgg_stage_name(lua_State* L)
     X("input.key_down", bind_tgg_key_down) \
     X("input.key_pressed", bind_tgg_key_pressed) \
     X("menu.back", bind_tgg_menu_back) \
+    X("menu.shared", bind_tgg_menu_shared) \
+    X("menu.label", bind_tgg_menu_label) \
+    X("menu.pick", bind_tgg_menu_pick) \
     X("screen.close", bind_tgg_screen_close) \
     X("screen.end_match", bind_tgg_end_match) \
     X("sound.menu", bind_tgg_menu_sound) \
