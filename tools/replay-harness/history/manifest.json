@@ -3,6 +3,7 @@
   "id": "test.history",
   "name": "Test history",
   "version": "1.0.0",
+  "experimental": true,
   "depends": { "tgg.netplay": "*" },
   "description": "Test only: offline matches, then a netplay session."
 }
