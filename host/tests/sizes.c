@@ -19,7 +19,7 @@
 #define SIZE(type, bytes)                                                                          \
     _Static_assert(sizeof(type) == (bytes), #type " changed size: put what's new in its reserved room")
 
-SIZE(tgg_match, 376);
+SIZE(tgg_match, 512);
 SIZE(tgg_screen, 80);
 SIZE(tgg_match_choose_how, 48);
 SIZE(tgg_menu_entry, 120);

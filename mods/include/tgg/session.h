@@ -39,8 +39,9 @@
 extern "C" {
 #endif
 
-/** The most games a session holds. */
-#define TGG_SESSION_MAX 4
+/** The most games a session can ever hold, for sizing arrays. A session's
+ * provider (tgg.netplay) may carry fewer: tgg_session_players() is the count. */
+#define TGG_SESSION_MAX 8
 
 /** How many games play together: 1 offline. */
 int tgg_session_players(void);

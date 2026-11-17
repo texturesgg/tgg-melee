@@ -53,8 +53,10 @@ typedef struct tgg_match {
     /** TGG_MATCH_* flags: what the setup needs that the console's bytes
      * don't hold. */
     uint32_t flags;
-    /** Room for what later versions add. tgg_match_defaults zeroes it. */
-    uint32_t reserved[15];
+    /** Room for what later versions add: 196 bytes, enough for two more
+     * players' records (36 bytes each) with room to spare, so the struct is
+     * 512 bytes. tgg_match_defaults zeroes it. */
+    uint32_t reserved[49];
 } tgg_match;
 
 /** A player slot's kind, tgg_match_player */
