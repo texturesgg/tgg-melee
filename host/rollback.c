@@ -857,7 +857,7 @@ void host_draw_begin(void)
     host_hold_alarms(true);
     if (rb.tracked) {
         if (rb.draw_save == NULL) {
-            rb.draw_save = host_track_save_new();
+            rb.draw_save = host_track_undo_new();
         }
         host_track_save(rb.draw_save);
     } else {

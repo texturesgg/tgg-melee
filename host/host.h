@@ -100,6 +100,10 @@ void host_track_end(void);
 /* Page tracking is on: a match is being saved by the pages it writes */
 bool host_track_active(void);
 HostTrackSave* host_track_save_new(void);
+/* A save that is only restored right after it, with no save between (a held
+ * frame's drawing, undone): restoring it leaves the pages written since the
+ * save before it writable, so they aren't logged again. */
+HostTrackSave* host_track_undo_new(void);
 void host_track_save(HostTrackSave* save);
 /* Puts every page written since the save back; the saves after it are gone. */
 void host_track_restore(const HostTrackSave* save);

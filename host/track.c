@@ -51,6 +51,10 @@ struct HostTrackSave {
     uint64_t mark;
     uint8_t* pieces;
     size_t len, cap;
+    /* An undo save's: the pages written since the save before it */
+    int undo;
+    uintptr_t* kept;
+    int n_kept, cap_kept;
 };
 
 static struct {
@@ -346,10 +350,29 @@ HostTrackSave* host_track_save_new(void)
     return s;
 }
 
+HostTrackSave* host_track_undo_new(void)
+{
+    HostTrackSave* s = host_track_save_new();
+    s->undo = 1;
+    return s;
+}
+
 void host_track_save(HostTrackSave* s)
 {
     tgg_scripts_flush();
     lock();
+    if (s->undo) {
+        if (s->cap_kept < tk.n_dirty) {
+            free(s->kept);
+            s->cap_kept = tk.n_dirty;
+            s->kept = malloc((size_t) s->cap_kept * sizeof(*s->kept));
+            if (s->kept == NULL) {
+                abort();
+            }
+        }
+        memcpy(s->kept, tk.dirty, (size_t) tk.n_dirty * sizeof(*s->kept));
+        s->n_kept = tk.n_dirty;
+    }
     for (int i = 0; i < tk.n_dirty; i++) {
         host_pages_protect((void*) tk.dirty[i], PAGE, false);
     }
@@ -390,6 +413,8 @@ void host_track_save(HostTrackSave* s)
 void host_track_restore(const HostTrackSave* s)
 {
     lock();
+    /* Nothing saved or restored since */
+    const int newest = tk.seq == s->mark;
     tk.restoring = 1;
     while (tk.count > 0) {
         Entry* e = &tk.entries[(tk.first + tk.count - 1) % tk.cap_entries];
@@ -415,6 +440,20 @@ void host_track_restore(const HostTrackSave* s)
     }
     tk.n_dirty = 0;
     tk.seq++;
+    if (s->undo && newest) {
+        /* The pages written between the save before and this one are logged
+         * from that save on: writable again, as they were, so a frame held
+         * for long doesn't log them again at every drawing it undoes */
+        for (int i = 0; i < s->n_kept; i++) {
+            if (watched(s->kept[i])) {
+                host_pages_protect((void*) s->kept[i], PAGE, true);
+                if (tk.n_dirty == tk.cap_dirty) {
+                    tk.dirty = grow(tk.dirty, &tk.cap_dirty, sizeof(*tk.dirty));
+                }
+                tk.dirty[tk.n_dirty++] = s->kept[i];
+            }
+        }
+    }
     /* The pieces, as they were at the save: the fixed regions' (archive copies
      * are whole pages), the same ones in the same order at every save */
     const uint8_t* at = s->pieces;
