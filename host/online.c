@@ -178,16 +178,21 @@ void host_online_post_pick(const host_online_pick* pick)
     }
 }
 
+/* The host's players and rules; this game's own callbacks */
+static void copy_match(StartMeleeData* out, const StartMeleeData* in)
+{
+    for (int i = 0; i < 6; i++) {
+        out->players[i] = in->players[i];
+    }
+    memcpy(&out->rules, &in->rules, offsetof(StartMeleeRules, on_unpause_override));
+}
+
 int host_online_take_offer(StartMeleeData* out)
 {
     if (!on.have_offer) {
         return 0;
     }
-    /* The host's players and rules; this game's own callbacks */
-    for (int i = 0; i < 6; i++) {
-        out->players[i] = on.offer.players[i];
-    }
-    memcpy(&out->rules, &on.offer.rules, offsetof(StartMeleeRules, on_unpause_override));
+    copy_match(out, &on.offer);
     return 1;
 }
 
@@ -201,13 +206,18 @@ void host_online_offer_used(void)
     on.have_offer = 0;
 }
 
-void host_online_offer(const StartMeleeData* data)
+void host_online_offer(const StartMeleeData* data, StartMeleeData* vs)
 {
     if (hosting()) {
         printf("online: offering the match on stage %d\n", (int) data->rules.stkind);
         if (host_session_offer_match(data) != 0) {
             printf("online: the match couldn't be offered\n");
+            return;
         }
+        /* The VS data keeps the match as offered, as each joiner's does
+         * (gmVsMelee_ExitCss): a tie's sudden death starts from it, and
+         * the bits the match's start sets (is_vs) must be the same */
+        copy_match(vs, data);
     }
 }
 

@@ -278,7 +278,7 @@ void gmVsMelee_EnterVs(GameModeState* state, VsModeData* vs,
          * game's menus (a mod that starts one from its screen has already
          * agreed it with the other games) */
         if (host_online_me() == 0) {
-            host_online_offer(start);
+            host_online_offer(start, &vs->start);
         } else {
             host_online_take_offer(start);
             host_online_offer_used();

@@ -333,7 +333,8 @@ void host_online_post_choice(int stage);
 int host_online_chosen(void);
 /* The host's choice, once: -1 for backing out */
 int host_online_choice(void);
-void host_online_offer(const struct StartMeleeData* data);
+/* The host offers its match; `vs` (the VS data) then keeps it as offered */
+void host_online_offer(const struct StartMeleeData* data, struct StartMeleeData* vs);
 void host_online_frame(void);
 /* screen.c: closes the shown screen to game mode `mode`; -1 without one */
 int host_screens_leave_to(int mode);
