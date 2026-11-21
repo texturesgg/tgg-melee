@@ -282,15 +282,18 @@ package_windows() {
     echo "release.sh: bundled the Visual C++ runtime: ${vc:-nothing}"
 }
 
-package_macos() {
-    mkdir -p "$game/lib"
-    # Every library the executable loads but the system's goes in lib/, named
-    # through @executable_path, followed through the libraries' own
-    # dependencies. A library named through @rpath is looked up in the build
-    # folder (nod) and the executable's rpaths.
+# macos_bundle <executable>: every library the executable loads but the
+# system's goes in lib/ beside it, named through @executable_path, followed
+# through the libraries' own dependencies. A library named through @rpath is
+# looked up in the build folder (nod) and the executable's rpaths. Then
+# everything is signed again and checked to load nothing from outside.
+macos_bundle() {
+    local exe=$1 lib
+    lib=$(dirname "$exe")/lib
+    mkdir -p "$lib"
     local rpaths queue file dep base path
-    rpaths=$(otool -l "$game/tgg-melee" | awk '/LC_RPATH/ { getline; getline; print $2 }')
-    queue=("$game/tgg-melee")
+    rpaths=$(otool -l "$exe" | awk '/LC_RPATH/ { getline; getline; print $2 }')
+    queue=("$exe")
     while [ ${#queue[@]} -gt 0 ]; do
         file=${queue[0]}
         queue=("${queue[@]:1}")
@@ -302,7 +305,7 @@ package_macos() {
             esac
             base=$(basename "$dep")
             [ "$base" = "$(basename "$file")" ] && continue
-            if [ ! -f "$game/lib/$base" ]; then
+            if [ ! -f "$lib/$base" ]; then
                 path=
                 case $dep in
                 @rpath/* | @executable_path/* | @loader_path/*)
@@ -314,24 +317,26 @@ package_macos() {
                 *) path=$dep ;;
                 esac
                 [ -f "$path" ] || die "can't find $dep, which $(basename "$file") loads"
-                cp -L "$path" "$game/lib/$base"
-                chmod 644 "$game/lib/$base"
-                install_name_tool -id "@executable_path/lib/$base" "$game/lib/$base" 2>/dev/null
-                queue+=("$game/lib/$base")
+                cp -L "$path" "$lib/$base"
+                chmod 644 "$lib/$base"
+                install_name_tool -id "@executable_path/lib/$base" "$lib/$base" 2>/dev/null
+                queue+=("$lib/$base")
             fi
             install_name_tool -change "$dep" "@executable_path/lib/$base" "$file" 2>/dev/null
         done
     done
     local rpath
     for rpath in $rpaths; do
-        install_name_tool -delete_rpath "$rpath" "$game/tgg-melee" 2>/dev/null
+        install_name_tool -delete_rpath "$rpath" "$exe" 2>/dev/null
     done
-    rm -f "$game"/*.dylib
+    rmdir "$lib" 2>/dev/null || true
     # install_name_tool breaks the signatures; arm64 runs only signed code
-    for file in "$game"/lib/*.dylib "$game/tgg-melee"; do
-        codesign --force --sign - "$file" 2>/dev/null
+    local files=("$exe")
+    [ -d "$lib" ] && files+=("$lib"/*.dylib)
+    for file in "${files[@]}"; do
+        codesign --force --sign - "$file" 2>/dev/null || die "can't sign $file"
     done
-    for file in "$game/tgg-melee" "$game"/lib/*.dylib; do
+    for file in "${files[@]}"; do
         if otool -L "$file" | tail -n +2 | grep -Eq '/nix/store|/opt/homebrew|/usr/local|@rpath'; then
             otool -L "$file" >&2
             die "$file still loads a library from outside the release"
@@ -340,6 +345,11 @@ package_macos() {
             die "$file still has an rpath outside the release"
         fi
     done
+}
+
+package_macos() {
+    macos_bundle "$game/tgg-melee"
+    rm -f "$game"/*.dylib
     local reported
     reported=$("$game/tgg-melee" --version)
     [[ $reported == "tgg-melee $version (game layout $abi,"* ]] || die "--version says: $reported"
@@ -390,11 +400,14 @@ bundle_tgg
 # The SDK, as the build wrote it.
 cp -r "$build/tgg-melee-sdk" "$stage/$sdk_name"
 sdk="$root/$stage/$sdk_name"
-# Its tgg-script runs on other distributions, as the game does
-if [ "$target" = linux ]; then
+# Its tgg-script runs on other distributions and Macs, as the game does
+case $target in
+linux)
     patchelf --set-interpreter /lib64/ld-linux-x86-64.so.2 --remove-rpath "$sdk/tools/tgg-script"
     portable "$sdk/tools/tgg-script"
-fi
+    ;;
+macos) macos_bundle "$sdk/tools/tgg-script" ;;
+esac
 
 # use_sdk <sdk folder>: the cmake arguments that build mods for this platform
 # against that SDK
@@ -425,19 +438,23 @@ mod_licenses() {
 
 # build_mod <source folder> <mods folder> <work folder>: builds the mod into
 # <mods folder>/<id>/ as tgg mod build does, through a CMake project of its
-# own naming the mod's manifest and src/**/*.c. A mod without sources is its
-# manifest and folders. Either way it carries its license files (mod_licenses).
+# own naming the mod's manifest and src/**/*.c. A mod without sources (a script
+# mod, or files only) is its manifest and folders. Either way it carries its
+# license files (mod_licenses).
 build_mod() {
     local src=$1 mods=$2 work=$3 id sources
     src=$(cd "$src" && pwd)
     [ -f "$src/manifest.json" ] || die "$src has no manifest.json"
     id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$src/manifest.json")
-    sources=$(cd "$src" && find src -name '*.c' 2>/dev/null | LC_ALL=C sort | sed "s|^|        \"$src/|; s|\$|\"|")
+    sources=
+    if [ -d "$src/src" ]; then
+        sources=$(cd "$src" && find src -name '*.c' | LC_ALL=C sort | sed "s|^|        \"$src/|; s|\$|\"|")
+    fi
     if [ -z "$sources" ]; then
         mkdir -p "$mods/$id"
         cp "$src/manifest.json" "$mods/$id/"
         local folder
-        for folder in files assets include; do
+        for folder in files assets include scripts; do
             [ -d "$src/$folder" ] && cp -r "$src/$folder" "$mods/$id/"
         done
         mod_licenses "$src" "$mods/$id"
@@ -592,6 +609,7 @@ release_check() {
 { "api": "tgg-melee/1", "id": "release-check", "name": "Release check", "version": "0.1.0" }
 EOF
     cat >"$check/static-hook/src/mod.c" <<'EOF'
+#include "tgg/game/hooks.h"
 #include "tgg/mod.h"
 
 #include <melee/ft/types.h>
@@ -605,9 +623,31 @@ TGG_GAME_SYMBOL(g_camera, "camera.c:game_camera");
 static void init(void) { tgg_log("static hook and variable resolved"); }
 TGG_INIT(init);
 EOF
-    local mod
+    # The templates share the id my-mod; a second one loads under its folder's
+    # name. tgg-script checks each script example, where the SDK's runs here.
+    local mod folder id ids=" " script_tool=
+    [ "$target" != windows ] && script_tool=$sdk/tools/tgg-script
     for mod in "$sdk"/examples/*/ "$check/static-hook/"; do
         [ -f "$mod/manifest.json" ] || continue
+        folder=$(basename "$mod")
+        id=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["id"])' "$mod/manifest.json")
+        if [[ $ids == *" $id "* ]]; then
+            rm -rf "$check/renamed/$folder"
+            mkdir -p "$check/renamed"
+            cp -r "$mod" "$check/renamed/$folder"
+            mod=$check/renamed/$folder
+            id=$id-$folder
+            python3 - "$mod/manifest.json" "$id" <<'EOF'
+import json, sys
+m = json.load(open(sys.argv[1]))
+m["id"] = sys.argv[2]
+json.dump(m, open(sys.argv[1], "w"), indent=2)
+EOF
+        fi
+        ids+="$id "
+        if [ -n "$script_tool" ] && [ "$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("script", False))' "$mod/manifest.json")" = True ]; then
+            "$script_tool" check "$mod" >/dev/null || die "the packaged tgg-script refuses $folder"
+        fi
         build_mod "$mod" "$check/mods" "$check/build"
     done
     run_check "$check" "$check/mods" examples "$iso"
