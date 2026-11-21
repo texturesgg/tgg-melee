@@ -43,7 +43,7 @@
  *
  * A menu shows at most ten entries. With no mods, every menu is the game's.
  *
- * Docs: https://textures.gg/docs/mods/latest/menus
+ * Docs: https://textures.gg/docs/mods/latest/curated#tggmenuh
  */
 #ifndef TGG_MENU_H
 #define TGG_MENU_H
