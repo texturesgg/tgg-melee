@@ -49,6 +49,7 @@ jobs:
           name: types
           path: build-types/types.bin
           if-no-files-found: error
+          retention-days: 1
 
   linux-x86_64:
     needs: types
@@ -78,6 +79,7 @@ jobs:
           name: sdk-x86_64-linux
           path: dist/tgg-melee-sdk-*.tar.gz
           if-no-files-found: error
+          retention-days: 1
 
   # The Visual C++ runtime the Windows package bundles
   vc-runtime:
@@ -96,6 +98,7 @@ jobs:
           name: vc-runtime
           path: vc/
           if-no-files-found: error
+          retention-days: 1
 
   windows-x86_64:
     needs: [types, vc-runtime]
@@ -133,6 +136,7 @@ jobs:
           name: sdk-x86_64-windows
           path: dist/tgg-melee-sdk-*.tar.gz
           if-no-files-found: error
+          retention-days: 1
 
   macos-arm64:
     needs: types
@@ -162,6 +166,7 @@ jobs:
           name: sdk-aarch64-macos
           path: dist/tgg-melee-sdk-*.tar.gz
           if-no-files-found: error
+          retention-days: 1
 
   # What this build does to the official mods (texturesgg/mods' main): each
   # builds as it is, after tgg mod fix, or is broken. A report in the run's

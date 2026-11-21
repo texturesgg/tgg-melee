@@ -54,6 +54,7 @@ jobs:
           name: types
           path: build-types/types.bin
           if-no-files-found: error
+          retention-days: 1
 
   linux-x86_64:
     needs: types
@@ -90,6 +91,7 @@ jobs:
           name: release-x86_64-linux
           path: dist/
           if-no-files-found: error
+          retention-days: 1
 
   # The Visual C++ runtime's DLLs, which the Windows release bundles beside the
   # game (app-local deployment), from a Windows runner's installed runtime
@@ -111,6 +113,7 @@ jobs:
           name: vc-runtime
           path: vc/
           if-no-files-found: error
+          retention-days: 1
 
   windows-x86_64:
     needs: [types, vc-runtime]
@@ -147,6 +150,7 @@ jobs:
           name: release-x86_64-windows
           path: dist/
           if-no-files-found: error
+          retention-days: 1
 
   macos-arm64:
     needs: types
@@ -175,6 +179,7 @@ jobs:
           name: release-aarch64-macos
           path: dist/
           if-no-files-found: error
+          retention-days: 1
 
   draft:
     needs: [linux-x86_64, windows-x86_64, macos-arm64]
