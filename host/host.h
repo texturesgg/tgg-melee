@@ -347,7 +347,7 @@ void host_online_frame(void);
 int host_screens_leave_to(int mode);
 /* In hud_draw: the shown screen's draw function, and the main menu's hint */
 void host_screens_draw(void);
-/* The port's Mods screen (used by the Y shortcut and native Main Menu entry) */
+/* The port's Mods screen (used by the Y shortcut and native Options > Mods entry) */
 const struct tgg_screen* host_mods_screen(void);
 /* The screen mode's scene (gmscdata.c): the menus' background, under the
  * screen the mods draw */

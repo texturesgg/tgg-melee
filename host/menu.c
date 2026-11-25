@@ -246,18 +246,18 @@ static void menus_init(void)
         }
     }
     tgg_mods_each_record(TGG_KIND_CONTENT, collect, NULL);
-    /* Native Main Menu "Mods" entry whenever at least one mod is loaded;
-     * 0-mod launches stay vanilla 1.02, and Y still opens Mods everywhere. */
+    /* Native Options > Mods entry whenever at least one mod is loaded;
+     * 0-mod launches stay vanilla 1.02, and Y still opens Mods from the main menu. */
     const int* mod_order = NULL;
-    if (tgg_mods_order(&mod_order) > 0 && row_of(&g_menus[MENU_KIND_MAIN], "main/mods") < 0) {
+    if (tgg_mods_order(&mod_order) > 0 && row_of(&g_menus[MENU_KIND_SETTINGS], "options/mods") < 0) {
         static tgg_menu_entry mods_entry;
         mods_entry = (tgg_menu_entry) {
             .label = "Mods",
             .description = "Mod settings and screens.",
-            .after = "main/data",
+            .after = "options/erase",
             .screen = host_mods_screen(),
         };
-        collect(-1, "menu-add:main/mods", &mods_entry, NULL);
+        collect(-1, "menu-add:options/mods", &mods_entry, NULL);
     }
 }
 
