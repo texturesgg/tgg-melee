@@ -197,6 +197,8 @@ the part the window shows).
   the screen, and whether the camera shows it, so you can draw over a fighter.
   `tgg.draw.world_line` and `tgg.draw.world_box` take stage units straight away:
   `tgg.draw.world_box(f.x - 8, f.y, f.x + 8, f.y + 18, 2, color)` is a box around a fighter.
+  `tgg.draw.fighter_tint(f, color)` blends a flash color over a fighter's 3D model on the next
+  drawn frame without touching the simulation.
 - `tgg.stage.blast_zone_left()` (and `_right`, `_top`, `_bottom`) and
   `tgg.stage.camera_left()` (and the rest) are the stage's blast zones and camera bounds, in
   the same units.

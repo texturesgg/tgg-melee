@@ -137,6 +137,11 @@ tgg_draw_world_box(tgg_stage_blast_zone_left(), tgg_stage_blast_zone_bottom(),
                    TGG_RGBA(255, 70, 60, 230));
 ```
 
+`tgg_draw_fighter_tint(fighter, color)` blends `color` over a fighter's 3D model on the next
+scene drawn, using the game's own material flash pass (alpha 0 leaves the model alone). It
+never touches the simulation, so display mods can flash a fighter white or red online. Call it
+each displayed frame from `hud_draw` or `frame` for as long as the flash lasts.
+
 ## Sounds
 
 `tgg_sound_play(id, volume, pan)` plays one of the game's sound effects by its number

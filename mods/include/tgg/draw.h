@@ -22,6 +22,7 @@
 #ifndef TGG_DRAW_H
 #define TGG_DRAW_H
 
+#include "tgg/gen/handles.h"
 #include "tgg/mod.h"
 
 #include <stdint.h>
@@ -149,6 +150,15 @@ void tgg_draw_world_line(float x0, float y0, float x1, float y1, float width, tg
  * the screen. Draws nothing outside a match.
  */
 void tgg_draw_world_box(float x0, float y0, float x1, float y1, float width, tgg_color color);
+
+/**
+ * Tints a fighter's model on the next frame drawn, as the game's hit and
+ * invincibility flashes do: `color`'s alpha blends `color`'s RGB over the
+ * model (alpha 0 leaves it alone). Does not touch the simulation, so display
+ * mods can use it online. Call it from hud_draw or frame while the flash
+ * lasts; it clears after the next scene is drawn.
+ */
+void tgg_draw_fighter_tint(tgg_fighter fighter, tgg_color color);
 
 /** An image from the game's files, which the port loads and keeps. */
 typedef struct tgg_image tgg_image;

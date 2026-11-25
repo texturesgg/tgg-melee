@@ -224,6 +224,14 @@ int draw_polygon_outline(lua_State* L)
     return 0;
 }
 
+int draw_fighter_tint(lua_State* L)
+{
+    const tgg_fighter fighter = tgg_script_check_handle(L, 1, 1);
+    const tgg_color color = check_color(L, 2);
+    tgg_draw_fighter_tint(fighter, color);
+    return 0;
+}
+
 int draw_text(lua_State* L)
 {
     const float x = tgg_script_check_float(L, 1, "x"), y = tgg_script_check_float(L, 2, "y");
@@ -1413,6 +1421,7 @@ void host_script_api_init(void)
     tgg_script_bind("draw.circle_outline", draw_numbers<4, k_circle, circle_outline_>);
     tgg_script_bind("draw.world_line", draw_numbers<5, k_line, world_line_>);
     tgg_script_bind("draw.world_box", draw_numbers<5, k_line, world_box_>);
+    tgg_script_bind("draw.fighter_tint", draw_fighter_tint);
     tgg_script_bind("draw.text", draw_text);
     tgg_script_bind("draw.text_fit", text_fit<tgg_draw_text_fit>);
     tgg_script_bind("draw.text_fit_end", text_fit<tgg_draw_text_fit_end>);

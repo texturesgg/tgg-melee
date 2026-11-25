@@ -52,6 +52,7 @@
 #include "tgg/game/bridge.h"
 #include "tgg/screen.h"
 #include "tgg/settings.h"
+#include "ui.h"
 
 StartMeleeData host_screen_start;
 MatchExitInfo host_screen_exit;
@@ -539,11 +540,6 @@ void tgg_sound_menu(int sound)
 
 /* ---- The Mods page ------------------------------------------------------------ */
 
-#define WHITE TGG_RGBA(255, 255, 255, 255)
-#define GOLD TGG_RGBA(255, 200, 0, 255)
-#define DIM TGG_RGBA(170, 180, 210, 255)
-#define INK TGG_RGBA(20, 20, 30, 255)
-
 typedef enum { ROW_SCREEN, ROW_MOD, ROW_SETTING } RowKind;
 
 typedef struct Row {
@@ -692,18 +688,28 @@ static void page_frame(void)
     }
 }
 
-#define ROW_H 34.0f
-#define LIST_Y 92.0f
+#define ROW_H 35.0f
+#define LIST_Y 78.0f
 #define LIST_ROWS 10
 
 static void page_draw(void)
 {
-    const tgg_rect b = tgg_draw_bounds();
-    tgg_draw_rect(b.x, 22, b.w, 52, TGG_RGBA(0, 0, 0, 120));
-    tgg_draw_text(48, 30, 40, TGG_RGBA(200, 205, 225, 255), TGG_ALIGN_LEFT, "Mods");
+    int mod_groups = 0;
+    for (int i = 0; i < page.n; i++) {
+        if (page.rows[i].kind == ROW_MOD) {
+            mod_groups++;
+        }
+    }
+    char sub[32] = "";
+    if (mod_groups > 0) {
+        snprintf(sub, sizeof sub, "%d %s", mod_groups, mod_groups == 1 ? "mod" : "mods");
+    }
+    tgg_ui_header("Mods", sub);
 
     if (page.n == 0) {
-        tgg_draw_text(320, 220, 24, DIM, TGG_ALIGN_CENTER, "None of your mods have settings.");
+        tgg_ui_panel(110.0f, 175.0f, 420.0f, 92.0f);
+        tgg_draw_text(320.0f, 208.0f, 22.0f, TGG_UI_TEXT_MUTED, TGG_ALIGN_CENTER,
+                      "None of your mods have settings.");
     }
     if (page.sel < page.top) {
         page.top = page.sel;
@@ -714,43 +720,68 @@ static void page_draw(void)
     if (page.top > 0 && page.rows[page.top - 1].kind == ROW_MOD && page.sel - (page.top - 1) < LIST_ROWS) {
         page.top--;
     }
+
+    const float list_x = 56.0f;
+    const float list_w = 528.0f;
     for (int i = page.top; i < page.n && i < page.top + LIST_ROWS; i++) {
         const Row* r = &page.rows[i];
         const float y = LIST_Y + ROW_H * (float) (i - page.top);
         const int on = i == page.sel;
         char text[160];
         if (r->kind == ROW_MOD) {
-            tgg_draw_text(56, y + 8, 22, DIM, TGG_ALIGN_LEFT, tgg_mods_name(r->mod));
-            tgg_draw_rect(56, y + ROW_H - 4, 528, 2, TGG_RGBA(90, 115, 255, 200));
+            tgg_draw_text_fit(text, sizeof text, 19.0f, list_w - 8.0f, tgg_mods_name(r->mod));
+            tgg_draw_text(list_x + 4.0f, y + 11.0f, 19.0f, TGG_UI_TEXT_MUTED, TGG_ALIGN_LEFT, text);
             continue;
         }
-        tgg_draw_rect(72, y + 2, 512, ROW_H - 4, on ? GOLD : TGG_RGBA(10, 12, 40, 190));
-        const tgg_color fg = on ? INK : WHITE;
+        tgg_ui_row(list_x, y + 2.0f, list_w, ROW_H - 4.0f, on);
+        const tgg_color fg = on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_PRIMARY;
         if (r->kind == ROW_SCREEN) {
-            tgg_draw_text_fit(text, sizeof text, 24, 480, g_screens[r->index].screen->title);
-            tgg_draw_text(88, y + 6, 24, fg, TGG_ALIGN_LEFT, text);
-            tgg_draw_text(568, y + 6, 24, fg, TGG_ALIGN_RIGHT, ">");
+            tgg_draw_text_fit(text, sizeof text, 21.0f, list_w - 56.0f,
+                              g_screens[r->index].screen->title);
+            tgg_draw_text(list_x + 16.0f, y + 7.0f, 21.0f, fg, TGG_ALIGN_LEFT, text);
+            tgg_draw_text(list_x + list_w - 16.0f, y + 7.0f, 21.0f, fg, TGG_ALIGN_RIGHT, ">");
         } else {
             int mod;
             const char* key;
             const tgg_setting* d = tgg_mods_setting(r->index, &mod, &key);
-            tgg_draw_text_fit(text, sizeof text, 22, 230, d->label != NULL ? d->label : key);
-            tgg_draw_text(88, y + 7, 22, fg, TGG_ALIGN_LEFT, text);
-            char value[512], fit[160];
+            char value[512], shown[540], fit[160];
             setting_value(d, value, sizeof value);
-            tgg_draw_text_fit(fit, sizeof fit, 22, 240, value);
-            tgg_draw_text(568, y + 7, 22, on ? INK : GOLD, TGG_ALIGN_RIGHT, fit);
+            if (on && d->kind != TGG_SETTING_KIND_TEXT) {
+                snprintf(shown, sizeof shown, "< %s >", value);
+            } else {
+                snprintf(shown, sizeof shown, "%s", value);
+            }
+            tgg_draw_text_fit(fit, sizeof fit, 20.0f, 232.0f, shown);
+            const float val_w = tgg_draw_text_width(20.0f, fit);
+            const float label_max = list_w - 48.0f - val_w;
+            tgg_draw_text_fit(text, sizeof text, 20.0f, label_max > 180.0f ? label_max : 180.0f,
+                              d->label != NULL ? d->label : key);
+            tgg_draw_text(list_x + 16.0f, y + 8.0f, 20.0f, fg, TGG_ALIGN_LEFT, text);
+            tgg_draw_text(list_x + list_w - 16.0f, y + 8.0f, 20.0f,
+                          on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_GOLD, TGG_ALIGN_RIGHT, fit);
         }
     }
+    tgg_ui_scrollbar(list_x + list_w + 8.0f, LIST_Y + 2.0f, ROW_H * LIST_ROWS - 4.0f, page.top,
+                     LIST_ROWS, page.n);
 
-    const char* help = "B: Back";
     if (page.n > 0 && page.rows[page.sel].kind == ROW_SCREEN) {
-        help = "A: Open    B: Back";
+        const tgg_ui_hint hints[] = {
+            { TGG_UI_BTN_A, "Open" },
+            { TGG_UI_BTN_B, "Back" },
+        };
+        tgg_ui_footer_hints(hints, 2);
     } else if (page.n > 0 && page.rows[page.sel].kind == ROW_SETTING) {
-        help = "Left/Right: Change    B: Back";
+        const tgg_ui_hint hints[] = {
+            { TGG_UI_BTN_LR, "Change" },
+            { TGG_UI_BTN_B, "Back" },
+        };
+        tgg_ui_footer_hints(hints, 2);
+    } else {
+        const tgg_ui_hint hints[] = {
+            { TGG_UI_BTN_B, "Back" },
+        };
+        tgg_ui_footer_hints(hints, 1);
     }
-    tgg_draw_rect(b.x, 440, b.w, 40, TGG_RGBA(0, 0, 0, 120));
-    tgg_draw_text(320, 449, 22, DIM, TGG_ALIGN_CENTER, help);
 }
 
 static const tgg_screen mods_page = {
@@ -784,9 +815,14 @@ void host_screens_draw(void)
     if (!sc.in_scene && gm_GetCurrentGameMode() == GM_MENU &&
         VIGetRetraceCount() - sc.menu_top_frame <= 2)
     {
-        const float w = tgg_draw_text_width(20, "Y  Mods") + 24;
-        tgg_draw_rect(600 - w, 444, w, 26, TGG_RGBA(0, 0, 0, 140));
-        tgg_draw_text(600 - 12, 447, 20, TGG_RGBA(200, 205, 225, 255), TGG_ALIGN_RIGHT, "Y  Mods");
+        const tgg_ui_hint hint = { TGG_UI_BTN_Y, "Mods" };
+        const float content_w = tgg_ui_hint_bar_width(&hint, 1, 17.0f);
+        const float w = content_w + 22.0f;
+        const float h = 30.0f;
+        const float x = 604.0f - w;
+        const float y = 440.0f;
+        tgg_ui_rounded_rect(x, y, w, h, h * 0.5f, TGG_UI_BG_BAND, TGG_UI_BORDER_SUBTLE, 1.15f);
+        tgg_ui_hint_bar(&hint, 1, x + w * 0.5f, y + h * 0.5f, 17.0f);
     }
 }
 

@@ -4779,6 +4779,26 @@
    "gameplay": false
   },
   {
+   "name": "tgg_draw_fighter_tint",
+   "header": "draw",
+   "returns": "void",
+   "params": [
+    [
+     "fighter",
+     "fighter"
+    ],
+    [
+     "color",
+     "color"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "view",
+   "gameplay": false
+  },
+  {
    "name": "tgg_sound_play",
    "header": "draw",
    "returns": "void",

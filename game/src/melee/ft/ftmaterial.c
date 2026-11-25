@@ -18,6 +18,10 @@
 #include <sysdolphin/baselib/tev.h>
 #include <sysdolphin/baselib/tobj.h>
 
+#ifdef TARGET_PC
+int host_fighter_tint(int slot, u8* r, u8* g, u8* b, u8* a, int has_color);
+#endif
+
 HSD_MObjInfo ftMObj = { ftMaterial_800BF260 };
 
 struct ft_MObjInfo {
@@ -295,6 +299,13 @@ void ftMaterial_800BF6BC(Fighter* fp, HSD_MObj* mobj, HSD_TExp* texp)
             chk1 = 1;
             sp168 = overlay->x2C_hex;
         }
+#ifdef TARGET_PC
+        if (host_fighter_tint(fp->player_idx * 2 + (fp->is_sub_fighter ? 1 : 0),
+                              &sp168.r, &sp168.g, &sp168.b, &sp168.a, chk1))
+        {
+            chk1 = 1;
+        }
+#endif
         if (chk1 != 0) {
             sp_cnst1 = info->texp_tmpl;
             reg1 = lbGetFreeColorRegister(0, mobj, texp);

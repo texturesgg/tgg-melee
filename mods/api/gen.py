@@ -834,6 +834,7 @@ ADAPTED = {
     "tgg_draw_circle_outline": ("x: number, y: number, radius: number, width: number, color: Color", "()"),
     "tgg_draw_world_line": ("x0: number, y0: number, x1: number, y1: number, width: number, color: Color", "()"),
     "tgg_draw_world_box": ("x0: number, y0: number, x1: number, y1: number, width: number, color: Color", "()"),
+    "tgg_draw_fighter_tint": ("fighter: Fighter, color: Color", "()"),
     "tgg_image_size": ("image: Image", "(number, number)"),
     "tgg_draw_image": ("image: Image, x: number, y: number, w: number, h: number, tint: Color?", "()"),
     "tgg_input_controller": ("port: number", "Controller?"),

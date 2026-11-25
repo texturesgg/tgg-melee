@@ -1333,6 +1333,11 @@ static void begin(void)
     GXSetAlphaUpdate(GX_DISABLE);
     GXSetNumIndStages(0);
     GXSetTevDirect(GX_TEVSTAGE0);
+    GXSetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+    GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
+    GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
+    GXSetTexCoordScaleManually(GX_TEXCOORD0, GX_FALSE, 0, 0);
+    GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z8, 0);
     GXSetFog(GX_FOG_NONE, 0, 0, 0, 0, (GXColor) { 0, 0, 0, 0 });
     g_mode = MODE_NONE;
     shape_frame++;
@@ -1395,8 +1400,74 @@ static void session_note(void)
     tgg_draw_text(b.x + 12.0f, b.y + b.h - 22.0f, 16.0f, (tgg_color) { 255, 255, 255, 255 }, TGG_ALIGN_LEFT, line);
 }
 
+/* Presentation-only fighter model tints (ftmaterial.c), keyed by fighter handle
+ * (port * 2 + follower). Cleared right after the 3D scene finishes drawing, at
+ * the start of host_hud_draw, so tints set during hud_draw or frame apply to
+ * the next frame's scene without touching simulation state. */
+static tgg_color fighter_tints[12];
+
+static void blend_tint(tgg_color* dst, tgg_color src)
+{
+    if (src.a == 0) {
+        return;
+    }
+    if (dst->a == 0 || src.a == 255) {
+        *dst = src;
+        return;
+    }
+    const uint32_t sa = src.a;
+    const uint32_t da = ((uint32_t) dst->a * (255u - sa)) / 255u;
+    const uint32_t oa = sa + da;
+    if (oa == 0) {
+        *dst = (tgg_color) { 0, 0, 0, 0 };
+        return;
+    }
+    dst->r = (uint8_t) ((src.r * sa + dst->r * da) / oa);
+    dst->g = (uint8_t) ((src.g * sa + dst->g * da) / oa);
+    dst->b = (uint8_t) ((src.b * sa + dst->b * da) / oa);
+    dst->a = (uint8_t) (oa > 255u ? 255u : oa);
+}
+
+void tgg_draw_fighter_tint(tgg_fighter fighter, tgg_color color)
+{
+    if (host_in_logic_frame || fighter < 0 || fighter >= 12 || color.a == 0) {
+        return;
+    }
+    blend_tint(&fighter_tints[fighter], color);
+    FILE* trace = hud.active ? trace_file() : NULL;
+    if (trace != NULL) {
+        fprintf(trace, "fighter_tint %d %u %u %u %u\n", (int) fighter, color.r, color.g, color.b,
+                color.a);
+    }
+}
+
+int host_fighter_tint(int slot, uint8_t* r, uint8_t* g, uint8_t* b, uint8_t* a, int has_color)
+{
+    if (slot < 0 || slot >= 12 || fighter_tints[slot].a == 0) {
+        return 0;
+    }
+    const tgg_color t = fighter_tints[slot];
+    if (!has_color) {
+        *r = t.r;
+        *g = t.g;
+        *b = t.b;
+        *a = t.a;
+        return 1;
+    }
+    tgg_color base = { *r, *g, *b, *a };
+    blend_tint(&base, t);
+    *r = base.r;
+    *g = base.g;
+    *b = base.b;
+    *a = base.a;
+    return 1;
+}
+
 void host_hud_draw(void)
 {
+    /* The 3D scene just finished using this frame's fighter tints; clear them
+     * before screens and hud_draw set tints for the next scene. */
+    memset(fighter_tints, 0, sizeof fighter_tints);
     if (trace_file() != NULL) {
         fputs("--\n", trace_file());
         fflush(trace_file()); /* the game can end without closing it */

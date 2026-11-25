@@ -258,6 +258,9 @@ struct HSD_Archive* host_archive_private(const char* disc_path);
 /* Draws the port's screens and runs the hud_draw event, over the scene just
  * drawn (gmscene.c) */
 void host_hud_draw(void);
+/* Presentation-only fighter model tint for ftmaterial.c: blends onto RGBA when
+ * a mod tinted `slot` (port * 2 + follower), returning 1. */
+int host_fighter_tint(int slot, uint8_t* r, uint8_t* g, uint8_t* b, uint8_t* a, int has_color);
 
 /* input.c */
 /* Reads the viewer's controllers and keyboard for the frame event */

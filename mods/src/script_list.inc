@@ -121,6 +121,7 @@ TGG_SCRIPT_CALL(function, "draw.circle", "tgg_draw_circle", "view", 0, "1.0", ""
 TGG_SCRIPT_CALL(function, "draw.circle_outline", "tgg_draw_circle_outline", "view", 0, "1.0", "")
 TGG_SCRIPT_CALL(function, "draw.world_line", "tgg_draw_world_line", "view", 0, "1.0", "")
 TGG_SCRIPT_CALL(function, "draw.world_box", "tgg_draw_world_box", "view", 0, "1.0", "")
+TGG_SCRIPT_CALL(function, "draw.fighter_tint", "tgg_draw_fighter_tint", "view", 0, "1.0", "")
 TGG_SCRIPT_CALL(function, "sound.play", "tgg_sound_play", "view", 0, "1.0", "")
 TGG_SCRIPT_CALL(function, "image.stock_icon", "tgg_image_stock_icon", "view", 0, "1.0", "")
 TGG_SCRIPT_CALL(function, "image.stage", "tgg_image_stage", "view", 0, "1.0", "")

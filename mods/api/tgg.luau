@@ -930,6 +930,13 @@ function draw.world_line(x0: number, y0: number, x1: number, y1: number, width: 
 --- (write; present; view.luau only; since 1.0)
 function draw.world_box(x0: number, y0: number, x1: number, y1: number, width: number, color: Color): () end
 
+--- Tints a fighter's model on the next frame drawn, as the game's hit and invincibility flashes do:
+--- `color`'s alpha blends `color`'s RGB over the model (alpha 0 leaves it alone). Does not touch
+--- the simulation, so display mods can use it online. Call it from hud_draw or frame while the
+--- flash lasts; it clears after the next scene is drawn. (write; present; view.luau only; since
+--- 1.0)
+function draw.fighter_tint(fighter: Fighter, color: Color): () end
+
 --- Draws an image stretched over a rectangle, its colors multiplied by `tint` (TGG_RGBA(255, 255,
 --- 255, 255) leaves them as they are). nil draws nothing. (write; present; view.luau only; since
 --- 1.0)

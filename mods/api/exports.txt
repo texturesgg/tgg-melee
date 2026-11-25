@@ -150,6 +150,7 @@ tgg_draw_circle
 tgg_draw_circle_outline
 tgg_draw_world_line
 tgg_draw_world_box
+tgg_draw_fighter_tint
 tgg_sound_play
 tgg_image_stock_icon
 tgg_image_stage
