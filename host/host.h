@@ -347,6 +347,8 @@ void host_online_frame(void);
 int host_screens_leave_to(int mode);
 /* In hud_draw: the shown screen's draw function, and the main menu's hint */
 void host_screens_draw(void);
+/* The port's Mods screen (used by the Y shortcut and native Main Menu entry) */
+const struct tgg_screen* host_mods_screen(void);
 /* The screen mode's scene (gmscdata.c): the menus' background, under the
  * screen the mods draw */
 void host_screen_scene_enter(void* data);
@@ -398,6 +400,7 @@ int host_menu_rows(int kind);
 int host_menu_sel(int kind, int row);
 int host_menu_hidden(int kind, int sel);
 int host_menu_position(int kind, int sel);
+void host_menu_layout_rows(struct HSD_JObj** slots, int count);
 int host_menu_picture_sel(int kind, int sel);
 /* mods.c: how the stage select shows stage `stkind` (stage_offered): TGG_STAGE_* */
 int host_stage_offered(int stkind);

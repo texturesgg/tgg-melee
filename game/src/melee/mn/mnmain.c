@@ -1607,6 +1607,9 @@ HSD_GObj* mn_8022B3A0(u8 state)
             HSD_JObjAddChild(option_jobjs[unlocked_index], cursor_jobj);
         }
     }
+#ifdef TARGET_PC
+    host_menu_layout_rows(option_jobjs, unlocked_count);
+#endif
     hover_jobj = user_data->tree[14];
     if (user_data->menu_kind == MENU_KIND_MAIN &&
         user_data->hovered_selection == SEL_MAIN_DATA &&

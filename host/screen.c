@@ -790,6 +790,11 @@ static const tgg_screen mods_page = {
     .draw = page_draw,
 };
 
+const tgg_screen* host_mods_screen(void)
+{
+    return &mods_page;
+}
+
 /* ---- Drawing ----------------------------------------------------------------- */
 
 void host_main_menu_top(void)

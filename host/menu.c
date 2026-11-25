@@ -46,7 +46,7 @@ extern MenuKindData mn_803EB6B0[];
 void mn_tgg_goto_menu(u8 kind, u16 hovered, int entering);
 
 #define tgg_log_from(mod, fmt, ...) \
-    printf("%s: " fmt "\n", tgg_mods_id(mod), __VA_ARGS__)
+    printf("%s: " fmt "\n", (mod) >= 0 ? tgg_mods_id(mod) : "tgg", __VA_ARGS__)
 
 #define MENUS 6 /* main, 1p, vs, trophies, options, data: MenuKind 0 to 5 */
 #define ROWS 10 /* the most entries a menu lays out (mnmain.c's slots) */
@@ -246,6 +246,19 @@ static void menus_init(void)
         }
     }
     tgg_mods_each_record(TGG_KIND_CONTENT, collect, NULL);
+    /* Native Main Menu "Mods" entry whenever at least one mod is loaded;
+     * 0-mod launches stay vanilla 1.02, and Y still opens Mods everywhere. */
+    const int* mod_order = NULL;
+    if (tgg_mods_order(&mod_order) > 0 && row_of(&g_menus[MENU_KIND_MAIN], "main/mods") < 0) {
+        static tgg_menu_entry mods_entry;
+        mods_entry = (tgg_menu_entry) {
+            .label = "Mods",
+            .description = "Mod settings and screens.",
+            .after = "main/data",
+            .screen = host_mods_screen(),
+        };
+        collect(-1, "menu-add:main/mods", &mods_entry, NULL);
+    }
 }
 
 static Rows* menu_get(int kind)
@@ -289,7 +302,8 @@ int host_menu_sel(int kind, int row)
  * mod, during a netplay session) */
 static int entry_hidden(const Entry* e)
 {
-    return e != NULL && e->e != NULL && (e->e->hidden || tgg_mods_is_off(e->mod));
+    return e != NULL && e->e != NULL &&
+           (e->e->hidden || (e->mod >= 0 && tgg_mods_is_off(e->mod)));
 }
 
 int host_menu_hidden(int kind, int sel)
@@ -317,6 +331,43 @@ int host_menu_position(int kind, int sel)
         at += mn_80229938(kind, menu->rows[r].sel) != 0;
     }
     return at;
+}
+
+void host_menu_layout_rows(HSD_JObj** slots, int count)
+{
+    if (count <= 6 || slots == NULL) {
+        return;
+    }
+    /* MenMainConTop's joint animation only authors keyframes for 1..6 visible rows.
+     * Beyond 6 rows, slot 6+ collides with slot 5; distribute all rows cleanly along
+     * the 6-row arc and tighten Y scale slightly so every bar stays distinct inside
+     * the frame above the description box. */
+    HSD_JObjReqAnim(slots[0], 6.0f);
+    HSD_JObjAnim(slots[0]);
+    HSD_JObjReqAnim(slots[5], 6.0f);
+    HSD_JObjAnim(slots[5]);
+    Vec3 p0, p5;
+    HSD_JObjGetTranslation(slots[0], &p0);
+    HSD_JObjGetTranslation(slots[5], &p5);
+    const float top_y = p0.y + 0.65f;
+    const float bot_y = p5.y - 0.15f;
+    const float scale_y = 6.0f / (float) count;
+    for (int k = 0; k < count; k++) {
+        if (slots[k] == NULL) {
+            continue;
+        }
+        const float t = (float) k / (float) (count - 1);
+        Vec3 p = {
+            p0.x + (p5.x - p0.x) * t,
+            top_y + (bot_y - top_y) * t,
+            p0.z + (p5.z - p0.z) * t,
+        };
+        HSD_JObjSetTranslate(slots[k], &p);
+        Vec3 s;
+        HSD_JObjGetScale(slots[k], &s);
+        s.y *= scale_y;
+        HSD_JObjSetScale(slots[k], &s);
+    }
 }
 
 /* The picture beside the menu: a mod's entry with none of its own shows none.
