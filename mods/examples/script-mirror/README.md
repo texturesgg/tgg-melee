@@ -12,7 +12,7 @@ setting, to play together.
 
 ## Run it
 
-With `tgg` set up ([getting started](https://textures.gg/docs/mods/latest/scripts-getting-started)),
+With `tgg` set up ([getting started](https://textures.gg/docs/mods/latest/start/quickstart)),
 copy the example out of the SDK and run it:
 
 ```sh

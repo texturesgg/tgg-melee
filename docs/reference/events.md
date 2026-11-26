@@ -1,3 +1,8 @@
+---
+title: Events
+description: Every event the game emits, when it runs, and what subscribers can change.
+---
+
 # Events
 
 An event is a point in the game where it calls into mods. You subscribe with `TGG_ON`, and
@@ -13,7 +18,7 @@ static void on_damage(tgg_fighter fighter, tgg_damage* dmg)
 TGG_ON(fighter_damage, on_damage);
 ```
 
-[`tgg/events.h`](../mods/include/tgg/events.h) is the source of truth: every event, its
+[`tgg/events.h`](../../mods/include/tgg/events.h) is the source of truth: every event, its
 parameters, and the `tgg_*` structs.
 
 ## The rules
@@ -28,7 +33,7 @@ parameters, and the `tgg_*` structs.
 - **Sim or present.** Sim events run inside the game's logic frame and again whenever
   frames are re-run after a rollback. Present events run outside the simulation and never
   during a re-run: most once per displayed frame, `advance` once per logic frame. See
-  [state and rollback](state-and-rollback.md).
+  [state and rollback](../native/state-and-rollback.md).
 - **Free when unused.** An event nobody subscribes to costs the game a check of a count.
 
 ## Every event
@@ -67,12 +72,12 @@ parameters, and the `tgg_*` structs.
 The stable events are part of the [curated table](curated.md#tggeventsh), which says for
 each what a script may use it from and which changes can reach a match.
 
-A `tgg_fighter` ([`tgg/fighter.h`](../mods/include/tgg/fighter.h)) is a handle: the fighter's port
+A `tgg_fighter` ([`tgg/fighter.h`](../../mods/include/tgg/fighter.h)) is a handle: the fighter's port
 and whether it's the follower (Nana), with `tgg_fighter_port` and `tgg_fighter_follower`. A
 game-tier mod gets the fighter's game object with `tgg_fighter_gobj(fighter)`
-([`tgg/game/bridge.h`](../mods/include/tgg/game/bridge.h)), and `GET_FIGHTER` on that its
+([`tgg/game/bridge.h`](../../mods/include/tgg/game/bridge.h)), and `GET_FIGHTER` on that its
 `Fighter` struct. A `tgg_match` is the match's setup; see
-[Starting a match](game-control.md#starting-a-match).
+[Starting a match](../native/game-control.md#starting-a-match).
 
 ### tick
 
@@ -95,7 +100,7 @@ frame runs, in order:
 - **The game's pause.** While a match is on its pause screen, logic frames still run, with
   the fighters and the stage held: `tick` and `tick_end` run, and `gm_GetDbPauseFlag(1)`
   (`melee/gm/gmscene.h`) is nonzero in `tick_end` for a frame that ran paused.
-- **Frame control.** While [`tgg_pause`](game-control.md#frame-control) holds the simulation,
+- **Frame control.** While [`tgg_pause`](../native/game-control.md#frame-control) holds the simulation,
   no logic frame runs, so none of the four does, and neither does `advance`. A step runs
   whole frames.
 - **Re-runs.** Synctest runs each frame from `tick` to `tick_end` twice, from the input
@@ -112,7 +117,7 @@ that must happen once.
 
 Before each logic frame runs, in every scene, outside the simulation: once per frame, and
 never during a re-run, so nothing a subscriber does here is rolled back. It's where netplay
-reads the network, [rolls back](rollback.md#rolling-back) and confirms frames.
+reads the network, [rolls back](../native/rollback.md#rolling-back) and confirms frames.
 
 ```c
 typedef struct tgg_advance {
@@ -124,21 +129,21 @@ typedef struct tgg_advance {
 Set `hold` and the frame doesn't run: the game draws the scene again, and `advance` comes again
 for the same frame on the next displayed frame. When the game runs behind, several logic
 frames run in one displayed frame, each with its own `advance`. The details are on the
-[rollback](rollback.md#the-advance-event) page.
+[rollback](../native/rollback.md#the-advance-event) page.
 
 ### quit
 
 The game is about to exit: the window closed, or the replay check or `TGG_EXIT_FRAME` ended the
 run. The last chance to save something or say goodbye to a peer; keep it short. It doesn't
-come after a crash. Sockets a mod opened ([networking](networking.md)) are still open here, and
+come after a crash. Sockets a mod opened ([networking](../native/networking.md)) are still open here, and
 the port closes them after.
 
 ### hud_draw
 
 Each displayed frame, after the scene is drawn and before it's shown, in every scene. It's where
-a mod draws over the game with [`tgg/draw.h`](drawing.md): rectangles, text in the game's
+a mod draws over the game with [`tgg/draw.h`](../guides/hud.md): rectangles, text in the game's
 font, and the game's pictures, in the 640 by 480 screen. Subscribers draw in load order, so a
-later mod draws over an earlier one, and a shown [screen](screens.md) draws before them all.
+later mod draws over an earlier one, and a shown [screen](../guides/screens.md) draws before them all.
 Nothing drawn is part of the game's state.
 
 ### character_select_panel_draw
@@ -146,12 +151,12 @@ Nothing drawn is part of the game's state.
 Each displayed frame on a character select, after `hud_draw`, once for each open player panel
 (`port` 0 to 3). `x`, `y`, `w` and `h` are the strip at the bottom of the panel where a name tag
 shows, in the 640 by 480 screen, for a mod to draw a little there with
-[`tgg/draw.h`](drawing.md): direct connect puts each player's name and ping on theirs. Nothing
+[`tgg/draw.h`](../guides/hud.md): direct connect puts each player's name and ping on theirs. Nothing
 drawn is part of the game's state.
 
 ### snapshot_loaded
 
-A [snapshot](game-control.md#snapshots) was loaded, at the boundary before the next logic
+A [snapshot](../native/game-control.md#snapshots) was loaded, at the boundary before the next logic
 frame, which runs from it. For presentation code that counts or records things and has to
 know the simulation jumped: a trainer's success rate, the replay player's view, the replay
 recorder, which stops recording that match (its replay couldn't play back past the jump).
@@ -175,7 +180,7 @@ TGG_ON(match_setup, on_setup);
 
 `match` is the setup the match is made from, to read. It belongs to whoever started the match
 (the menus keep it for the next match, sudden death reuses it), so a mod doesn't change it
-here; a mod picks a match with [`tgg_boot_match`](game-control.md#starting-a-match).
+here; a mod picks a match with [`tgg_boot_match`](../native/game-control.md#starting-a-match).
 `tgg_in_match()` is still 0.
 
 ### match_start
@@ -192,7 +197,7 @@ it runs.
 ### pad_read
 
 A game-tier event: it hands over the game's own pad structs, so it's declared in
-[`tgg/game/events.h`](../mods/include/tgg/game/events.h), with `tgg_pads` and `tgg_pad_process`.
+[`tgg/game/events.h`](../../mods/include/tgg/game/events.h), with `tgg_pads` and `tgg_pad_process`.
 
 Each logic frame, in every scene, right after the game reads its controllers and before
 anything acts on them. Change what `pads` points at and the frame runs on your input: a
@@ -239,7 +244,7 @@ read.
 
 It's part of the simulation. When frames are run again (rollback), the input for each frame
 is read again, so a mod that plays input from a recording keeps its place in the recording
-in `TGG_STATE` ([state and rollback](state-and-rollback.md)) and gives every frame its own
+in `TGG_STATE` ([state and rollback](../native/state-and-rollback.md)) and gives every frame its own
 input. Synctest re-runs each frame from just after this event, with the input it left. A
 frame's own order is in [`tick_end`](#tick_end).
 
@@ -349,7 +354,7 @@ A fighter costume is about to load from the disc: before a match, or when a figh
 picked. `costume->character` and `costume->costume` say which (a content id such as
 `"melee/fox"`, both Ice Climbers `"melee/ice-climbers"`, and 0 for the default color), `costume->disc_file` is the disc's file (`"PlFxOr.dat"`), and
 `costume->file` is what loads. Set it to another disc path, usually one
-[`tgg_files_add`](files.md#adding-files) gave you, and that file loads instead. It has to
+[`tgg_files_add`](../native/files.md#adding-files) gave you, and that file loads instead. It has to
 hold the same roots as the disc's file, which a skin for that costume does. The string has
 to outlive the event.
 
@@ -408,5 +413,5 @@ Switch list, not this.
 
 ## Missing an event?
 
-Use a [hook](hooks.md) in the meantime. Events get added where real mods need them, and a
+Use a [hook](../native/hooks.md) in the meantime. Events get added where real mods need them, and a
 hook several mods need is a good sign one belongs there.

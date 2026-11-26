@@ -7,7 +7,7 @@
  * loading it, so a mod that's going to be refused never runs, and tools
  * read the same records to list a mod's hooks without running it.
  *
- * Docs: https://textures.gg/docs/mods/latest/writing-mods
+ * Docs: https://textures.gg/docs/mods/latest/native/writing
  *
  *     static void init(void) { tgg_log("online"); }
  *     TGG_INIT(init);
@@ -50,7 +50,7 @@ extern "C" {
 /** What a record in a mod's "tggdecls" section says. The macros in this header
  * write them, so a mod never does. Tools read them to list a mod's hooks
  * without running it.
- * See https://textures.gg/docs/mods/latest/package-format#records */
+ * See https://textures.gg/docs/mods/latest/native/package-format#records */
 enum tgg_decl_kind {
     TGG_KIND_BEFORE = 1,
     TGG_KIND_AFTER = 2,
@@ -87,7 +87,7 @@ enum tgg_decl_kind {
 
 /** One record: a fixed 136 bytes on LP64. The layout is part of the package
  * format.
- * See https://textures.gg/docs/mods/latest/package-format#records */
+ * See https://textures.gg/docs/mods/latest/native/package-format#records */
 typedef struct tgg_decl {
     uint32_t magic;
     uint32_t kind;
@@ -133,7 +133,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
 /**
  * The record under TGG_API in the mod that provides a function: offers `fn`
  * to other mods as `name`. Prefer TGG_API in a header.
- * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ * See https://textures.gg/docs/mods/latest/native/writing#mods-that-build-on-each-other
  */
 #define TGG_EXPORT(name, fn) TGG_RECORD_(TGG_KIND_EXPORT, #name, fn)
 
@@ -142,7 +142,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * function pointer the port fills before TGG_INIT runs. `provider` is the
  * providing mod's id, and the mod must list it in its manifest's "depends".
  * Prefer TGG_API in a header.
- * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ * See https://textures.gg/docs/mods/latest/native/writing#mods-that-build-on-each-other
  */
 #define TGG_IMPORT(var, provider, name)                                        \
     _Static_assert(sizeof(var) == sizeof(void*), "TGG_IMPORT: " #var           \
@@ -154,7 +154,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * `token` is the provider's mod id with every character that can't be in a C
  * name turned into `_` ("ref.core" is `ref_core`), `id` is the mod id as a
  * string, and `major` is the API's major version.
- * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ * See https://textures.gg/docs/mods/latest/native/writing#mods-that-build-on-each-other
  */
 #define TGG_PROVIDER(token, id, major) token, id, major
 
@@ -180,7 +180,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * Change `major` when a signature changes, so mods built against the old one
  * are refused instead of calling it wrong.
  *
- * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ * See https://textures.gg/docs/mods/latest/native/writing#mods-that-build-on-each-other
  */
 #define TGG_API(provider, ret, fn, params) TGG_API_(provider, ret, fn, params)
 #define TGG_API_(token, id, major, ret, fn, params)                            \
@@ -212,7 +212,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * after a rollback and desyncs netplay. Keep plain values in it (counts,
  * frames, floats, indexes, a tgg_fighter), not addresses.
  *
- * See https://textures.gg/docs/mods/latest/state-and-rollback#what-rolls-back
+ * See https://textures.gg/docs/mods/latest/native/state-and-rollback#what-rolls-back
  */
 #define TGG_STATE(var)                                                         \
     __attribute__((used, section(TGG_DECLS_SECTION_), aligned(8))) static      \
@@ -229,7 +229,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  *     static void init(void) { tgg_log("online"); }
  *     TGG_INIT(init);
  *
- * See https://textures.gg/docs/mods/latest/writing-mods#what-a-mod-looks-like
+ * See https://textures.gg/docs/mods/latest/native/writing#what-a-mod-looks-like
  */
 #define TGG_INIT(fn)                                                           \
     _Static_assert(__builtin_types_compatible_p(__typeof__(&(fn)),             \
@@ -241,7 +241,7 @@ _Static_assert(sizeof(tgg_state_decl) == sizeof(tgg_decl), "tgg_state_decl layou
  * then and must update game state as before, but should skip effects
  * outside the game, such as sound or writing a file, which already happened.
  * tgg_log already drops its lines then.
- * See https://textures.gg/docs/mods/latest/state-and-rollback#re-runs
+ * See https://textures.gg/docs/mods/latest/native/state-and-rollback#re-runs
  */
 int tgg_resim(void);
 
@@ -253,7 +253,7 @@ int tgg_resim(void);
  * play alike only when their ids match, so netplay peers compare it before a
  * match. Empty when nothing counts. Valid once every mod's TGG_INIT has run
  * (in any event, not in TGG_INIT itself).
- * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
+ * See https://textures.gg/docs/mods/latest/native/rollback#what-peers-compare
  */
 const char* tgg_mod_set_id(void);
 
@@ -272,7 +272,7 @@ const char* tgg_mod_set_names(void);
  * a macOS build of the same source), so two players on different platforms
  * compare this. Players on the
  * same platform compare tgg_mod_set_id. Valid when tgg_mod_set_id is.
- * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
+ * See https://textures.gg/docs/mods/latest/native/rollback#what-peers-compare
  */
 const char* tgg_mod_set_versions(void);
 
@@ -281,7 +281,7 @@ const char* tgg_mod_set_versions(void);
  * id, version and source. Netplay compares it as well as the mod-set id when
  * the host asks for every mod to match (a tournament, a ladder). Valid when
  * tgg_mod_set_id is.
- * See https://textures.gg/docs/mods/latest/rollback#what-peers-compare
+ * See https://textures.gg/docs/mods/latest/native/rollback#what-peers-compare
  */
 const char* tgg_mod_set_all(void);
 
@@ -327,7 +327,7 @@ const char* tgg_mod_loaded(const char* id);
  *                                                            "replay_playing@1");
  *     if (playing != NULL && playing()) { ... }
  *
- * See https://textures.gg/docs/mods/latest/writing-mods#mods-that-build-on-each-other
+ * See https://textures.gg/docs/mods/latest/native/writing#mods-that-build-on-each-other
  */
 const void* tgg_mod_export(const char* id, const char* name);
 
@@ -346,7 +346,7 @@ const char* tgg_game_build(void);
  * tgg_log("combo %d", n);   // my-mod: combo 3
  * @endcode
  *
- * See https://textures.gg/docs/mods/latest/debugging#the-log
+ * See https://textures.gg/docs/mods/latest/ship/debugging#the-log
  */
 #define tgg_log(...) tgg_log_(&tgg_self_, __VA_ARGS__)
 void tgg_log_(const void* self, const char* fmt, ...) __attribute__((format(printf, 2, 3)));

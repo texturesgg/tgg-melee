@@ -17,7 +17,7 @@
  * nothing and the log says so once. Drawing never touches the game's state,
  * so it is free for rollback and netplay.
  *
- * Docs: https://textures.gg/docs/mods/latest/drawing
+ * Docs: https://textures.gg/docs/mods/latest/guides/hud
  */
 #ifndef TGG_DRAW_H
 #define TGG_DRAW_H
@@ -55,7 +55,7 @@ enum {
  * coordinates: (0, 0, 640, 480) in a 4:3 window, and wider on both sides in a
  * wider one (x below 0 and past 640). Lay out against it to use a widescreen
  * window's edges; anything kept inside 0 to 640 is seen in every window.
- * See https://textures.gg/docs/mods/latest/drawing#screen-coordinates
+ * See https://textures.gg/docs/mods/latest/guides/hud#screen-coordinates
  */
 tgg_rect tgg_draw_bounds(void);
 
@@ -67,7 +67,7 @@ void tgg_draw_rect(float x, float y, float w, float h, tgg_color color);
  * `size` is the line's height in screen units (the menus' text is about 20 to
  * 30); `y` is the line's top. Characters the font has no glyph for are left
  * out. Returns the width drawn.
- * See https://textures.gg/docs/mods/latest/drawing#text
+ * See https://textures.gg/docs/mods/latest/guides/hud#text
  */
 float tgg_draw_text(float x, float y, float size, tgg_color color, int align, const char* text);
 
@@ -108,7 +108,7 @@ enum {
  * Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every
  * shape, rectangles included, counts toward the TGG_DRAW_MAX_SHAPES a mod
  * draws in a frame; past that the rest aren't drawn and the log says so once.
- * See https://textures.gg/docs/mods/latest/drawing#shapes
+ * See https://textures.gg/docs/mods/latest/guides/hud#shapes
  */
 void tgg_draw_line(float x0, float y0, float x1, float y1, float width, tgg_color color);
 

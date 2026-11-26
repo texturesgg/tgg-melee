@@ -6,7 +6,7 @@ has a mod loader built in: mods are Luau scripts, or C code written against its 
 game's own source, plus game files. You need your own disc image; no game data is in this
 repository.
 
-To make mods, see [docs/](docs/README.md).
+To make mods, see [docs/](docs/index.md).
 
 ## What you need
 
@@ -17,9 +17,9 @@ To make mods, see [docs/](docs/README.md).
 ## Building
 
 To play or make mods you don't build anything. Install `tgg`, run `tgg port install`, and
-see [getting started with scripts](docs/scripts-getting-started.md). To work on the port itself you need
+see [the quickstart](docs/start/quickstart.md). To work on the port itself you need
 [Nix](https://nixos.org/download/) with flakes turned on, which brings the compiler and
-every library. It's all in [docs/building-the-port.md](docs/building-the-port.md); in short, in
+every library. It's all in [BUILDING.md](BUILDING.md); in short, in
 `nix develop`:
 
 ```sh

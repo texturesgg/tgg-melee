@@ -1,3 +1,8 @@
+---
+title: Debugging
+description: Read logs, diagnose refused mods, and drive headless scripted test runs.
+---
+
 # Debugging
 
 ## The log
@@ -13,7 +18,7 @@ At startup the loader says what it did:
 
 ```text
 mods: loading from /home/you/.local/share/tgg-melee/mods
-mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794 (see https://textures.gg/docs/mods/0.1/hooks#before-after-replace)
+mods: my-mod: refused, conflicts with tgg.ucf: both replace ftCo_80099794 (see https://textures.gg/docs/mods/latest/native/hooks#before-after-replace)
 mods: me.lcancel-trainer 0.2.0 (counted: code)
 mods: tgg.ucf 0.84.0 (counted: code)
 mods: ftCo_8009980C: 0 before, 0 after, replaced by tgg.ucf
@@ -48,29 +53,29 @@ that explains it (this one, or the page for what went wrong). What the messages 
 | `built for game layout X, this game is Y; rebuild it` | The game you're running isn't the one the mod was built for. `tgg mod build` and `tgg mod dev` use the SDK of the game in use (`tgg port list` shows which), so rebuild. If you build with CMake, point `-DTGG_SDK` at `$(tgg sdk path)` again. |
 | `it needs tgg-melee API X, and you have Y. Update tgg-melee` | The mod, C or script, uses parts of the API that are newer than your tgg-melee. Update tgg-melee. |
 | `it's for tgg-melee API X, and you have Y. It needs a version of the mod made for API Z` | The mod was made for another major version of the API. Get a version of the mod made for yours. |
-| `it uses experimental parts of tgg-melee API X, which changed in Y. Rebuild it` | Experimental parts can change in any version ([tiers](tiers.md#experimental-parts)). Rebuild the mod against the current SDK. |
+| `it uses experimental parts of tgg-melee API X, which changed in Y. Rebuild it` | Experimental parts can change in any version ([tiers](../native/tiers.md#experimental-parts)). Rebuild the mod against the current SDK. |
 | `its library wasn't built against this game's SDK` | Build with `tgg_add_mod` from the SDK, or include `tgg/mod.h` in at least one source file. |
 | `<path>/mod.so: undefined symbol: X` | The mod calls something the game doesn't have, like a GameCube SDK function (`VIGetRetraceCount`, `OSReport`). Mods can use the game's own functions and variables, and the C library. `tgg_add_mod` catches this when it builds the mod. |
 | `can't find X: it is not a symbol of the game` | The mod was built against a game that had `X` and this one doesn't: rebuild against the current SDK. |
 | `can't hook X: it is not a symbol of the game` | A misspelled `_NAMED` string, or a function the port doesn't build. Check `symbols.txt`. |
 | `can't hook X: it is static in more than one file; name it file.c:symbol` | Use `"file.c:X"`. |
-| `can't hook X: it has no entry pad (it isn't game code, or isn't a function)` | Only the game's own functions can be hooked ([hooks](hooks.md#what-cant-be-hooked)). |
+| `can't hook X: it has no entry pad (it isn't game code, or isn't a function)` | Only the game's own functions can be hooked ([hooks](../native/hooks.md#what-cant-be-hooked)). |
 | `can't hook X: it has a copy the compiler made (...) that some callers use instead` | Hook its callers instead. |
-| `can't hook X with TGG_BEFORE: it returns a struct through a hidden pointer, ...` | The same for `TGG_AFTER`. Use `TGG_REPLACE` for this function ([hooks](hooks.md#what-cant-be-hooked)). |
+| `can't hook X with TGG_BEFORE: it returns a struct through a hidden pointer, ...` | The same for `TGG_AFTER`. Use `TGG_REPLACE` for this function ([hooks](../native/hooks.md#what-cant-be-hooked)). |
 | `can't hook X: it has no out-of-line body: the compiler inlined all N of its call sites` | Nothing is left to hook. Hook its callers. |
 | `conflicts with X: both replace F` | Only one mod can replace a function. Turn one off. |
 | `depends on X, which isn't installed` | Install X, or fix the id in `depends`. |
 | `depends on X ^1.0, and 2.1.0 is installed` | Install a version in range, or change the range. |
 | `depends on X, which was refused` | Fix X first. |
 | `imports X without depending on Y` | Add Y to `depends`. |
-| `its assets/script-api.json ... (F)` | The table of what the mod offers scripts is wrong at function F: a type that isn't plain, more than 4 parameters, or an `export` the library doesn't have ([scripts](scripts.md#calling-a-native-mod)). |
+| `its assets/script-api.json ... (F)` | The table of what the mod offers scripts is wrong at function F: a type that isn't plain, more than 4 parameters, or an `export` the library doesn't have ([scripts](../concepts/sim-and-view.md#calling-a-native-mod)). |
 | `subscribes to X, which isn't an event of this game` | Built against another SDK. Rebuild. |
 | `the folder must be named by the mod's id, "X"` | Rename the folder, or fix the `id`. |
 | `an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'` | Fix the `id` in `manifest.json`. |
 | `its manifest.json is not valid JSON` | Check for a trailing comma. |
 | `its manifest needs a version, such as "1.0.0"` | Add `"version"`. |
-| `its manifest has a "netplay" field, which this game no longer reads` | Remove the field. The game works out what counts toward the mod-set id itself ([manifest](manifest.md#what-counts-for-netplay)). |
-| `X/files/Y didn't convert: ...` | A file that can affect play (anything but a menu or trophy file, so a costume too, even a recolor), or an archive in `assets/`, isn't a valid archive ([files and assets](files-and-assets.md#what-gets-refused)). |
+| `its manifest has a "netplay" field, which this game no longer reads` | Remove the field. The game works out what counts toward the mod-set id itself ([manifest](../reference/manifest.md#what-counts-for-netplay)). |
+| `X/files/Y didn't convert: ...` | A file that can affect play (anything but a menu or trophy file, so a costume too, even a recolor), or an archive in `assets/`, isn't a valid archive ([files and assets](../guides/skins-and-files.md#what-gets-refused)). |
 
 A folder without a `manifest.json` is skipped (`no manifest.json; skipped`), and a folder
 whose name starts with a dot is skipped silently.
@@ -81,7 +86,7 @@ whose name starts with a dot is skipped silently.
   the hook is in a source file that wasn't built.
 - The game may not call that function where you think it does. Read the caller in
   the game's source (the SDK's `game/` folder) and hook further up.
-- The compiler may have inlined the call ([hooks](hooks.md#what-cant-be-hooked)). The log
+- The compiler may have inlined the call ([hooks](../native/hooks.md#what-cant-be-hooked)). The log
   says `warning, X has N call sites the compiler inlined` when it did, and `symbols.txt`
   marks the function `inlined`.
 - A plain `_NAMED` string can mean a different function than you expect. Use `file.c:name`.
@@ -92,12 +97,12 @@ If a mod checks a function pointer the game stored and the check never matches, 
 build output for a line like this:
 
 ```text
-warning: src/mod.c (in on_frame): uses ftCo_Wait_Anim as a value; inside a mod that's a local trampoline, so comparing it with a pointer the game stored won't match. Use TGG_GAME_FN(ftCo_Wait_Anim) (calling it, or passing it to the game as a callback, is fine) (see https://textures.gg/docs/mods/0.1/hooks#a-game-functions-address)
+warning: src/mod.c (in on_frame): uses ftCo_Wait_Anim as a value; inside a mod that's a local trampoline, so comparing it with a pointer the game stored won't match. Use TGG_GAME_FN(ftCo_Wait_Anim) (calling it, or passing it to the game as a callback, is fine) (see https://textures.gg/docs/mods/latest/native/hooks#a-game-functions-address)
 ```
 
 A game function's name in your mod is a small jump to the real function, so `==` against the
 game's pointer is false. Swap the function for `TGG_GAME_FN(f)` in the comparison and the
-warning goes away ([hooks](hooks.md#a-game-functions-address)). If you're only calling it or
+warning goes away ([hooks](../native/hooks.md#a-game-functions-address)). If you're only calling it or
 passing it to the game as a callback, the warning is harmless, and `TGG_GAME_FN(f)` quiets it
 anyway. The build prints one line per place, with the file and function from the object's
 symbols (the section when there are none). It only prints when the mod's objects are rebuilt.
@@ -174,11 +179,11 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_UNLOCK_CHARS=<hex>`, `TGG_UNLOCK_STAGES=<hex>` | the save's unlocked characters and stages, as bit masks |
 | `TGG_CONTENT_SAVES=<file>` | keeps added fighters' records (what the memory card keeps for the game's own) in this file instead of `content-saves.json` in the data folder |
 | `TGG_CARD_REGIONS=1` | each time the memory card is written, logs a hash of each character's records on it, to check that playing added fighters leaves them alone |
-| `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](state-and-rollback.md#checking-a-mod-with-synctest)) |
-| `TGG_ROLLBACK_TEST=<n>` | rolls back n frames before every frame of a match and compares the re-runs ([rollback](rollback.md#testing)) |
+| `TGG_SYNCTEST=1` | re-runs every frame of a match to check rollback ([state and rollback](../native/state-and-rollback.md#checking-a-mod-with-synctest)) |
+| `TGG_ROLLBACK_TEST=<n>` | rolls back n frames before every frame of a match and compares the re-runs ([rollback](../native/rollback.md#testing)) |
 | `TGG_POISON_ALLOC=1` | every object the game allocates starts as `0xA5` bytes instead of whatever the heap last held, so a field read before the game sets it is the same bad value every run; stops the game when a fighter is left with a damage source the game never set |
-| `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file, every frame's with rollback off ([rollback](rollback.md#testing)) |
-| `TGG_JITTER=<seed>` | now and then, picked from the seed, makes a frame take as long as a slow one would and delays the GPU thread, so two runs' timing differ on purpose; a match must come out the same with any seed ([rollback](rollback.md)). `TGG_JITTER_SITES=<mask>` picks which: 1 the slow frames, 2 the GPU delays (default 3) |
+| `TGG_ROLLBACK_KEEP=<n>`, `TGG_ROLLBACK_SUMS=<file>` | rollback on without a mod; each confirmed frame's checksum to a file, every frame's with rollback off ([rollback](../native/rollback.md#testing)) |
+| `TGG_JITTER=<seed>` | now and then, picked from the seed, makes a frame take as long as a slow one would and delays the GPU thread, so two runs' timing differ on purpose; a match must come out the same with any seed ([rollback](../native/rollback.md)). `TGG_JITTER_SITES=<mask>` picks which: 1 the slow frames, 2 the GPU delays (default 3) |
 | `TGG_FRAME_TRACE=1` | prints the frame count every 300 frames |
 | `TGG_DRAW_TRACE=<file>` | writes every draw call in `hud_draw` to the file, a line each with its floats exact, each shown frame's after a `--`: to check two versions of a mod draw the same |
 | `TGG_CPU_GPU=1` | allows a software Vulkan driver (like lavapipe), for machines with no GPU |
@@ -186,7 +191,7 @@ These are mostly for testing: scripted runs, off-screen checks, synctest.
 | `TGG_UNPACED=1` | runs frames as fast as they go instead of at 60 a second; outside a replay check, add `TGG_SYNC_DISC=1`, or the game's own clock still waits on real time |
 | `TGG_BACKEND=<name>` | the graphics backend: `vulkan`, `d3d12`, `d3d11`, `metal`, `opengles`, or `null` (Dawn's no-GPU backend: opens a window and draws nothing in it) |
 | `SDL_AUDIODRIVER=dummy` | no sound |
-| `TGG_AUDIO_LATENCY=1` | logs once a second how much sound waits to be played, and the output's speed and drops ([rollback](rollback.md)) |
+| `TGG_AUDIO_LATENCY=1` | logs once a second how much sound waits to be played, and the output's speed and drops ([rollback](../native/rollback.md)) |
 
 An input script is one line per change:
 
@@ -253,7 +258,7 @@ two-minute time match with items. The `TGG_VS_*` rules above apply on top, so
 `TGG_VS_MODE=1 TGG_VS_STOCKS=1` is a one-stock match. A fresh home works too: it makes its
 save without a button press.
 
-It's the same as a mod calling [`tgg_boot_match`](game-control.md#starting-a-match) with that
+It's the same as a mod calling [`tgg_boot_match`](../native/game-control.md#starting-a-match) with that
 match, and it wins over a mod that does.
 
 This is a vanilla match when no mods are installed, so it tells you whether something that

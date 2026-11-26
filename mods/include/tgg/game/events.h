@@ -21,7 +21,7 @@ typedef struct PADStatus PADStatus;
  * Every controller port's input for this logic frame, as the pad_read event
  * passes it: two arrays of four, indexed by port, in the game's own memory.
  * Change what they hold and the frame runs on your values.
- * See https://textures.gg/docs/mods/latest/events#pad_read
+ * See https://textures.gg/docs/mods/latest/reference/events#pad_read
  */
 typedef struct tgg_pads {
     /** What the frame uses, HSD_PadMasterStatus (sysdolphin/baselib/
@@ -49,7 +49,7 @@ typedef struct tgg_pads {
  * recording, a remote player's). After every subscriber the game works out
  * `trigger`, `release` and `repeat` again from `button`. It is part of the
  * simulation and runs again for each frame a rollback re-runs, so keep what a
- * subscriber counts in TGG_STATE. See https://textures.gg/docs/mods/latest/events#pad_read */
+ * subscriber counts in TGG_STATE. See https://textures.gg/docs/mods/latest/reference/events#pad_read */
 typedef void tgg_event_pad_read_fn(tgg_pads* pads);
 
 #define TGG_EVENT_TYPE_(phase, name, params, args)                              \
@@ -68,7 +68,7 @@ TGG_GAME_EVENT_LIST(TGG_EVENT_TYPE_)
  * `repeat`, which the game works out after pad_read. A report's `err` counts
  * as in the game's read: PAD_ERR_TRANSFER keeps the port's last state, and
  * any other error (no controller) releases it.
- * See https://textures.gg/docs/mods/latest/events#pad_read
+ * See https://textures.gg/docs/mods/latest/reference/events#pad_read
  */
 void tgg_pad_process(HSD_PadStatus* status, const PADStatus* raw);
 

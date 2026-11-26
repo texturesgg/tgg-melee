@@ -1,0 +1,75 @@
+{
+  "nav": [
+    {
+      "title": "Start",
+      "pages": ["start/quickstart"]
+    },
+    {
+      "title": "Guides",
+      "pages": [
+        "guides/hud",
+        "guides/screens",
+        "guides/input",
+        "guides/settings",
+        "guides/skins-and-files"
+      ]
+    },
+    {
+      "title": "Concepts",
+      "pages": ["concepts/sim-and-view"]
+    },
+    {
+      "title": "Ship",
+      "pages": ["ship/debugging"]
+    },
+    {
+      "title": "Reference",
+      "pages": ["reference/curated", "reference/events", "reference/manifest"]
+    },
+    {
+      "title": "Native C",
+      "advanced": true,
+      "pages": [
+        "native/quickstart",
+        "native/writing",
+        "native/hooks",
+        "native/state-and-rollback",
+        "native/tiers",
+        "native/game-control",
+        "native/files",
+        "native/networking",
+        "native/account",
+        "native/rollback",
+        "native/restart",
+        "native/package-format"
+      ]
+    }
+  ],
+  "redirects": {
+    "README": "index",
+    "scripts-getting-started": "start/quickstart",
+    "scripts": "concepts/sim-and-view",
+    "scripts#when-to-write-c": "concepts/sim-and-view#when-to-write-c",
+    "curated": "reference/curated",
+    "events": "reference/events",
+    "drawing": "guides/hud",
+    "screens": "guides/screens",
+    "input": "guides/input",
+    "settings": "guides/settings",
+    "manifest": "reference/manifest",
+    "files-and-assets": "guides/skins-and-files",
+    "files": "native/files",
+    "game-control": "native/game-control",
+    "debugging": "ship/debugging",
+    "getting-started": "native/quickstart",
+    "writing-mods": "native/writing",
+    "hooks": "native/hooks",
+    "state-and-rollback": "native/state-and-rollback",
+    "rollback": "native/rollback",
+    "tiers": "native/tiers",
+    "networking": "native/networking",
+    "account": "native/account",
+    "restart": "native/restart",
+    "package-format": "native/package-format"
+  }
+}

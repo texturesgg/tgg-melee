@@ -22,7 +22,7 @@
  * second for a minute costs what changed in that minute, not 60 copies.
  *
  * Offline only: while a netplay session is on, both save and load refuse.
- * See https://textures.gg/docs/mods/latest/game-control#snapshots
+ * See https://textures.gg/docs/mods/latest/native/game-control#snapshots
  */
 #ifndef TGG_SNAPSHOT_H
 #define TGG_SNAPSHOT_H

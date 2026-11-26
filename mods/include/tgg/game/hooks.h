@@ -25,7 +25,7 @@
  * A hooked symbol must be declared by the game headers the mod includes;
  * the declaration is what catches a misspelled name at compile time.
  *
- * Docs: https://textures.gg/docs/mods/latest/hooks
+ * Docs: https://textures.gg/docs/mods/latest/native/hooks
  */
 #ifndef TGG_GAME_HOOKS_H
 #define TGG_GAME_HOOKS_H
@@ -56,7 +56,7 @@
  * TGG_BEFORE(ftCo_LandingAir_IASA, on_landing);
  * @endcode
  *
- * See https://textures.gg/docs/mods/latest/hooks#before-after-replace
+ * See https://textures.gg/docs/mods/latest/native/hooks#before-after-replace
  */
 #define TGG_BEFORE(sym, fn)                                                    \
     TGG_DECLARED_(sym);                                                        \
@@ -74,7 +74,7 @@
  * Hooks on game logic run again when frames are re-run after a rollback, and
  * every code mod counts toward the mod-set id for netplay.
  *
- * See https://textures.gg/docs/mods/latest/hooks#before-after-replace
+ * See https://textures.gg/docs/mods/latest/native/hooks#before-after-replace
  */
 #define TGG_AFTER(sym, fn)                                                     \
     TGG_DECLARED_(sym);                                                        \
@@ -102,7 +102,7 @@
  * It changes how the game plays, so every code mod counts toward the mod-set
  * id for netplay.
  *
- * See https://textures.gg/docs/mods/latest/hooks#before-after-replace
+ * See https://textures.gg/docs/mods/latest/native/hooks#before-after-replace
  */
 #define TGG_REPLACE(sym, fn)                                                   \
     _Static_assert(                                                            \
@@ -124,15 +124,15 @@
  * TGG_GAME_SYMBOL sets the pointer before any TGG_INIT runs. */
 /** TGG_BEFORE by name, for a static function or one no header declares:
  * "file.c:symbol". No compile-time check: get `fn`'s signature right yourself.
- * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
+ * See https://textures.gg/docs/mods/latest/native/hooks#static-functions-and-data */
 #define TGG_BEFORE_NAMED(name, fn) TGG_RECORD_(TGG_KIND_BEFORE, name, fn)
 /** TGG_AFTER by name: "file.c:symbol". No compile-time check.
- * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
+ * See https://textures.gg/docs/mods/latest/native/hooks#static-functions-and-data */
 #define TGG_AFTER_NAMED(name, fn) TGG_RECORD_(TGG_KIND_AFTER, name, fn)
 /** TGG_REPLACE by name: "file.c:symbol". No compile-time check, so the type
  * of `fn` must match the game function's. Reach the original with
  * TGG_ORIGINAL_NAMED.
- * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
+ * See https://textures.gg/docs/mods/latest/native/hooks#static-functions-and-data */
 #define TGG_REPLACE_NAMED(name, fn) TGG_RECORD_(TGG_KIND_REPLACE, name, fn)
 /**
  * Points the pointer `var` at a game variable (or any game symbol) that no
@@ -144,7 +144,7 @@
  * rolls back with the game, and every code mod counts toward the mod-set id
  * for netplay.
  *
- * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data
+ * See https://textures.gg/docs/mods/latest/native/hooks#static-functions-and-data
  */
 #define TGG_GAME_SYMBOL(var, name)                                             \
     _Static_assert(sizeof(var) == sizeof(void*), "TGG_GAME_SYMBOL: " #var      \
@@ -172,12 +172,12 @@ const void* tgg_original_(const char* symbol);
  * TGG_ORIGINAL(ftCo_Landing_IASA)(gobj);
  * @endcode
  *
- * See https://textures.gg/docs/mods/latest/hooks#calling-the-original
+ * See https://textures.gg/docs/mods/latest/native/hooks#calling-the-original
  */
 #define TGG_ORIGINAL(sym) ((__typeof__(&(sym))) TGG_ORIGINAL_ONCE_(#sym))
 /** TGG_ORIGINAL by name, cast to the function pointer type `type`:
  * `TGG_ORIGINAL_NAMED(void (*)(Fighter_GObj*), "ftCo_Attack1.c:checkAttack11")`.
- * See https://textures.gg/docs/mods/latest/hooks#static-functions-and-data */
+ * See https://textures.gg/docs/mods/latest/native/hooks#static-functions-and-data */
 #define TGG_ORIGINAL_NAMED(type, name) ((type) TGG_ORIGINAL_ONCE_(name))
 
 /**
@@ -198,7 +198,7 @@ const void* tgg_original_(const char* symbol);
  * callback, needs nothing. f is a game function's name, which the compiler
  * checks.
  *
- * See https://textures.gg/docs/mods/latest/hooks#a-game-functions-address
+ * See https://textures.gg/docs/mods/latest/native/hooks#a-game-functions-address
  */
 #define TGG_GAME_FN(f)                                                         \
     (__extension__({                                                           \

@@ -85,5 +85,5 @@ if(problems)
     message(FATAL_ERROR "${library} wouldn't load:\n  ${problems}\n"
         "Mods can use the game's own functions and variables and the C library. "
         "The GameCube SDK functions the game calls (OS*, VI*, GX*, PAD*) are the port's "
-        "(see https://textures.gg/docs/mods/latest/debugging#refused-mods)")
+        "(see https://textures.gg/docs/mods/latest/ship/debugging#refused-mods)")
 endif()

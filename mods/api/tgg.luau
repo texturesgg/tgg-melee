@@ -272,7 +272,7 @@ export type Item = {
 }
 
 --- The next logic frame, about to run, as the advance event passes it.
---- See https://textures.gg/docs/mods/latest/events#advance
+--- See https://textures.gg/docs/mods/latest/reference/events#advance
 export type Advance = {
 	--- The frame about to run (tgg.frame(): -1 outside a match, or when rollback is off).
 	frame: number,
@@ -299,7 +299,7 @@ export type Panel = {
 --- A fighter's sticks, buttons and trigger this frame, as the game read them from the controller
 --- (or a computer player). In fighter_input, change the fields and the fighter acts on your values.
 --- UCF's cardinal snapping is done here.
---- See https://textures.gg/docs/mods/latest/events#fighter_input
+--- See https://textures.gg/docs/mods/latest/reference/events#fighter_input
 export type Input = {
 	--- The control stick, -1 to 1 on each axis; a change past that is held to it. Changeable with
 	--- tgg.change.
@@ -324,7 +324,7 @@ export type Input = {
 }
 
 --- A tilt turn that hasn't turned yet, checked for a dashback, as the fighter_turn event passes it.
---- See https://textures.gg/docs/mods/latest/events#fighter_turn
+--- See https://textures.gg/docs/mods/latest/reference/events#fighter_turn
 export type Turn = {
 	--- True makes it a smash turn: the fighter turns now and dashes back if its stick still points the
 	--- new way. Changeable with tgg.change.
@@ -336,7 +336,7 @@ export type Turn = {
 
 --- One of the game's checks, about to be decided, as the fighter_check and stage_check events pass
 --- it.
---- See https://textures.gg/docs/mods/latest/events#fighter_check
+--- See https://textures.gg/docs/mods/latest/reference/events#fighter_check
 export type Check = {
 	--- Which check this is, a `tgg.check.*`.
 	kind: number,
@@ -347,7 +347,7 @@ export type Check = {
 
 --- Damage being added to a fighter's percent, as the fighter_damage event passes it (to change) and
 --- the fighter_damaged event (to read).
---- See https://textures.gg/docs/mods/latest/events#fighter_damage
+--- See https://textures.gg/docs/mods/latest/reference/events#fighter_damage
 export type Damage = {
 	--- The percent to add. In fighter_damage, set it to change the percent added; 0 cancels it.
 	--- Knockback is not affected. Changeable with tgg.change.
@@ -370,7 +370,7 @@ export type Damage = {
 
 --- A landing during an aerial, about to get its landing lag, as the fighter_land event passes it
 --- (to read).
---- See https://textures.gg/docs/mods/latest/events#fighter_land
+--- See https://textures.gg/docs/mods/latest/reference/events#fighter_land
 export type Landing = {
 	--- The aerial it lands from: `tgg.action.ATTACK_AIR_N` to `_LW` (tgg/action.h), or a fighter's own
 	--- (Peach's float attacks).
@@ -390,7 +390,7 @@ export type Ko = {
 }
 
 --- Where a player starts the match, as the player_spawn event passes it (to change).
---- See https://textures.gg/docs/mods/latest/events#player_spawn
+--- See https://textures.gg/docs/mods/latest/reference/events#player_spawn
 export type Spawn = {
 	--- The player slot (0 is port 1).
 	port: number,
@@ -407,7 +407,7 @@ export type Spawn = {
 }
 
 --- The results screen, about to open, as the results_enter event passes it.
---- See https://textures.gg/docs/mods/latest/events#results_enter
+--- See https://textures.gg/docs/mods/latest/reference/events#results_enter
 export type Results = {
 	--- Set it to true to skip the screen: the game goes on to what follows it, as when a player leaves
 	--- it. Changeable with tgg.change.
@@ -415,7 +415,7 @@ export type Results = {
 }
 
 --- A stage the stage select would show, as the stage_offered event passes it.
---- See https://textures.gg/docs/mods/latest/events#stage_offered
+--- See https://textures.gg/docs/mods/latest/reference/events#stage_offered
 export type StageOffered = {
 	--- The stage, as a content id ("melee/battlefield").
 	stage: string,
@@ -1064,8 +1064,8 @@ function control.speed(): number return nil :: any end
 --- frames as it takes (about 12 ms of each); `advance` comes before each, `frame` once per
 --- displayed frame, and snapshots asked for on the way are taken. Replaces a fast forward under
 --- way; 0 stops one. Does nothing during a netplay session, or outside a match. See
---- https://textures.gg/docs/mods/latest/game-control#fast-forward (write; present; view.luau only;
---- since 1.0)
+--- https://textures.gg/docs/mods/latest/native/game-control#fast-forward (write; present; view.luau
+--- only; since 1.0)
 function control.fast_forward(frames: number): () end
 
 --- The logic frames a fast forward has left to run, 0 for none. (read; present; view.luau only;

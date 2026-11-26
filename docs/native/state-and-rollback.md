@@ -1,3 +1,8 @@
+---
+title: State and rollback
+description: Declare rolled-back C state with TGG_STATE and verify determinism with synctest.
+---
+
 # State and rollback
 
 Rollback netplay saves the game's state, and when a remote input turns out different from
@@ -58,7 +63,7 @@ Do:
   `sysdolphin/baselib/random.h`. It's part of the game's state, so it rolls back. Calling it
   changes the game's own sequence of rolls. Setting its seed, `*HSD_RandSeedPtr`, from
   simulation code is fine too and rolls back the same way: a replay or netplay sets the
-  match's starting seed in [`match_setup`](events.md#match_setup).
+  match's starting seed in [`match_setup`](../reference/events.md#match_setup).
 - Use the game's math. The SDK's `math.h` maps `sinf`, `cosf`, `tanf`, `atanf`, `atan2f`,
   `acosf`, `asinf`, `powf`, `expf`, `logf` and `frexp` to the game's own versions, so your
   mod gets the same results as the game on every machine. `sqrtf`, `fabsf`, `fmaf`,
@@ -123,17 +128,17 @@ What to read, in order of preference:
 - In the `frame` event (presentation), anything goes, but nothing you read there may flow
   back into simulation code.
 - The viewer's own controllers and keyboard, for a menu or a replay's controls, are
-  [`tgg/input.h`](input.md): presentation code only, for the same reason.
+  [`tgg/input.h`](../guides/input.md): presentation code only, for the same reason.
 - The network, with [`tgg/net.h`](networking.md): presentation code only. A netplay mod
   reads it in `advance` and hands the simulation what arrived in `pad_read`.
 
 To replace input rather than read it (a recording, a script), use the
-[`pad_read`](events.md#pad_read) event: it's where the game reads its controllers, and what
+[`pad_read`](../reference/events.md#pad_read) event: it's where the game reads its controllers, and what
 a subscriber sets there is what the frame and every re-run of it see.
 
 ### Settings
 
-A switch a player picks (a turn count, a seed, a mode) is a [setting](settings.md): a
+A switch a player picks (a turn count, a seed, a mode) is a [setting](../guides/settings.md): a
 variable the port fills before `TGG_INIT` and changes only between matches.
 
 ```c
@@ -153,7 +158,7 @@ events don't run.
 - `tgg_resim()` is nonzero during a re-run. Use it to skip effects outside the game that
   already happened, like writing a file.
 - A frame can run several times, so give it what you know by its number (`tgg_frame()`, in
-  [`tgg/rollback.h`](../mods/include/tgg/rollback.h)), not by how many frames you have seen
+  [`tgg/rollback.h`](../../mods/include/tgg/rollback.h)), not by how many frames you have seen
   run.
 - `tgg_log` drops lines during a re-run on its own, so logging from a hook or sim event
   prints each line once.
@@ -197,7 +202,7 @@ a mod changes what the game does and a fighter then loads an animation: the copy
 once and the frame is skipped, so synctest never waits on it.
 
 To tell whether a problem is your mod or the game, run the same check on a vanilla match with
-`TGG_BOOT_MATCH` ([debugging](debugging.md#starting-a-match-without-the-menus)), without your
+`TGG_BOOT_MATCH` ([debugging](../ship/debugging.md#starting-a-match-without-the-menus)), without your
 mod:
 
 ```sh
@@ -237,4 +242,4 @@ That's the "skipped" count, mostly fighter and item loads.
 
 Mismatches print as they happen, and the summary prints when `TGG_EXIT_FRAME` ends the run
 (it counts displayed frames from startup). Play the match by hand, or script it
-([running without a controller](debugging.md#running-without-a-controller)).
+([running without a controller](../ship/debugging.md#running-without-a-controller)).

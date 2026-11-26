@@ -1,3 +1,9 @@
+---
+title: Script mods
+label: Sim and view
+description: How sim.luau and view.luau work, rolled-back state, classes, data files, and sandbox budgets.
+---
+
 # Script mods
 
 A script mod is Luau source run in tgg-melee's built-in sandbox. There is no native library to compile, hot reload works while the game runs, and the same files run on Windows, macOS, and Linux.
@@ -49,9 +55,9 @@ tgg.on.fighter_land(function(fighter, land)
 end)
 ```
 
-Script mods use the same curated API as C ([curated.md](curated.md), see the **Script** column):
+Script mods use the same curated API as C ([curated.md](../reference/curated.md), see the **Script** column):
 
-- **Events:** `tgg.on.<event>(fn)` observes an event (read-only struct tables). `tgg.change.<event>(fn)` receives a writable table so edits (like `dmg.amount *= 1.5`) apply immediately. Handlers run in mod load order across both C mods and scripts ([manifest.md](manifest.md#ids)).
+- **Events:** `tgg.on.<event>(fn)` observes an event (read-only struct tables). `tgg.change.<event>(fn)` receives a writable table so edits (like `dmg.amount *= 1.5`) apply immediately. Handlers run in mod load order across both C mods and scripts ([manifest.md](../reference/manifest.md#ids)).
 - **Handles:** fighters, players, and items are typed handles (not raw ints). Read properties (`fighter.percent`, `fighter.grounded`) and call mutating methods (`fighter:set_percent(0)`). Handles support `==`, work as table keys, and can live inside `state`. Missing handles are `nil`.
 - **Namespaces & constants:** `tgg.stage.camera_left()`, `tgg.mode.current()`, `tgg.random(6)`, `tgg.mode.VS`, `tgg.action.WAIT`, `tgg.check.OFFSCREEN_DAMAGE`.
 - **Snapshots (`view.luau` only):** `tgg.snapshot.save()` captures match state (`nil` outside a match or online), `tgg.snapshot.load(s)` restores it (`tgg.snapshot.OK` or an error code), and `tgg.snapshot.free(s)` releases it (up to 32 live snapshots per mod).
@@ -103,7 +109,7 @@ mods: me.combo-counter: display
 
 ## Settings
 
-Declare script settings in `manifest.json` and read them via `tgg.settings.<key>` (see [Settings](settings.md)):
+Declare script settings in `manifest.json` and read them via `tgg.settings.<key>` (see [Settings](../guides/settings.md)):
 
 ```json
 "settings": [
@@ -118,7 +124,7 @@ Mark presentation-only settings `"local": true` so they stay out of the netplay 
 
 ## Drawing
 
-`tgg.draw.*`, `tgg.image.*`, and `tgg.sound.*` are available in `view.luau` (see [Drawing](drawing.md) for the full reference):
+`tgg.draw.*`, `tgg.image.*`, and `tgg.sound.*` are available in `view.luau` (see [Drawing](../guides/hud.md) for the full reference):
 
 - **Coordinates & color:** 640x480 screen space (`tgg.draw.bounds()` for widescreen edges); colors are `{ r, g, b, a? }` with `a` defaulting to 255; clip with `tgg.draw.clip(rect)` / `tgg.draw.clip()`.
 - **Primitives:** `rect`, `line`, `triangle`, `polygon`, `circle`, and `*_outline` variants (up to `tgg.draw.MAX_SHAPES`, 2000 per frame).
@@ -130,7 +136,7 @@ Set `TGG_DRAW_TRACE=<file>` to log draw calls per frame (used by `tools/replay-h
 
 ## Screens, menus and input
 
-Register screens and menu items at top-level load. Screens added in `view.luau` are local; screens added in `sim.luau` are shared online modes ([below](#modes-that-play-online)). See [Screens](screens.md) and [Input](input.md) for details.
+Register screens and menu items at top-level load. Screens added in `view.luau` are local; screens added in `sim.luau` are shared online modes ([below](#modes-that-play-online)). See [Screens](../guides/screens.md) and [Input](../guides/input.md) for details.
 
 ```lua
 local drills = tgg.screen.add("drills", {
@@ -174,7 +180,7 @@ Omitted fields keep their defaults; leave `match.rest` untouched so hidden field
 
 ## Modes that play online
 
-A custom online mode is a shared screen registered in `sim.luau` (`enter`, `frame`, `leave`) paired with a matching `draw` screen in `view.luau`. Offline it runs identically with local controllers. See [`script-first-to-3`](../mods/examples/script-first-to-3) for a complete example:
+A custom online mode is a shared screen registered in `sim.luau` (`enter`, `frame`, `leave`) paired with a matching `draw` screen in `view.luau`. Offline it runs identically with local controllers. See [`script-first-to-3`](../../mods/examples/script-first-to-3) for a complete example:
 
 ```lua
 -- sim.luau

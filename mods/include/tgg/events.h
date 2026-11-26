@@ -19,7 +19,7 @@
  * frames are re-run, so a mod that only logs or draws uses them and never
  * thinks about rollback.
  *
- * Docs: https://textures.gg/docs/mods/latest/events
+ * Docs: https://textures.gg/docs/mods/latest/reference/events
  *
  * A const pointer parameter is for reading. A pointer to a tgg_* struct may
  * be changed, and each subscriber sees the previous one's change.
@@ -65,7 +65,7 @@ TGG_EVENT_LIST(TGG_EVENT_TYPE_)
  * TGG_ON(fighter_damage, on_damage);
  * @endcode
  *
- * See https://textures.gg/docs/mods/latest/events
+ * See https://textures.gg/docs/mods/latest/reference/events
  */
 #define TGG_ON(event, fn)                                                      \
     _Static_assert(__builtin_types_compatible_p(__typeof__(&(fn)),             \

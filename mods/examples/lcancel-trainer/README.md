@@ -11,7 +11,7 @@ It only reads, but like every mod with code it counts toward the mod-set id.
 
 ## Build and run
 
-With `tgg` set up ([getting started](https://textures.gg/docs/mods/0.1/getting-started)), copy
+With `tgg` set up ([getting started](https://textures.gg/docs/mods/latest/native/quickstart)), copy
 the example out of the SDK and run it:
 
 ```sh

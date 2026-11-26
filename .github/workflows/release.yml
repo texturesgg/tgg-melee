@@ -252,16 +252,8 @@ jobs:
             put "$v/$(basename "$f")" "$f" application/json "public, max-age=31536000, immutable"
           done
           put "$v/SHA256SUMS" dist/SHA256SUMS text/plain "public, max-age=31536000, immutable"
-          # docs/<page>.md, docs/include/tgg/<header>.h and docs/index.json
-          # listing both, in docs/sections.json's reading order
-          for f in src/docs/*.md; do
-            put "$v/docs/$(basename "$f")" "$f" "text/markdown; charset=utf-8" "public, max-age=31536000, immutable"
-          done
-          for f in src/mods/include/tgg/*.h; do
-            put "$v/docs/include/tgg/$(basename "$f")" "$f" "text/plain; charset=utf-8" "public, max-age=31536000, immutable"
-          done
-          src/scripts/docs-index.sh src/docs src/mods/include "$v" > docs-index.json
-          put "$v/docs/index.json" docs-index.json application/json "public, max-age=31536000, immutable"
+          # docs/**/*.md, docs/images/*, docs/include/tgg/*.h, docs/tgg.luau, and format 2 docs/index.json
+          src/scripts/upload-docs.sh src "$v" "$v" "public, max-age=31536000, immutable"
           [ "$LATEST" = true ] || exit 0
           if [ "$PRERELEASE" = true ]; then pointer=latest-prerelease.json; else pointer=latest.json; fi
           printf '{"version": "%s"}\n' "$v" > "$pointer"

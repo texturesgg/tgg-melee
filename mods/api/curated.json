@@ -11,7 +11,7 @@
   "fighter": {
    "file": "tgg/gen/fighter.h",
    "public": "tgg/fighter.h",
-   "doc": "What a fighter is doing, by handle ([tiers](tiers.md#fighters)). A handle whose fighter is gone reads as 0 (NULL for a string)."
+   "doc": "What a fighter is doing, by handle ([tiers](../native/tiers.md#fighters)). A handle whose fighter is gone reads as 0 (NULL for a string)."
   },
   "player": {
    "file": "tgg/player.h",
@@ -5849,7 +5849,7 @@
  "structs": {
   "damage": {
    "c": "tgg_damage",
-   "doc": "Damage being added to a fighter's percent, as the fighter_damage event passes it (to change) and the fighter_damaged event (to read).\nSee https://textures.gg/docs/mods/latest/events#fighter_damage",
+   "doc": "Damage being added to a fighter's percent, as the fighter_damage event passes it (to change) and the fighter_damaged event (to read).\nSee https://textures.gg/docs/mods/latest/reference/events#fighter_damage",
    "fields": [
     {
      "name": "amount",
@@ -5887,7 +5887,7 @@
   },
   "landing": {
    "c": "tgg_landing",
-   "doc": "A landing during an aerial, about to get its landing lag, as the fighter_land event passes it (to read).\nSee https://textures.gg/docs/mods/latest/events#fighter_land",
+   "doc": "A landing during an aerial, about to get its landing lag, as the fighter_land event passes it (to read).\nSee https://textures.gg/docs/mods/latest/reference/events#fighter_land",
    "fields": [
     {
      "name": "action",
@@ -5917,7 +5917,7 @@
   },
   "spawn": {
    "c": "tgg_spawn",
-   "doc": "Where a player starts the match, as the player_spawn event passes it (to change).\nSee https://textures.gg/docs/mods/latest/events#player_spawn",
+   "doc": "Where a player starts the match, as the player_spawn event passes it (to change).\nSee https://textures.gg/docs/mods/latest/reference/events#player_spawn",
    "fields": [
     {
      "name": "port",
@@ -5956,7 +5956,7 @@
   },
   "results": {
    "c": "tgg_results",
-   "doc": "The results screen, about to open, as the results_enter event passes it.\nSee https://textures.gg/docs/mods/latest/events#results_enter",
+   "doc": "The results screen, about to open, as the results_enter event passes it.\nSee https://textures.gg/docs/mods/latest/reference/events#results_enter",
    "fields": [
     {
      "name": "skip",
@@ -5969,7 +5969,7 @@
   },
   "input": {
    "c": "tgg_input",
-   "doc": "A fighter's sticks, buttons and trigger this frame, as the game read them from the controller (or a computer player). In fighter_input, change the fields and the fighter acts on your values. UCF's cardinal snapping is done here.\nSee https://textures.gg/docs/mods/latest/events#fighter_input",
+   "doc": "A fighter's sticks, buttons and trigger this frame, as the game read them from the controller (or a computer player). In fighter_input, change the fields and the fighter acts on your values. UCF's cardinal snapping is done here.\nSee https://textures.gg/docs/mods/latest/reference/events#fighter_input",
    "fields": [
     {
      "name": "stick_x",
@@ -6017,7 +6017,7 @@
   },
   "turn": {
    "c": "tgg_turn",
-   "doc": "A tilt turn that hasn't turned yet, checked for a dashback, as the fighter_turn event passes it.\nSee https://textures.gg/docs/mods/latest/events#fighter_turn",
+   "doc": "A tilt turn that hasn't turned yet, checked for a dashback, as the fighter_turn event passes it.\nSee https://textures.gg/docs/mods/latest/reference/events#fighter_turn",
    "fields": [
     {
      "name": "smash",
@@ -6037,7 +6037,7 @@
   },
   "check": {
    "c": "tgg_check",
-   "doc": "One of the game's checks, about to be decided, as the fighter_check and stage_check events pass it.\nSee https://textures.gg/docs/mods/latest/events#fighter_check",
+   "doc": "One of the game's checks, about to be decided, as the fighter_check and stage_check events pass it.\nSee https://textures.gg/docs/mods/latest/reference/events#fighter_check",
    "fields": [
     {
      "name": "kind",
@@ -6056,7 +6056,7 @@
   },
   "advance": {
    "c": "tgg_advance",
-   "doc": "The next logic frame, about to run, as the advance event passes it.\nSee https://textures.gg/docs/mods/latest/events#advance",
+   "doc": "The next logic frame, about to run, as the advance event passes it.\nSee https://textures.gg/docs/mods/latest/reference/events#advance",
    "fields": [
     {
      "name": "frame",
@@ -6076,7 +6076,7 @@
   },
   "costume_file": {
    "c": "tgg_costume_file",
-   "doc": "A fighter costume the game is about to load, as the costume_file event passes it.\nSee https://textures.gg/docs/mods/latest/events#costume_file",
+   "doc": "A fighter costume the game is about to load, as the costume_file event passes it.\nSee https://textures.gg/docs/mods/latest/reference/events#costume_file",
    "fields": [
     {
      "name": "character",
@@ -6108,7 +6108,7 @@
   },
   "stage_offered": {
    "c": "tgg_stage_offered",
-   "doc": "A stage the stage select would show, as the stage_offered event passes it.\nSee https://textures.gg/docs/mods/latest/events#stage_offered",
+   "doc": "A stage the stage select would show, as the stage_offered event passes it.\nSee https://textures.gg/docs/mods/latest/reference/events#stage_offered",
    "fields": [
     {
      "name": "stage",
@@ -6644,7 +6644,7 @@
    "phase": "present",
    "params": [],
    "summary": "Each displayed frame, after the scene is drawn: draw over it with tgg/draw.h, in every scene.",
-   "doc": "Each displayed frame, after the scene is drawn and before it is shown, in every scene. The tgg/draw.h calls work here: rectangles, text in the game's font and the game's images, in the 640x480 screen. Subscribers draw in load order, so a later mod draws over an earlier one. Nothing drawn is part of the game's state.\nSee https://textures.gg/docs/mods/latest/drawing",
+   "doc": "Each displayed frame, after the scene is drawn and before it is shown, in every scene. The tgg/draw.h calls work here: rectangles, text in the game's font and the game's images, in the 640x480 screen. Subscribers draw in load order, so a later mod draws over an earlier one. Nothing drawn is part of the game's state.\nSee https://textures.gg/docs/mods/latest/guides/hud",
    "script": "view",
    "since": "1.0"
   },

@@ -1,3 +1,9 @@
+---
+title: Restarting into a replay's mods
+label: Replay restart
+description: Relaunch the game with the exact mod set recorded in a replay.
+---
+
 # Restarting into a replay's mods
 
 A replay plays back as it was played only with the mods it was played with, at the same

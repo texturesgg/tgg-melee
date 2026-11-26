@@ -13,7 +13,7 @@
  * on Windows). Use these from presentation code: what a folder holds differs
  * from machine to machine, so it must never reach the simulation.
  *
- * Docs: https://textures.gg/docs/mods/latest/files
+ * Docs: https://textures.gg/docs/mods/latest/native/files
  */
 #ifndef TGG_FILES_H
 #define TGG_FILES_H
@@ -77,7 +77,7 @@ const char* tgg_data_dir(void);
  * Returns 0, or -1 when the file can't be read or doesn't convert (the log
  * says why). Files added this way aren't part of the mod-set id: what they
  * change is decided where the game loads them (the costume_file event).
- * See https://textures.gg/docs/mods/latest/files#adding-files
+ * See https://textures.gg/docs/mods/latest/native/files#adding-files
  */
 int tgg_files_add(const char* host_path, const char* like, char* out, int cap);
 #endif
@@ -109,7 +109,7 @@ typedef struct tgg_costume {
  * Add a costume. The character select offers a fighter's own costumes, then
  * the costumes mods' manifests add, in load order, then these, in the order
  * added. Only from TGG_INIT. Returns 0, or -1 (the log says why).
- * See https://textures.gg/docs/mods/latest/files#adding-costumes
+ * See https://textures.gg/docs/mods/latest/native/files#adding-costumes
  */
 #define tgg_costume_add(costume) tgg_costume_add_(&tgg_self_, (costume))
 int tgg_costume_add_(const void* self, const tgg_costume* costume);
@@ -123,7 +123,7 @@ int tgg_costume_add_(const void* self, const tgg_costume* costume);
  * than looks loads as the disc's while rollback is on, and the log says so. A
  * later call or mod wins, as with `files/`. Only from TGG_INIT. Returns 0, or
  * -1 for another path or a file that can't be read or doesn't convert.
- * See https://textures.gg/docs/mods/latest/files#adding-files
+ * See https://textures.gg/docs/mods/latest/native/files#adding-files
  */
 int tgg_files_replace(const char* disc_path, const char* host_path);
 

@@ -10,7 +10,7 @@
  * SDK's own, and `tgg mod build` lowers it to the oldest minor the mod builds
  * against: the headers leave out whatever a newer minor added, so a mod that
  * uses something newer doesn't build for an older target.
- * See https://textures.gg/docs/mods/latest/package-format#records
+ * See https://textures.gg/docs/mods/latest/native/package-format#records
  */
 #ifndef TGG_VERSION_H
 #define TGG_VERSION_H

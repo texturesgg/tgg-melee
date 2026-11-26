@@ -1,3 +1,8 @@
+---
+title: Tiers
+description: Stable-tier mods that survive port updates vs. game-tier mods that see game internals.
+---
+
 # Tiers
 
 A mod is built for one of two tiers, and the tier decides which games it loads on.
@@ -13,7 +18,7 @@ A mod is built for one of two tiers, and the tier decides which games it loads o
 
 Use stable when you can. Most of what a mod does has a stable form: events with
 [fighter handles](#fighters), [matches](#matches), the game's state under the API's own names
-(the [curated layer](curated.md): what a fighter is doing, the mode, the stage, the save),
+(the [curated layer](../reference/curated.md): what a fighter is doing, the mode, the stage, the save),
 state, settings, screens, drawing, files, netplay. Reach for the game tier when you need the game itself: a hook, a field of `Fighter`,
 a game function.
 
@@ -32,7 +37,7 @@ The build looks at what the mod includes, in its sources and its own headers:
 stable build has no game on its include path at all, so a game type in a stable mod is a
 compile error, not a mod that breaks later.
 
-To make sure a mod stays stable, pin it in the [manifest](manifest.md):
+To make sure a mod stays stable, pin it in the [manifest](../reference/manifest.md):
 
 ```json
 "tier": "stable"
@@ -52,7 +57,7 @@ The game tier adds `tgg/game/`:
 |---|---|
 | `tgg/game/hooks.h` | `TGG_BEFORE`, `TGG_AFTER`, `TGG_REPLACE`, `TGG_ORIGINAL`, `TGG_GAME_FN`, `TGG_GAME_SYMBOL` ([hooks](hooks.md)) |
 | `tgg/game/bridge.h` | from a handle to the game's object and back: `tgg_fighter_gobj`, `tgg_fighter_of`, `tgg_match_to_game`, `tgg_match_from_game` |
-| `tgg/game/events.h` | the [`pad_read`](events.md#pad_read) event, which hands over the game's pad structs, and `tgg_pad_process` |
+| `tgg/game/events.h` | the [`pad_read`](../reference/events.md#pad_read) event, which hands over the game's pad structs, and `tgg_pad_process` |
 | `tgg/game/fighters.h` | added fighters' codes and `FT_CODE` |
 | `tgg/game/stages.h` | added stages' codes and `TGG_STAGE` |
 
@@ -63,8 +68,8 @@ game symbol or adds a stage is refused.
 
 ## Fighters
 
-Fighter events hand a `tgg_fighter` ([`tgg/fighter.h`](../mods/include/tgg/fighter.h)): which
-port, and whether it's the follower (Nana). The [curated reads](curated.md#tggfighterh) say
+Fighter events hand a `tgg_fighter` ([`tgg/fighter.h`](../../mods/include/tgg/fighter.h)): which
+port, and whether it's the follower (Nana). The [curated reads](../reference/curated.md#tggfighterh) say
 what it's doing:
 
 ```c
@@ -95,7 +100,7 @@ TGG_ON(fighter_update, on_update);
 
 ## Matches
 
-A `tgg_match` ([`tgg/match.h`](../mods/include/tgg/match.h)) is a match's setup, as
+A `tgg_match` ([`tgg/match.h`](../../mods/include/tgg/match.h)) is a match's setup, as
 [`tgg_boot_match`](game-control.md#starting-a-match) and the match events take it. It holds
 the setup as the console does, so characters and stages are numbers in it, and the numbers
 of the ones mods add depend on which mods are loaded. Within one run of the game, use it as
@@ -106,7 +111,7 @@ ids instead: `tgg_match_character` and `tgg_match_stage` read them, and
 
 ## Versions
 
-The mod API has a version, `major.minor` ([`tgg/version.h`](../mods/include/tgg/version.h)).
+The mod API has a version, `major.minor` ([`tgg/version.h`](../../mods/include/tgg/version.h)).
 A mod built for 1.2 loads on every game with API 1.2 or newer in 1.x: a minor only adds calls,
 events, event fields and constants, and never changes or removes one. Everything in the API
 says in its docs which minor added it (`since 1.0`).

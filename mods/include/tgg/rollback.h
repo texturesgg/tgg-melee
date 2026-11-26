@@ -35,7 +35,7 @@
  * PRESENT events, and tgg_resim() is nonzero. pad_read runs for every re-run
  * frame, so a mod hands each frame the input it now knows.
  *
- * Docs: https://textures.gg/docs/mods/latest/rollback
+ * Docs: https://textures.gg/docs/mods/latest/native/rollback
  */
 #ifndef TGG_ROLLBACK_H
 #define TGG_ROLLBACK_H
@@ -75,7 +75,7 @@ enum {
  * any time outside a match, such as when a netplay session starts, so
  * matches without it run as they always do. The last call wins. Returns the
  * frames kept.
- * See https://textures.gg/docs/mods/latest/rollback#turning-it-on
+ * See https://textures.gg/docs/mods/latest/native/rollback#turning-it-on
  */
 int tgg_rollback_init(int frames);
 #endif
@@ -87,7 +87,7 @@ int tgg_rollback_init(int frames);
  * the next frame to run. -1 outside a match, or when rollback is off. It
  * counts every logic frame, the game's own pause included, and is
  * the same on every machine that plays the match.
- * See https://textures.gg/docs/mods/latest/rollback#frames
+ * See https://textures.gg/docs/mods/latest/native/rollback#frames
  */
 int tgg_frame(void);
 
@@ -100,7 +100,7 @@ int tgg_frame(void);
  * gives the frame its corrected input. Call it from the advance event; if it
  * is called more than once before a frame, the oldest frame wins. Returns 0,
  * or a TGG_ROLLBACK_* value when it can't (and nothing happens).
- * See https://textures.gg/docs/mods/latest/rollback#rolling-back
+ * See https://textures.gg/docs/mods/latest/native/rollback#rolling-back
  */
 int tgg_rollback(int frame);
 #endif
@@ -113,7 +113,7 @@ int tgg_rollback(int frame);
  * of a match until its last frame is confirmed, since a corrected input could
  * still change how it ends. A mod that turns rollback on confirms frames as it
  * learns their input. Calls with an older frame do nothing.
- * See https://textures.gg/docs/mods/latest/rollback#confirming-frames
+ * See https://textures.gg/docs/mods/latest/native/rollback#confirming-frames
  */
 void tgg_rollback_confirm(int frame);
 #endif
@@ -125,7 +125,7 @@ void tgg_rollback_confirm(int frame);
  * match: then every frame is final once it has run. For presentation code
  * that reports on frames for good, such as a mod that writes a replay: call
  * it from the advance event, before the next frame runs.
- * See https://textures.gg/docs/mods/latest/rollback#final-frames
+ * See https://textures.gg/docs/mods/latest/native/rollback#final-frames
  */
 int tgg_frame_final(void);
 
@@ -137,7 +137,7 @@ int tgg_frame_final(void);
  * `*sum` and returns 0 while the port still has it (the last 256 frames),
  * else returns -1. Compare a frame's checksum once it's confirmed: before
  * that, a rollback can still change it.
- * See https://textures.gg/docs/mods/latest/rollback#checksums
+ * See https://textures.gg/docs/mods/latest/native/rollback#checksums
  */
 int tgg_frame_checksum(int frame, uint64_t* sum);
 
@@ -162,7 +162,7 @@ typedef struct tgg_frame_parts {
 /**
  * The parts of the checksum tgg_frame_checksum gives for `frame`. Fills `*out`
  * and returns 0 while the port still has the frame, else returns -1.
- * See https://textures.gg/docs/mods/latest/rollback#checksums
+ * See https://textures.gg/docs/mods/latest/native/rollback#checksums
  */
 int tgg_frame_checksum_parts(int frame, tgg_frame_parts* out);
 #endif

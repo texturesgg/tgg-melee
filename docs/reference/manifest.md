@@ -1,3 +1,9 @@
+---
+title: Manifest and packaging
+label: Manifest
+description: Fields of manifest.json, including ids, versions, dependencies, content, settings, and netplay rules.
+---
+
 # Manifest and packaging
 
 Every mod has a `manifest.json` at its root:
@@ -21,13 +27,13 @@ Every mod has a `manifest.json` at its root:
 | `id` | mod id: 1 to 64 characters of `a-z`, `0-9`, `.`, `-`, `_` |
 | `name` | display name shown to players |
 | `version` | [semantic version](https://semver.org) (for example, `1.2.0`) |
-| `script` | `true` for a [Luau script mod](scripts.md) (`scripts/`, no native library) |
+| `script` | `true` for a [Luau script mod](../concepts/sim-and-view.md) (`scripts/`, no native library) |
 | `depends` | required mods mapped to version ranges |
 | `class` | optional: `offline` disables the mod during netplay ([offline mods](#offline-mods)). `display` is assigned by review, not set by hand |
-| `tier` | optional (C mods): `stable` or `game` pins the mod's [tier](tiers.md) |
-| `experimental` | optional (C mods): `true` opts into [experimental APIs](tiers.md#experimental-parts), pinning the mod to one API minor |
+| `tier` | optional (C mods): `stable` or `game` pins the mod's [tier](../native/tiers.md) |
+| `experimental` | optional (C mods): `true` opts into [experimental APIs](../native/tiers.md#experimental-parts), pinning the mod to one API minor |
 | `content` | custom fighters, stages, and costumes ([content](#content)) |
-| `settings` | script mod settings ([scripts](scripts.md#settings)); C mods declare settings in code |
+| `settings` | script mod settings ([scripts](../concepts/sim-and-view.md#settings)); C mods declare settings in code |
 | `slippi` | Slippi gecko codes this mod implements ([Slippi codes](#slippi-codes)) |
 | `description`, `license` | optional metadata |
 | `icon`, `screenshots`, `tags`, `homepage` | optional registry listing metadata ([store listing](#store-listing)) |
@@ -57,7 +63,7 @@ Declare added fighters, stages, and costumes under `content`, with their files i
 
 - **Fighters** inherit from `base` (`melee/<name>` or a mod fighter) and override lowercase [`tgg.attribute`](curated.md) fields (`weight`, `gravity`, `fall_speed`, `fast_fall_speed`, `walk_speed`, `dash_speed`, `run_speed`, `traction`, `air_speed`, `air_friction`, `jump_speed`, `short_hop_speed`, `air_jump_multiplier`).
 - **Stages** inherit from `base`, optionally swap `file`, specify up to two `music` tracks (`melee/<song>` or an `assets/` file), and set `random: false` to exclude from random stage select.
-- **Costumes** are covered in [files](files.md#adding-costumes).
+- **Costumes** are covered in [files](../native/files.md#adding-costumes).
 
 Added content receives ids of the form `<mod id>/<id>`. Art paths are PNGs; omitted art falls back to the base entry.
 
@@ -107,8 +113,8 @@ The mod page description comes from `README.md` at the repo root, and release no
 
 The game computes which mods must match between netplay peers automatically. Adding a `netplay` field to `manifest.json` is an error.
 
-- **Gameplay scripts and native code mods count.** A Luau script counts if it modifies match state ([script classes](scripts.md#what-a-script-uses-and-its-class)); a display-only script does not. Native C mods always count unless approved as display-only or marked `offline`.
-- **File-only mods are free unless a file can affect gameplay.** Menu and trophy archives (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`) are always free. Fighter costume files (`Pl*.dat`) are compared against the disc: if the joint tree (hierarchy, flags, rest transforms, references) matches and only meshes, materials, textures, colors, or material animations changed, the costume is free; otherwise it counts ([files and assets](files-and-assets.md#files-and-netplay)). All other disc replacements count.
+- **Gameplay scripts and native code mods count.** A Luau script counts if it modifies match state ([script classes](../concepts/sim-and-view.md#what-a-script-uses-and-its-class)); a display-only script does not. Native C mods always count unless approved as display-only or marked `offline`.
+- **File-only mods are free unless a file can affect gameplay.** Menu and trophy archives (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`) are always free. Fighter costume files (`Pl*.dat`) are compared against the disc: if the joint tree (hierarchy, flags, rest transforms, references) matches and only meshes, materials, textures, colors, or material animations changed, the costume is free; otherwise it counts ([files and assets](../guides/skins-and-files.md#files-and-netplay)). All other disc replacements count.
 - **Dependencies of a counted mod count too**, except offline mods.
 
 ### Offline mods
@@ -137,7 +143,7 @@ The loader hashes every counted mod (id, version, scripts/library, non-local set
 mods: mod-set id f4e09d0aaee168b4, from tgg.damage-log, tgg.landing-lag-x2 and 0 counted files
 ```
 
-Free mods are excluded. Rebuilding a counted C mod changes its binary hash and therefore the mod-set id. Use [synctest](state-and-rollback.md#checking-a-mod-with-synctest) to check whether a mod alters simulation state.
+Free mods are excluded. Rebuilding a counted C mod changes its binary hash and therefore the mod-set id. Use [synctest](../native/state-and-rollback.md#checking-a-mod-with-synctest) to check whether a mod alters simulation state.
 
 ## Dependencies
 
@@ -152,7 +158,7 @@ Free mods are excluded. Rebuilding a counted C mod changes its binary hash and t
 | `>=1.2` | `1.2.0` or newer |
 | `*` | any version |
 
-Pre-release and build suffixes (`-beta`, `+build`) are ignored during range matching. A mod is refused if any dependency is missing, refused, or out of range. C mods importing functions from another mod ([writing mods](writing-mods.md#mods-that-build-on-each-other)) must list it in `depends`.
+Pre-release and build suffixes (`-beta`, `+build`) are ignored during range matching. A mod is refused if any dependency is missing, refused, or out of range. C mods importing functions from another mod ([writing mods](../native/writing.md#mods-that-build-on-each-other)) must list it in `depends`.
 
 ## Installed layout
 
@@ -171,4 +177,4 @@ mods/
 
 ## Packages
 
-`tgg mod build` zips the mod folder (`manifest.json`, `scripts/` or the native library, plus `files/`, `assets/`, and `include/` when present) along with metadata checked by installers and the registry. See [Package format](package-format.md) for the exact format.
+`tgg mod build` zips the mod folder (`manifest.json`, `scripts/` or the native library, plus `files/`, `assets/`, and `include/` when present) along with metadata checked by installers and the registry. See [Package format](../native/package-format.md) for the exact format.

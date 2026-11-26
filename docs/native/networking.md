@@ -1,6 +1,11 @@
+---
+title: Networking
+description: Use UDP sockets, TCP connections, DNS, local addresses, and TLS from native mods.
+---
+
 # Networking
 
-A mod talks to other machines with [`tgg/net.h`](../mods/include/tgg/net.h): UDP sockets and TCP
+A mod talks to other machines with [`tgg/net.h`](../../mods/include/tgg/net.h): UDP sockets and TCP
 connections that never block, looking up a host's address, this machine's own addresses, and what
 TLS needs from the system. The calls are the same on Linux, macOS and Windows, and the port links
 the system's network libraries (Winsock on Windows), so a mod builds from one source everywhere
@@ -41,8 +46,8 @@ says it in words for the log or the screen.
 What arrives from the network differs from machine to machine and from run to run, so it must
 never reach the [simulation](state-and-rollback.md#simulation-and-presentation). Use these
 calls from presentation code: `TGG_INIT`, the `frame`, `advance` and `quit` events,
-`hud_draw`, a [screen](screens.md)'s functions. A netplay mod reads the network in `advance`
-and hands the simulation the other player's input in [`pad_read`](events.md#pad_read), where
+`hud_draw`, a [screen](../guides/screens.md)'s functions. A netplay mod reads the network in `advance`
+and hands the simulation the other player's input in [`pad_read`](../reference/events.md#pad_read), where
 both games see the same values and a rollback's re-runs see them again.
 
 In simulation code (hooks, sim events), the calls that reach the network or the clock refuse

@@ -1,8 +1,14 @@
+---
+title: The curated layer
+label: Curated API
+description: Every stable read, write, event, and constant in the mod API, with Luau and C names side by side.
+---
+
 # The curated layer
 
 The game's state under the API's own names: what a fighter is doing, the mode and
 scene, the stage, the controllers, the save. These are stable tier
-([tiers](tiers.md)): their meaning holds across updates of the game's code. The
+([tiers](../native/tiers.md)): their meaning holds across updates of the game's code. The
 page is made from `mods/api/curated.json`, as the headers are.
 
 Each call is a **read** or a **write**, and **sim** (part of the game's
@@ -10,9 +16,9 @@ simulation: call it from simulation code, and a write changes the match) or
 **present** (what's shown; never changes the match), or **shared** (a shared
 screen's code, which runs in step on every game in a session and decides what's
 played). The build records which sim writes a mod uses
-([package format](package-format.md#manifest)).
+([package format](../native/package-format.md#manifest)).
 
-The Script column is each call's name for script mods ([scripts](scripts.md)): a handle's
+The Script column is each call's name for script mods ([sim and view](../concepts/sim-and-view.md)): a handle's
 read is a property (`fighter.percent`), its write a method (`fighter:set_percent`).
 "with views" marks a call scripts get once views are in.
 
@@ -34,7 +40,7 @@ The game mode the game is in: VS, Training, a 1P mode, the menus. `tgg_boot_mode
 
 ## `tgg/fighter.h`
 
-What a fighter is doing, by handle ([tiers](tiers.md#fighters)). A handle whose fighter is gone reads as 0 (NULL for a string).
+What a fighter is doing, by handle ([tiers](../native/tiers.md#fighters)). A handle whose fighter is gone reads as 0 (NULL for a string).
 
 | Call | | Script | Since | |
 |---|---|---|---|---|
@@ -336,7 +342,7 @@ Written by hand; the table describes it, and its comments are the docs.
 | `tgg_step(frames)` | write, present, never reaches a match | `tgg.control.step` (view only) | 1.0 | While paused, runs `frames` more logic frames, one per displayed frame, then holds again. Steps add up. Does nothing while not paused. |
 | `tgg_set_speed(speed)` | write, present, never reaches a match | `tgg.control.set_speed` (view only) | 1.0 | Runs the game at `speed` times real time, from 1/16 to 4: 0.5 is half speed, 2 twice as fast. Faster than 1 runs several logic frames per displayed frame, as the game does to catch up after a slow frame; slower spaces them out. Sound effects play at their own speed. 1 is the default. |
 | `tgg_speed()` | read, present | `tgg.control.speed` (view only) | 1.0 | The speed tgg_set_speed set. |
-| `tgg_fast_forward(frames)` | write, present, never reaches a match | `tgg.control.fast_forward` (view only) | 1.0 | Runs the next `frames` logic frames as fast as the machine can, offline: a replay player skipping to minute 6. Each is drawn without being shown, as a re-run is, over as many displayed frames as it takes (about 12 ms of each); `advance` comes before each, `frame` once per displayed frame, and snapshots asked for on the way are taken. Replaces a fast forward under way; 0 stops one. Does nothing during a netplay session, or outside a match. See https://textures.gg/docs/mods/latest/game-control#fast-forward |
+| `tgg_fast_forward(frames)` | write, present, never reaches a match | `tgg.control.fast_forward` (view only) | 1.0 | Runs the next `frames` logic frames as fast as the machine can, offline: a replay player skipping to minute 6. Each is drawn without being shown, as a re-run is, over as many displayed frames as it takes (about 12 ms of each); `advance` comes before each, `frame` once per displayed frame, and snapshots asked for on the way are taken. Replaces a fast forward under way; 0 stops one. Does nothing during a netplay session, or outside a match. See https://textures.gg/docs/mods/latest/native/game-control#fast-forward |
 | `tgg_fast_forwarding()` | read, present | `tgg.control.fast_forwarding` (view only) | 1.0 | The logic frames a fast forward has left to run, 0 for none. |
 | `tgg_save_hold(hold)` | write, present, never reaches a match | no | 1.0 | Holds the game's saves to the memory card (`hold` nonzero), or lets them go (0). Holding first finishes a save being written; while any mod holds, a save the game makes waits, and the last hold let go makes it. Holds add up: let go of each one. For a mod that changes the save in memory for a while (a session's unlocks) and puts it back before the game writes it. |
 | `tgg_match_start_fresh(fresh)` | write, present, never reaches a match | no | 1.0 | Asks that matches start the same wherever they're played (`fresh` nonzero), or lets go (0). The game carries a little stage state from one match to the next: Princess Peach's Castle's wind and Kongo Jungle's log bridge. While any mod asks, a match starts with them as a freshly booted game has them, as Slippi does. A session (and any match with rollback on) always does. For a mod that records matches or plays them back. Asks add up: let go of each one. |

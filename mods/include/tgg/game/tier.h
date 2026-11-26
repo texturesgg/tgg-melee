@@ -7,7 +7,7 @@
  * A mod without any of tgg/game/ and without the game's own headers is a
  * stable-tier mod: built once, it loads on any game with its API version and
  * target, across decomp syncs. The build decides the tier from what a mod
- * includes and says why (https://textures.gg/docs/mods/latest/tiers).
+ * includes and says why (https://textures.gg/docs/mods/latest/native/tiers).
  */
 #ifndef TGG_GAME_TIER_H
 #define TGG_GAME_TIER_H

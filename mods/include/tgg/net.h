@@ -41,7 +41,7 @@
  * game exits, after the quit event, so a mod can still say goodbye from its
  * quit subscriber.
  *
- * Docs: https://textures.gg/docs/mods/latest/networking
+ * Docs: https://textures.gg/docs/mods/latest/native/networking
  */
 #ifndef TGG_NET_H
 #define TGG_NET_H

@@ -1,8 +1,13 @@
+---
+title: Game control
+description: Boot straight into a match or mode, control frame stepping, fast-forward, and snapshots.
+---
+
 # Game control
 
 A mod can drive the game as well as change it: start it straight into a match or a game
 mode, and pause, step or speed up the simulation. The functions are in
-[`tgg/control.h`](../mods/include/tgg/control.h).
+[`tgg/control.h`](../../mods/include/tgg/control.h).
 
 ```c
 #include "tgg/control.h"
@@ -33,8 +38,8 @@ static void init(void)
 TGG_INIT(init);
 ```
 
-A `tgg_match` ([`tgg/match.h`](../mods/include/tgg/match.h)) is the same setup the
-[`match_start`](events.md#match_start) event hands you: the rules, then six players, of which
+A `tgg_match` ([`tgg/match.h`](../../mods/include/tgg/match.h)) is the same setup the
+[`match_start`](../reference/events.md#match_start) event hands you: the rules, then six players, of which
 a VS match uses the first four. The game copies it, so it can be a local variable. It uses it
 as given, in place of everything the menus would set: the character and stage selects, and the
 rules saved in the options. `tgg_match_defaults` fills in what the game starts from before any
@@ -46,7 +51,7 @@ they're good within one run only: anything that leaves the game (a netplay messa
 a saved preset) carries the content ids and sets them again on the other side.
 
 A game-tier mod ([tiers](tiers.md)) that wants every rule the game has converts with
-`tgg_match_to_game` and `tgg_match_from_game` ([`tgg/game/bridge.h`](../mods/include/tgg/game/bridge.h))
+`tgg_match_to_game` and `tgg_match_from_game` ([`tgg/game/bridge.h`](../../mods/include/tgg/game/bridge.h))
 to and from the game's own `StartMeleeData` (`melee/mn/types.h`), and fills that with
 `gm_SetupRulesDefaults` and `gm_SetupAllPlayerDefaults`.
 
@@ -77,10 +82,10 @@ Players start at 0x60, 0x24 bytes each.
 
 - It works only from `TGG_INIT`. Once the game has started, the call does nothing and the log
   says so.
-- To start a match later, from a menu of the mod's own, a [screen](screens.md#playing-a-match)
+- To start a match later, from a menu of the mod's own, a [screen](../guides/screens.md#playing-a-match)
   calls `tgg_screen_play_match` with the same struct, and gets the player back after.
 - If two mods call it, the one that loads last wins. `TGG_BOOT_MATCH` in the environment
-  ([debugging](debugging.md#starting-a-match-without-the-menus)) wins over every mod. It goes
+  ([debugging](../ship/debugging.md#starting-a-match-without-the-menus)) wins over every mod. It goes
   through the same call, and the log says whose match it boots:
 
   ```text
@@ -142,7 +147,7 @@ so a match comes out exactly the same paused, stepped, slowed down or sped up.
 | `tgg_speed()` | the speed |
 
 While paused, nothing in the game moves, but the game keeps drawing the scene and the
-[`frame`](events.md#frame) event keeps running once per displayed frame, so the mod that paused
+[`frame`](../reference/events.md#frame) event keeps running once per displayed frame, so the mod that paused
 can still read the keyboard or a timer and let it go on. It isn't the game's own pause: there's
 no pause screen, and the match doesn't know.
 
@@ -171,10 +176,10 @@ sends it to another player.
 ## Playing back input
 
 To feed a match recorded input, a mod replaces the controllers' state each logic frame in the
-[`pad_read`](events.md#pad_read) event. Together with `tgg_boot_match` and frame control, that's
+[`pad_read`](../reference/events.md#pad_read) event. Together with `tgg_boot_match` and frame control, that's
 a replay player: boot the recorded match, set its starting seed in
-[`match_setup`](events.md#match_setup), play each frame's inputs, count the frames that moved
-the match on in [`tick_end`](events.md#tick_end), and let the viewer pause, step and
+[`match_setup`](../reference/events.md#match_setup), play each frame's inputs, count the frames that moved
+the match on in [`tick_end`](../reference/events.md#tick_end), and let the viewer pause, step and
 fast-forward.
 
 ## Saves
@@ -233,8 +238,8 @@ take together. Free each with `tgg_snapshot_free`, in any order.
 
 A snapshot loads only into the match it was saved in (`TGG_SNAPSHOT_OTHER_MATCH` otherwise),
 and saving outside a match returns `NULL`. While a netplay session is on, both refuse
-(`TGG_SNAPSHOT_ONLINE`): a mod built on them is an [offline mod](manifest.md#offline-mods).
-After a load, the [`snapshot_loaded`](events.md#snapshot_loaded) event comes, and rollback can't go
+(`TGG_SNAPSHOT_ONLINE`): a mod built on them is an [offline mod](../reference/manifest.md#offline-mods).
+After a load, the [`snapshot_loaded`](../reference/events.md#snapshot_loaded) event comes, and rollback can't go
 back past it.
 
 ## Fast forward

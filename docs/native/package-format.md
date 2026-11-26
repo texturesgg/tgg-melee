@@ -1,3 +1,9 @@
+---
+title: Package format (tgg-melee/1)
+label: Package format
+description: Archive layout, manifest fields, and SDK metadata for tools and registries.
+---
+
 # Package format (tgg-melee/1)
 
 What tools, installers and registries read from a mod and from a tgg-melee
@@ -282,16 +288,16 @@ Windows). It ignores any other field.
 | `hooks` | packer | `before`, `after`, `replaces`: game symbol lists read from the library |
 | `exports`, `imports` | packer | read from the library |
 | `state` | packer | total bytes of the library's kind 9 records; absent when 0 |
-| `sim_writes` | packer | what the library can change in a match through the API, from the SDK's record beside it (`sim-writes.txt`): `call <function>` for each call it makes and `event <name>` for each event it subscribes to that the [curated table](curated.md) marks as reaching a match (`gameplay`), and the game tier's events that hand it the game's input. Each must be one of the library's imports or events. A game-tier library can change more through its hooks. Recorded, not enforced |
+| `sim_writes` | packer | what the library can change in a match through the API, from the SDK's record beside it (`sim-writes.txt`): `call <function>` for each call it makes and `event <name>` for each event it subscribes to that the [curated table](../reference/curated.md) marks as reaching a match (`gameplay`), and the game tier's events that hand it the game's input. Each must be one of the library's imports or events. A game-tier library can change more through its hooks. Recorded, not enforced |
 | `files` | packer | the mod's files, sorted by path: `{"path": "PlMrNr.dat", "size": 473526, "sha256": "<hex>"}` |
 | `source` | registry builder | the commit of the reviewed source textures.gg built the package from (40 hex digits); enters the cross-platform id (`tgg_mod_set_versions`). Absent elsewhere |
-| `script` | author | `true` for a [script mod](scripts.md): Luau under `scripts/`, no library |
-| `settings` | author | a script mod's settings ([scripts.md](scripts.md)) |
+| `script` | author | `true` for a [script mod](../concepts/sim-and-view.md): Luau under `scripts/`, no library |
+| `settings` | author | a script mod's settings ([scripts.md](../concepts/sim-and-view.md)) |
 | `scripts` | packer | a script mod's files under `scripts/`, as `files` lists them: exactly the ones the port reads |
 | `uses` | packer | a script mod's list, from `tgg-script pack`: `tgg.<name>`, `on <event>`, `change <event>`. For stores and reviews; the port lists the scripts itself at load |
 | `api_version` | packer | the oldest mod API `major.minor` the mod loads on: the minor a library was built for (`tgg mod build` picks the oldest it compiles for), or the newest `since` of what a script mod uses |
 | `experimental` | author or packer | `true` when the library was built with `TGG_EXPERIMENTAL` (kind 15): it loads only on the minor `api_version` names. Absent otherwise |
-| `content`, `slippi` | author | what the mod adds and the Slippi codes it does the same as ([manifest](manifest.md#content)) |
+| `content`, `slippi` | author | what the mod adds and the Slippi codes it does the same as ([manifest](../reference/manifest.md#content)) |
 | `class` | registry builder | `display` when textures.gg's review found it only changes what a player sees; then it stays out of the mod-set id while its library replaces nothing and doesn't use `pad_read`. Absent elsewhere |
 
 A range is a version (`1.2.3`, exactly; `1.2`, any 1.2.x), `^1.2` (the same

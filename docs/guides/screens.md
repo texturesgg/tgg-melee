@@ -1,6 +1,12 @@
+---
+title: Menus and screens
+label: Menus and screens
+description: Build custom full-screen menus, register on the Mods page, and start matches.
+---
+
 # Screens
 
-A screen is a full-screen custom menu for a mod (a replay browser, lobby, training picker, or custom game mode). It draws over Melee's main menu background using [drawing](drawing.md), reads [viewer input](input.md), and can launch VS matches and regain control when they finish.
+A screen is a full-screen custom menu for a mod (a replay browser, lobby, training picker, or custom game mode). It draws over Melee's main menu background using [drawing](hud.md), reads [viewer input](input.md), and can launch VS matches and regain control when they finish.
 
 In Luau (`view.luau`):
 
@@ -30,7 +36,7 @@ tgg.screen.add("training", {
 })
 ```
 
-In C ([`tgg/screen.h`](../mods/include/tgg/screen.h)):
+In C ([`tgg/screen.h`](../../mods/include/tgg/screen.h)):
 
 ```c
 #include "tgg/draw.h"
@@ -82,7 +88,7 @@ Local screen callbacks are presentation code: no game logic runs in the screen s
 
 ## Playing a match
 
-`tgg.match.play(match)` (C: `tgg_screen_play_match(&match)`) leaves the screen for a VS match configured by `match` (the same structure [`tgg_boot_match`](game-control.md#starting-a-match) takes). When the match ends (GAME!, time, quit, or `tgg_match_finish`), the screen returns directly without a results screen and `enter` receives `from_match = true`:
+`tgg.match.play(match)` (C: `tgg_screen_play_match(&match)`) leaves the screen for a VS match configured by `match` (the same structure [`tgg_boot_match`](../native/game-control.md#starting-a-match) takes). When the match ends (GAME!, time, quit, or `tgg_match_finish`), the screen returns directly without a results screen and `enter` receives `from_match = true`:
 
 ```lua
 enter = function(from_match)
@@ -112,8 +118,8 @@ In a netplay session, every peer picks on its own character select, the host pic
 
 A shared screen runs in lockstep across every peer in an online session (for custom modes like First to 3, drafts, or party boards).
 
-- **In Luau:** call `tgg.screen.add(id, { title = ..., enter = ..., frame = ... })` in `sim.luau`, and register the matching `id` with `draw` in `view.luau` (see [modes that play online](scripts.md#modes-that-play-online)).
-- **In C:** set `.shared = 1` on `tgg_screen` and use [`tgg/session.h`](../mods/include/tgg/session.h):
+- **In Luau:** call `tgg.screen.add(id, { title = ..., enter = ..., frame = ... })` in `sim.luau`, and register the matching `id` with `draw` in `view.luau` (see [modes that play online](../concepts/sim-and-view.md#modes-that-play-online)).
+- **In C:** set `.shared = 1` on `tgg_screen` and use [`tgg/session.h`](../../mods/include/tgg/session.h):
 
 ```c
 static void party_frame(void)
@@ -145,4 +151,4 @@ Your mod does not need to depend on `tgg.netplay`. Lobby mods discover shared sc
 
 ## Layout
 
-Screens use the 640x480 coordinate space ([screen coordinates](drawing.md#screen-coordinates)). Matching the Mods page palette keeps custom screens cohesive: dark top header band, dark blue row panels, gold highlight with dark text for the selected row, gold values, and a control hint bar along the bottom.
+Screens use the 640x480 coordinate space ([screen coordinates](hud.md#screen-coordinates)). Matching the Mods page palette keeps custom screens cohesive: dark top header band, dark blue row panels, gold highlight with dark text for the selected row, gold values, and a control hint bar along the bottom.

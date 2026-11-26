@@ -1,10 +1,15 @@
+---
+title: Rollback
+description: Drive rollback netplay frames, frame confirmation, and checksums.
+---
+
 # Rollback
 
 Rollback netplay runs the game ahead on a guess of the other player's input, and when the
 real input arrives and differs, it puts the game back to the frame the guess was first used
 on and runs the frames since again. The port does the saving, restoring and re-running; a
-netplay mod decides when, from what it hears on the network. [`tgg/rollback.h`](../mods/include/tgg/rollback.h)
-is the API, and the [`advance`](events.md#advance) event is where a mod uses it.
+netplay mod decides when, from what it hears on the network. [`tgg/rollback.h`](../../mods/include/tgg/rollback.h)
+is the API, and the [`advance`](../reference/events.md#advance) event is where a mod uses it.
 
 Your simulation code has to follow the [rules for simulation code](state-and-rollback.md)
 for any of this to work. This page is for the mod that drives rollback.
@@ -76,7 +81,7 @@ same on every machine, in every re-run, and in a replay of a match played online
 `TGG_JITTER=<seed>` checks this: now and then, picked from the seed, it moves the game's clock on
 at a frame's start as a slow frame would (so the controller poll comes due more than once before
 the next draw) and sleeps in the GPU thread's draw-done callback, so two runs' timing differ. A match must come out the same, the RNG
-included, with any seed (the golden set's clones run uses it, [the harness](../tools/replay-harness/README.md)).
+included, with any seed (the golden set's clones run uses it, [the harness](../../tools/replay-harness/README.md)).
 
 ## Frames
 
@@ -152,7 +157,7 @@ tgg_rollback_confirm(frame);
 Tells the port the input of every frame up to `frame` is final: those frames will never be
 rolled back. Confirm a frame once you have every player's input for it. The port then:
 
-- counts the frame for good in its own reports (the [replay check](debugging.md) compares a
+- counts the frame for good in its own reports (the [replay check](../ship/debugging.md) compares a
   frame with the console only once it's confirmed);
 - holds the end of a match until its last frame is confirmed. A corrected input could still
   change how the match ends, and once the scene leaves, nothing can be rolled back. While it
@@ -230,10 +235,10 @@ Two games only play the same match if they run the same code and the same mods. 
   `tgg_mod_set_display()` lists them. `tgg_mod_set_all()` covers every mod that loaded,
   display mods too, for games where the host wants every mod to match. A display mod's
   `TGG_STATE` is saved and restored but not in the checksum, since only one game may have it.
-- Offline mods (the manifest's `class`, `offline`, see [the manifest](manifest.md#offline-mods))
+- Offline mods (the manifest's `class`, `offline`, see [the manifest](../reference/manifest.md#offline-mods))
   are in neither id, not even `tgg_mod_set_all()`: the game switches them off for the whole
   session.
-- The match's setup (a `tgg_match`, from [`match_setup`](events.md#match_setup)) and the
+- The match's setup (a `tgg_match`, from [`match_setup`](../reference/events.md#match_setup)) and the
   seed it starts from, which one side picks and the other takes.
 
 Settings a mod reads from the environment aren't in the mod-set id; peers have to agree on

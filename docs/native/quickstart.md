@@ -1,13 +1,19 @@
+---
+title: Getting started with C mods
+label: C quickstart
+description: Set up the C SDK, compile a native mod, and run it in tgg-melee.
+---
+
 # Getting started with C mods
 
-Most mods should be [Luau scripts](scripts-getting-started.md). Write a native C mod only when you need game function hooks, game-tier headers, sockets, or filesystem access outside your mod's data folder ([when to write C](scripts.md#when-to-write-c)).
+Most mods should be [Luau scripts](../start/quickstart.md). Write a native C mod only when you need game function hooks, game-tier headers, sockets, or filesystem access outside your mod's data folder ([when to write C](../concepts/sim-and-view.md#when-to-write-c)).
 
-You do not need to build the port itself to write a C mod. `tgg` installs a release of the port and SDK, compiles your mod, and launches the game. (To work on the port itself, see [building the port](building-the-port.md).)
+You do not need to build the port itself to write a C mod. `tgg` installs a release of the port and SDK, compiles your mod, and launches the game. (To work on the port itself, see [building the port](../../BUILDING.md).)
 
 ## What you need
 
-- **Linux** (x86-64, glibc 2.34+, Vulkan), **Windows** (x86-64, CPU from 2013+ with FMA), or **macOS** (Apple silicon). On NixOS, see [running on NixOS](debugging.md#running-on-nixos).
-- A **Melee NTSC 1.02 disc image** (`GALE01`, revision 2). Edited Dolphin/Slippi ISOs work too ([an edited disc](files-and-assets.md#an-edited-disc)).
+- **Linux** (x86-64, glibc 2.34+, Vulkan), **Windows** (x86-64, CPU from 2013+ with FMA), or **macOS** (Apple silicon). On NixOS, see [running on NixOS](../ship/debugging.md#running-on-nixos).
+- A **Melee NTSC 1.02 disc image** (`GALE01`, revision 2). Edited Dolphin/Slippi ISOs work too ([an edited disc](../guides/skins-and-files.md#an-edited-disc)).
 - A **controller** (anything SDL supports, including the official GameCube adapter).
 - **GCC 12 or later** and **CMake 3.25 or later** (Ninja is optional and faster). `tgg doctor` checks these and prints what to install if anything is missing.
 
@@ -68,7 +74,7 @@ me.my-mod: hello
 mods: mod-set id 2aef62ae7e99828a, from me.my-mod and 0 counted files
 ```
 
-Start a VS match to see spawn logs. If a mod is refused, see [Debugging](debugging.md#refused-mods).
+Start a VS match to see spawn logs. If a mod is refused, see [Debugging](../ship/debugging.md#refused-mods).
 
 ## Change something
 
@@ -123,7 +129,7 @@ The built mod lands in `build/cmake/mods/me.my-mod/`. Run it with `TGG_MODS_DIR=
 
 ## Next
 
-- [Writing mods](writing-mods.md): events, hooks, and state
+- [Writing mods](writing.md): events, hooks, and state
 - [State and rollback](state-and-rollback.md): simulation rules and synctest
-- [Examples](../mods/examples/): event loggers, hooks, and replacements
-- [Debugging](debugging.md): logs, refused mods, gdb, and scripted runs
+- [Examples](../../mods/examples/): event loggers, hooks, and replacements
+- [Debugging](../ship/debugging.md): logs, refused mods, gdb, and scripted runs

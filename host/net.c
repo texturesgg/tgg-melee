@@ -135,7 +135,7 @@ static int in_simulation(int mod)
         warned = 1;
         fprintf(stderr,
                 "net: %s used tgg/net.h in simulation code, which isn't allowed "
-                "(see https://textures.gg/docs/mods/latest/networking)\n",
+                "(see https://textures.gg/docs/mods/latest/native/networking)\n",
                 mod_name(mod));
     }
     return 1;

@@ -1,3 +1,8 @@
+---
+title: Settings
+description: Add player-configurable options shown on the in-game Mods page.
+---
+
 # Settings
 
 Settings let players configure a mod (a number, toggle, choice, or string). They are saved in the port's data folder and edited on the in-game Mods page (`Y` on the main menu or `Options > Mods`; see [screens](screens.md#getting-there-the-mods-page)).
@@ -29,7 +34,7 @@ A boolean default creates a toggle, a number creates a `min`..`max` integer, and
 
 ## C mods
 
-In C, declare settings with macros from [`tgg/settings.h`](../mods/include/tgg/settings.h). The port populates each variable from the saved file (or its default) before `TGG_INIT` runs:
+In C, declare settings with macros from [`tgg/settings.h`](../../mods/include/tgg/settings.h). The port populates each variable from the saved file (or its default) before `TGG_INIT` runs:
 
 ```c
 #include "tgg/settings.h"
@@ -92,7 +97,7 @@ tgg_setting_store(folder);
 
 ## Netplay
 
-Every setting on a counted mod feeds into the [mod-set id](manifest.md#what-counts-for-netplay), so players with different rule settings do not desync. Changing a setting recomputes the id.
+Every setting on a counted mod feeds into the [mod-set id](../reference/manifest.md#what-counts-for-netplay), so players with different rule settings do not desync. Changing a setting recomputes the id.
 
 Settings that only affect the local player (input delay, HUD visibility, last host address) should be marked local so players with different preferences can still match:
 

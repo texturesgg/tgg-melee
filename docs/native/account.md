@@ -1,7 +1,13 @@
+---
+title: The player's account
+label: Account
+description: Request short-lived scoped service tickets without handling player credentials.
+---
+
 # The player's account
 
 Some textures.gg services want to know who's playing: the netplay meeting point, for one. A
-mod gets a **ticket** for the service with [`tgg/account.h`](../mods/include/tgg/account.h): a
+mod gets a **ticket** for the service with [`tgg/account.h`](../../mods/include/tgg/account.h): a
 pass that works there for two minutes, so the mod can act as the player on that one service
 without ever holding the player's sign-in.
 

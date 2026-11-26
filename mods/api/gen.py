@@ -19,7 +19,7 @@ Writes, each only when it changes:
                                for the table's sim writes and the other calls the table
                                lists, "event <name>" for each SIM event whose argument a
                                subscriber can change (tgg/events.h, tgg/game/events.h)
-  ../docs/curated.md           the reference page
+  ../docs/reference/curated.md the reference page
 
 The implementation is host/curated.c in the port, against the game's own
 fields. Run by the port's CMake whenever the table or this script changes.
@@ -148,7 +148,7 @@ def write(path, text):
 def comment(text, indent=""):
     lines = []
     for paragraph in text.strip().split("\n"):
-        lines += textwrap.wrap(paragraph, 76 - len(indent), break_on_hyphens=False) or [""]
+        lines += textwrap.wrap(paragraph, 76 - len(indent), break_on_hyphens=False, break_long_words=False) or [""]
     if len(lines) == 1 and len(lines[0]) < 70:
         return f"{indent}/** {lines[0]} */\n"
     out = f"{indent}/**\n"
@@ -461,7 +461,7 @@ def header_text(name, table):
     return out + "#endif\n"
 
 
-EVENTS_URL = "https://textures.gg/docs/mods/latest/events#"
+EVENTS_URL = "https://textures.gg/docs/mods/latest/reference/events#"
 
 
 def events_text(table):
@@ -581,18 +581,23 @@ def reads_text(table):
 
 def doc_text(table, mods):
     out = (
+        "---\n"
+        "title: The curated layer\n"
+        "label: Curated API\n"
+        "description: Every stable read, write, event, and constant in the mod API, with Luau and C names side by side.\n"
+        "---\n\n"
         "# The curated layer\n\n"
         "The game's state under the API's own names: what a fighter is doing, the mode and\n"
         "scene, the stage, the controllers, the save. These are stable tier\n"
-        "([tiers](tiers.md)): their meaning holds across updates of the game's code. The\n"
+        "([tiers](../native/tiers.md)): their meaning holds across updates of the game's code. The\n"
         "page is made from `mods/api/curated.json`, as the headers are.\n\n"
         "Each call is a **read** or a **write**, and **sim** (part of the game's\n"
         "simulation: call it from simulation code, and a write changes the match) or\n"
         "**present** (what's shown; never changes the match), or **shared** (a shared\n"
         "screen's code, which runs in step on every game in a session and decides what's\n"
         "played). The build records which sim writes a mod uses\n"
-        "([package format](package-format.md#manifest)).\n\n"
-        "The Script column is each call's name for script mods ([scripts](scripts.md)): a handle's\n"
+        "([package format](../native/package-format.md#manifest)).\n\n"
+        "The Script column is each call's name for script mods ([sim and view](../concepts/sim-and-view.md)): a handle's\n"
         "read is a property (`fighter.percent`), its write a method (`fighter:set_percent`).\n"
         "\"with views\" marks a call scripts get once views are in.\n"
     )
@@ -1073,7 +1078,7 @@ LUAU_TYPE = {"int": "number", "float": "number", "bool": "boolean", "string": "s
 def luau_doc(text, indent=""):
     lines = []
     for paragraph in text.strip().split("\n"):
-        lines += textwrap.wrap(paragraph, 96 - len(indent), break_on_hyphens=False) or [""]
+        lines += textwrap.wrap(paragraph, 96 - len(indent), break_on_hyphens=False, break_long_words=False) or [""]
     return "".join(f"{indent}--- {l}".rstrip() + "\n" for l in lines)
 
 
@@ -1456,7 +1461,7 @@ def main():
     write(os.path.join(mods, "src", "script_bind.inc"), script_bind_text(table))
     write(os.path.join(mods, "src", "script_native.inc"), native_calls_text())
     write(os.path.join(mods, "api", "tgg.luau"), luau_text(table, mods))
-    write(os.path.join(mods, "..", "docs", "curated.md"), doc_text(table, mods))
+    write(os.path.join(mods, "..", "docs", "reference", "curated.md"), doc_text(table, mods))
 
 
 main()

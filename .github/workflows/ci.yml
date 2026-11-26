@@ -242,3 +242,21 @@ jobs:
           jq -n --arg commit "$GITHUB_SHA" --arg built "$(date -u +%FT%TZ)" \
             '{commit: $commit, built: $built}' > main.json
           put main.json main.json application/json
+
+  # main's mod docs at dl.textures.gg/tgg-melee/main/docs/, read by textures.gg
+  # at /docs/mods/main so doc changes can be previewed before a release tag.
+  publish-main-docs:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check doc links
+        run: scripts/check-doc-links.sh
+
+      - name: Upload docs to tgg-melee-releases/tgg-melee/main/docs/
+        run: scripts/upload-docs.sh . main main "no-cache"

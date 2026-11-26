@@ -29,7 +29,7 @@
  * (tgg/draw.h). The screen itself runs no game logic, so there's nothing in
  * it to roll back; a match it starts is an ordinary match.
  *
- * Docs: https://textures.gg/docs/mods/latest/screens
+ * Docs: https://textures.gg/docs/mods/latest/guides/screens
  */
 #ifndef TGG_SCREEN_H
 #define TGG_SCREEN_H
@@ -72,7 +72,7 @@ typedef struct tgg_screen {
  * Declares a screen: `id` is its id in the mod (a string, the characters of
  * a mod id), `var` a static const tgg_screen. The Mods page lists every
  * declared screen with a title, in load order.
- * See https://textures.gg/docs/mods/latest/screens
+ * See https://textures.gg/docs/mods/latest/guides/screens
  */
 #define TGG_SCREEN(id, var) TGG_RECORD_(TGG_KIND_CONTENT, "screen:" id, &(var))
 
@@ -105,7 +105,7 @@ const tgg_screen* tgg_screen_shown(void);
  * (GAME!, a quit, or tgg_match_finish) the screen is shown again, with no
  * results screen in between, and its `enter` gets from_match nonzero. The
  * port copies `match`. Returns 0, or -1 when no screen is shown.
- * See https://textures.gg/docs/mods/latest/screens#playing-a-match
+ * See https://textures.gg/docs/mods/latest/guides/screens#playing-a-match
  */
 int tgg_screen_play_match(const tgg_match* match);
 #endif
@@ -132,7 +132,7 @@ typedef struct tgg_match_choose_how {
  * player picks on their own select, as online VS mode does, the host picks
  * the stage, and every game gets the same match. Returns 0, or -1 when no
  * screen is shown.
- * See https://textures.gg/docs/mods/latest/screens#choosing-a-match
+ * See https://textures.gg/docs/mods/latest/guides/screens#choosing-a-match
  */
 int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_match* match));
 

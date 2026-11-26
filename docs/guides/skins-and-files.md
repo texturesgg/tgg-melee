@@ -1,3 +1,8 @@
+---
+title: Skins and files
+description: Replace disc files, bundle new assets, and handle DAT conversion.
+---
+
 # Files and assets
 
 A mod can carry game files as well as code, or instead of it. Two folders sit next to its
@@ -131,7 +136,7 @@ disc: 3 files differ from a clean NTSC 1.02 disc: 2 played from clean copies, 0 
 
 Run the port once on a clean disc before editing it and every costume and stage edit is
 covered. Skins for the port itself go through a skin loader mod instead
-([adding files](files.md#adding-files)).
+([adding files](../native/files.md#adding-files)).
 
 ## Files and netplay
 
@@ -170,7 +175,7 @@ and count. A mod with code counts whatever its costumes are. Stage, effect and s
 in `files/` count too.
 
 Stage, effect and HUD skins that a skin loader loads with
-[`tgg_files_replace`](files.md#adding-files) get a check of their own. These files hold
+[`tgg_files_replace`](../native/files.md#adding-files) get a check of their own. These files hold
 what the game plays by beside its models: a stage file (`Gr*.dat`) has the stage's
 collision, spawn points, blast zones, camera bounds and moving parts; an effect file
 (`Ef*.dat`) has particle scripts, and particles draw from the game's random numbers. The
@@ -185,4 +190,4 @@ A skin that changes more than looks still loads offline. While rollback is on, t
 loads the disc's file in its place, on that player's screen only, and the log says so.
 
 If the mod has code, all of it counts, whatever its files are. See [manifest and
-packaging](manifest.md#what-counts-for-netplay).
+packaging](../reference/manifest.md#what-counts-for-netplay).

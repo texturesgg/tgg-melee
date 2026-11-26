@@ -1,7 +1,13 @@
+---
+title: The player's files
+label: Files
+description: Read folders, Slippi replays, and register added files or costumes from C.
+---
+
 # The player's files
 
 A mod reads the player's files with the C library, as any program does. Two things it needs
-help with are in [`tgg/files.h`](../mods/include/tgg/files.h): listing a folder on every
+help with are in [`tgg/files.h`](../../mods/include/tgg/files.h): listing a folder on every
 system, and knowing where Slippi keeps replays.
 
 ```c
@@ -33,7 +39,7 @@ if (tgg_dir_list(folder, add, NULL) < 0) {
 Paths are UTF-8 on every system. On Windows, `/` and `\` both work between folders.
 
 What's in a folder differs from one machine to the next, so use these from presentation code
-(a [screen](screens.md), the `frame` event) and keep what they find out of the simulation.
+(a [screen](../guides/screens.md), the `frame` event) and keep what they find out of the simulation.
 
 ## Adding files
 
@@ -59,7 +65,7 @@ TGG_INIT(start);
   `/added/<16 hex digits><extension>`, named by its contents. Archives convert as a
   mod's own files do, with the same cache. `like` is the disc file it stands in for, or
   `NULL`: a costume is compared with that one, as a costume in `files/` is. Load it in its
-  place with the [`costume_file`](events.md#costume_file) event.
+  place with the [`costume_file`](../reference/events.md#costume_file) event.
 - `tgg_files_replace(disc_path, host_path)` loads a file in place of the disc's. It takes
   menu and trophy files (`MnSlChr.usd`, `TyMario.dat`), which never reach a match, and
   stage, effect and HUD files (`GrNBa.dat`, `EfCoData.dat`, `IfAll.usd`). A later call or
@@ -78,7 +84,7 @@ mods: GrNBa.dat now comes from /home/me/skins/bf-high.dat, except in netplay mat
 mods: GrNBa.dat is the disc's while rollback is on: /home/me/skins/bf-high.dat changes more than looks (coll_data (Vec2: data at +0x5))
 ```
 
-[Files and netplay](files-and-assets.md#files-and-netplay) says what counts as looks.
+[Files and netplay](../guides/skins-and-files.md#files-and-netplay) says what counts as looks.
 
 ## Adding costumes
 

@@ -570,7 +570,7 @@ static Entry* add_file(const char* host_path, const char* disc_path,
         return NULL; /* kept: it's small, and this is rare */
     }
     if (e->warning[0] != '\0') {
-        printf("mods: %s: %s (see %s/files-and-assets#dat-files)\n", e->label, e->warning,
+        printf("mods: %s: %s (see %s/guides/skins-and-files#dat-files)\n", e->label, e->warning,
                tgg_game_docs_url);
     }
     if (like_path != NULL && is_costume_candidate(like_path)) {
@@ -928,7 +928,7 @@ void host_mods_load(const TggConvert* ctx)
         Entry* e = &scan.entries[i];
         if (e->disc_path == NULL) {
             printf("mods: %s: refused, it isn't a file on the disc. New files go in "
-                   "assets/ (see %s/files-and-assets#new-files-assets)\n",
+                   "assets/ (see %s/guides/skins-and-files#new-files-assets)\n",
                    e->label, tgg_game_docs_url);
             continue;
         }
@@ -1030,7 +1030,7 @@ void host_mods_load(const TggConvert* ctx)
         if (i + 1 < scan.count &&
             strcmp(e->disc_path, scan.entries[i + 1].disc_path) == 0)
         {
-            printf("mods: %s: %s lost to %s (see %s/files-and-assets#when-two-mods-replace-the-same-file)\n",
+            printf("mods: %s: %s lost to %s (see %s/guides/skins-and-files#when-two-mods-replace-the-same-file)\n",
                    e->disc_path, e->label, scan.entries[i + 1].label, tgg_game_docs_url);
             continue;
         }
@@ -1051,12 +1051,12 @@ void host_mods_load(const TggConvert* ctx)
             e->ok = false;
         }
         if (e->warning[0] != '\0') {
-            printf("mods: %s: %s (see %s/files-and-assets#dat-files)\n", e->label,
+            printf("mods: %s: %s (see %s/guides/skins-and-files#dat-files)\n", e->label,
                    e->warning, tgg_game_docs_url);
         }
         if (!e->ok) {
             /* The disc's file stays in its place */
-            printf("mods: %s: left out, %s (see %s/files-and-assets#what-gets-refused)\n",
+            printf("mods: %s: left out, %s (see %s/guides/skins-and-files#what-gets-refused)\n",
                    e->label, e->error, tgg_game_docs_url);
             failed++;
             continue;

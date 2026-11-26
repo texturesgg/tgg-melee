@@ -22,7 +22,7 @@
  * key. TGG_SET in the environment overrides them for a run:
  * TGG_SET="tgg.replay-browser:folder=/home/me/Slippi;tgg.replay-browser:sort=1".
  *
- * Docs: https://textures.gg/docs/mods/latest/settings
+ * Docs: https://textures.gg/docs/mods/latest/guides/settings
  */
 #ifndef TGG_SETTINGS_H
 #define TGG_SETTINGS_H

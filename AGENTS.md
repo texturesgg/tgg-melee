@@ -11,7 +11,7 @@ This repository is `texturesgg/tgg-melee` (private): the native PC port of
 Melee NTSC 1.02 with the mod runtime built in. `game/` is doldecomp/melee as
 a subtree, `host/` is the port, `mods/` is the runtime and SDK, `docs/` is the
 mod maker documentation, and `tools/replay-harness/` checks the port against
-console replays. Read `README.md` and `docs/building-the-port.md` first.
+console replays. Read `README.md` and `BUILDING.md` first.
 Current port state and open threads are in
 `~/dev/texturesgg/tgg-melee-goals/HANDOFF.md` and `launch-plan.md`.
 
@@ -101,7 +101,7 @@ nix develop --command bash -c 'cmake -S . -B build -G Ninja && ninja -C build dw
   the API is missing something.
 - With no mods the port plays exactly as vanilla 1.02. Anything that changes
   play is a mod.
-- API changes follow `docs/building-the-port.md` ("Changing the mod API"): bump
+- API changes follow `BUILDING.md` ("Changing the mod API"): bump
   the minor for additions with `since` in `mods/api/curated.json`, keep
   experimental entries behind `"experimental": true`, then build once with
   `TGG_API_RELOCK=1` and commit `mods/api.lock`.

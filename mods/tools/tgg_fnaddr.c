@@ -56,7 +56,7 @@ typedef struct {
 } Site;
 
 /* The docs for this: the SDK's copy of this file has its release's version in place of "latest". */
-#define TGG_DOCS_FNADDR "https://textures.gg/docs/mods/latest/hooks#a-game-functions-address"
+#define TGG_DOCS_FNADDR "https://textures.gg/docs/mods/latest/native/hooks#a-game-functions-address"
 
 static int warned;
 

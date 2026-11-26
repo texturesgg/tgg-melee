@@ -91,7 +91,7 @@
 /**
  * Damage being added to a fighter's percent, as the fighter_damage event
  * passes it (to change) and the fighter_damaged event (to read).
- * See https://textures.gg/docs/mods/latest/events#fighter_damage
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_damage
  */
 typedef struct tgg_damage {
     /**
@@ -129,7 +129,7 @@ typedef struct tgg_damage {
 /**
  * A landing during an aerial, about to get its landing lag, as the
  * fighter_land event passes it (to read).
- * See https://textures.gg/docs/mods/latest/events#fighter_land
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_land
  */
 typedef struct tgg_landing {
     /**
@@ -154,7 +154,7 @@ typedef struct tgg_landing {
 /**
  * Where a player starts the match, as the player_spawn event passes it (to
  * change).
- * See https://textures.gg/docs/mods/latest/events#player_spawn
+ * See https://textures.gg/docs/mods/latest/reference/events#player_spawn
  */
 typedef struct tgg_spawn {
     /** The player slot (0 is port 1). */
@@ -172,7 +172,7 @@ typedef struct tgg_spawn {
 
 /**
  * The results screen, about to open, as the results_enter event passes it.
- * See https://textures.gg/docs/mods/latest/events#results_enter
+ * See https://textures.gg/docs/mods/latest/reference/events#results_enter
  */
 typedef struct tgg_results {
     /**
@@ -187,7 +187,7 @@ typedef struct tgg_results {
  * from the controller (or a computer player). In fighter_input, change the
  * fields and the fighter acts on your values. UCF's cardinal snapping is done
  * here.
- * See https://textures.gg/docs/mods/latest/events#fighter_input
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_input
  */
 typedef struct tgg_input {
     /**
@@ -215,7 +215,7 @@ typedef struct tgg_input {
 /**
  * A tilt turn that hasn't turned yet, checked for a dashback, as the
  * fighter_turn event passes it.
- * See https://textures.gg/docs/mods/latest/events#fighter_turn
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_turn
  */
 typedef struct tgg_turn {
     /**
@@ -233,7 +233,7 @@ typedef struct tgg_turn {
 /**
  * One of the game's checks, about to be decided, as the fighter_check and
  * stage_check events pass it.
- * See https://textures.gg/docs/mods/latest/events#fighter_check
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_check
  */
 typedef struct tgg_check {
     /** Which check this is, a `TGG_CHECK_*`. */
@@ -247,7 +247,7 @@ typedef struct tgg_check {
 
 /**
  * The next logic frame, about to run, as the advance event passes it.
- * See https://textures.gg/docs/mods/latest/events#advance
+ * See https://textures.gg/docs/mods/latest/reference/events#advance
  */
 typedef struct tgg_advance {
     /**
@@ -266,7 +266,7 @@ typedef struct tgg_advance {
 /**
  * A fighter costume the game is about to load, as the costume_file event
  * passes it.
- * See https://textures.gg/docs/mods/latest/events#costume_file
+ * See https://textures.gg/docs/mods/latest/reference/events#costume_file
  */
 typedef struct tgg_costume_file {
     /**
@@ -292,7 +292,7 @@ typedef struct tgg_costume_file {
 
 /**
  * A stage the stage select would show, as the stage_offered event passes it.
- * See https://textures.gg/docs/mods/latest/events#stage_offered
+ * See https://textures.gg/docs/mods/latest/reference/events#stage_offered
  */
 typedef struct tgg_stage_offered {
     /** The stage, as a content id ("melee/battlefield"). */
@@ -332,7 +332,7 @@ typedef struct tgg_panel {
  * Every event: its phase, name, parameters and arguments, for the port's
  * emitters and checks. The events are documented on their tgg_event_<name>_fn
  * types and in the docs.
- * See https://textures.gg/docs/mods/latest/events#every-event
+ * See https://textures.gg/docs/mods/latest/reference/events#every-event
  */
 #define TGG_EVENT_LIST_1_0(X)                                                             \
     /* Each logic frame, before the game's objects run, in every scene. */                \
@@ -426,7 +426,7 @@ typedef struct tgg_panel {
  * Event `tick` (SIM): each logic frame, before the game's objects run, in
  * every scene, menus included. Check tgg_in_match() if you only care about
  * matches.
- * See https://textures.gg/docs/mods/latest/events#tick
+ * See https://textures.gg/docs/mods/latest/reference/events#tick
  */
 typedef void tgg_event_tick_fn(void);
 
@@ -438,7 +438,7 @@ typedef void tgg_event_tick_fn(void);
  * while tgg_pause holds the simulation, when no logic frame runs at all.
  * Synctest runs each frame from tick to tick_end twice, from the input
  * pad_read left.
- * See https://textures.gg/docs/mods/latest/events#tick_end
+ * See https://textures.gg/docs/mods/latest/reference/events#tick_end
  */
 typedef void tgg_event_tick_end_fn(void);
 
@@ -446,7 +446,7 @@ typedef void tgg_event_tick_end_fn(void);
  * Event `frame` (PRESENT): once per displayed frame, before the next one
  * starts. It never runs during a re-run, so it's the place for logging, timing
  * and anything that must happen once.
- * See https://textures.gg/docs/mods/latest/events#frame
+ * See https://textures.gg/docs/mods/latest/reference/events#frame
  */
 typedef void tgg_event_frame_fn(void);
 
@@ -458,7 +458,7 @@ typedef void tgg_event_frame_fn(void);
  * frames again first. Netplay reads the network here. With the game running
  * behind, several logic frames run per displayed frame, each with its own
  * advance.
- * See https://textures.gg/docs/mods/latest/events#advance
+ * See https://textures.gg/docs/mods/latest/reference/events#advance
  */
 typedef void tgg_event_advance_fn(tgg_advance* adv);
 
@@ -466,7 +466,7 @@ typedef void tgg_event_advance_fn(tgg_advance* adv);
  * Event `quit` (PRESENT): the game is about to exit (the window closed, the
  * replay check or TGG_EXIT_FRAME ended the run). The last chance to save or
  * say goodbye; keep it short. Not called on a crash.
- * See https://textures.gg/docs/mods/latest/events#quit
+ * See https://textures.gg/docs/mods/latest/reference/events#quit
  */
 typedef void tgg_event_quit_fn(void);
 
@@ -476,7 +476,7 @@ typedef void tgg_event_quit_fn(void);
  * rectangles, text in the game's font and the game's images, in the 640x480
  * screen. Subscribers draw in load order, so a later mod draws over an earlier
  * one. Nothing drawn is part of the game's state.
- * See https://textures.gg/docs/mods/latest/drawing
+ * See https://textures.gg/docs/mods/latest/guides/hud
  */
 typedef void tgg_event_hud_draw_fn(void);
 
@@ -486,7 +486,8 @@ typedef void tgg_event_hud_draw_fn(void);
  * at the bottom of the panel where a name tag shows (`panel`). Draw there with
  * tgg/draw.h: a player's name, their ping. Nothing drawn is part of the game's
  * state.
- * See https://textures.gg/docs/mods/latest/events#character_select_panel_draw
+ * See
+ * https://textures.gg/docs/mods/latest/reference/events#character_select_panel_draw
  */
 typedef void tgg_event_character_select_panel_draw_fn(const tgg_panel* panel);
 
@@ -496,7 +497,7 @@ typedef void tgg_event_character_select_panel_draw_fn(const tgg_panel* panel);
  * presentation code that counts or records things: a trainer's rate, a replay
  * recorder, which should stop recording the match (its replay can't play back
  * past a jump).
- * See https://textures.gg/docs/mods/latest/events#snapshot_loaded
+ * See https://textures.gg/docs/mods/latest/reference/events#snapshot_loaded
  */
 typedef void tgg_event_snapshot_loaded_fn(void);
 
@@ -506,7 +507,7 @@ typedef void tgg_event_snapshot_loaded_fn(void);
  * replay or netplay sets the seed the match starts from (tgg/game/). `match`
  * is the setup the match is made from, to read: a mod chooses a match with
  * tgg_boot_match. tgg_in_match() is still 0.
- * See https://textures.gg/docs/mods/latest/events#match_setup
+ * See https://textures.gg/docs/mods/latest/reference/events#match_setup
  */
 typedef void tgg_event_match_setup_fn(const tgg_match* match);
 
@@ -514,21 +515,21 @@ typedef void tgg_event_match_setup_fn(const tgg_match* match);
  * Event `match_start` (SIM): a match of any mode is set up, before its first
  * frame. `match` is the match's setup (rules, stage, players). Reset your
  * per-match state here.
- * See https://textures.gg/docs/mods/latest/events#match_start
+ * See https://textures.gg/docs/mods/latest/reference/events#match_start
  */
 typedef void tgg_event_match_start_fn(const tgg_match* match);
 
 /**
  * Event `match_end` (SIM): a match scene is leaving, after GAME! or a quit.
  * tgg_in_match() is still nonzero while it runs.
- * See https://textures.gg/docs/mods/latest/events#match_end
+ * See https://textures.gg/docs/mods/latest/reference/events#match_end
  */
 typedef void tgg_event_match_end_fn(void);
 
 /**
  * Event `fighter_spawn` (SIM): a fighter appears, at the start of a match and
  * after each KO.
- * See https://textures.gg/docs/mods/latest/events#fighter_spawn
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_spawn
  */
 typedef void tgg_event_fighter_spawn_fn(tgg_fighter fighter);
 
@@ -539,13 +540,13 @@ typedef void tgg_event_fighter_spawn_fn(tgg_fighter fighter);
  * are already set; the shield timers and which buttons went down follow your
  * changes. This changes how the game plays, so every code mod counts for
  * netplay.
- * See https://textures.gg/docs/mods/latest/events#fighter_input
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_input
  */
 typedef void tgg_event_fighter_input_fn(tgg_fighter fighter, tgg_input* input);
 
 /**
  * Event `fighter_update` (SIM): after a fighter's update each frame.
- * See https://textures.gg/docs/mods/latest/events#fighter_update
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_update
  */
 typedef void tgg_event_fighter_update_fn(tgg_fighter fighter);
 
@@ -553,7 +554,7 @@ typedef void tgg_event_fighter_update_fn(tgg_fighter fighter);
  * Event `fighter_turn` (SIM): a fighter in a tilt turn that hasn't turned yet
  * checks its input. Its facing is already the direction it is turning to. Set
  * `turn->smash` to nonzero to make it a smash turn.
- * See https://textures.gg/docs/mods/latest/events#fighter_turn
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_turn
  */
 typedef void tgg_event_fighter_turn_fn(tgg_fighter fighter, tgg_turn* turn);
 
@@ -561,7 +562,7 @@ typedef void tgg_event_fighter_turn_fn(tgg_fighter fighter, tgg_turn* turn);
  * Event `fighter_check` (SIM): the game is about to decide one of its checks
  * (`check->kind`), at the point it does so, after its other conditions held.
  * Change `check->pass` to overrule it.
- * See https://textures.gg/docs/mods/latest/events#fighter_check
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_check
  */
 typedef void tgg_event_fighter_check_fn(tgg_fighter fighter, tgg_check* check);
 
@@ -569,7 +570,7 @@ typedef void tgg_event_fighter_check_fn(tgg_fighter fighter, tgg_check* check);
  * Event `stage_check` (SIM): the stage is about to decide one of its checks
  * (`check->kind`), at the point it does so. Change `check->pass` to overrule
  * it.
- * See https://textures.gg/docs/mods/latest/events#stage_check
+ * See https://textures.gg/docs/mods/latest/reference/events#stage_check
  */
 typedef void tgg_event_stage_check_fn(tgg_check* check);
 
@@ -578,14 +579,14 @@ typedef void tgg_event_stage_check_fn(tgg_check* check);
  * Change `dmg->amount` to change the percent added, or set it to 0 to cancel
  * it. Change `dmg->knockback` to change how hard a launching hit launches.
  * Damage the fighter can't take isn't reported.
- * See https://textures.gg/docs/mods/latest/events#fighter_damage
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_damage
  */
 typedef void tgg_event_fighter_damage_fn(tgg_fighter fighter, tgg_damage* dmg);
 
 /**
  * Event `fighter_damaged` (SIM): after that damage was added, with what was
  * added (read only).
- * See https://textures.gg/docs/mods/latest/events#fighter_damaged
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_damaged
  */
 typedef void tgg_event_fighter_damaged_fn(tgg_fighter fighter, const tgg_damage* dmg);
 
@@ -594,7 +595,7 @@ typedef void tgg_event_fighter_damaged_fn(tgg_fighter fighter, const tgg_damage*
  * game picks the landing lag: whether it applies, the frames since the
  * L-cancel press and the window (read only). Only landings during an aerial
  * come.
- * See https://textures.gg/docs/mods/latest/events#fighter_land
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_land
  */
 typedef void tgg_event_fighter_land_fn(tgg_fighter fighter, const tgg_landing* land);
 
@@ -603,21 +604,21 @@ typedef void tgg_event_fighter_land_fn(tgg_fighter fighter, const tgg_landing* l
  * counts the KO. `ko->by` is the player who gets the KO, as the results count
  * it, or TGG_NO_PLAYER for a self-destruct. A fighter hit by its own attack
  * counts for its own player. Comes in every mode, stock or not.
- * See https://textures.gg/docs/mods/latest/events#fighter_ko
+ * See https://textures.gg/docs/mods/latest/reference/events#fighter_ko
  */
 typedef void tgg_event_fighter_ko_fn(tgg_fighter fighter, const tgg_ko* ko);
 
 /**
  * Event `player_spawn` (SIM): as a multiplayer match is set up, each player's
  * starting point is set; change `spawn` to move it, or turn the player.
- * See https://textures.gg/docs/mods/latest/events#player_spawn
+ * See https://textures.gg/docs/mods/latest/reference/events#player_spawn
  */
 typedef void tgg_event_player_spawn_fn(tgg_spawn* spawn);
 
 /**
  * Event `results_enter` (SIM): the results screen after a match is about to
  * open; set `results->skip` to go on without it.
- * See https://textures.gg/docs/mods/latest/events#results_enter
+ * See https://textures.gg/docs/mods/latest/reference/events#results_enter
  */
 typedef void tgg_event_results_enter_fn(tgg_results* results);
 
@@ -625,14 +626,14 @@ typedef void tgg_event_results_enter_fn(tgg_results* results);
  * Event `save_loaded` (PRESENT): the save's main block is ready, loaded from
  * the memory card or made new: change it with tgg/save.h. It can come more
  * than once at boot.
- * See https://textures.gg/docs/mods/latest/events#save_loaded
+ * See https://textures.gg/docs/mods/latest/reference/events#save_loaded
  */
 typedef void tgg_event_save_loaded_fn(void);
 
 /**
  * Event `rules_reset` (PRESENT): the game set the rules to its defaults, at
  * boot before the save loads: set other defaults with tgg_save_set_rule.
- * See https://textures.gg/docs/mods/latest/events#rules_reset
+ * See https://textures.gg/docs/mods/latest/reference/events#rules_reset
  */
 typedef void tgg_event_rules_reset_fn(void);
 
@@ -645,7 +646,7 @@ typedef void tgg_event_rules_reset_fn(void);
  * (tgg_file_looks_only); for any other it loads the disc's and logs why, so a
  * skin never changes who a player can play. The game keeps a loaded costume
  * until the scene changes.
- * See https://textures.gg/docs/mods/latest/events#costume_file
+ * See https://textures.gg/docs/mods/latest/reference/events#costume_file
  */
 typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
 #endif
@@ -656,7 +657,7 @@ typedef void tgg_event_costume_file_fn(tgg_costume_file* costume);
  * may turn a stage off (shown dimmed in its place, and it can't be picked) or
  * hide it. Stages the player hasn't unlocked aren't asked about. Random picks
  * follow the game's Random Stage Switch, not this.
- * See https://textures.gg/docs/mods/latest/events#stage_offered
+ * See https://textures.gg/docs/mods/latest/reference/events#stage_offered
  */
 typedef void tgg_event_stage_offered_fn(tgg_stage_offered* stage);
 

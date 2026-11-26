@@ -934,21 +934,21 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
 
 /* Every refusal and warning ends with the docs page that explains it, "(see <url>)".
  * doc is "page#anchor" of docs/ (docs/debugging.md has the table). */
-#define DOC_REFUSED "debugging#refused-mods"
-#define DOC_HOOKS "hooks#what-cant-be-hooked"
-#define DOC_STATICS "hooks#static-functions-and-data"
-#define DOC_REPLACE "hooks#before-after-replace"
-#define DOC_EVENTS "events#every-event"
-#define DOC_ID "manifest#ids"
-#define DOC_MANIFEST "manifest#manifest-and-packaging"
-#define DOC_DEPENDS "manifest#dependencies"
-#define DOC_NETPLAY "manifest#what-counts-for-netplay"
-#define DOC_API "writing-mods#mods-that-build-on-each-other"
-#define DOC_SCRIPTS "scripts"
-#define DOC_SCRIPT_API "scripts#calling-a-native-mod"
-#define DOC_SCREENS "screens"
-#define DOC_MENUS "menus"
-#define DOC_SETTINGS "settings"
+#define DOC_REFUSED "ship/debugging#refused-mods"
+#define DOC_HOOKS "native/hooks#what-cant-be-hooked"
+#define DOC_STATICS "native/hooks#static-functions-and-data"
+#define DOC_REPLACE "native/hooks#before-after-replace"
+#define DOC_EVENTS "reference/events#every-event"
+#define DOC_ID "reference/manifest#ids"
+#define DOC_MANIFEST "reference/manifest"
+#define DOC_DEPENDS "reference/manifest#dependencies"
+#define DOC_NETPLAY "reference/manifest#what-counts-for-netplay"
+#define DOC_API "native/writing#mods-that-build-on-each-other"
+#define DOC_SCRIPTS "concepts/sim-and-view"
+#define DOC_SCRIPT_API "concepts/sim-and-view#calling-a-native-mod"
+#define DOC_SCREENS "guides/screens"
+#define DOC_MENUS "reference/curated#tggmenuh"
+#define DOC_SETTINGS "guides/settings"
 
 /* The reason, then the link, in one line. */
 static void with_link(char* out, size_t size, const char* doc, const char* fmt, va_list ap)
@@ -1316,7 +1316,7 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
     free(file);
     if (text == NULL) {
-        tgg_mods_log("%s: skipped, it has no manifest.json (see %s/debugging#refused-mods)", name,
+        tgg_mods_log("%s: skipped, it has no manifest.json (see %s/ship/debugging#refused-mods)", name,
             tgg_game_docs_url);
         free(path);
         return false;

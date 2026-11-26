@@ -13,7 +13,7 @@ while this one is installed.
 
 ## Build and run
 
-With `tgg` set up ([getting started](https://textures.gg/docs/mods/0.1/getting-started)), copy
+With `tgg` set up ([getting started](https://textures.gg/docs/mods/latest/native/quickstart)), copy
 the example out of the SDK and run it:
 
 ```sh

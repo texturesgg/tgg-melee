@@ -1,8 +1,8 @@
 # Building the port
 
 This is for working on the port itself: the game's code, the host, the mod runtime. To make
-mods you don't need any of it. `tgg port install` gets a release, and [getting
-started](getting-started.md) goes from there.
+mods you don't need any of it. `tgg port install` gets a release, and [the
+quickstart](docs/start/quickstart.md) goes from there.
 
 ## What you need
 
@@ -67,7 +67,7 @@ TGG_MODS_DIR=$PWD/build/cmake/mods ~/tgg-melee/build/tgg-melee ~/melee.iso
 
 `TGG_MODS_DIR` runs the game with just that mod, without installing anything. Rebuild the mod after every rebuild
 of the port that changes the game's layout, or the loader refuses it
-([debugging](debugging.md#refused-mods)).
+([debugging](docs/ship/debugging.md#refused-mods)).
 
 To debug the game itself, the port builds with debug info, so
 `gdb --args ~/tgg-melee/build/tgg-melee ~/melee.iso` has source lines for the game and any
@@ -97,4 +97,4 @@ Then build once with `TGG_API_RELOCK=1` to write the lock, and commit it with th
 
 ## Releases
 
-How a release is made, and what's in it, is in the [README](../README.md#releases).
+How a release is made, and what's in it, is in the [README](README.md#releases).

@@ -24,7 +24,7 @@
  * it decides must not reach the simulation. In simulation code these read as
  * nothing, and the log says so once.
  *
- * Docs: https://textures.gg/docs/mods/latest/input
+ * Docs: https://textures.gg/docs/mods/latest/guides/input
  */
 #ifndef TGG_INPUT_H
 #define TGG_INPUT_H
@@ -100,7 +100,7 @@ enum {
  * direction (the control stick, the D-pad, the arrow keys) counts when it
  * goes down and then repeats while it is held, at the game's own menu pace,
  * so a list scrolls the way the game's menus do.
- * See https://textures.gg/docs/mods/latest/input#menus
+ * See https://textures.gg/docs/mods/latest/guides/input#menus
  */
 uint32_t tgg_menu_input(void);
 

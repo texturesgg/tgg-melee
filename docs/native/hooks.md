@@ -1,3 +1,8 @@
+---
+title: Hooks
+description: Install before, after, and replace hooks on game functions and inspect statics.
+---
+
 # Hooks
 
 A hook runs your code when the game calls one of its functions. Any function in the game's
@@ -6,10 +11,10 @@ of every function, and the port turns them into a jump to your hooks when it loa
 Every call goes through it, direct calls and calls through function pointers alike, and the
 function's own code is left alone.
 
-Use an [event](events.md) when there is one. Hooks are for everything else.
+Use an [event](../reference/events.md) when there is one. Hooks are for everything else.
 
 Hooks are the game tier ([tiers](tiers.md)): the macros are in
-[`tgg/game/hooks.h`](../mods/include/tgg/game/hooks.h), and a mod with a hook is built for
+[`tgg/game/hooks.h`](../../mods/include/tgg/game/hooks.h), and a mod with a hook is built for
 one game layout.
 
 ## Before, after, replace
@@ -60,7 +65,7 @@ replacement's type against it. A typo in a name fails to compile.
 
 `TGG_ORIGINAL(name)` is the game's function itself, skipping every hook and replacement.
 A replacement that calls it keeps the game's behavior and changes only what it needs to,
-which is usually what you want ([landing-lag-x2](../mods/examples/landing-lag-x2) does
+which is usually what you want ([landing-lag-x2](../../mods/examples/landing-lag-x2) does
 this). You can call it from anywhere, not only from the replacement.
 
 Everything else in the game you use directly: include the header and call the function,

@@ -12,7 +12,7 @@ It's a display script, so it doesn't count for netplay.
 
 ## Run it
 
-With `tgg` set up ([getting started](https://textures.gg/docs/mods/latest/scripts-getting-started)),
+With `tgg` set up ([getting started](https://textures.gg/docs/mods/latest/start/quickstart)),
 copy the example out of the SDK and run it:
 
 ```sh

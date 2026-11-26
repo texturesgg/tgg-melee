@@ -1,3 +1,9 @@
+---
+title: The viewer's input
+label: Viewer input
+description: Read local controller, menu, and keyboard input for overlays and custom screens.
+---
+
 # The viewer's input
 
 `pad_read` and `HSD_PadGameStatus` carry simulation input (the replay's input during playback, or remote inputs during netplay). When a mod needs the local user's controllers or keyboard (toggling an overlay, stepping a replay, navigating a custom menu), read viewer input instead.
@@ -17,7 +23,7 @@ tgg.on.frame(function()
 end)
 ```
 
-In C ([`tgg/input.h`](../mods/include/tgg/input.h)):
+In C ([`tgg/input.h`](../../mods/include/tgg/input.h)):
 
 ```c
 #include "tgg/events.h"
@@ -66,7 +72,7 @@ end
 - `stick_x`, `stick_y`, `cstick_x`, `cstick_y`: `-1` to `1` (up is positive).
 - `trigger_l`, `trigger_r`: `0` to `1`.
 
-Scripted input (`TGG_INPUT_SCRIPT`, see [debugging](debugging.md#running-without-a-controller)) also feeds viewer input so screens can be tested headless.
+Scripted input (`TGG_INPUT_SCRIPT`, see [debugging](../ship/debugging.md#running-without-a-controller)) also feeds viewer input so screens can be tested headless.
 
 ## Keyboard
 

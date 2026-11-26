@@ -1,17 +1,23 @@
+---
+title: Writing C mods
+label: Writing mods
+description: Structure a C mod with events, hooks, state, settings, and cross-mod APIs.
+---
+
 # Writing mods
 
 A mod is C code built into a library (`mod.so`) that the game loads at startup, plus
 optional game files. The code is written against the game itself: the port is the
 [doldecomp/melee](https://github.com/doldecomp/melee) decompilation compiled for PC, and the
 functions and structs in its source are what a mod calls, reads and changes. The SDK
-carries that source in its `game/` folder (`$(tgg sdk path)/game`; in this repository it's [`game/src`](../game/src)),
+carries that source in its `game/` folder (`$(tgg sdk path)/game`; in this repository it's [`game/src`](../../game/src)),
 exactly as the build you're modding has it.
 
 ## The three tools
 
 | Tool | Use it for | Declared with |
 |---|---|---|
-| [Events](events.md) | reacting to something the game does, or adjusting it: a hit, a match starting, a fighter's input | `TGG_ON(event, fn)` |
+| [Events](../reference/events.md) | reacting to something the game does, or adjusting it: a hit, a match starting, a fighter's input | `TGG_ON(event, fn)` |
 | [Hooks](hooks.md) | changing any game function no event covers | `TGG_BEFORE`, `TGG_AFTER`, `TGG_REPLACE` |
 | [State](state-and-rollback.md) | anything your mod remembers from one frame to the next | `TGG_STATE(var)` |
 
@@ -26,7 +32,7 @@ State isn't a third way to change the game. It's how your mod keeps values that 
 rollback: if any of your code that runs during a match keeps a variable from frame to
 frame, declare it.
 
-[Files and assets](files-and-assets.md) cover the other half of modding: replacing the
+[Files and assets](../guides/skins-and-files.md) cover the other half of modding: replacing the
 game's files (costumes, stages, music) and shipping new ones. A mod can be files only, with
 no code at all.
 
@@ -95,7 +101,7 @@ it is the game tier ([tiers](tiers.md)). A few places to start:
   nonzero while a match is on its pause screen.
 - Controllers: `game/sysdolphin/baselib/controller.c` turns each controller report into
   `HSD_PadMasterStatus` and copies it to `HSD_PadGameStatus` for the frame. The
-  [`pad_read`](events.md#pad_read) event is where a mod replaces it.
+  [`pad_read`](../reference/events.md#pad_read) event is where a mod replaces it.
 - `symbols.txt`, beside `game/`: every function and variable a mod can name.
 
 Many functions still have address names like `ftCo_80099794`. They work the same as named
@@ -131,7 +137,7 @@ each other, so they have to run the same code mods. That goes for a mod that onl
 things too: it can still give one player information the other doesn't have, like an
 opponent's missed L-cancels. You don't declare anything, and a manifest with a `netplay`
 field is refused. The log says how each mod counted. [Manifest and
-packaging](manifest.md#what-counts-for-netplay) has the details, and [synctest's per-mod
+packaging](../reference/manifest.md#what-counts-for-netplay) has the details, and [synctest's per-mod
 check](state-and-rollback.md#checking-a-mod-with-synctest) tells you which of your mods
 changes the game.
 
