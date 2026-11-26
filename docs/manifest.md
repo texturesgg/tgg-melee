@@ -111,7 +111,7 @@ these fields. The game doesn't read them.
 |---|---|
 | `icon` | a square PNG under `assets/`, by its path there; up to 512 KiB |
 | `screenshots` | up to 8 PNGs under `assets/`, in the order shown; up to 4 MiB each |
-| `tags` | up to 5 of `competitive`, `netplay`, `replays`, `training`, `visual`, `audio`, `quality-of-life`, `stage`, `fighter` |
+| `tags` | up to 5 of `competitive`, `netplay`, `mode`, `replays`, `training`, `hud`, `visual`, `audio`, `quality-of-life`, `stage`, `fighter` |
 | `homepage` | an `http` or `https` URL |
 
 Images are at most 4096 pixels a side. Since they're in `assets/`, they ship in the package,
