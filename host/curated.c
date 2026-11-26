@@ -618,6 +618,10 @@ int tgg_save_unlock_all(void)
     gm_80164F18();      /* characters */
     gm_8016468C();      /* stages */
     gm_8017297C();      /* options */
+    /* gm_8017297C only clears pending notice bits for entries that were still
+     * locked; a fresh save that rolls Birdo as its starter trophy already has
+     * Mushroom Kingdom II unlocked with its notice bit set in x1B40. */
+    memset(save->x1B40, 0, sizeof save->x1B40);
     gm_801741FC();      /* trophies */
     return memcmp(&before, save, sizeof before) != 0;
 }

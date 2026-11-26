@@ -45,13 +45,13 @@ extern "C" {
 void tgg_boot_match(const tgg_match* match);
 
 /**
- * Starts the game in game mode `mode` (a GameModeKind, melee/gm/forward.h)
- * instead of the opening and the title: GM_MENU is the main menu, GM_VS VS
- * mode's character select, GM_TRAINING Training mode's. The game goes there
- * as it would after Start on the title: the unlock checks run, and a
- * waiting challenger comes first. GM_TITLE skips only the opening. A home
- * with no save makes one without a button press; a save is loaded as usual.
- * It applies to every boot, a reset's too.
+ * Starts the game in game mode `mode` (a `TGG_MODE_*`, tgg/mode.h)
+ * instead of the opening and the title: `TGG_MODE_MENU` is the main menu,
+ * `TGG_MODE_VS` VS mode's character select, `TGG_MODE_TRAINING` Training
+ * mode's. The game goes there as it would after Start on the title: the
+ * unlock checks run, and a waiting challenger comes first. `TGG_MODE_TITLE`
+ * skips only the opening. A home with no save makes one without a button
+ * press; a save is loaded as usual. It applies to every boot, a reset's too.
  *
  * Call it from TGG_INIT; once the game has started it does nothing. If more
  * than one mod calls it, the last call wins, and a boot match wins over it.

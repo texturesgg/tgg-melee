@@ -1027,13 +1027,14 @@ local control = {}
 --- menus as usual. (write; present; view.luau only; since 1.0)
 function control.boot_match(match: Match): (boolean, string?) return nil :: any, nil :: any end
 
---- Starts the game in game mode `mode` (a GameModeKind, melee/gm/forward.h) instead of the opening
---- and the title: GM_MENU is the main menu, GM_VS VS mode's character select, GM_TRAINING Training
---- mode's. The game goes there as it would after Start on the title: the unlock checks run, and a
---- waiting challenger comes first. GM_TITLE skips only the opening. A home with no save makes one
---- without a button press; a save is loaded as usual. It applies to every boot, a reset's too. Call
---- it from TGG_INIT; once the game has started it does nothing. If more than one mod calls it, the
---- last call wins, and a boot match wins over it. (write; present; view.luau only; since 1.0)
+--- Starts the game in game mode `mode` (a `tgg.mode.*`, tgg/mode.h) instead of the opening and the
+--- title: `tgg.mode.MENU` is the main menu, `tgg.mode.VS` VS mode's character select,
+--- `tgg.mode.TRAINING` Training mode's. The game goes there as it would after Start on the title:
+--- the unlock checks run, and a waiting challenger comes first. `tgg.mode.TITLE` skips only the
+--- opening. A home with no save makes one without a button press; a save is loaded as usual. It
+--- applies to every boot, a reset's too. Call it from TGG_INIT; once the game has started it does
+--- nothing. If more than one mod calls it, the last call wins, and a boot match wins over it.
+--- (write; present; view.luau only; since 1.0)
 function control.boot_mode(mode: number): () end
 
 --- Pauses the simulation (nonzero) or lets it go on (0). While paused, no logic frame runs, so

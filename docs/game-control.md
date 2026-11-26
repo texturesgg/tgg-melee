@@ -90,24 +90,23 @@ Players start at 0x60, 0x24 bytes each.
 ## Starting in a game mode
 
 `tgg_boot_mode(mode)` starts the game in a game mode instead of the opening movie and the
-title screen. `mode` is a `GameModeKind` (`melee/gm/forward.h`):
+title screen. `mode` is a `TGG_MODE_*` (`tgg/mode.h`, or `tgg.mode.*` in Luau):
 
 | Mode | Starts at |
 |---|---|
-| `GM_MENU` | the main menu |
-| `GM_VS` | VS mode's character select |
-| `GM_TRAINING` | Training mode's character select |
-| `GM_TITLE` | the title screen, skipping only the opening |
+| `TGG_MODE_MENU` | the main menu |
+| `TGG_MODE_VS` | VS mode's character select |
+| `TGG_MODE_TRAINING` | Training mode's character select |
+| `TGG_MODE_TITLE` | the title screen, skipping only the opening |
 
 ```c
 #include "tgg/control.h"
 #include "tgg/mod.h"
-
-#include <melee/gm/forward.h>     /* GM_* */
+#include "tgg/mode.h"             /* TGG_MODE_* */
 
 static void init(void)
 {
-    tgg_boot_mode(GM_VS);
+    tgg_boot_mode(TGG_MODE_VS);
 }
 TGG_INIT(init);
 ```
