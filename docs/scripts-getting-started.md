@@ -1,25 +1,49 @@
 # Getting started with scripts
 
-This gets you from nothing to a script mod of your own running in the game. A script is
-Luau source the game runs as it is: nothing to compile, no build tools, and the same files
-work on every platform. ([Script mods](scripts.md) is the reference; this page is the
-walk-through.)
+This walks you from nothing to a Luau script mod running in tgg-melee. Script mods run directly in the game's sandbox with no compiler, no CMake, and the same files on Windows, macOS, and Linux. ([Script mods](scripts.md) is the full reference.)
 
 ## What you need
 
-The game and `tgg`, set up as in [getting started](getting-started.md) up to
-`tgg doctor`. Scripts don't need GCC or CMake, so ignore what it says about those.
+- **Windows** (x86-64, CPU from 2013+ with FMA), **macOS** (Apple silicon), or **Linux** (x86-64, glibc 2.34+, Vulkan).
+- A **Melee NTSC 1.02 disc image** (`GALE01`, revision 2). Nothing from the game ships with the port; edited Slippi/Dolphin ISOs work too ([an edited disc](files-and-assets.md#an-edited-disc)).
+- A **controller** (anything SDL supports, including the official GameCube adapter). Menus also accept keyboard input, and `TGG_INPUT_SCRIPT` can drive headless test runs ([debugging](debugging.md#running-without-a-controller)).
+- Optional: the **Luau language server** (`luau-lsp`) in Zed or VS Code for completion, type checks, and hover docs.
 
-For your editor, the Luau language server (`luau-lsp`) gives completion and the API's docs as
-you type: the Luau extension in Zed or VS Code has it.
+## Install tgg and tgg-melee
+
+Install the `tgg` CLI.
+
+On Linux and macOS:
+
+```sh
+curl -fsSL https://textures.gg/install.sh | sh
+```
+
+On Windows (PowerShell):
+
+```powershell
+irm https://textures.gg/install.ps1 | iex
+```
+
+Make sure the install folder (`~/.local/bin` on Linux and macOS) is on your `PATH`. Then install the latest tgg-melee release and SDK, and point `tgg` at your Melee ISO:
+
+```sh
+tgg port install
+tgg sdk install
+tgg config set iso /path/to/melee.iso
+tgg doctor
+```
+
+(If you already installed tgg-melee in the textures.gg desktop app, `tgg` shares the same install.) For script mods, ignore any `tgg doctor` notes about GCC or CMake; those are only for [C mods](getting-started.md).
 
 ## Your first script mod
 
 ```sh
 tgg mod new my-mod --id me.my-mod --name "My mod"
+cd my-mod
 ```
 
-It asks what the mod is for:
+`tgg mod new` asks what the mod is for:
 
 ```text
 What's it for?
@@ -29,20 +53,18 @@ What's it for?
   ...
 ```
 
-Pick the rule. (`--template rule`, `hud` or `screen` skips the question.) You get:
+Pick the rule (or pass `--template rule`, `hud`, or `screen`). You get:
 
 ```text
-manifest.json      the mod's id, name and version, and "script": true
-scripts/sim.luau   the rule: runs each logic frame, the same on every machine
-.luaurc            points the editor at build/tgg.luau, the API's types
+manifest.json      id, name, version, and "script": true
+scripts/sim.luau   runs each logic frame, identical on every machine
+.luaurc            points your editor at build/tgg.luau for types
 ```
 
 `scripts/sim.luau` is the whole mod:
 
 ```lua
 --!strict
--- A rule: every hit does half again as much damage. sim.luau runs on each logic frame, the same
--- on every machine, so a rule plays the same for everyone in a netplay match.
 local tgg = require("@tgg")
 
 tgg.change.fighter_damage(function(fighter, damage)
@@ -53,38 +75,30 @@ end)
 ## Run it
 
 ```sh
-cd my-mod
 tgg mod dev
 ```
 
-That puts the mod in the game's mods folder and starts the game. The log (the terminal)
-says what the game made of it:
+`tgg mod dev` loads your mod into the game for this session and removes it when you close the game or press Ctrl-C. On the first run, tgg-melee converts your ISO once (a few seconds) and creates a save if none exists; press A through the memory card prompt.
+
+The terminal log shows how the game classified your mod:
 
 ```text
-mods: me.my-mod: gameplay (changes fighter_damage, sim.luau:6)
+mods: me.my-mod: gameplay (changes fighter_damage, sim.luau:4)
 ```
 
-A script is **gameplay** when it changes how a match plays, as this one does, and
-**display** when it only reads the game and draws. A gameplay script counts for netplay:
-both players need it. [What a script uses, and its class](scripts.md#what-a-script-uses-and-its-class)
-has the details.
+A script is **gameplay** when it can affect a match (both players need it in netplay), and **display** when it only reads and draws ([What a script uses, and its class](scripts.md#what-a-script-uses-and-its-class)).
 
-Start a VS match and hit someone: 1.5 times the usual percent.
+Start a VS match and hit someone: 1.5x damage.
 
-## Change it
+## Hot reload
 
-Leave the game running, change `1.5` to `3` and save. The game picks the file up on the next
-frame, so the next hit does triple. Make a mistake and the error is on screen, with its
-line, and the old code keeps running until a save fixes it.
+Leave the game running, change `1.5` to `3`, and save `scripts/sim.luau`. The game reloads it on the next frame, so the next hit deals triple damage. If a save has a syntax or runtime error, the error appears on screen with the line number and the previous working code keeps running until you fix and save.
 
-Close the game, or press Ctrl-C, and `tgg mod dev` takes the mod out of the mods folder
-again.
+## Draw on screen
 
-## Draw something
+Simulation rules belong in `scripts/sim.luau`. Visuals and overlays belong in `scripts/view.luau`, which runs once per displayed frame and cannot modify match state.
 
-Rules run in `sim.luau`. What the player sees runs in `view.luau`, once per shown frame.
-Close the game, add `scripts/view.luau` and run `tgg mod dev` again (a new file needs a
-restart; a change to one doesn't):
+Close the game, create `scripts/view.luau`, and run `tgg mod dev` again (editing an existing file hot-reloads; adding a new file needs a restart):
 
 ```lua
 --!strict
@@ -99,30 +113,26 @@ tgg.on.hud_draw(function()
 end)
 ```
 
-A view script can't change a match: it isn't handed a way to.
-[Sim scripts and state](scripts.md#sim-scripts-and-state) is what to read before a sim script
-keeps anything between frames.
+Before keeping per-frame values in `sim.luau`, read [Sim scripts and `state`](scripts.md#sim-scripts-and-state).
 
-## Build it
+## Build and install
 
 ```sh
 tgg mod build
 ```
 
-That checks the scripts the way the game will when it loads them and packs the mod into
-`build/me.my-mod-0.1.0.zip`, the package textures.gg takes. To install it yourself:
+This validates the scripts the same way the game does and packs `build/me.my-mod-0.1.0.zip`, ready to install locally or upload to textures.gg:
 
 ```sh
 tgg mod install build/me.my-mod-0.1.0.zip
 tgg mod list
 ```
 
+Use `tgg mod disable me.my-mod` and `tgg mod enable me.my-mod` to toggle an installed mod.
+
 ## Next
 
-- [Script mods](scripts.md): the API, `state`, settings, drawing, screens, the data folder,
-  faults and budgets
-- The examples, each a mod to copy with `tgg mod new <folder> --example <name>`:
-  `script-damage-log` (state that rolls back), `script-mirror` (a rule with a setting) and
-  `script-play-time` (the data folder)
-- [Events](events.md): every event, when it runs, and what you can change
+- [Script mods](scripts.md): `state`, settings, drawing, screens, shared online modes, data files, and budgets
 - [The curated layer](curated.md): everything a script can read and call
+- Starter examples via `tgg mod new <dir> --example <name>`: `script-damage-log` (rolled-back state), `script-mirror` (rule with a setting), `script-play-time` (data files), `script-first-to-3` (shared online mode)
+- [Manifest and packaging](manifest.md): tags, icons, screenshots, and netplay rules

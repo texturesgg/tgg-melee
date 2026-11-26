@@ -1,9 +1,35 @@
 # Settings
 
-A setting is a value the player picks for a mod: a number of turns, a mode, a folder. It's
-kept where the port keeps its data, shown on the Mods page (Y on the main menu, see
-[screens](screens.md#getting-there-the-mods-page)), and read by the mod as a plain variable.
-The macros are in [`tgg/settings.h`](../mods/include/tgg/settings.h).
+Settings let players configure a mod (a number, toggle, choice, or string). They are saved in the port's data folder and edited on the in-game Mods page (`Y` on the main menu or `Options > Mods`; see [screens](screens.md#getting-there-the-mods-page)).
+
+Settings change only between matches, never mid-match, so simulation code always sees one value for the whole match.
+
+## Luau scripts
+
+Declare settings in `manifest.json` and read them from `tgg.settings.<key>` in `sim.luau` or `view.luau`:
+
+```json
+"settings": [
+  { "key": "turns", "label": "Turns", "default": 10, "min": 1, "max": 50 },
+  { "key": "items", "label": "Items", "default": true },
+  { "key": "order", "label": "Order", "choices": ["Newest first", "Oldest first"], "default": "Newest first", "local": true }
+]
+```
+
+```lua
+--!strict
+local tgg = require("@tgg")
+
+if tgg.settings.items then
+	local limit = tgg.settings.turns
+end
+```
+
+A boolean default creates a toggle, a number creates a `min`..`max` integer, and `choices` creates a list (read as the chosen string). Setting `"local": true` keeps the setting out of the netplay mod-set id.
+
+## C mods
+
+In C, declare settings with macros from [`tgg/settings.h`](../mods/include/tgg/settings.h). The port populates each variable from the saved file (or its default) before `TGG_INIT` runs:
 
 ```c
 #include "tgg/settings.h"
@@ -21,24 +47,18 @@ static char folder[512];
 TGG_SETTING_TEXT(folder, "folder", "Replay folder", "");
 ```
 
-Each declares a variable the port fills before the mod's `TGG_INIT` runs: from the player's
-saved value, or the default. The arguments are the variable, its key (unique within the mod,
-the characters of a mod id), the label the Mods page shows, and the default.
-
 | Macro | Variable | Value |
 |---|---|---|
 | `TGG_SETTING_BOOL(var, key, label, def)` | `int` | 0 or 1, shown as Off and On |
 | `TGG_SETTING_INT(var, key, label, def, min, max)` | `int` | `min` to `max` |
-| `TGG_SETTING_CHOICE(var, key, label, def, ...)` | `int` | the index of one of the choices, which follow as strings |
-| `TGG_SETTING_TEXT(var, key, label, def)` | `char[N]` | a string such as a path, cut to fit |
+| `TGG_SETTING_CHOICE(var, key, label, def, ...)` | `int` | index of one of the choice strings |
+| `TGG_SETTING_TEXT(var, key, label, def)` | `char[N]` | string (such as a path), truncated to fit |
 
-The variable is the setting. Read it anywhere, simulation code included: it changes only
-between matches, never during one, so a whole match sees one value.
+Keys are unique within the mod and use mod-id characters (`a-z`, `0-9`, `.`, `-`, `_`).
 
 ## Where values live
 
-`settings.json` in the port's data folder (`~/.local/share/tgg-melee/settings.json`, or
-`$XDG_DATA_HOME/tgg-melee/`), by mod id and key:
+Values are stored by mod id and key in `settings.json` inside the port's data folder (`~/.local/share/tgg-melee/` on Linux, `~/Library/Application Support/tgg-melee/` on macOS, `%LOCALAPPDATA%\tgg-melee\` on Windows):
 
 ```json
 {
@@ -49,12 +69,9 @@ between matches, never during one, so a whole match sees one value.
 }
 ```
 
-A choice is saved as its text, so reordering the choices doesn't change what the player
-picked. A value that's out of range or not one of the choices is replaced by the default, and
-the log says so. The settings of a mod that isn't loaded stay in the file as they are.
+Choices save as text so reordering options keeps existing picks intact. Out-of-range or unknown values fall back to the default (logged at load). Settings for unloaded mods stay untouched in the file.
 
-`TGG_SET` overrides values for one run, without saving them: `<mod id>:<key>=<value>`, several
-separated by `;`.
+`TGG_SET` overrides settings for one run without saving (`<mod id>:<key>=<value>`, semicolon-separated):
 
 ```sh
 TGG_SET="tgg.replay-browser:folder=$HOME/Slippi;tgg.replay-browser:sort=Oldest first" tgg mod dev
@@ -62,37 +79,24 @@ TGG_SET="tgg.replay-browser:folder=$HOME/Slippi;tgg.replay-browser:sort=Oldest f
 
 ## Changing a setting
 
-On the Mods page, left and right (or A) step a bool, a number or a choice, and the port saves
-it at once. A text setting is shown there but changed by its mod, since typing on a
-controller isn't something the page does: set the variable and call `tgg_setting_store`,
-from presentation code outside a match:
+On the Mods page, left/right (or `A`) updates bools, numbers, and choices immediately, `X` resets a single setting, and `Y` resets all modified settings for the selected mod.
+
+Text settings are displayed on the Mods page and updated by the mod itself from presentation code outside a match:
 
 ```c
 snprintf(folder, sizeof folder, "%s", shown_folder);
 tgg_setting_store(folder);
 ```
 
-It checks the value as the page would and writes it to `settings.json`. During a match it
-refuses (-1) and puts the variable back to its saved value.
+`tgg_setting_store` validates the value and writes `settings.json`. Calling it during a match returns `-1` and restores the saved value.
 
 ## Netplay
 
-A setting of a mod that counts toward the [mod-set id](manifest.md#what-counts-for-netplay)
-is part of the id: two players with the same mods and different settings have different ids,
-since their games could play differently. The id is worked out again when a setting changes.
+Every setting on a counted mod feeds into the [mod-set id](manifest.md#what-counts-for-netplay), so players with different rule settings do not desync. Changing a setting recomputes the id.
 
-A setting that is the player's own, such as their input delay, which controller they play
-with, or the address they joined last, would keep two players apart for nothing. Declare it
-with the `_LOCAL` form of its macro and it stays out of the id:
+Settings that only affect the local player (input delay, HUD visibility, last host address) should be marked local so players with different preferences can still match:
 
-```c
-static int delay;
-TGG_SETTING_INT_LOCAL(delay, "delay", "Input delay", 2, 0, 15);
+- **Luau:** `"local": true` in the manifest entry.
+- **C:** use `TGG_SETTING_BOOL_LOCAL`, `TGG_SETTING_INT_LOCAL`, `TGG_SETTING_CHOICE_LOCAL`, or `TGG_SETTING_TEXT_LOCAL`.
 
-static char last_peer[64];
-TGG_SETTING_TEXT_LOCAL(last_peer, "peer", "Last address joined", "");
-```
-
-`TGG_SETTING_BOOL_LOCAL`, `TGG_SETTING_INT_LOCAL`, `TGG_SETTING_CHOICE_LOCAL` and
-`TGG_SETTING_TEXT_LOCAL` take the same arguments as the others. Only use them for a setting
-that never changes how a match plays: the id is how players know their games agree.
+Only mark a setting local if it can never affect match simulation.

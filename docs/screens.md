@@ -1,10 +1,36 @@
 # Screens
 
-A screen is a menu of a mod's own: a replay browser, a lobby, a training menu, a settings
-page. It's shown full screen over the background of the game's main menu, it draws itself
-with [`tgg/draw.h`](drawing.md) and reads the viewer with [`tgg/input.h`](input.md), and it
-can start a VS match and get the player back after. The API is in
-[`tgg/screen.h`](../mods/include/tgg/screen.h).
+A screen is a full-screen custom menu for a mod (a replay browser, lobby, training picker, or custom game mode). It draws over Melee's main menu background using [drawing](drawing.md), reads [viewer input](input.md), and can launch VS matches and regain control when they finish.
+
+In Luau (`view.luau`):
+
+```lua
+--!strict
+local tgg = require("@tgg")
+
+local WHITE = { r = 255, g = 255, b = 255 }
+local selected = 0
+
+tgg.screen.add("training", {
+	title = "Training",
+	frame = function()
+		local input = tgg.input.menu()
+		if bit32.btest(input, tgg.menu.DOWN) then
+			selected = (selected + 1) % 3
+			tgg.sound.menu(tgg.sound.MOVE)
+		end
+		if bit32.btest(input, tgg.menu.BACK) then
+			tgg.sound.menu(tgg.sound.BACK)
+			tgg.screen.close()
+		end
+	end,
+	draw = function()
+		tgg.draw.text(320, 40, 36, WHITE, tgg.align.CENTER, "Training")
+	end,
+})
+```
+
+In C ([`tgg/screen.h`](../mods/include/tgg/screen.h)):
 
 ```c
 #include "tgg/draw.h"
@@ -29,113 +55,65 @@ static void frame(void)
 static void draw(void)
 {
     tgg_draw_text(320, 40, 36, TGG_RGBA(255, 255, 255, 255), TGG_ALIGN_CENTER, "Training");
-    /* ... */
 }
 
-static const tgg_screen training = {
-    .title = "Training",
-    .frame = frame,
-    .draw = draw,
-};
+static const tgg_screen training = { .title = "Training", .frame = frame, .draw = draw };
 TGG_SCREEN("training", training);
 ```
 
 ## Getting there: the Mods page
 
-Y on the main menu opens the Mods page, and the main menu says so in its corner. The page
-lists the loaded mods that have screens or [settings](settings.md): each screen with a title
-is a row that A opens, and each setting is a row that left and right change. B goes back to
-the main menu, and from a screen, B (if the screen calls `tgg_screen_close`) goes back to the
-page.
+Press `Y` on the main menu (or choose `Options > Mods`) to open the Mods page. It lists loaded mods with screens or [settings](settings.md), with Gameplay/Display/Offline badges, `Z` category filters, `L`/`R` paging, and `X`/`Y` setting resets. Each titled screen is a row opened with `A`; calling `tgg.screen.close()` (`tgg_screen_close()`) returns to the previous menu.
 
-A mod can also open one of its screens itself with `tgg_screen_open(&screen)`, from the main
-menu, the Mods page or another screen. A screen with no `title` is only reachable that way.
+You can also open a screen directly with `tgg.screen.open(screen)` (`tgg_screen_open(&screen)`) or bind it to a custom menu entry with `tgg.menu.add(...)`. A screen without a `title` is only reachable from code or a menu entry.
 
 ## A screen's functions
 
-`TGG_SCREEN(id, var)` declares a screen: `id` is a string unique within the mod (the
-characters of a mod id), and `var` a `static const tgg_screen`. It's a record, like `TGG_ON`,
-so the port knows a mod's screens before running it. Every function may be `NULL`:
+Declare screens at load time (`tgg.screen.add(id, spec)` in Luau; `TGG_SCREEN(id, var)` in C). Every callback is optional:
 
-| Function | When |
+| Callback | When it runs |
 |---|---|
-| `enter(int from_match)` | it's shown: opened, or back after a match it started (`from_match` nonzero) |
-| `frame()` | each displayed frame while it's shown, before the `frame` event: read input, decide |
-| `draw()` | each displayed frame while it's shown, in `hud_draw`, before the mods' subscribers |
-| `leave()` | it stops being shown: closed, another screen opened, or a match it started is starting |
+| `enter(from_match)` | when shown: opened fresh (`false`/`0`), or returned after a match it started (`true`/nonzero) |
+| `frame()` | once per displayed frame while shown, before the `frame` event |
+| `draw()` | once per displayed frame while shown, during `hud_draw` |
+| `leave()` | when closed, replaced by another screen, or launching a match |
 
-They're all presentation code. The screen scene runs no game logic of its own, so there's
-nothing in a screen to roll back, and a screen can read files, the clock or the viewer's
-input freely. `tgg_screen_shown()` is the screen shown now, or `NULL`.
-
-`tgg_sound_menu(TGG_SOUND_MOVE)` plays the game's own menu sounds: `TGG_SOUND_MOVE`,
-`TGG_SOUND_ACCEPT`, `TGG_SOUND_BACK` and `TGG_SOUND_ERROR`. It does nothing during a match.
-
-Switching happens at the end of the displayed frame: `tgg_screen_open`, `tgg_screen_close`
-and `tgg_screen_play_match` return at once, and the current screen's `frame` finishes first.
+Local screen callbacks are presentation code: no game logic runs in the screen scene, so you can read files, clocks, and viewer input freely. Screen transitions (`open`, `close`, `play`) take effect at the end of the displayed frame after `frame` finishes.
 
 ## Playing a match
 
-`tgg_screen_play_match(&match)` leaves the screen for a VS match set up as `match` says, the
-same `tgg_match` that [`tgg_boot_match`](game-control.md#starting-a-match) takes: its
-rules, stage and players are used as given. The port loads the fighters and the stage as the
-character and stage selects would, and plays the match. When the match ends (GAME!, time, a
-quit, or `tgg_match_finish`), the screen is shown again with no results screen in between, and
-its `enter` gets `from_match` nonzero, so it can keep its place:
+`tgg.match.play(match)` (C: `tgg_screen_play_match(&match)`) leaves the screen for a VS match configured by `match` (the same structure [`tgg_boot_match`](game-control.md#starting-a-match) takes). When the match ends (GAME!, time, quit, or `tgg_match_finish`), the screen returns directly without a results screen and `enter` receives `from_match = true`:
 
-```c
-static void enter(int from_match)
-{
-    if (!from_match) {
-        selected = 0;
-    }
-}
+```lua
+enter = function(from_match)
+	if not from_match then
+		selected = 0
+	end
+end
 ```
 
-Everything the match does goes through the usual events: `match_setup` (where a replay sets
-its seed), `match_start`, `pad_read` and the rest. The match is an ordinary match for
-rollback, synctest and hooks.
-
-`tgg_match_finish()` (in `tgg/screen.h`) ends the match that's running from presentation code, as
-if it had reached its end: a replay viewer's "back" key, say. The game leaves the match at
-the end of the displayed frame and goes on to whatever follows it. It's for one player's
-game; nothing sends it to another player.
+Matches launched from a screen fire all normal match events (`match_setup`, `match_start`, `pad_read`, etc.) and work with rollback, synctest, and hooks. In C, `tgg_match_finish()` ends a local match immediately from presentation code (useful for a replay viewer's back button).
 
 ## Choosing a match
 
-`tgg_match_choose(&how, done)` lets the players choose a match on the game's own screens: the
-character select, then the stage select unless `how.stage` fixes the stage (a content id
-such as `"melee/final-destination"`, or NULL to pick one). `how.start` gives the rules and the picks the select starts from, or NULL
-for VS mode's own. When they're done the screen comes back and `done` is called once, with
-the match they chose, or NULL if they backed out:
+`tgg.match.choose(how, done)` (C: `tgg_match_choose(&how, done)`) opens the game's own character select, followed by stage select unless `how.stage` fixes a stage id (such as `"melee/final-destination"`). `how.start` provides starting rules/picks (or `nil`/`NULL` for VS defaults). When players finish, the screen returns and `done` receives the chosen match, or `nil`/`NULL` if they backed out:
 
-```c
-static void chosen(const tgg_match* match)
-{
-    if (match != NULL) {
-        party.fighters[0] = tgg_match_character(match, 0); /* a content id */
-        tgg_screen_play_match(match); /* or keep the picks for the mode's own game */
-    }
-}
-
-static void frame(void)
-{
-    if (tgg_menu_input() & TGG_MENU_ACCEPT) {
-        const tgg_match_choose_how how = { NULL, NULL }; /* the saved rules, the stage select */
-        tgg_match_choose(&how, chosen);
-    }
-}
+```lua
+tgg.match.choose({}, function(match)
+	if match then
+		tgg.match.play(match)
+	end
+end)
 ```
 
-In a netplay session every game calls it from the shared screen. Each player picks on their
-own character select, as online VS mode does, the host picks the stage, and every game gets
-the same match.
+In a netplay session, every peer picks on its own character select, the host picks the stage, and every peer receives the same match.
 
 ## Shared screens
 
-A screen can be played by everyone in a netplay session at once: a party mode's board, a
-vote, character picks. Mark it shared and write its `frame` as code every game runs the same
-way (`tgg/session.h`):
+A shared screen runs in lockstep across every peer in an online session (for custom modes like First to 3, drafts, or party boards).
+
+- **In Luau:** call `tgg.screen.add(id, { title = ..., enter = ..., frame = ... })` in `sim.luau`, and register the matching `id` with `draw` in `view.luau` (see [modes that play online](scripts.md#modes-that-play-online)).
+- **In C:** set `.shared = 1` on `tgg_screen` and use [`tgg/session.h`](../mods/include/tgg/session.h):
 
 ```c
 static void party_frame(void)
@@ -155,28 +133,16 @@ static const tgg_screen party = { .title = "Party", .frame = party_frame, .draw 
 TGG_SCREEN("party", party);
 ```
 
-- In a session, a shared screen's `frame` runs in lockstep: once every player's menu input
-  for the tick has arrived, the same inputs on every game (`tgg_session_menu_input(player)`).
-  Offline it runs every displayed frame, with this machine's input as player 0.
-- `tgg_session_players()` is how many games play (1 offline, up to 4), `tgg_session_me()`
-  this game's place (0 is the host).
-- `tgg_session_random()` gives the same random numbers on every game, as long as only shared
-  code draws from it.
-- `tgg_match_play(&data)` starts the match on every game, offline or online. Every game calls
-  it with the same `data`, which shared code makes sure of. The screen's `frame` stops
-  there until the match ends and the screen comes back, on every game at the same tick.
-- Keep what `frame` decides in `TGG_STATE` or in variables only shared code writes, and
-  draw in `draw`, which isn't shared.
+Rules for shared screens:
 
-The session itself comes from a netplay mod (`tgg.netplay`): your mod doesn't depend on it.
-A connect mod's lobby (`tgg.direct-connect`) offers every shared screen the games have, by
-title, and opens the one the host picks on every game. `tgg_screen_at(i, &id)` lists the
-declared screens for that, with ids (`"<mod id>/<screen id>"`) that are the same on every
-game.
+- `frame` runs in lockstep online once every peer's menu input arrives, and every displayed frame offline with player 0 as the local player.
+- Read inputs with `tgg.session.menu_input(player)` (`tgg_session_menu_input(player)`) and randomness with `tgg.session.random(n)` (`tgg_session_random()`).
+- Check `tgg.session.players()` (`tgg_session_players()`) for peer count (1 offline, up to 4 online), and `tgg.session.me()` (`tgg_session_me()`) in presentation/draw code only.
+- Call `tgg.match.play(match)` (`tgg_match_play(&match)`) from shared code to start a match on every peer simultaneously.
+- Keep shared state in `state` (Luau) or `TGG_STATE` (C); keep drawing in `draw`.
+
+Your mod does not need to depend on `tgg.netplay`. Lobby mods discover shared screens automatically via their titles and `"<mod id>/<screen id>"` ids.
 
 ## Layout
 
-The screen is the game's 640 by 480 (see [screen coordinates](drawing.md#screen-coordinates)).
-The Mods page and the example browser use the menus' look, which is worth matching: the
-title in a dark band across the top, rows on dark blue panels, the selected row gold with
-dark text, gold for values, and the buttons' help in a band at the bottom.
+Screens use the 640x480 coordinate space ([screen coordinates](drawing.md#screen-coordinates)). Matching the Mods page palette keeps custom screens cohesive: dark top header band, dark blue row panels, gold highlight with dark text for the selected row, gold values, and a control hint bar along the bottom.

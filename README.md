@@ -17,7 +17,7 @@ To make mods, see [docs/](docs/README.md).
 ## Building
 
 To play or make mods you don't build anything. Install `tgg`, run `tgg port install`, and
-see [getting started](docs/getting-started.md). To work on the port itself you need
+see [getting started with scripts](docs/scripts-getting-started.md). To work on the port itself you need
 [Nix](https://nixos.org/download/) with flakes turned on, which brings the compiler and
 every library. It's all in [docs/building-the-port.md](docs/building-the-port.md); in short, in
 `nix develop`:

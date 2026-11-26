@@ -1,107 +1,78 @@
-# Getting started
+# Getting started with C mods
 
-This gets you from nothing to your own mod running in the game. You don't build the port
-for this. The `tgg` command line installs a release of it, and builds and runs your mod.
-(If you want to work on the port itself, that's [building the port](building-the-port.md).)
+Most mods should be [Luau scripts](scripts-getting-started.md). Write a native C mod only when you need game function hooks, game-tier headers, sockets, or filesystem access outside your mod's data folder ([when to write C](scripts.md#when-to-write-c)).
+
+You do not need to build the port itself to write a C mod. `tgg` installs a release of the port and SDK, compiles your mod, and launches the game. (To work on the port itself, see [building the port](building-the-port.md).)
 
 ## What you need
 
-- Linux on x86-64 with glibc 2.34 or later (Ubuntu 22.04, Debian 12, Fedora 35 and newer).
-  Windows and macOS aren't supported yet.
-- A Melee disc image: NTSC 1.02 (`GALE01`, revision 2). Nothing from the game is shipped
-  with the port, it reads your disc. One you've put skins into for Dolphin works too
-  ([an edited disc](files-and-assets.md#an-edited-disc)).
-- A controller. Anything SDL knows works, including the official GameCube adapter. There's
-  no keyboard mapping.
-- GCC 12 or later and CMake 3.25 or later to build mods. Ninja is optional but faster. You
-  probably have these already, and `tgg doctor` below tells you what to install if not.
-- X11 or Wayland and a Vulkan driver, which any desktop has. On NixOS, see
-  [running on NixOS](debugging.md#running-on-nixos).
+- **Linux** (x86-64, glibc 2.34+, Vulkan), **Windows** (x86-64, CPU from 2013+ with FMA), or **macOS** (Apple silicon). On NixOS, see [running on NixOS](debugging.md#running-on-nixos).
+- A **Melee NTSC 1.02 disc image** (`GALE01`, revision 2). Edited Dolphin/Slippi ISOs work too ([an edited disc](files-and-assets.md#an-edited-disc)).
+- A **controller** (anything SDL supports, including the official GameCube adapter).
+- **GCC 12 or later** and **CMake 3.25 or later** (Ninja is optional and faster). `tgg doctor` checks these and prints what to install if anything is missing.
 
 ## Get tgg
+
+On Linux and macOS:
 
 ```sh
 curl -fsSL https://textures.gg/install.sh | sh
 ```
 
-It puts `tgg` in `~/.local/bin`, so make sure that's on your `PATH`. Then install the game
-and the SDK mods build against, and tell it where your disc is:
+On Windows (PowerShell):
 
-```sh
-tgg port install 0.1.0-rc.5
-tgg sdk install
-tgg config set iso ~/melee.iso
+```powershell
+irm https://textures.gg/install.ps1 | iex
 ```
 
-`tgg port install` with no version gets the latest release, but right now there are only
-release candidates, so you have to name one. `0.1.0-rc.5` is the newest.
-
-Then run the check:
+Install the latest tgg-melee release and SDK, point `tgg` at your ISO, and check your toolchain:
 
 ```sh
+tgg port install
+tgg sdk install
+tgg config set iso /path/to/melee.iso
 tgg doctor
 ```
 
-It lists what's there and what isn't, and prints the command that fixes each missing thing
-for your system. Once everything's `ok` you're set.
+Once every check reports `ok`, you are ready.
 
 ## Your first mod
 
 ```sh
-tgg mod new my-mod --id me.my-mod --name "My mod"
+tgg mod new my-mod --native --id me.my-mod --name "My mod"
 cd my-mod
 ```
 
-That copies the SDK's template into `my-mod`, gives it your id and name, runs `git init`
-and builds it once. An id is 1 to 64 characters of `a-z`, `0-9`, `.`, `-` and `_`, like
-`yourname.my-mod`. You get:
+This creates a C mod from the SDK template, runs `git init`, and builds it once. Mod ids are 1 to 64 characters of `a-z`, `0-9`, `.`, `-`, and `_` (for example, `yourname.my-mod`).
 
 ```text
-manifest.json    the mod's id, name and version
-src/mod.c        the code
-CMakeLists.txt   builds src/ against the SDK, if you'd rather use CMake than tgg
-.clangd          points clangd at the build's compile_commands.json
+manifest.json    id, name, and version
+src/mod.c        C source
+CMakeLists.txt   optional standalone CMake build against the SDK
+.clangd          points clangd at build/compile_commands.json
 ```
 
-Now run it:
+Run it in the game:
 
 ```sh
 tgg mod dev
 ```
 
-That builds the mod (with debug info, no optimizing) and starts the game with it loaded. The
-mod is only there for that session. Close the game, or press Ctrl-C, and `tgg mod dev`
-takes it out again.
+`tgg mod dev` builds with debug info, loads the mod for that session, and removes it on exit or Ctrl-C. On the first run, the port converts your ISO (stored in the data folder: `~/.local/share/tgg-melee` on Linux, `~/Library/Application Support/tgg-melee` on macOS, `%LOCALAPPDATA%\tgg-melee` on Windows) and asks to create a save card.
 
-The first time, the game converts your disc's files for the port, which takes a few
-seconds. It keeps them in `~/.local/share/tgg-melee/` (`native-*.pack`). A fresh data folder also
-has no save, and the game asks to create one at the memory card prompt. Press A through it.
-Saves are in `~/.local/share/tgg-melee/USA/`.
-
-Everything the game prints goes to the terminal. That's the log, and it's where your mod's
-lines show up. At startup it lists every mod it loaded, and the template says hello:
+The terminal log prints every loaded mod and any `tgg_log` lines:
 
 ```text
-mods: loading from /home/you/.local/share/tgg-melee/mods
 mods: me.my-mod 0.1.0 (counted: code)
-mods: 1 of 1 loaded, 0 files in use (0 with archives), 0 left out, 0.00 s
 me.my-mod: hello
 mods: mod-set id 2aef62ae7e99828a, from me.my-mod and 0 counted files
 ```
 
-Start a VS match and you get a line per fighter:
-
-```text
-me.my-mod: P1 spawned
-me.my-mod: P2 spawned
-```
-
-If a mod doesn't load, the log says why. [Debugging](debugging.md#refused-mods) goes
-through the messages.
+Start a VS match to see spawn logs. If a mod is refused, see [Debugging](debugging.md#refused-mods).
 
 ## Change something
 
-Open `src/mod.c` and make it log each hit. Add this at the end:
+Add a damage handler to the end of `src/mod.c`:
 
 ```c
 static void on_damaged(tgg_fighter fighter, const tgg_damage* dmg)
@@ -111,15 +82,11 @@ static void on_damaged(tgg_fighter fighter, const tgg_damage* dmg)
 TGG_ON(fighter_damaged, on_damaged);
 ```
 
-Run `tgg mod dev` again and hit someone:
+Run `tgg mod dev` again (or `tgg mod dev --watch` to rebuild and restart automatically when you save under `src/`, `include/`, `files/`, `assets/`, or `manifest.json`) and hit someone:
 
 ```text
 me.my-mod: P2 took 7.0%
 ```
-
-You can leave it running instead. `tgg mod dev --watch` rebuilds every time you save a
-file (`src/`, `include/`, `files/`, `assets/` or the manifest) and restarts the game when the
-build works. Ctrl-C ends it.
 
 ## Build it for real
 
@@ -127,55 +94,36 @@ build works. Ctrl-C ends it.
 tgg mod build
 ```
 
-That compiles with optimizing on, checks the mod the way the game will when it loads it,
-and packs it into `build/me.my-mod-0.1.0.zip`. The check catches a mod that calls
-something the game doesn't have, so you hear about it here and not at startup. To install
-the package yourself:
+This compiles with optimization, runs the loader's symbol checks, and writes `build/me.my-mod-0.1.0.zip`. Install it locally with:
 
 ```sh
 tgg mod install build/me.my-mod-0.1.0.zip
 tgg mod list
 ```
 
-`tgg mod disable me.my-mod` turns an installed mod off without removing it, and `enable`
-turns it back on. An installed mod is a folder in `~/.local/share/tgg-melee/mods`, and a
-folder that starts with a dot is off. Set `TGG_MODS_DIR` to use another mods folder.
+Toggle installed mods with `tgg mod disable <id>` and `tgg mod enable <id>`. Set `TGG_MODS_DIR` to point the game at a different mods folder.
 
-## Reading the docs and the game's code
+## Docs, game source, and editor setup
 
-```sh
-tgg docs writing-mods
-```
-
-opens a page of these docs for the game you have installed, and works offline too. The
-pages are also in `$(tgg sdk path)/docs`. The SDK has the game's own source in
-`$(tgg sdk path)/game`, which is what you read to find what to hook, and a few small mods
-in `$(tgg sdk path)/examples`. Start one of those with `tgg mod new dmg --example
-damage-log`.
-
-If your editor uses clangd, the first build writes `build/compile_commands.json`, and the
-template's `.clangd` points at it, so you get completion and go-to-definition into the
-game's headers.
+- `tgg docs writing-mods` opens a doc page offline for your installed version.
+- `$(tgg sdk path)/game` contains the game source you inspect when writing hooks.
+- `$(tgg sdk path)/examples` holds sample mods (`tgg mod new dmg --example damage-log`).
+- The first build writes `build/compile_commands.json` for `clangd`.
 
 ## Using CMake directly
 
-`tgg mod build` and `tgg mod dev` don't need the template's `CMakeLists.txt`. They write
-their own small CMake project for your `manifest.json` and `src/**/*.c`, so a mod builds
-the same way here and on textures.gg. If you'd rather drive CMake yourself, the template's
-`CMakeLists.txt` does the same with the SDK's `TggMod.cmake`:
+`tgg mod build` and `tgg mod dev` generate their own CMake project so local and registry builds match. If you prefer invoking CMake yourself, the template's `CMakeLists.txt` uses `TggMod.cmake`:
 
 ```sh
 cmake -S . -B build/cmake -G Ninja -DTGG_SDK=$(tgg sdk path)
 cmake --build build/cmake
 ```
 
-The mod lands in `build/cmake/mods/me.my-mod/`. To try it, put that folder in the mods
-folder, or point the game at the folder that holds it: `TGG_MODS_DIR=$PWD/build/cmake/mods
-tgg port run`.
+The built mod lands in `build/cmake/mods/me.my-mod/`. Run it with `TGG_MODS_DIR=$PWD/build/cmake/mods tgg port run`.
 
 ## Next
 
-- [Writing mods](writing-mods.md): events, hooks and state, and when to use which
-- [State and rollback](state-and-rollback.md): what simulation code can read and keep
-- [Examples](../mods/examples/): an event logger, an after hook, a replacement
-- [Debugging](debugging.md): the log, refused mods, gdb, running without a controller
+- [Writing mods](writing-mods.md): events, hooks, and state
+- [State and rollback](state-and-rollback.md): simulation rules and synctest
+- [Examples](../mods/examples/): event loggers, hooks, and replacements
+- [Debugging](debugging.md): logs, refused mods, gdb, and scripted runs
