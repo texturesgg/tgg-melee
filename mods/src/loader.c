@@ -2464,6 +2464,25 @@ const char* tgg_mods_name(int i)
     return g_mods[i].name[0] != '\0' ? g_mods[i].name : g_mods[i].id;
 }
 
+const char* tgg_mods_version(int i)
+{
+    return i >= 0 && i < g_n_mods ? g_mods[i].version : "";
+}
+
+int tgg_mods_class(int i)
+{
+    if (i < 0 || i >= g_n_mods) {
+        return TGG_MOD_CLASS_DISPLAY;
+    }
+    if (g_mods[i].offline) {
+        return TGG_MOD_CLASS_OFFLINE;
+    }
+    if (g_mods[i].counted) {
+        return TGG_MOD_CLASS_GAMEPLAY;
+    }
+    return TGG_MOD_CLASS_DISPLAY;
+}
+
 /* ---- Settings ----------------------------------------------------------------
  * Every accepted mod's TGG_SETTING_* records, in load order. A setting's
  * variable holds its value; `saved` is what settings.json holds for it (the

@@ -136,6 +136,11 @@ int tgg_mods_index(const char* id);
 int tgg_mods_of(const void* addr);
 /* The mod's name from its manifest, or its id */
 const char* tgg_mods_name(int mod);
+/* The mod's manifest version, or "" */
+const char* tgg_mods_version(int mod);
+/* The mod's netplay impact class: Display (free), Gameplay (counted), or Offline */
+enum { TGG_MOD_CLASS_DISPLAY = 0, TGG_MOD_CLASS_GAMEPLAY = 1, TGG_MOD_CLASS_OFFLINE = 2 };
+int tgg_mods_class(int mod);
 
 /* A fighter in a mod's manifest "content" (the registries, host/registry.c) */
 #define TGG_FIGHTER_ATTRS_MAX 32
