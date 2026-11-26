@@ -6,7 +6,8 @@ has a mod loader built in: mods are Luau scripts, or C code written against its 
 game's own source, plus game files. You need your own disc image; no game data is in this
 repository.
 
-To make mods, see [docs/](docs/index.md).
+To play or make mods, see [textures.gg](https://textures.gg) and the
+[mod documentation](https://textures.gg/docs/mods) (source in [docs/](docs/index.md)).
 
 ## What you need
 
@@ -32,7 +33,7 @@ The first run converts the disc's archives for the port (a few seconds) and keep
 Controllers go through SDL, the official GameCube adapter included. The game's log goes
 to the terminal.
 
-## Windows (cross-compiled, experimental)
+## Windows (cross-compiled)
 
 `nix develop .#windows` has MinGW-w64 GCC (the game needs GCC, so one MinGW toolchain builds
 everything), a Rust toolchain with the `x86_64-pc-windows-gnu` target, and Wine. Dawn, SDL3
@@ -55,7 +56,7 @@ build-win` runs the mod runtime's tests and builds the example mods under Wine
 `%LOCALAPPDATA%` (the `drive_c/users/<you>/AppData/Local/tgg-melee/USA` folder of the prefix),
 as the Linux harness's seed card has, or the new-save prompts shift the menu inputs.
 
-## macOS (Apple silicon, experimental)
+## macOS (Apple silicon)
 
 `nix develop` on an Apple silicon Mac has the tools: GCC for the game (it needs GCC), the
 shell's clang for C++ and Objective-C (aurora and its Metal binding), the macOS 15 SDK, SDL3
@@ -155,8 +156,8 @@ headless with them, then with the default mods, failing if any isn't loaded. It 
 image (`TGG_MELEE_ISO`), and bwrap on Linux, Wine and bwrap for Windows; without them the
 check is skipped, loudly.
 
-Versions are the tags, `v0.x.y`. A release that changes the layout id is a new minor
-version, and a patch release keeps it, so mods built for 0.3.0 load on 0.3.2.
+Versions are the tags, `vX.Y.Z`. A release that changes the layout id is a new minor
+version, and a patch release keeps it, so mods built for 1.0.0 load on 1.0.1.
 `tgg-melee --version` prints the version and layout id.
 
 ## License
@@ -166,9 +167,10 @@ The port's own code is under the GNU General Public License, version 3 or later
 the code in `extern/` and `game/tools/` is under its own licenses. [LICENSES.md](LICENSES.md)
 lists everything.
 
-## Settings
+## Environment variables
 
-Until there's a settings screen, these are environment variables:
+Mod settings live in **Options > Mods** in-game. Runtime paths and overrides can be set with
+environment variables:
 
 | Variable | Meaning |
 | --- | --- |

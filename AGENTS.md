@@ -7,7 +7,7 @@ Platform-wide facts (the other repositories, the merge and release policy for
 every repo, mod platform rules, identity, copy, test machines) are in the
 "Platform overview" section of `../core/AGENTS.md`. Read it first.
 
-This repository is `texturesgg/tgg-melee` (private): the native PC port of
+This repository is `texturesgg/tgg-melee`: the native PC port of
 Melee NTSC 1.02 with the mod runtime built in. `game/` is doldecomp/melee as
 a subtree, `host/` is the port, `mods/` is the runtime and SDK, `docs/` is the
 mod maker documentation, and `tools/replay-harness/` checks the port against

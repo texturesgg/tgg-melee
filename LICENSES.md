@@ -90,20 +90,3 @@ The list pins the Dawn and nod versions its texts were taken from, so changing e
 the check until the texts are redone.
 
 Each default mod in a release carries its own license files in its `licenses/` folder.
-
-## Open questions for the owner
-
-> **OWNER: these need a lawyer's answer. This file states facts, not legal conclusions.**
->
-> 1. `game/` has no license, and it reproduces Nintendo's game in source form. The SDK archives
->    and the game binaries already distribute it.
-> 2. The game binary combines GPL-3.0-or-later code with AGPL-3.0-or-later code (`melee-dat`),
->    and with `game/`, which has no license. What license the binary as a whole goes out under,
->    and what that means for the port's own additions to `dat-cli`.
-> 3. `mods/tests/ucf-compare/reference/` follows slippi-ssbm-asm's UCF code, which is GPL-3.0,
->    and is marked GPL-3.0-or-later.
-> 4. `dxil.dll` (Microsoft's DirectX Shader Compiler terms) and the Visual C++ runtime are
->    redistributed in the Windows build. CI takes the runtime from a Windows runner's
->    `System32`.
-> 5. The license for third-party mods built against the GPL-3.0-or-later SDK headers: GPL only,
->    or GPL with a linking exception.
