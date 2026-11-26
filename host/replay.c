@@ -1176,7 +1176,10 @@ void host_replay_frame_end(void)
          * nothing */
         if (rs.pause_ticks++ == 0) {
             rp.pauses++;
-        } else if (rs.pause_ticks > PAUSE_TICKS + 1) {
+        } else if (rs.pause_ticks > PAUSE_TICKS + 1 && !host_rollback_guessing()) {
+            /* Under TGG_ROLLBACK_TEST=N,guess a frame's first run replays the
+             * previous frame's released input instead of the recorded Start
+             * unpause; wait for the non-guessed re-run before calling it stuck. */
             fprintf(stderr, "replay: frame %d: the match stays paused. The "
                             "recorded inputs don't unpause it.\n", rs.frame);
             rp.frames_differing++;

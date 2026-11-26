@@ -11,7 +11,10 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
+#define TGG_RUNTIME 1
+#include "tgg/account.h"
 #include "tgg/internal/emit.h"
+#include "tgg/restart.h"
 #include "tgg_mods.h"
 
 /* gmmain.c: the game's main(), renamed on the PC */
@@ -38,6 +41,8 @@ void host_quit(void)
     host_in_logic_frame = 0;
     tgg_scripts_stats();
     tgg_emit_quit();
+    tgg_account_cancel();
+    tgg_restart_cancel();
     host_net_close_all();
 }
 
