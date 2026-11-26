@@ -371,6 +371,10 @@ function(tgg_add_mod name)
         endif()
     endforeach()
     target_link_libraries(${target} PRIVATE ${TGG_SDK_LIBRARIES})
+    # The Windows release links libgcc statically and does not ship libgcc_s_seh-1.dll.
+    if(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+        target_link_options(${target} PRIVATE -static-libgcc)
+    endif()
     # On macOS, GCC assembles mods through the filter the game is assembled
     # through (tools/macos-as.sh), so a float converted to an unsigned type
     # wraps as it does in the game and on x86-64.
