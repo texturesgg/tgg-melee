@@ -38,7 +38,7 @@ Every mod has a `manifest.json` at its root:
 | `description`, `license` | optional metadata |
 | `icon`, `screenshots`, `tags`, `homepage` | optional registry listing metadata ([store listing](#store-listing)) |
 
-The game reads `api`, `id`, `version`, `script`, `depends`, `content`, and `settings`. Legacy `netplay` and `entry` fields are refused. Native C libraries are always named `mod.so` (Linux/macOS) or `mod.dll` (Windows).
+The game reads `api`, `id`, `version`, `script`, `depends`, `class`, `content`, and `settings`, ignoring unknown fields. Native C libraries are named `mod.so` (Linux/macOS) or `mod.dll` (Windows).
 
 ## Content
 
@@ -111,7 +111,7 @@ The mod page description comes from `README.md` at the repo root, and release no
 
 ## What counts for netplay
 
-The game computes which mods must match between netplay peers automatically. Adding a `netplay` field to `manifest.json` is an error.
+The game computes which mods must match between netplay peers automatically.
 
 - **Gameplay scripts and native code mods count.** A Luau script counts if it modifies match state ([script classes](../concepts/sim-and-view.md#what-a-script-uses-and-its-class)); a display-only script does not. Native C mods always count unless approved as display-only or marked `offline`.
 - **File-only mods are free unless a file can affect gameplay.** Menu and trophy archives (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`) are always free. Fighter costume files (`Pl*.dat`) are compared against the disc: if the joint tree (hierarchy, flags, rest transforms, references) matches and only meshes, materials, textures, colors, or material animations changed, the costume is free; otherwise it counts ([files and assets](../guides/skins-and-files.md#files-and-netplay)). All other disc replacements count.

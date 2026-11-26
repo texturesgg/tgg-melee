@@ -74,7 +74,6 @@ that explains it (this one, or the page for what went wrong). What the messages 
 | `an id is 1 to 64 of a-z, 0-9, '.', '-' and '_'` | Fix the `id` in `manifest.json`. |
 | `its manifest.json is not valid JSON` | Check for a trailing comma. |
 | `its manifest needs a version, such as "1.0.0"` | Add `"version"`. |
-| `its manifest has a "netplay" field, which this game no longer reads` | Remove the field. The game works out what counts toward the mod-set id itself ([manifest](../reference/manifest.md#what-counts-for-netplay)). |
 | `X/files/Y didn't convert: ...` | A file that can affect play (anything but a menu or trophy file, so a costume too, even a recolor), or an archive in `assets/`, isn't a valid archive ([files and assets](../guides/skins-and-files.md#what-gets-refused)). |
 
 A folder without a `manifest.json` is skipped (`no manifest.json; skipped`), and a folder

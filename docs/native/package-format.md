@@ -270,10 +270,9 @@ game's version. Installers read it to tell which packages fit a build.
 
 `manifest.json` sits beside the library in the installed folder and in the
 package zip. The loader reads `api`, `id`, `version`, `script`, `depends`,
-`content`, `settings` and, for a script mod, `api_version`. A manifest with a
-`netplay` or `entry` field is refused: the loader works out what counts toward
-the mod-set id itself, and the library is always `mod.so` (`mod.dll` on
-Windows). It ignores any other field.
+`class`, `content`, `settings` and, for a script mod, `api_version`. Native C
+libraries are always `mod.so` (`mod.dll` on Windows). Unknown fields are
+ignored.
 
 | Field | Written by | Meaning |
 |---|---|---|
