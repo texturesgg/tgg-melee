@@ -70,7 +70,7 @@ nix develop --command bash -c 'cmake -S . -B build -G Ninja && ninja -C build dw
 - Runs that must draw (screenshots, `TGG_SHOT_CMD`) get their own Xvfb
   display with `xset s off; xset s reset`, and lavapipe with `TGG_CPU_GPU=1`.
 - Use a scratch `HOME` (and `XDG_*` dirs) plus `TGG_NATIVE_PACK` for
-  reproducible runs. `docs/debugging.md` lists the run variables.
+  reproducible runs. `docs/ship/testing.md` lists the run variables.
 - Keep runs as short as the check needs (`TGG_EXIT_FRAME`, one match). Use
   `timeout -s ABRT` so a hang leaves a core; read it with `coredumpctl`,
   filtered to your binary.

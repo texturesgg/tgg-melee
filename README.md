@@ -183,13 +183,13 @@ Until there's a settings screen, these are environment variables:
 
 The data and cache folders
 follow `XDG_DATA_HOME` and `XDG_CACHE_HOME`. Variables for scripted and off-screen runs are
-in [docs/debugging.md](docs/debugging.md#running-without-a-controller).
+in [docs/ship/testing.md](docs/ship/testing.md#headless-runs).
 
 ## Mods
 
 Each folder in the mods folder with a `manifest.json` is a mod. Nothing is built into the
 port: UCF is the `tgg.ucf` mod, and unlocking everything is `tgg.unlocks`.
-[docs/](docs/README.md) covers writing, building and installing mods, and [mods/](mods/README.md)
+[docs/](docs/index.md) covers writing, building and installing mods, and [mods/](mods/README.md)
 is the runtime itself.
 
 ## How it works
@@ -235,7 +235,7 @@ mapped; the port deletes the older ones once they aren't open. It converts the d
 bytes.
 
 Mods' archives go through the same library at startup and are cached in
-`<cache>/mods/` by the SHA-256 of the file ([docs/files-and-assets.md](docs/files-and-assets.md)).
+`<cache>/mods/` by the SHA-256 of the file ([docs/guides/skins-and-files.md](docs/guides/skins-and-files.md)).
 
 ### Running the converter by hand
 

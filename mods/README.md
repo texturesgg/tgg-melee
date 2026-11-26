@@ -1,7 +1,7 @@
 # The mod runtime
 
 This directory is tgg-melee's mod loader, its API and its SDK. It's about how the runtime
-works, for people changing it. To write mods, start with [docs/](../docs/README.md).
+works, for people changing it. To write mods, start with [docs/](../docs/index.md).
 
 ```text
 include/tgg/mod.h       the API mods are written against
@@ -21,7 +21,7 @@ tests/                  the runtime's tests, against a stand-in game
 examples/               example mods, each laid out as its own repository
 ```
 
-[docs/package-format.md](../docs/package-format.md) specifies the records, the SDK, the
+[docs/native/package-format.md](../docs/native/package-format.md) specifies the records, the SDK, the
 manifest and packages.
 
 ## How it works
@@ -92,7 +92,7 @@ the curated calls' headers and `docs/reference/*.md`, and `host/curated.c` imple
 The game tier's events (`include/tgg/game/events.h`) are written by hand.
 
 Adding an event: add it to the table (or `TGG_GAME_EVENT_LIST`), emit it from the game
-under `TARGET_PC`, and document it in [docs/events.md](../docs/events.md). A mod subscribing to an event the game
+under `TARGET_PC`, and document it in [docs/reference/events.md](../docs/reference/events.md). A mod subscribing to an event the game
 doesn't have is refused.
 
 ## How the game is compiled for hooks
@@ -151,7 +151,7 @@ A function's address in a mod is its jump, not the game's function, so comparing
 `foo` with a function pointer the game stored doesn't match with `==`. Calling it does, and so does
 `TGG_GAME_FN(f)` (`tgg/mod.h`), which reads the slot (`tgg_gf_<name>`) for the game's own
 address. The build warns where a mod uses the function as a value (`tools/tgg_fnaddr.c`, run
-with the import step; `docs/package-format.md` has the rule).
+with the import step; `docs/native/package-format.md` has the rule).
 
 GCC's early inliner still inlines trivial functions, and a call the compiler inlined never
 reaches the entry pad. The loader refuses a hook on a static the compiler also copied
@@ -167,7 +167,7 @@ every call site has no symbol, and the loader says so instead of "not a symbol o
 what changed (`cmake/TggSdk.cmake`): the game's headers, the game's source in `game/`, the mod
 API (with `tgg/game/layout.h`), `imports.h`, `game_imports.h`, `tgg-game-sdk.json`, `symbols.txt`, `compile_flags.txt`,
 `TggMod.cmake`, `TggImports.cmake` and `TggCheck.cmake`. The layout id hashes every game header the SDK ships and the game's compile options, so any change to one gives a new id
-and game-tier mods are rebuilt; stable-tier mods carry no id and keep loading ([tiers](../docs/tiers.md)). The port's own headers (`host/`) aren't shipped and don't count.
+and game-tier mods are rebuilt; stable-tier mods carry no id and keep loading ([tiers](../docs/native/tiers.md)). The port's own headers (`host/`) aren't shipped and don't count.
 
 ## Testing
 
