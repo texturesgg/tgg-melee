@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # upload-docs.sh SRC PREFIX VERSION CACHE_CONTROL
 # Uploads SRC/docs/**/*.md, SRC/docs/images/*, SRC/mods/include/tgg/*.h,
-# SRC/mods/api/tgg.luau, and the generated format 2 index.json and search.json
-# to R2 at tgg-melee-releases/tgg-melee/<PREFIX>/docs/.
+# SRC/mods/api/tgg.luau, and the generated format 2 index.json, search.json,
+# and llms.txt to R2 at tgg-melee-releases/tgg-melee/<PREFIX>/docs/.
 set -eu
 
 src=$1

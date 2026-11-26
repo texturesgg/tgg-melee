@@ -16,17 +16,18 @@ import subprocess
 import sys
 from pathlib import Path
 
+python = sys.executable or "python3"
 index_raw = subprocess.check_output(
-    [sys.executable, "scripts/docs-index.py", "docs", "mods/include", "dev"],
+    [python, "scripts/docs-index.py", "docs", "mods/include", "dev"],
     text=True,
 )
 index = json.loads(index_raw)
 subprocess.check_output(
-    [sys.executable, "scripts/docs-search.py", "docs", "mods/api/doc-symbols.json", "dev"],
+    [python, "scripts/docs-search.py", "docs", "mods/api/doc-symbols.json", "dev"],
     text=True,
 )
 subprocess.check_output(
-    [sys.executable, "scripts/docs-llms.py", "docs", "mods/include", "dev"],
+    [python, "scripts/docs-llms.py", "docs", "mods/include", "dev"],
     text=True,
 )
 pages: dict[str, set[str]] = {

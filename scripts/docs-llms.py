@@ -33,8 +33,9 @@ def main() -> None:
         raise SystemExit("usage: docs-llms.py DOCS INCLUDE VERSION")
     docs_dir, include_dir, version = sys.argv[1], sys.argv[2], sys.argv[3]
     index_script = Path(__file__).resolve().parent / "docs-index.py"
+    python = sys.executable or "python3"
     raw = subprocess.check_output(
-        [sys.executable, str(index_script), docs_dir, include_dir, version],
+        [python, str(index_script), docs_dir, include_dir, version],
         text=True,
     )
     index = json.loads(raw)
