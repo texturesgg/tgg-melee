@@ -9,6 +9,9 @@
 # The DWARF build only runs on Linux, so the Windows and macOS builds take the
 # Linux job's types.bin. Without a disc image the release's mod loading check
 # is skipped, and without TGG_DEFAULT_MODS the release has no default mods.
+#
+# Inter-job handoffs stage under tgg-melee-releases/_ci/<run> in R2 and are
+# removed by the cleanup job, avoiding GitHub Actions artifact storage.
 
 name: Release
 
@@ -25,6 +28,9 @@ on:
 
 permissions:
   contents: write
+
+env:
+  CI_STAGE: _ci/rel-${{ github.run_id }}-${{ github.run_attempt }}
 
 jobs:
   # The converter's types, from the DWARF build of the game (Linux only), for
@@ -49,12 +55,14 @@ jobs:
             ninja -C build-types dwarf &&
             ninja -C build-types types.bin'
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: types
-          path: build-types/types.bin
-          if-no-files-found: error
-          retention-days: 1
+      - name: Stage types.bin in R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$CI_STAGE/types.bin" \
+            --file build-types/types.bin --content-type application/octet-stream \
+            --cache-control "no-store" --remote
 
   linux-x86_64:
     needs: types
@@ -71,10 +79,14 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: types
-          path: types
+      - name: Fetch types.bin from R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir -p types
+          npx --yes wrangler@4.146.0 r2 object get "tgg-melee-releases/$CI_STAGE/types.bin" \
+            --file types/types.bin --remote
 
       - name: Build
         run: nix develop --command scripts/release.sh --types types/types.bin
@@ -86,12 +98,14 @@ jobs:
           tar -xzf dist/tgg-melee-[0-9]*-x86_64-linux.tar.gz -C /tmp/unpacked
           for exe in /tmp/unpacked/tgg-melee-*/tgg-melee; do "$exe" --version; done
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-x86_64-linux
-          path: dist/
-          if-no-files-found: error
-          retention-days: 1
+      - name: Stage Linux release files in R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          tar -cf release-x86_64-linux.tar -C dist .
+          npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$CI_STAGE/release-x86_64-linux.tar" \
+            --file release-x86_64-linux.tar --content-type application/x-tar --cache-control "no-store" --remote
 
   # The Visual C++ runtime's DLLs, which the Windows release bundles beside the
   # game (app-local deployment), from a Windows runner's installed runtime
@@ -99,21 +113,21 @@ jobs:
     if: github.event_name == 'push'
     runs-on: blacksmith-2vcpu-windows-2025
     steps:
-      - name: Copy the runtime
+      - name: Copy and stage the runtime in R2
         shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory vc | Out-Null
           foreach ($dll in 'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','vcruntime140.dll','vcruntime140_1.dll','concrt140.dll') {
             Copy-Item "$env:SystemRoot\System32\$dll" vc\
           }
           Get-ChildItem vc | ForEach-Object { "$($_.Name) $($_.VersionInfo.FileVersion)" }
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: vc-runtime
-          path: vc/
-          if-no-files-found: error
-          retention-days: 1
+          tar -czf vc-runtime.tar.gz -C vc .
+          npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$env:CI_STAGE/vc-runtime.tar.gz" `
+            --file vc-runtime.tar.gz --content-type application/gzip --cache-control "no-store" --remote
 
   windows-x86_64:
     needs: [types, vc-runtime]
@@ -129,15 +143,18 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: types
-          path: types
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: vc-runtime
-          path: vc
+      - name: Fetch types.bin and vc-runtime from R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          mkdir -p types vc
+          npx --yes wrangler@4.146.0 r2 object get "tgg-melee-releases/$CI_STAGE/types.bin" \
+            --file types/types.bin --remote
+          npx --yes wrangler@4.146.0 r2 object get "tgg-melee-releases/$CI_STAGE/vc-runtime.tar.gz" \
+            --file vc-runtime.tar.gz --remote
+          tar -xzf vc-runtime.tar.gz -C vc
 
       # Cross-built with MinGW-w64 GCC; ctest runs its tests under Wine
       - name: Build
@@ -145,12 +162,14 @@ jobs:
           TGG_VC_RUNTIME: ${{ github.workspace }}/vc
         run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-x86_64-windows
-          path: dist/
-          if-no-files-found: error
-          retention-days: 1
+      - name: Stage Windows release files in R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          tar -cf release-x86_64-windows.tar -C dist .
+          npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$CI_STAGE/release-x86_64-windows.tar" \
+            --file release-x86_64-windows.tar --content-type application/x-tar --cache-control "no-store" --remote
 
   macos-arm64:
     needs: types
@@ -166,31 +185,44 @@ jobs:
         with:
           github_access_token: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: types
-          path: types
+      - name: Fetch types.bin from R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          mkdir -p types
+          npx --yes wrangler@4.146.0 r2 object get "tgg-melee-releases/$CI_STAGE/types.bin" \
+            --file types/types.bin --remote
 
       - name: Build
         run: nix develop --command scripts/release.sh --target macos --types types/types.bin
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-aarch64-macos
-          path: dist/
-          if-no-files-found: error
-          retention-days: 1
+      - name: Stage macOS release files in R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          tar -cf release-aarch64-macos.tar -C dist .
+          npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$CI_STAGE/release-aarch64-macos.tar" \
+            --file release-aarch64-macos.tar --content-type application/x-tar --cache-control "no-store" --remote
 
   draft:
     needs: [linux-x86_64, windows-x86_64, macos-arm64]
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: release-*
-          path: dist
-          merge-multiple: true
+      - name: Fetch release files from R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          mkdir -p dist
+          for plat in x86_64-linux x86_64-windows aarch64-macos; do
+            npx --yes wrangler@4.146.0 r2 object get "tgg-melee-releases/$CI_STAGE/release-$plat.tar" \
+              --file "release-$plat.tar" --remote
+            tar -xf "release-$plat.tar" -C dist
+          done
 
       - name: Attach to a draft release
         env:
@@ -258,3 +290,18 @@ jobs:
           if [ "$PRERELEASE" = true ]; then pointer=latest-prerelease.json; else pointer=latest.json; fi
           printf '{"version": "%s"}\n' "$v" > "$pointer"
           put "$pointer" "$pointer" application/json "public, max-age=300"
+
+  cleanup:
+    needs: [types, vc-runtime, linux-x86_64, windows-x86_64, macos-arm64, draft]
+    if: always() && github.event_name == 'push'
+    runs-on: blacksmith-2vcpu-ubuntu-2404
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Remove temporary R2 staging objects
+        run: |
+          for obj in types.bin vc-runtime.tar.gz release-x86_64-linux.tar release-x86_64-windows.tar release-aarch64-macos.tar; do
+            npx --yes wrangler@4.146.0 r2 object delete "tgg-melee-releases/$CI_STAGE/$obj" --remote || true
+          done
