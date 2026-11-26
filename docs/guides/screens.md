@@ -1,154 +1,217 @@
 ---
 title: Menus and screens
 label: Menus and screens
-description: Build custom full-screen menus, register on the Mods page, and start matches.
+description: Add entries to Melee's menus, build custom full-screen UIs, read viewer input, and launch matches.
 ---
 
-# Screens
+Add an entry to Melee's main menu, open a full-screen custom UI drawn over the menu background, read local controller and keyboard input, and launch VS matches from it.
 
-A screen is a full-screen custom menu for a mod (a replay browser, lobby, training picker, or custom game mode). It draws over Melee's main menu background using [drawing](hud.md), reads [viewer input](input.md), and can launch VS matches and regain control when they finish.
+![Custom screen showing press counter over Melee's menu background](../images/screens-custom.webp)
 
-In Luau (`view.luau`):
+## The mod
 
-```lua
+Start from the `screen` template (`script-screen` example):
+
+```sh
+tgg mod new my-screen --template screen
+cd my-screen
+```
+
+Local menus and screens live entirely in `scripts/view.luau`:
+
+```json tab="manifest.json" title="manifest.json"
+{
+  "api": "tgg-melee/1",
+  "id": "my-mod",
+  "name": "My mod",
+  "version": "0.1.0",
+  "script": true
+}
+```
+
+```luau tab="scripts/view.luau" title="scripts/view.luau"
 --!strict
 local tgg = require("@tgg")
 
 local WHITE = { r = 255, g = 255, b = 255 }
-local selected = 0
+local presses = 0
 
-tgg.screen.add("training", {
-	title = "Training",
+local screen = tgg.screen.add("my-mod", {
 	frame = function()
-		local input = tgg.input.menu()
-		if bit32.btest(input, tgg.menu.DOWN) then
-			selected = (selected + 1) % 3
-			tgg.sound.menu(tgg.sound.MOVE)
-		end
-		if bit32.btest(input, tgg.menu.BACK) then
+		local pressed = tgg.input.menu()
+		if bit32.btest(pressed, tgg.menu.ACCEPT) then
+			presses += 1
+			tgg.sound.menu(tgg.sound.ACCEPT)
+		elseif bit32.btest(pressed, tgg.menu.BACK) then
 			tgg.sound.menu(tgg.sound.BACK)
 			tgg.screen.close()
 		end
 	end,
 	draw = function()
-		tgg.draw.text(320, 40, 36, WHITE, tgg.align.CENTER, "Training")
+		tgg.draw.text(320, 200, 24, WHITE, tgg.align.CENTER, `A pressed {presses} times`)
+		tgg.draw.text(320, 260, 16, WHITE, tgg.align.CENTER, "B goes back")
 	end,
+})
+
+tgg.menu.add("main/my-mod", {
+	label = "My mod",
+	description = "Opens My mod's screen.",
+	after = "main/vs",
+	screen = screen,
 })
 ```
 
-In C ([`tgg/screen.h`](../../mods/include/tgg/screen.h)):
+## Run it
 
-```c
-#include "tgg/draw.h"
-#include "tgg/input.h"
-#include "tgg/screen.h"
-
-static int selected;
-
-static void frame(void)
-{
-    const uint32_t in = tgg_menu_input();
-    if (in & TGG_MENU_DOWN) {
-        selected = (selected + 1) % 3;
-        tgg_sound_menu(TGG_SOUND_MOVE);
-    }
-    if (in & TGG_MENU_BACK) {
-        tgg_sound_menu(TGG_SOUND_BACK);
-        tgg_screen_close();
-    }
-}
-
-static void draw(void)
-{
-    tgg_draw_text(320, 40, 36, TGG_RGBA(255, 255, 255, 255), TGG_ALIGN_CENTER, "Training");
-}
-
-static const tgg_screen training = { .title = "Training", .frame = frame, .draw = draw };
-TGG_SCREEN("training", training);
+```sh
+tgg mod dev
 ```
 
-## Getting there: the Mods page
+The terminal logs `display`. Open Melee's main menu, move down to **My mod** right below **VS. Mode**, and press **A** (or **Enter**). Press **A** to increment the counter and **B** (or **Escape**) to return to the main menu.
 
-Press `Y` on the main menu (or choose `Options > Mods`) to open the Mods page. It lists loaded mods with screens or [settings](settings.md), with Gameplay/Display/Offline badges, `Z` category filters, `L`/`R` paging, and `X`/`Y` setting resets. Each titled screen is a row opened with `A`; calling `tgg.screen.close()` (`tgg_screen_close()`) returns to the previous menu.
+## Screen callbacks and opening screens
 
-You can also open a screen directly with `tgg.screen.open(screen)` (`tgg_screen_open(&screen)`) or bind it to a custom menu entry with `tgg.menu.add(...)`. A screen without a `title` is only reachable from code or a menu entry.
-
-## A screen's functions
-
-Declare screens at load time (`tgg.screen.add(id, spec)` in Luau; `TGG_SCREEN(id, var)` in C). Every callback is optional:
+Register screens at top-level load with `tgg.screen.add(id, spec)`. Every callback is optional:
 
 | Callback | When it runs |
-|---|---|
-| `enter(from_match)` | when shown: opened fresh (`false`/`0`), or returned after a match it started (`true`/nonzero) |
-| `frame()` | once per displayed frame while shown, before the `frame` event |
-| `draw()` | once per displayed frame while shown, during `hud_draw` |
-| `leave()` | when closed, replaced by another screen, or launching a match |
+| --- | --- |
+| `enter(from_match)` | When the screen opens (`false` from a menu, `true` when returning from a match it started) |
+| `frame()` | Once per displayed frame while shown, before `tgg.on.frame` |
+| `draw()` | Once per displayed frame while shown, during `hud_draw` |
+| `leave()` | When the screen closes, switches to another screen, or launches a match |
 
-Local screen callbacks are presentation code: no game logic runs in the screen scene, so you can read files, clocks, and viewer input freely. Screen transitions (`open`, `close`, `play`) take effect at the end of the displayed frame after `frame` finishes.
+Players can reach a screen in three ways:
 
-## Playing a match
+- **Menu entry:** pass `screen = screen` to `tgg.menu.add("main/my-mod", ...)` (or `submenu` / `action`).
+- **Mods page:** give the screen a `title` in `tgg.screen.add` and it appears as a row on the in-game Mods page (`Y` on the main menu, or `Options > Mods`). Omit `title` to keep it off the Mods page.
+- **Code:** call `tgg.screen.open(screen)` from the main menu, the Mods page, or another screen.
 
-`tgg.match.play(match)` (C: `tgg_screen_play_match(&match)`) leaves the screen for a VS match configured by `match` (the same structure [`tgg_boot_match`](../native/game-control.md#starting-a-match) takes). When the match ends (GAME!, time, quit, or `tgg_match_finish`), the screen returns directly without a results screen and `enter` receives `from_match = true`:
+## Choosing and playing a match
 
-```lua
-enter = function(from_match)
-	if not from_match then
-		selected = 0
+`tgg.match.choose(how, done)` opens Melee's own character select (and stage select unless `how.stage` fixes a stage id) and passes the chosen `tgg.Match` table (or `nil` if backed out) to `done`. Call `tgg.match.play(match)` to launch the match; when it ends, the game skips the results screen and returns to your screen with `enter(true)` (as in `script-one-stock`):
+
+```luau title="scripts/view.luau"
+--!strict
+local tgg = require("@tgg")
+
+local WHITE = { r = 255, g = 255, b = 255 }
+local picked: tgg.Match? = nil
+local played = 0
+local problem = ""
+
+local function play()
+	local match = picked
+	if match == nil then
+		return
 	end
+	match.stocks, match.time, match.items = 1, 120, -1
+	local ok, why = tgg.match.play(match)
+	problem = if ok then "" else `Can't start it: {why}`
 end
+
+local function choose()
+	tgg.match.choose(nil, function(match)
+		if match == nil then
+			tgg.screen.close()
+			return
+		end
+		picked = match
+		play()
+	end)
+end
+
+local screen = tgg.screen.add("one-stock", {
+	enter = function(from_match)
+		if from_match then
+			played += 1
+		else
+			picked, played = nil, 0
+			choose()
+		end
+	end,
+	frame = function()
+		local pressed = tgg.input.menu()
+		if bit32.btest(pressed, tgg.menu.ACCEPT) then
+			tgg.sound.menu(tgg.sound.ACCEPT)
+			play()
+		elseif bit32.btest(pressed, tgg.menu.Y) then
+			choose()
+		elseif bit32.btest(pressed, tgg.menu.BACK) then
+			tgg.sound.menu(tgg.sound.BACK)
+			tgg.screen.close()
+		end
+	end,
+	draw = function()
+		tgg.draw.text(320, 160, 30, WHITE, tgg.align.CENTER, `{played} played`)
+		tgg.draw.text(320, 230, 18, WHITE, tgg.align.CENTER, "A plays again, Y picks again, B goes back")
+		if problem ~= "" then
+			tgg.draw.text(320, 290, 16, WHITE, tgg.align.CENTER, problem)
+		end
+	end,
+})
+
+tgg.menu.add("main/one-stock", {
+	label = "One stock",
+	description = "One-stock matches, again and again.",
+	after = "main/vs",
+	screen = screen,
+})
 ```
 
-Matches launched from a screen fire all normal match events (`match_setup`, `match_start`, `pad_read`, etc.) and work with rollback, synctest, and hooks. In C, `tgg_match_finish()` ends a local match immediately from presentation code (useful for a replay viewer's back button).
+## Reading input
 
-## Choosing a match
+All local input APIs live in `tgg.input.*` (`view.luau` only). They sample the local player's controllers and keyboard once per displayed frame, even while paused or watching a replay.
 
-`tgg.match.choose(how, done)` (C: `tgg_match_choose(&how, done)`) opens the game's own character select, followed by stage select unless `how.stage` fixes a stage id (such as `"melee/final-destination"`). `how.start` provides starting rules/picks (or `nil`/`NULL` for VS defaults). When players finish, the screen returns and `done` receives the chosen match, or `nil`/`NULL` if they backed out:
+### Menu navigation
 
-```lua
-tgg.match.choose({}, function(match)
-	if match then
-		tgg.match.play(match)
+`tgg.input.menu()` merges every connected controller and the keyboard into a bitmask of `tgg.menu.*` flags. Buttons fire on the frame pressed; directions repeat while held at Melee's menu repeat rate:
+
+| Bit (`tgg.menu.*`) | Controller | Keyboard |
+| --- | --- | --- |
+| `UP`, `DOWN`, `LEFT`, `RIGHT` | control stick or D-pad | arrow keys |
+| `ACCEPT` | A | Enter |
+| `BACK` | B | Escape, Backspace |
+| `START` | Start | Space |
+| `X`, `Y`, `Z`, `L`, `R` | those buttons | |
+
+### Controllers and keyboard
+
+- **`tgg.input.controller(port)`** (`0`..`3`): returns a table with `held`, `pressed`, `released` (`tgg.button.*` bitmasks), `stick_x`, `stick_y`, `cstick_x`, `cstick_y` (`-1..1`), and `trigger_l`, `trigger_r` (`0..1`), or `nil` when disconnected.
+- **`tgg.input.key_down(key)`** and **`tgg.input.key_pressed(key)`**: check physical keys (`tgg.key.*`: `A`, `DIGIT_1`, `DIGIT_0`, `RETURN`, `ESCAPE`, `BACKSPACE`, `TAB`, `SPACE`, `F1`, `PERIOD`, arrow keys, and offsets like `tgg.key.F1 + 1` for F2; see [`tgg.key`](../reference/constants.md#tggkey)) while the game window has focus.
+
+```luau title="scripts/view.luau"
+--!strict
+local tgg = require("@tgg")
+
+local WHITE = { r = 255, g = 255, b = 255 }
+local visible = true
+
+tgg.on.frame(function()
+	if tgg.input.key_pressed(tgg.key.F1) then
+		visible = not visible
+	end
+end)
+
+tgg.on.hud_draw(function()
+	if visible and tgg.in_match() then
+		tgg.draw.text(24, 24, 16, WHITE, tgg.align.LEFT, "F1 toggles this overlay")
 	end
 end)
 ```
 
-In a netplay session, every peer picks on its own character select, the host picks the stage, and every peer receives the same match.
+For short text input (up to four ASCII characters such as a room code), call `tgg.menu.keyboard(done)` from a submenu action to open Melee's Name Entry keyboard.
 
-## Shared screens
+## Rules to know
 
-A shared screen runs in lockstep across every peer in an online session (for custom modes like First to 3, drafts, or party boards).
+- **Display class for local screens.** Screens registered only in `view.luau` keep your mod in `display` and run locally without affecting netplay. To build a screen synchronized across online peers, register its logic in `sim.luau` as shown in [Online modes](online-modes.md).
+- **Load-time registration.** Call `tgg.screen.add`, `tgg.menu.add`, and `tgg.menu.change` at top-level load. Adding new screens or menu entries requires restarting `tgg mod dev`.
+- **Viewer input is presentation only.** `tgg.input.*` is refused in `sim.luau`; simulation code uses `fighter_input` instead.
+- **Screen transitions apply at frame end.** `tgg.screen.open`, `tgg.screen.close`, and `tgg.match.play` take effect once `frame()` finishes.
 
-- **In Luau:** call `tgg.screen.add(id, { title = ..., enter = ..., frame = ... })` in `sim.luau`, and register the matching `id` with `draw` in `view.luau` (see [modes that play online](../concepts/sim-and-view.md#modes-that-play-online)).
-- **In C:** set `.shared = 1` on `tgg_screen` and use [`tgg/session.h`](../../mods/include/tgg/session.h):
+## Reference
 
-```c
-static void party_frame(void)
-{
-    for (int p = 0; p < tgg_session_players(); p++) {
-        if (tgg_session_menu_input(p) & TGG_MENU_ACCEPT) {
-            picked[p] = 1;
-        }
-    }
-    if (everyone_picked()) {
-        tgg_match match = make_match(tgg_session_random() % 6);
-        tgg_match_play(&match);
-    }
-}
-
-static const tgg_screen party = { .title = "Party", .frame = party_frame, .draw = party_draw, .shared = 1 };
-TGG_SCREEN("party", party);
-```
-
-Rules for shared screens:
-
-- `frame` runs in lockstep online once every peer's menu input arrives, and every displayed frame offline with player 0 as the local player.
-- Read inputs with `tgg.session.menu_input(player)` (`tgg_session_menu_input(player)`) and randomness with `tgg.session.random(n)` (`tgg_session_random()`).
-- Check `tgg.session.players()` (`tgg_session_players()`) for peer count (1 offline, up to 4 online), and `tgg.session.me()` (`tgg_session_me()`) in presentation/draw code only.
-- Call `tgg.match.play(match)` (`tgg_match_play(&match)`) from shared code to start a match on every peer simultaneously.
-- Keep shared state in `state` (Luau) or `TGG_STATE` (C); keep drawing in `draw`.
-
-Your mod does not need to depend on `tgg.netplay`. Lobby mods discover shared screens automatically via their titles and `"<mod id>/<screen id>"` ids.
-
-## Layout
-
-Screens use the 640x480 coordinate space ([screen coordinates](hud.md#screen-coordinates)). Matching the Mods page palette keeps custom screens cohesive: dark top header band, dark blue row panels, gold highlight with dark text for the selected row, gold values, and a control hint bar along the bottom.
+- [Screen reference](../reference/screen.md): `tgg.screen.add`, `open`, and `close`.
+- [Menu reference](../reference/menu.md): `tgg.menu.add`, `change`, `back`, and `keyboard`.
+- [Input reference](../reference/input.md): `tgg.input.menu`, `controller`, `key_down`, and `key_pressed`.
+- [Match reference](../reference/match.md): `tgg.match.new`, `choose`, `play`, and `Match` fields.
+- [HUD overlays](hud.md): 640x480 coordinates, drawing primitives, and sounds.

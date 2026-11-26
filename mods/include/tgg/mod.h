@@ -346,7 +346,7 @@ const char* tgg_game_build(void);
  * tgg_log("combo %d", n);   // my-mod: combo 3
  * @endcode
  *
- * See https://textures.gg/docs/mods/latest/ship/debugging#the-log
+ * See https://textures.gg/docs/mods/latest/ship/debugging#reading-logs
  */
 #define tgg_log(...) tgg_log_(&tgg_self_, __VA_ARGS__)
 void tgg_log_(const void* self, const char* fmt, ...) __attribute__((format(printf, 2, 3)));

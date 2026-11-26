@@ -26,7 +26,7 @@
  * A netplay mod (tgg.netplay) provides the session; other mods only use the
  * calls above the provider section.
  *
- * Docs: https://textures.gg/docs/mods/latest/guides/screens#shared-screens
+ * Docs: https://textures.gg/docs/mods/latest/guides/online-modes
  */
 #ifndef TGG_SESSION_H
 #define TGG_SESSION_H

@@ -46,7 +46,7 @@ static int in_simulation(void)
     if (!warned) {
         warned = 1;
         fprintf(stderr, "input: tgg/input.h was read in simulation code, where it reads as nothing "
-                        "(see https://textures.gg/docs/mods/latest/guides/input)\n");
+                        "(see https://textures.gg/docs/mods/latest/guides/screens#reading-input)\n");
     }
     return 1;
 }

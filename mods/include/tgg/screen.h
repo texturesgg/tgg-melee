@@ -105,7 +105,7 @@ const tgg_screen* tgg_screen_shown(void);
  * (GAME!, a quit, or tgg_match_finish) the screen is shown again, with no
  * results screen in between, and its `enter` gets from_match nonzero. The
  * port copies `match`. Returns 0, or -1 when no screen is shown.
- * See https://textures.gg/docs/mods/latest/guides/screens#playing-a-match
+ * See https://textures.gg/docs/mods/latest/guides/screens#choosing-and-playing-a-match
  */
 int tgg_screen_play_match(const tgg_match* match);
 #endif
@@ -132,7 +132,7 @@ typedef struct tgg_match_choose_how {
  * player picks on their own select, as online VS mode does, the host picks
  * the stage, and every game gets the same match. Returns 0, or -1 when no
  * screen is shown.
- * See https://textures.gg/docs/mods/latest/guides/screens#choosing-a-match
+ * See https://textures.gg/docs/mods/latest/guides/screens#choosing-and-playing-a-match
  */
 int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_match* match));
 

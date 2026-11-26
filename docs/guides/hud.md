@@ -148,16 +148,20 @@ local WHITE = { r = 255, g = 255, b = 255 }
 local FLASH = { r = 255, g = 200, b = 75, a = 140 }
 
 tgg.on.hud_draw(function()
-	if not tgg.in_match() then
+	local match = tgg.match.current()
+	if match == nil then
 		return
 	end
-	for _, fighter in tgg.match.fighters() do
-		if fighter.percent >= 100 then
-			tgg.draw.fighter_tint(fighter, FLASH)
-		end
-		local sx, sy, visible = tgg.draw.world_to_screen(fighter.x, fighter.y + 20)
-		if visible then
-			tgg.draw.text(sx, sy - 24, 16, WHITE, tgg.align.CENTER, `{math.floor(fighter.percent)}%`)
+	for port = 0, #match.players - 1 do
+		local fighter = tgg.fighter.at(port, false)
+		if fighter ~= nil and not fighter.out_of_play then
+			if fighter.percent >= 100 then
+				tgg.draw.fighter_tint(fighter, FLASH)
+			end
+			local sx, sy, visible = tgg.draw.world_to_screen(fighter.x, fighter.y + 20)
+			if visible then
+				tgg.draw.text(sx, sy - 24, 16, WHITE, tgg.align.CENTER, `{math.floor(fighter.percent)}%`)
+			end
 		end
 	end
 end)

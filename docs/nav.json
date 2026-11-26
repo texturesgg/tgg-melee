@@ -7,20 +7,34 @@
     {
       "title": "Guides",
       "pages": [
+        "guides/rules",
         "guides/hud",
         "guides/screens",
-        "guides/input",
         "guides/settings",
-        "guides/skins-and-files"
+        "guides/training",
+        "guides/online-modes",
+        "guides/saved-data",
+        "guides/fighters-and-stages",
+        "guides/skins-and-files",
+        "guides/examples"
       ]
     },
     {
       "title": "Concepts",
-      "pages": ["concepts/sim-and-view"]
+      "pages": [
+        "concepts/sim-and-view",
+        "concepts/events",
+        "concepts/state",
+        "concepts/netplay-classes",
+        "concepts/sandbox"
+      ]
     },
     {
       "title": "Ship",
-      "pages": ["ship/debugging"]
+      "pages": [
+        "ship/debugging",
+        "ship/testing"
+      ]
     },
     {
       "title": "Reference",
@@ -83,7 +97,13 @@
     "events": "reference/events",
     "drawing": "guides/hud",
     "screens": "guides/screens",
-    "input": "guides/input",
+    "screens#playing-a-match": "guides/screens#choosing-and-playing-a-match",
+    "screens#choosing-a-match": "guides/screens#choosing-and-playing-a-match",
+    "screens#shared-screens": "guides/online-modes",
+    "debugging#the-log": "ship/debugging#reading-logs",
+    "input": "guides/screens#reading-input",
+    "input#menus": "guides/screens#menu-navigation",
+    "guides/input": "guides/screens#reading-input",
     "settings": "guides/settings",
     "manifest": "reference/manifest",
     "files-and-assets": "guides/skins-and-files",

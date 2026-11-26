@@ -128,7 +128,7 @@ What to read, in order of preference:
 - In the `frame` event (presentation), anything goes, but nothing you read there may flow
   back into simulation code.
 - The viewer's own controllers and keyboard, for a menu or a replay's controls, are
-  [`tgg/input.h`](../guides/input.md): presentation code only, for the same reason.
+  [`tgg/input.h`](../guides/screens.md#reading-input): presentation code only, for the same reason.
 - The network, with [`tgg/net.h`](networking.md): presentation code only. A netplay mod
   reads it in `advance` and hands the simulation what arrived in `pad_read`.
 
@@ -202,7 +202,7 @@ a mod changes what the game does and a fighter then loads an animation: the copy
 once and the frame is skipped, so synctest never waits on it.
 
 To tell whether a problem is your mod or the game, run the same check on a vanilla match with
-`TGG_BOOT_MATCH` ([debugging](../ship/debugging.md#starting-a-match-without-the-menus)), without your
+`TGG_BOOT_MATCH` ([testing](../ship/testing.md#starting-a-match-without-the-menus)), without your
 mod:
 
 ```sh
@@ -242,4 +242,4 @@ That's the "skipped" count, mostly fighter and item loads.
 
 Mismatches print as they happen, and the summary prints when `TGG_EXIT_FRAME` ends the run
 (it counts displayed frames from startup). Play the match by hand, or script it
-([running without a controller](../ship/debugging.md#running-without-a-controller)).
+([input scripts](../ship/testing.md#input-scripts)).

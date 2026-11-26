@@ -33,7 +33,7 @@ Every mod has a `manifest.json` at its root:
 | `tier` | optional (C mods): `stable` or `game` pins the mod's [tier](../native/tiers.md) |
 | `experimental` | optional (C mods): `true` opts into [experimental APIs](../native/tiers.md#experimental-parts), pinning the mod to one API minor |
 | `content` | custom fighters, stages, and costumes ([content](#content)) |
-| `settings` | script mod settings ([scripts](../concepts/sim-and-view.md#settings)); C mods declare settings in code |
+| `settings` | script mod settings ([Settings](../guides/settings.md)); C mods declare settings in code |
 | `slippi` | Slippi gecko codes this mod implements ([Slippi codes](#slippi-codes)) |
 | `description`, `license` | optional metadata |
 | `icon`, `screenshots`, `tags`, `homepage` | optional registry listing metadata ([store listing](#store-listing)) |
@@ -113,7 +113,7 @@ The mod page description comes from `README.md` at the repo root, and release no
 
 The game computes which mods must match between netplay peers automatically.
 
-- **Gameplay scripts and native code mods count.** A Luau script counts if it modifies match state ([script classes](../concepts/sim-and-view.md#what-a-script-uses-and-its-class)); a display-only script does not. Native C mods always count unless approved as display-only or marked `offline`.
+- **Gameplay scripts and native code mods count.** A Luau script counts if it modifies match state ([Netplay classes](../concepts/netplay-classes.md#automatic-classification-for-scripts)); a display-only script does not. Native C mods always count unless approved as display-only or marked `offline`.
 - **File-only mods are free unless a file can affect gameplay.** Menu and trophy archives (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`) are always free. Fighter costume files (`Pl*.dat`) are compared against the disc: if the joint tree (hierarchy, flags, rest transforms, references) matches and only meshes, materials, textures, colors, or material animations changed, the costume is free; otherwise it counts ([files and assets](../guides/skins-and-files.md#files-and-netplay)). All other disc replacements count.
 - **Dependencies of a counted mod count too**, except offline mods.
 

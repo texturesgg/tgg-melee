@@ -1,107 +1,130 @@
 ---
 title: Settings
-description: Add player-configurable options shown on the in-game Mods page.
+label: Settings
+description: Add toggles, numbers, and choices in manifest.json that players configure on the in-game Mods page.
 ---
 
-# Settings
+Expose player-configurable toggles, numbers, and choice lists in `manifest.json` so players can edit them on the in-game Mods page without touching files.
 
-Settings let players configure a mod (a number, toggle, choice, or string). They are saved in the port's data folder and edited on the in-game Mods page (`Y` on the main menu or `Options > Mods`; see [screens](screens.md#getting-there-the-mods-page)).
+![In-game Mods page showing the Mirror mod and its Mirrored setting](../images/settings-mods-page.webp)
 
-Settings change only between matches, never mid-match, so simulation code always sees one value for the whole match.
+## The mod
 
-## Luau scripts
+Start from the `script-mirror` example:
 
-Declare settings in `manifest.json` and read them from `tgg.settings.<key>` in `sim.luau` or `view.luau`:
-
-```json
-"settings": [
-  { "key": "turns", "label": "Turns", "default": 10, "min": 1, "max": 50 },
-  { "key": "items", "label": "Items", "default": true },
-  { "key": "order", "label": "Order", "choices": ["Newest first", "Oldest first"], "default": "Newest first", "local": true }
-]
+```sh
+tgg mod new my-mirror --example script-mirror
+cd my-mirror
 ```
 
-```lua
---!strict
-local tgg = require("@tgg")
+Declare settings in `manifest.json` and read them from `tgg.settings.<key>`:
 
-if tgg.settings.items then
-	local limit = tgg.settings.turns
-end
-```
-
-A boolean default creates a toggle, a number creates a `min`..`max` integer, and `choices` creates a list (read as the chosen string). Setting `"local": true` keeps the setting out of the netplay mod-set id.
-
-## C mods
-
-In C, declare settings with macros from [`tgg/settings.h`](../../mods/include/tgg/settings.h). The port populates each variable from the saved file (or its default) before `TGG_INIT` runs:
-
-```c
-#include "tgg/settings.h"
-
-static int turns;
-TGG_SETTING_INT(turns, "turns", "Turns", 10, 1, 50);
-
-static int items;
-TGG_SETTING_BOOL(items, "items", "Items", 1);
-
-static int order;
-TGG_SETTING_CHOICE(order, "order", "Order", 0, "Newest first", "Oldest first");
-
-static char folder[512];
-TGG_SETTING_TEXT(folder, "folder", "Replay folder", "");
-```
-
-| Macro | Variable | Value |
-|---|---|---|
-| `TGG_SETTING_BOOL(var, key, label, def)` | `int` | 0 or 1, shown as Off and On |
-| `TGG_SETTING_INT(var, key, label, def, min, max)` | `int` | `min` to `max` |
-| `TGG_SETTING_CHOICE(var, key, label, def, ...)` | `int` | index of one of the choice strings |
-| `TGG_SETTING_TEXT(var, key, label, def)` | `char[N]` | string (such as a path), truncated to fit |
-
-Keys are unique within the mod and use mod-id characters (`a-z`, `0-9`, `.`, `-`, `_`).
-
-## Where values live
-
-Values are stored by mod id and key in `settings.json` inside the port's data folder (`~/.local/share/tgg-melee/` on Linux, `~/Library/Application Support/tgg-melee/` on macOS, `%LOCALAPPDATA%\tgg-melee\` on Windows):
-
-```json
+```json tab="manifest.json" title="manifest.json"
 {
-  "tgg.replay-browser": {
-    "sort": "Newest first",
-    "folder": "/home/me/Slippi"
-  }
+  "api": "tgg-melee/1",
+  "id": "tgg.script-mirror",
+  "name": "Mirror",
+  "version": "0.1.0",
+  "script": true,
+  "settings": [
+    {
+      "key": "who",
+      "label": "Mirrored",
+      "choices": ["Everyone", "Player 1"],
+      "default": "Everyone"
+    }
+  ]
 }
 ```
 
-Choices save as text so reordering options keeps existing picks intact. Out-of-range or unknown values fall back to the default (logged at load). Settings for unloaded mods stay untouched in the file.
+```luau tab="scripts/sim.luau" title="scripts/sim.luau"
+--!strict
+local tgg = require("@tgg")
 
-`TGG_SET` overrides settings for one run without saving (`<mod id>:<key>=<value>`, semicolon-separated):
+tgg.change.fighter_input(function(fighter, input)
+	if tgg.settings.who == "Player 1" and fighter.port ~= 0 then
+		return
+	end
+	input.stick_x = -input.stick_x
+	input.cstick_x = -input.cstick_x
+end)
+```
+
+## Run it
 
 ```sh
-TGG_SET="tgg.replay-browser:folder=$HOME/Slippi;tgg.replay-browser:sort=Oldest first" tgg mod dev
+tgg mod dev
 ```
 
-## Changing a setting
+Press **Y** on the main menu (or open **Options > Mods**) to open the Mods page. Move left or right (or press **A**) on **Mirrored** to switch between `Everyone` and `Player 1`. Press **X** to reset one setting, or **Y** to reset every modified setting on the selected mod.
 
-On the Mods page, left/right (or `A`) updates bools, numbers, and choices immediately, `X` resets a single setting, and `Y` resets all modified settings for the selected mod.
+## Setting types
 
-Text settings are displayed on the Mods page and updated by the mod itself from presentation code outside a match:
+Each entry in `"settings"` needs a unique `"key"` (`a-z`, `0-9`, `.`, `-`, `_`), a `"label"` shown on the Mods page, and a `"default"`:
 
-```c
-snprintf(folder, sizeof folder, "%s", shown_folder);
-tgg_setting_store(folder);
+| Type | Manifest fields | Value in `tgg.settings.<key>` |
+| --- | --- | --- |
+| Toggle | `"default": true` (or `false`) | `boolean` |
+| Integer | `"default": 20, "min": 10, "max": 40` | `number` |
+| Choice | `"choices": ["Small", "Large"], "default": "Small"` | `string` (the selected choice) |
+
+Add `"local": true` to settings that only affect presentation in `view.luau`:
+
+```json tab="manifest.json" title="manifest.json"
+{
+  "api": "tgg-melee/1",
+  "id": "me.hud-options",
+  "name": "HUD options",
+  "version": "0.1.0",
+  "script": true,
+  "settings": [
+    { "key": "show", "label": "Show counter", "default": true, "local": true },
+    { "key": "size", "label": "Text size", "default": 18, "min": 12, "max": 32, "local": true },
+    { "key": "corner", "label": "Corner", "choices": ["Top left", "Top right"], "default": "Top left", "local": true }
+  ]
+}
 ```
 
-`tgg_setting_store` validates the value and writes `settings.json`. Calling it during a match returns `-1` and restores the saved value.
+```luau tab="scripts/view.luau" title="scripts/view.luau"
+--!strict
+local tgg = require("@tgg")
 
-## Netplay
+local WHITE = { r = 255, g = 255, b = 255 }
 
-Every setting on a counted mod feeds into the [mod-set id](../reference/manifest.md#what-counts-for-netplay), so players with different rule settings do not desync. Changing a setting recomputes the id.
+tgg.on.hud_draw(function()
+	if not tgg.in_match() or not tgg.settings.show then
+		return
+	end
+	local b = tgg.draw.bounds()
+	if tgg.settings.corner == "Top right" then
+		tgg.draw.text(b.x + b.w - 20, 20, tgg.settings.size, WHITE, tgg.align.RIGHT, "HUD")
+	else
+		tgg.draw.text(b.x + 20, 20, tgg.settings.size, WHITE, tgg.align.LEFT, "HUD")
+	end
+end)
+```
 
-Settings that only affect the local player (input delay, HUD visibility, last host address) should be marked local so players with different preferences can still match:
+## Overriding settings for a run (`TGG_SET`)
 
-- **Luau:** `"local": true` in the manifest entry.
-- **C:** use `TGG_SETTING_BOOL_LOCAL`, `TGG_SETTING_INT_LOCAL`, `TGG_SETTING_CHOICE_LOCAL`, or `TGG_SETTING_TEXT_LOCAL`.
+Values save to `settings.json` inside the port's data folder (`~/.local/share/tgg-melee/` on Linux, `~/Library/Application Support/tgg-melee/` on macOS, `%LOCALAPPDATA%\tgg-melee\` on Windows). Choices save by name, so reordering `"choices"` keeps existing player selections intact.
 
-Only mark a setting local if it can never affect match simulation.
+For scripts, automated tests, or quick experiments, override settings for a single run without touching `settings.json` using `TGG_SET`:
+
+```sh
+TGG_SET="tgg.script-mirror:who=Player 1" tgg mod dev
+```
+
+Separate multiple overrides with semicolons (`mod-a:size=24;mod-b:show=false`).
+
+## Rules to know
+
+- **Constant during a match.** Settings change only between matches on the Mods page, never mid-match, so simulation code always sees one value for the whole match.
+- **Gameplay vs local settings.** Every setting on a `gameplay` mod hashes into the netplay [mod-set id](../concepts/netplay-classes.md#settings-and-netplay) unless marked `"local": true`. Only mark a setting `local` if `sim.luau` never changes match behavior based on it.
+- **Static key checks.** Referencing `tgg.settings.<key>` for a key not declared in `manifest.json` is refused at load.
+- **Out-of-range fallback.** Invalid or out-of-range saved values fall back to `"default"` and log a warning at startup.
+
+## Reference
+
+- [tgg.settings](../reference/tgg.md#settings): runtime types and behavior.
+- [Netplay classes](../concepts/netplay-classes.md#settings-and-netplay): how settings affect matchmaking.
+- [Manifest](../reference/manifest.md): full `manifest.json` field reference.

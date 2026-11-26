@@ -1,193 +1,135 @@
 ---
 title: Skins and files
-description: Replace disc files, bundle new assets, and handle DAT conversion.
+label: Skins and files
+description: Replace disc files, bundle new assets, handle DAT conversion, and keep costume skins free for netplay.
 ---
 
-# Files and assets
+Replace existing Melee disc files with `files/`, bundle new images or archives in `assets/`, and ship GameCube `.dat` costumes that convert automatically and stay netplay-compatible.
 
-A mod can carry game files as well as code, or instead of it. Two folders sit next to its
-`manifest.json`:
+![Custom hit mark asset drawn with a ring over a Fountain of Dreams match](../images/skins-and-files.webp)
+
+## The mod
+
+A skin or file-replacement mod needs no code: only `manifest.json` and `files/` or `assets/`:
 
 ```text
-my-costume/
+me.mario-recolor/
   manifest.json
   files/PlMrNr.dat      replaces Mario's default costume
-  assets/extra.dat      a new file, at /mods/my-costume/extra.dat on the disc
+  assets/mark.png       a new file, at /mods/me.mario-recolor/mark.png
+```
+
+```json tab="manifest.json" title="manifest.json"
+{
+  "api": "tgg-melee/1",
+  "id": "me.mario-recolor",
+  "name": "Mario recolor",
+  "version": "1.0.0"
+}
+```
+
+## Run it
+
+Drop the folder into your mods folder (`~/.local/share/tgg-melee/mods/me.mario-recolor` on Linux, `~/Library/Application Support/tgg-melee/mods/` on macOS, `%LOCALAPPDATA%\tgg-melee\mods\` on Windows), or pack and install it with `tgg`:
+
+```sh
+tgg mod build
+tgg mod install build/me.mario-recolor-1.0.0.zip
 ```
 
 ## Replacing the game's files: files/
 
-A file at `files/<path>` replaces the disc's file at `<path>`: `files/PlMrNr.dat` is
-Mario's default costume, `files/GrNBa.dat` is Battlefield, `files/audio/` holds the music.
-Paths compare without case, as the game's own lookups do.
+A file at `files/<path>` replaces the disc file at `<path>`: `files/PlMrNr.dat` replaces Mario's default costume, `files/GrNBa.dat` replaces Battlefield, and `files/audio/` replaces music. Paths compare case-insensitively, matching Melee's own lookups.
 
-The file has to exist on the disc. A path the disc doesn't have is refused (the rest of the
-mod still loads) and the log says so:
+Every path in `files/` must exist on the NTSC 1.02 disc. Unknown paths are refused (the rest of the mod still loads):
 
 ```text
 mods: my-costume/files/PlMrNew.dat: not a file on the disc, refused (new files go in assets/)
 ```
 
-To see what's on the disc, open the image in Dolphin (right-click the game, Properties,
-Filesystem) or a tool like DAT Texture Wizard or HSDRaw, which can also export the files.
-
-### A mod of files alone
-
-A mod doesn't need any code. This is a whole costume mod:
-
-```text
-my-costume/
-  manifest.json
-  files/PlMrNr.dat
-```
-
-```json
-{
-  "api": "tgg-melee/1",
-  "id": "my-costume",
-  "name": "My costume",
-  "version": "1.0.0"
-}
-```
-
-There's nothing to compile: put the folder in the mods folder
-(`~/.local/share/tgg-melee/mods/my-costume`) and start the game. Or run `tgg mod build` in it,
-which packs it into a zip, and `tgg mod install` that.
+Inspect the disc layout in Dolphin (right-click the ISO -> Properties -> Filesystem), HSDRaw, or DAT Texture Wizard.
 
 ## New files: assets/
 
-A file at `assets/<path>` is added to the game's view of the disc at
-`/mods/<id>/<path>`. Each mod gets its own folder there, so two mods can't collide by adding
-a file with the same name. The game's own file functions find it there like any disc file.
-Give archives a lowercase `.dat` or `.usd` ending, which is how the port knows to convert
-them.
+A file at `assets/<path>` is mounted at `/mods/<id>/<path>` on the game's virtual disc, isolated per mod so two mods never collide.
+
+- **For Luau scripts:** load PNG images from `assets/` with `tgg.image.asset("mark.png")` (up to 1024 px per side; see `script-hit-marks` and [HUD overlays](hud.md#pictures-from-the-game-and-assets)).
+- **For added content:** reference `assets/` files from `content.fighters`, `content.stages`, and `content.costumes` ([Fighters, stages, and costumes](fighters-and-stages.md)).
+- **Archive extensions:** give new archives a lowercase `.dat` or `.usd` extension so the converter processes them.
 
 ## DAT files
 
-Ship plain GameCube `.dat` files: what HSDRaw, DAT Texture Wizard and other Melee tools
-make. The port runs a 64-bit build of the game that reads its archives as C structs, so at
-startup it converts each `.dat` and `.usd` in a mod (`files/` and `assets/`) to its own
-layout, the same way it converted the disc. The result is cached by the file's SHA-256 in
-`~/.cache/tgg-melee/mods/`, so a file is converted once.
+Ship standard GameCube `.dat` files from HSDRaw, DAT Texture Wizard, or other Melee tools. Because tgg-melee runs a 64-bit native build, it converts each `.dat` and `.usd` in `files/` and `assets/` at startup and caches the converted output by SHA-256 in `~/.cache/tgg-melee/mods/`.
 
-The conversion uses the decomp's types to find every value and pointer in an archive. The
-parts of an archive the decomp doesn't describe yet are copied as they are. Usually that's
-fine, since most of those bytes are things the game never reads. The log warns about two
-cases worth a look:
+The converter uses the decomp's struct types to relocate every pointer and value. Unmapped trailing data is copied verbatim. Watch the log for two warnings:
 
 ```text
 mods: my-costume/files/PlMrNr.dat: converts worse than the disc's file: 41 unconverted places (rawrel 41, inter 0, unrel 0, ambig 0, ovrlp 0) against 12
 mods: my-mod/assets/thing.dat: no archives in it that the converter knows how to read
 ```
 
-The first means your file has more data the converter couldn't place than the file it
-replaces. Whatever's there may not work in the port, even if it works on console. The second
-means the converter found nothing it could convert in it.
+The first means your file has more unmapped data than the disc original; parts of it may not behave as expected. The second means no recognized HSD archive was found in the file.
 
 ### What gets refused
 
-When a file fails to convert outright (it isn't an archive, or it's damaged), what happens
-depends on the file:
+When a file fails conversion outright (not a valid archive or damaged):
 
-- Any file that can affect play (everything except the menu and trophy files below, so
-  costumes, fighters, stages and items among them), or any archive in the mod's own
-  `assets/`: the whole mod is refused. It can't run as made.
-- A menu or trophy file (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`): just that file is
-  left out, and the game keeps the disc's.
+- **Play-affecting files and `assets/` archives** (costumes, fighters, stages, items, or any archive in `assets/`): the entire mod is refused.
+- **Menu and trophy files** (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`): only that file is left out and the disc original stays in use.
 
 ```text
 mods: my-stage: refused, my-stage/files/GrNBa.dat didn't convert: ...
-mods: my-costume: refused, my-costume/files/PlMrNr.dat didn't convert: ...
 mods: my-menu/files/MnSlChr.usd: ...; left out
 ```
 
 ## When two mods replace the same file
 
-The mod later in load order wins (mods load by id, with every mod after the ones it depends
-on), and the log says which lost:
+The mod later in load order (alphabetical by `id`, with dependencies first) wins, and the log names which mod lost:
 
 ```text
 mods: /PlMrNr.dat: aaa.mario-red/files/PlMrNr.dat lost to zzz.mario-blue/files/PlMrNr.dat
 ```
 
-Both mods still load. To pick the other one, turn one off by renaming its folder to start
-with a dot.
+Both mods stay loaded. Disable a mod by prefixing its folder name with a dot (`.zzz.mario-blue`).
 
 ## An edited disc
 
-The port plays the files of a clean NTSC 1.02 disc, and it knows each of them by its
-contents. The first time it sees a disc it compares every file, and keeps a copy of each
-clean costume, stage and effects file (about 150 MB, in `clean/` in the data folder), the
-files people put skins into. It remembers the result for that disc image, so later starts
-skip the comparison.
+The first time tgg-melee sees an ISO, it compares every file against a clean NTSC 1.02 disc and caches clean copies of costume, stage, and effect files (~150 MB in `clean/` inside the data folder). If you later install Dolphin/Slippi skins directly into that ISO:
 
-So a disc you've installed skins into for Dolphin still plays clean here:
+- edited costume, stage, and effect files play from the clean copies automatically;
+- edited menu and trophy files play as they are (they never enter a match);
+- any other edited file plays as is and counts toward the netplay mod-set id so peers see a mod mismatch instead of desyncing.
 
-- an edited file it kept a clean copy of is played from the copy;
-- an edited menu or trophy file is played as it is, since it never reaches a match;
-- any other edited file is played as it is and counts for netplay, like a mod's file, so
-  someone with a clean disc gets "other mods" up front instead of a desync.
-
-The log says what it found:
-
-```text
-disc: 3 files differ from a clean NTSC 1.02 disc: 2 played from clean copies, 0 menu or trophy files played as they are, 1 counted for netplay: PlFx.dat
-```
-
-Run the port once on a clean disc before editing it and every costume and stage edit is
-covered. Skins for the port itself go through a skin loader mod instead
-([adding files](../native/files.md#adding-files)).
+Run tgg-melee once on a clean ISO before editing it so every skinnable file is cached.
 
 ## Files and netplay
 
-A mod of files alone only has to match between players when one of its files can affect
-play. Menu and trophy files (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd`, in the disc's root)
-can't: only menu code loads them, outside a match. Every other file can, so a mod that
-replaces one counts toward the mod-set id and the file is part of it.
+A file-only mod stays free in netplay unless one of its files can affect simulation:
 
-Costumes are the one kind the game looks inside. A costume file (`PlMrNr.dat`) has the
-fighter's skeleton in it, and the game measures hit and hurt boxes from the skeleton's
-bones, so a costume that moves bones changes what hits what. A recolor doesn't, so the game
-compares each costume you replace with the disc's file:
-
-- **Free:** the joint tree is the same, and only meshes (display lists, vertices, envelope
-  weights), materials, textures, palettes, colors and material animation differ, along with
-  how the meshes are skinned (the joints' skinning flags and inverse bind matrices) and the
-  flags that only change how a joint draws (lighting, texture generation, specular, which
-  render passes it belongs to). Nothing in a match reads those. That covers recolors and
-  most model imports, which keep the skeleton.
-- **Counted:** anything else. A different tree shape, a joint's other flags, rest
-  translation, rotation or scale, its class, a constraint or IK reference, or a different set
-  of roots in the archive. The game also counts a costume it can't read all the way through,
-  such as one with a pointer that doesn't point anywhere or a spline or particle joint,
-  because it can't tell what that does.
-
-The log says which one it was, and for a counted costume what differs:
+- **Menu and trophy files** (`Mn*.dat`, `Mn*.usd`, `Ty*.dat`, `Ty*.usd` in the disc root): always free (`free: data only`).
+- **Fighter costumes** (`Pl*.dat`, `Pl*.usd` in the disc root, excluding fighter data/animation files like `PlMr.dat` and `PlMrAJ.dat`): compared against the clean disc skeleton.
+  - **Free (`free: costume looks only`):** identical joint tree; only meshes (display lists, vertices, weights), materials, textures, palettes, colors, material animations, skinning flags/inverse bind matrices, or draw-only joint flags differ. Covers recolors and model imports that preserve the skeleton.
+  - **Counted:** changed joint tree shape, rest translation/rotation/scale, constraints, IK references, non-draw flags, root list, or unreadable pointers/splines.
+- **Stages, effects, animations, fighter data, and audio in `files/`:** always counted.
 
 ```text
 mods: me.mario-recolor 1.0.0 (free: costume looks only)
 mods: me.big-mario 1.0.0 (counted: costume changes PlMrNr.dat's joint transforms (joint 1))
 ```
 
-The check covers the costume files in the disc's root (`Pl*.dat`, `Pl*.usd`). The fighter
-data and animation files with the same prefix (`PlMr.dat`, `PlMrAJ.dat`) aren't costumes
-and count. A mod with code counts whatever its costumes are. Stage, effect and sound files
-in `files/` count too.
+Test a costume file from the command line without launching a match:
 
-Stage, effect and HUD skins that a skin loader loads with
-[`tgg_files_replace`](../native/files.md#adding-files) get a check of their own. These files hold
-what the game plays by beside its models: a stage file (`Gr*.dat`) has the stage's
-collision, spawn points, blast zones, camera bounds and moving parts; an effect file
-(`Ef*.dat`) has particle scripts, and particles draw from the game's random numbers. The
-game compares the skin with the disc's file, part by part:
+```sh
+"$(tgg port path)/tgg-melee" --check-costume PlFxOr.dat skin.dat /path/to/melee.iso
+```
 
-- **Looks only:** models' meshes, materials, textures, palettes and colors, material and
-  shape animation, lights, fog, and the images of particles.
-- **More than looks:** anything else, such as collision, a joint or its animation, a
-  particle script, or a part the check can't read.
+It prints `looks only`, `counts: <what differs>`, or `not a costume`.
 
-A skin that changes more than looks still loads offline. While rollback is on, the game
-loads the disc's file in its place, on that player's screen only, and the log says so.
+> [!TIP]
+> To add a costume alongside existing slots instead of overwriting one, use `content.costumes` in [Fighters, stages, and costumes](fighters-and-stages.md#adding-extra-costumes).
 
-If the mod has code, all of it counts, whatever its files are. See [manifest and
-packaging](../reference/manifest.md#what-counts-for-netplay).
+## Reference
+
+- [Fighters, stages, and costumes](fighters-and-stages.md): adding new content slots in `manifest.json`.
+- [Netplay classes](../concepts/netplay-classes.md): how files and code affect the mod-set id.
+- [Manifest reference](../reference/manifest.md): `id`, `depends`, and store listing fields.
