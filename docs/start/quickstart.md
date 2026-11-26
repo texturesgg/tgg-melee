@@ -109,4 +109,4 @@ tgg mod list
 
 - Draw overlays over a match in [HUD overlays](../guides/hud.md).
 - Learn how `sim.luau`, `view.luau`, rolled-back `state`, and netplay classes work in [Sim and view](../concepts/sim-and-view.md).
-- Add player-configurable options in [Settings](../guides/settings.md) or browse every API call in [The curated layer](../reference/curated.md).
+- Add player-configurable options in [Settings](../guides/settings.md) or browse every API call in the [API reference](../reference/tgg.md).

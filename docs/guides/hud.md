@@ -176,6 +176,6 @@ end)
 
 ## Reference
 
-- [The curated layer](../reference/curated.md): full list of `tgg.draw.*`, `tgg.image.*`, and `tgg.sound.*` functions.
+- [Draw, image, and sound](../reference/draw.md): full list of `tgg.draw.*`, `tgg.image.*`, and `tgg.sound.*` functions.
 - [Sim and view](../concepts/sim-and-view.md): sharing state between `sim.luau` and `view.luau`.
 - [Menus and screens](screens.md): drawing full-screen custom UIs.

@@ -445,7 +445,7 @@ function on.frame(fn: () -> ()) end
 
 --- Event `advance` (present, view.luau): Before each logic frame runs, in every scene, once per
 --- frame and never during a re-run. Nothing a subscriber does here is part of the simulation. Set
---- `adv->hold` to keep the frame from running until the next displayed frame; call tgg_rollback
+--- `adv.hold` to keep the frame from running until the next displayed frame; call tgg_rollback
 --- (tgg/rollback.h) to run earlier frames again first. Netplay reads the network here. With the
 --- game running behind, several logic frames run per displayed frame, each with its own advance.
 function on.advance(fn: (adv: Advance) -> ()) end
@@ -493,31 +493,35 @@ function on.fighter_spawn(fn: (fighter: Fighter) -> ()) end
 
 --- Event `fighter_input` (sim, sim.luau): A fighter's input was read this frame and is about to be
 --- acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous
---- one's change. Its state and stick timers are already set; the shield timers and which buttons
---- went down follow your changes. This changes how the game plays, so every code mod counts for
---- netplay.
+--- one's change. L, R, or the trigger hold shield, Z holds A and shield, and START cannot be
+--- changed. Its state and stick timers are already set; the shield timers, which buttons went down,
+--- and every later read in the frame (`fighter.buttons` included) follow your changes. This changes
+--- how the game plays, so every code mod counts for netplay.
 function on.fighter_input(fn: (fighter: Fighter, input: Input) -> ()) end
 
 --- Event `fighter_update` (sim, sim.luau): After a fighter's update each frame.
 function on.fighter_update(fn: (fighter: Fighter) -> ()) end
 
 --- Event `fighter_turn` (sim, sim.luau): A fighter in a tilt turn that hasn't turned yet checks its
---- input. Its facing is already the direction it is turning to. Set `turn->smash` to nonzero to
---- make it a smash turn.
+--- input. Its facing is already the direction it is turning to. Set `turn.smash` to nonzero to make
+--- it a smash turn: the fighter turns now and dashes back if its stick still points the new way.
+--- Set `turn.follower_too` as well so the follower (Nana) dashes back on the same frame.
 function on.fighter_turn(fn: (fighter: Fighter, turn: Turn) -> ()) end
 
 --- Event `fighter_check` (sim, sim.luau): The game is about to decide one of its checks
---- (`check->kind`), at the point it does so, after its other conditions held. Change `check->pass`
---- to overrule it.
+--- (`check.kind`), at the point it does so, after its other conditions held. Change `check.pass` to
+--- overrule it.
 function on.fighter_check(fn: (fighter: Fighter, check: Check) -> ()) end
 
 --- Event `stage_check` (sim, sim.luau): The stage is about to decide one of its checks
---- (`check->kind`), at the point it does so. Change `check->pass` to overrule it.
+--- (`check.kind`), at the point it does so. Change `check.pass` to overrule it.
 function on.stage_check(fn: (check: Check) -> ()) end
 
 --- Event `fighter_damage` (sim, sim.luau): Before damage is added to a fighter's percent. Change
---- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback`
---- to change how hard a launching hit launches. Damage the fighter can't take isn't reported.
+--- `dmg.amount` to change the percent added, or set it to 0 to cancel it. Change `dmg.knockback` to
+--- change how hard a launching hit launches (before crouching, charging smash, and armor
+--- reductions, which still apply; capped at 2500, and non-launching damage of 0 cannot be made to
+--- launch). Damage the fighter can't take isn't reported.
 function on.fighter_damage(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 
 --- Event `fighter_damaged` (sim, sim.luau): After that damage was added, with what was added (read
@@ -525,22 +529,25 @@ function on.fighter_damage(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 function on.fighter_damaged(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 
 --- Event `fighter_land` (sim, sim.luau): A fighter lands during an aerial, before the game picks
---- the landing lag: whether it applies, the frames since the L-cancel press and the window (read
---- only). Only landings during an aerial come.
+--- the landing lag (read only). `land.lag_applies` is nonzero unless the aerial auto-canceled;
+--- landing lag is halved (an L-cancel) when `land.press_age` is below `land.window` (7). Only
+--- landings during an aerial come.
 function on.fighter_land(fn: (fighter: Fighter, land: Landing) -> ()) end
 
 --- Event `fighter_ko` (sim, sim.luau): A fighter is KO'd, as the game takes the stock and counts
---- the KO. `ko->by` is the player who gets the KO, as the results count it, or nil for a
+--- the KO. `ko.by` is the player who gets the KO, as the results count it, or nil for a
 --- self-destruct. A fighter hit by its own attack counts for its own player. Comes in every mode,
 --- stock or not.
 function on.fighter_ko(fn: (fighter: Fighter, ko: Ko) -> ()) end
 
 --- Event `player_spawn` (sim, sim.luau): As a multiplayer match is set up, each player's starting
---- point is set; change `spawn` to move it, or turn the player.
+--- point is set; change `spawn.x`, `spawn.y`, and `spawn.facing` (1 right, -1 left) to move or turn
+--- the player. Use `tgg.stage.current`, `tgg.stage.spawn_x`, and `tgg.stage.spawn_y` for the
+--- stage's own starting points.
 function on.player_spawn(fn: (spawn: Spawn) -> ()) end
 
 --- Event `results_enter` (sim, sim.luau): The results screen after a match is about to open; set
---- `results->skip` to go on without it.
+--- `results.skip` to nonzero to go on without it. Records, KOs, and unlock checks still count.
 function on.results_enter(fn: (results: Results) -> ()) end
 
 --- Event `save_loaded` (present, view.luau): The save's main block is ready, loaded from the memory
@@ -570,42 +577,48 @@ local change = {}
 
 --- Event `fighter_input` (sim, sim.luau): A fighter's input was read this frame and is about to be
 --- acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous
---- one's change. Its state and stick timers are already set; the shield timers and which buttons
---- went down follow your changes. This changes how the game plays, so every code mod counts for
---- netplay. A handler may change `stick_x`, `stick_y`, `cstick_x`, `cstick_y`, `buttons`,
---- `trigger`. Changing it makes the mod gameplay.
+--- one's change. L, R, or the trigger hold shield, Z holds A and shield, and START cannot be
+--- changed. Its state and stick timers are already set; the shield timers, which buttons went down,
+--- and every later read in the frame (`fighter.buttons` included) follow your changes. This changes
+--- how the game plays, so every code mod counts for netplay. A handler may change `stick_x`,
+--- `stick_y`, `cstick_x`, `cstick_y`, `buttons`, `trigger`. Changing it makes the mod gameplay.
 function change.fighter_input(fn: (fighter: Fighter, input: Input) -> ()) end
 
 --- Event `fighter_turn` (sim, sim.luau): A fighter in a tilt turn that hasn't turned yet checks its
---- input. Its facing is already the direction it is turning to. Set `turn->smash` to nonzero to
---- make it a smash turn. A handler may change `smash`, `follower_too`. Changing it makes the mod
---- gameplay.
+--- input. Its facing is already the direction it is turning to. Set `turn.smash` to nonzero to make
+--- it a smash turn: the fighter turns now and dashes back if its stick still points the new way.
+--- Set `turn.follower_too` as well so the follower (Nana) dashes back on the same frame. A handler
+--- may change `smash`, `follower_too`. Changing it makes the mod gameplay.
 function change.fighter_turn(fn: (fighter: Fighter, turn: Turn) -> ()) end
 
 --- Event `fighter_check` (sim, sim.luau): The game is about to decide one of its checks
---- (`check->kind`), at the point it does so, after its other conditions held. Change `check->pass`
---- to overrule it. A handler may change `pass`. Changing it makes the mod gameplay.
+--- (`check.kind`), at the point it does so, after its other conditions held. Change `check.pass` to
+--- overrule it. A handler may change `pass`. Changing it makes the mod gameplay.
 function change.fighter_check(fn: (fighter: Fighter, check: Check) -> ()) end
 
 --- Event `stage_check` (sim, sim.luau): The stage is about to decide one of its checks
---- (`check->kind`), at the point it does so. Change `check->pass` to overrule it. A handler may
+--- (`check.kind`), at the point it does so. Change `check.pass` to overrule it. A handler may
 --- change `pass`. Changing it makes the mod gameplay.
 function change.stage_check(fn: (check: Check) -> ()) end
 
 --- Event `fighter_damage` (sim, sim.luau): Before damage is added to a fighter's percent. Change
---- `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback`
---- to change how hard a launching hit launches. Damage the fighter can't take isn't reported. A
---- handler may change `amount`, `knockback`. Changing it makes the mod gameplay.
+--- `dmg.amount` to change the percent added, or set it to 0 to cancel it. Change `dmg.knockback` to
+--- change how hard a launching hit launches (before crouching, charging smash, and armor
+--- reductions, which still apply; capped at 2500, and non-launching damage of 0 cannot be made to
+--- launch). Damage the fighter can't take isn't reported. A handler may change `amount`,
+--- `knockback`. Changing it makes the mod gameplay.
 function change.fighter_damage(fn: (fighter: Fighter, dmg: Damage) -> ()) end
 
 --- Event `player_spawn` (sim, sim.luau): As a multiplayer match is set up, each player's starting
---- point is set; change `spawn` to move it, or turn the player. A handler may change `x`, `y`,
---- `facing`. Changing it makes the mod gameplay.
+--- point is set; change `spawn.x`, `spawn.y`, and `spawn.facing` (1 right, -1 left) to move or turn
+--- the player. Use `tgg.stage.current`, `tgg.stage.spawn_x`, and `tgg.stage.spawn_y` for the
+--- stage's own starting points. A handler may change `x`, `y`, `facing`. Changing it makes the mod
+--- gameplay.
 function change.player_spawn(fn: (spawn: Spawn) -> ()) end
 
 --- Event `results_enter` (sim, sim.luau): The results screen after a match is about to open; set
---- `results->skip` to go on without it. A handler may change `skip`. Changing it makes the mod
---- gameplay.
+--- `results.skip` to nonzero to go on without it. Records, KOs, and unlock checks still count. A
+--- handler may change `skip`. Changing it makes the mod gameplay.
 function change.results_enter(fn: (results: Results) -> ()) end
 
 --- Event `stage_offered` (present, view.luau): The stage select opens (VS and the other multiplayer

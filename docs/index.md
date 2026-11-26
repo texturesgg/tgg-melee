@@ -22,4 +22,4 @@ tgg-melee has a mod loader built in. Start with a **Luau script mod**: no compil
 
 1. Follow the [Quickstart](start/quickstart.md) to install `tgg`, create a script mod, and watch it hot reload in five minutes.
 2. Build an overlay in [HUD overlays](guides/hud.md) or read [Sim and view](concepts/sim-and-view.md) to see how rolled-back state and netplay classes work.
-3. Look up functions, events, and manifest fields in [The curated layer](reference/curated.md), [Events](reference/events.md), and [Manifest](reference/manifest.md).
+3. Look up functions, events, and manifest fields in the [API reference](reference/tgg.md), [Events](reference/events.md), and [Manifest](reference/manifest.md).

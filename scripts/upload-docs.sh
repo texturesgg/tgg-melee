@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # upload-docs.sh SRC PREFIX VERSION CACHE_CONTROL
 # Uploads SRC/docs/**/*.md, SRC/docs/images/*, SRC/mods/include/tgg/*.h,
-# SRC/mods/api/tgg.luau, and the generated format 2 index.json to R2 at
-# tgg-melee-releases/tgg-melee/<PREFIX>/docs/.
+# SRC/mods/api/tgg.luau, and the generated format 2 index.json and search.json
+# to R2 at tgg-melee-releases/tgg-melee/<PREFIX>/docs/.
 set -eu
 
 src=$1
@@ -42,6 +42,10 @@ if [ -f "$src/mods/api/tgg.luau" ]; then
 fi
 
 index=$(mktemp)
-trap 'rm -f "$index"' EXIT
+search=$(mktemp)
+trap 'rm -f "$index" "$search"' EXIT
 python3 "$src/scripts/docs-index.py" "$src/docs" "$src/mods/include" "$version" > "$index"
 put "index.json" "$index" "application/json"
+
+python3 "$src/scripts/docs-search.py" "$src/docs" "$src/mods/api/doc-symbols.json" "$version" > "$search"
+put "search.json" "$search" "application/json"

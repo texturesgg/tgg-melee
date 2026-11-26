@@ -61,7 +61,7 @@ Declare added fighters, stages, and costumes under `content`, with their files i
 }
 ```
 
-- **Fighters** inherit from `base` (`melee/<name>` or a mod fighter) and override lowercase [`tgg.attribute`](curated.md) fields (`weight`, `gravity`, `fall_speed`, `fast_fall_speed`, `walk_speed`, `dash_speed`, `run_speed`, `traction`, `air_speed`, `air_friction`, `jump_speed`, `short_hop_speed`, `air_jump_multiplier`).
+- **Fighters** inherit from `base` (`melee/<name>` or a mod fighter) and override lowercase [`tgg.attribute`](constants.md#tggattribute) fields (`weight`, `gravity`, `fall_speed`, `fast_fall_speed`, `walk_speed`, `dash_speed`, `run_speed`, `traction`, `air_speed`, `air_friction`, `jump_speed`, `short_hop_speed`, `air_jump_multiplier`).
 - **Stages** inherit from `base`, optionally swap `file`, specify up to two `music` tracks (`melee/<song>` or an `assets/` file), and set `random: false` to exclude from random stage select.
 - **Costumes** are covered in [files](../native/files.md#adding-costumes).
 

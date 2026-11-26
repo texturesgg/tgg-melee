@@ -55,7 +55,7 @@ tgg.on.fighter_land(function(fighter, land)
 end)
 ```
 
-Script mods use the same curated API as C ([curated.md](../reference/curated.md), see the **Script** column):
+Script mods use the same curated API as C (see the [API reference](../reference/tgg.md)):
 
 - **Events:** `tgg.on.<event>(fn)` observes an event (read-only struct tables). `tgg.change.<event>(fn)` receives a writable table so edits (like `dmg.amount *= 1.5`) apply immediately. Handlers run in mod load order across both C mods and scripts ([manifest.md](../reference/manifest.md#ids)).
 - **Handles:** fighters, players, and items are typed handles (not raw ints). Read properties (`fighter.percent`, `fighter.grounded`) and call mutating methods (`fighter:set_percent(0)`). Handles support `==`, work as table keys, and can live inside `state`. Missing handles are `nil`.

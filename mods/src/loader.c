@@ -947,7 +947,7 @@ static uint8_t* read_file(const char* path, size_t max, size_t* size)
 #define DOC_SCRIPTS "concepts/sim-and-view"
 #define DOC_SCRIPT_API "concepts/sim-and-view#calling-a-native-mod"
 #define DOC_SCREENS "guides/screens"
-#define DOC_MENUS "reference/curated#tggmenuh"
+#define DOC_MENUS "reference/menu"
 #define DOC_SETTINGS "guides/settings"
 
 /* The reason, then the link, in one line. */

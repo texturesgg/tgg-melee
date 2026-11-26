@@ -88,7 +88,7 @@ which is the vanilla expression off PC, so the console build still matches.
 
 The stable events, with the structs they pass, are entries of the curated table
 (`api/curated.json`): `api/gen.py` writes `include/tgg/gen/events.h` from it, as it writes
-the curated calls' headers and `docs/curated.md`, and `host/curated.c` implements the calls.
+the curated calls' headers and `docs/reference/*.md`, and `host/curated.c` implements the calls.
 The game tier's events (`include/tgg/game/events.h`) are written by hand.
 
 Adding an event: add it to the table (or `TGG_GAME_EVENT_LIST`), emit it from the game

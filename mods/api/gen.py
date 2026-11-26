@@ -19,7 +19,9 @@ Writes, each only when it changes:
                                for the table's sim writes and the other calls the table
                                lists, "event <name>" for each SIM event whose argument a
                                subscriber can change (tgg/events.h, tgg/game/events.h)
-  ../docs/reference/curated.md the reference page
+  ../docs/reference/*.md       generated Luau & C reference pages (one per namespace/handle,
+                               events, and constants)
+  api/doc-symbols.json         API symbol index for docs search.json generation
 
 The implementation is host/curated.c in the port, against the game's own
 fields. Run by the port's CMake whenever the table or this script changes.
@@ -579,89 +581,805 @@ def reads_text(table):
     return out + "\n\n#endif\n"
 
 
-def doc_text(table, mods):
-    out = (
-        "---\n"
-        "title: The curated layer\n"
-        "label: Curated API\n"
-        "description: Every stable read, write, event, and constant in the mod API, with Luau and C names side by side.\n"
-        "---\n\n"
-        "# The curated layer\n\n"
-        "The game's state under the API's own names: what a fighter is doing, the mode and\n"
-        "scene, the stage, the controllers, the save. These are stable tier\n"
-        "([tiers](../native/tiers.md)): their meaning holds across updates of the game's code. The\n"
-        "page is made from `mods/api/curated.json`, as the headers are.\n\n"
-        "Each call is a **read** or a **write**, and **sim** (part of the game's\n"
-        "simulation: call it from simulation code, and a write changes the match) or\n"
-        "**present** (what's shown; never changes the match), or **shared** (a shared\n"
-        "screen's code, which runs in step on every game in a session and decides what's\n"
-        "played). The build records which sim writes a mod uses\n"
-        "([package format](../native/package-format.md#manifest)).\n\n"
-        "The Script column is each call's name for script mods ([sim and view](../concepts/sim-and-view.md)): a handle's\n"
-        "read is a property (`fighter.percent`), its write a method (`fighter:set_percent`).\n"
-        "\"with views\" marks a call scripts get once views are in.\n"
-    )
-    for name, info in table["headers"].items():
-        header = name
-        public = info.get("public", info["file"])
-        out += f"\n## `{public}`\n\n{info['doc'].strip()}\n"
+def heading_slug(display):
+    """Matches scripts/docs-index.py so every generated anchor agrees with index.json."""
+    text = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", display)
+    text = text.replace("`", "").replace("*", "").strip()
+    cleaned = re.sub(r"[^\w\s-]", "", text.lower())
+    return re.sub(r"\s", "-", cleaned)
+
+
+def md_escape_cell(text):
+    return " ".join(text.split()).replace("|", "\\|")
+
+
+def one_line_summary(text, limit=140):
+    clean = " ".join(text.split())
+    clean = re.sub(r"\s*See https://\S+", "", clean).strip()
+    # Strip markdown links [label](url) -> label for plain summaries
+    plain = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", clean)
+    if len(plain) <= limit:
+        return plain
+    # Prefer ending at first sentence if reasonably short
+    m = re.match(r"^([^.?!]+[.?!])(?:\s|$)", plain)
+    if m and len(m.group(1)) <= limit:
+        return m.group(1)
+    cut = plain[: limit - 1].rsplit(" ", 1)[0].rstrip(",;:")
+    return cut + "..."
+
+
+def plain_text(text):
+    clean = " ".join(text.split())
+    clean = re.sub(r"\s*See https://\S+", "", clean).strip()
+    clean = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", clean)
+    clean = clean.replace("`", "")
+    return clean
+
+
+def md_frontmatter(title, description, label=None):
+    def q(s):
+        return json.dumps(s)
+    lines = ["---", f"title: {q(title)}"]
+    if label:
+        lines.append(f"label: {q(label)}")
+    lines.append(f"description: {q(description)}")
+    lines.append("---\n")
+    return "\n".join(lines)
+
+
+def side_badge(script_side):
+    if script_side == "both":
+        return "`sim.luau` or `view.luau`"
+    if script_side == "sim":
+        return "`sim.luau`"
+    if script_side == "view":
+        return "`view.luau`"
+    return "`C only`"
+
+
+def clean_doc_links(text):
+    """Rewrite absolute https://textures.gg/docs/mods/latest/... links inside curated.json
+    prose into relative links from docs/reference/*.md."""
+    def repl(m):
+        target = m.group(1)
+        if target.startswith("reference/"):
+            rel = target[len("reference/"):]
+        else:
+            rel = "../" + target
+        if "#" in rel:
+            p, anc = rel.split("#", 1)
+            return f"[{p}]({p}.md#{anc})"
+        return f"[{rel}]({rel}.md)"
+    text = re.sub(r"\bSee https://textures\.gg/docs/mods/latest/([A-Za-z0-9_/#-]+)", lambda m: "See " + repl(m), text)
+    return text
+
+
+def render_type_section(types_list, page_id, symbols):
+    """Render ## Types with ### type <Name> blocks and record type symbols."""
+    if not types_list:
+        return ""
+    out = ["\n## Types\n"]
+    for tname, tdoc, tsig, fields in types_list:
+        heading = f"type {tname}"
+        anc = heading_slug(heading)
+        out.append(f"\n### {heading}\n\n```luau\n{tsig}\n```\n\n{tdoc}\n")
+        if fields:
+            out.append("\n| Field | Type | Description |\n| --- | --- | --- |\n")
+            for fname, ftype, fdoc in fields:
+                out.append(f"| `{fname}` | `{md_escape_cell(ftype)}` | {md_escape_cell(fdoc)} |\n")
+        symbols.append({
+            "page": page_id,
+            "anchor": anc,
+            "kind": "type",
+            "title": tname,
+            "signature": f"type {tname}",
+            "text": one_line_summary(plain_text(tdoc)),
+        })
+    return "".join(out)
+
+
+def render_c_only_section(entries, table, docs, page_id, symbols):
+    if not entries:
+        return ""
+    out = [
+        "\n## C only\n\n"
+        "These functions are part of the C API and are not exposed to Luau scripts. "
+        "See [Getting started with C mods](../native/quickstart.md) and "
+        "[Using the curated API in C](../native/writing.md).\n"
+    ]
+    for e in entries:
+        c_sig = signature(e, table)
+        h_file = table["headers"][e["header"]]["file"]
+        h_public = table["headers"][e["header"]].get("public", h_file)
+        doc = clean_doc_links(" ".join((e.get("doc") or docs.get(e["name"], "")).split()))
+        facts = [f"`{e['access']}`", f"`{e['phase']}`"]
+        if gameplay(e):
+            facts.append("`changes a match`")
+        if e.get("events"):
+            ev_txt = "any sim event" if "sim" in e["events"] else ", ".join(f"[`{n}`](events.md#{n})" for n in e["events"])
+            facts.append(f"from {ev_txt}")
+        facts.append(f"since `{e['since']}`")
+        facts.append(f"header [`{h_public}`](../../mods/include/{h_file})")
+        out.append(f"\n### {e['name']}\n\n```c\n{c_sig};\n```\n\n" + " · ".join(facts) + f"\n\n{doc}\n")
+        symbols.append({
+            "page": page_id,
+            "anchor": heading_slug(e["name"]),
+            "kind": "c_function",
+            "title": e["name"],
+            "cName": e["name"],
+            "signature": c_sig,
+            "text": one_line_summary(plain_text(doc)),
+        })
+    return "".join(out)
+
+
+def ref_luau_sig_for_entry(e, table):
+    """Return (kind, full_luau_name, luau_signature) for a scripted curated.json function."""
+    kind, sname = script_name(e, table)
+    if kind == "property":
+        return "property", sname, f"{sname}: {luau_returns(e['returns'])}"
+    if kind == "method":
+        params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"][1:])
+        return "method", sname, f"{sname}({params}): {luau_returns(e['returns'])}"
+    if e["name"] in ADAPTED:
+        params, ret = ADAPTED[e["name"]]
+    else:
+        params = ", ".join(f"{n}: {LUAU_TYPE[p]}" for n, p in e["params"])
+        ret = luau_returns(e["returns"])
+    full = "tgg." + sname
+    return "function", full, f"{full}({params}): {ret}"
+
+
+def ref_facts_for_entry(e, table):
+    facts = [side_badge(e["script"]), f"`{e['access']}`"]
+    if e["phase"] == "shared":
+        facts.append("`shared`")
+    else:
+        facts.append(f"`{e['phase']}`")
+    if gameplay(e):
+        facts.append("`changes a match`")
+    if e.get("events"):
+        ev_txt = "any sim event" if "sim" in e["events"] else ", ".join(f"[`{n}`](events.md#{n})" for n in e["events"])
+        facts.append(f"from {ev_txt}")
+    if e["phase"] == "shared" and e["script"] == "both":
+        facts.append("in `sim.luau` only from a shared screen")
+    facts.append(f"since `{e['since']}`")
+    c_sig = signature(e, table)
+    facts.append(f"C: `{c_sig}`")
+    return " · ".join(facts)
+
+
+def reference_docs(table, mods):
+    """Generate per-namespace/handle docs/reference/*.md pages and API symbol records."""
+    docs = {}
+    for info in table["headers"].values():
         if info.get("hand_written"):
-            out += "\nWritten by hand; the table describes it, and its comments are the docs.\n"
             with open(os.path.join(mods, "include", info["file"]), encoding="utf-8") as f:
-                docs = header_docs(f.read())
-        functions = [e for e in table["functions"] if e["header"] == name]
-        if functions:
-            out += "\n| Call | | Script | Since | |\n|---|---|---|---|---|\n"
-            for e in functions:
-                params = ", ".join(n for n, _ in e["params"])
-                doc = " ".join((e.get("doc") or docs.get(e["name"], "")).split())
-                marks = marks_text(e)
-                script = "no"
-                if scripted(e):
-                    kind, name = script_name(e, table)
-                    shown = name if kind != "function" else "tgg." + name
-                    script = f"`{shown}`" + ("" if e["script"] == "both" else f" ({e['script']} only)")
-                    if not bound(e) and e["name"] not in ADAPTED:
-                        script += ", with views"
-                out += f"| `{e['name']}({params})` | {marks} | {script} | {e['since']} | {doc} |\n"
-        for key, struct in table["structs"].items():
-            if struct.get("luau_only") and header == "match":
-                out += f"\n`{struct['luau']}` (scripts): {' '.join(struct['doc'].split())}\n\n"
-                out += "| Field | Type | |\n|---|---|---|\n"
-                for f in struct["fields"]:
-                    out += f"| `{f['name']}` | {luau_field_type(f['type'], f)} | {' '.join(f['doc'].split())} |\n"
-        if name == "handles":
-            for kind, handle in table["handles"].items():
-                out += f"\n- `{handle['c']}` ({kind}; `{handle['none']}` is none): {' '.join(handle['doc'].split())}"
-            out += "\n"
-        if name == "events":
-            out += "\n| Event | | Script | What a subscriber may change |\n|---|---|---|---|\n"
-            for e in table["events"]:
-                fields = ", ".join(
-                    f"`{f['name']}`" + ("" if f.get("gameplay", True) else " (never reaches a match)")
-                    for _, f in changeable(e, table["structs"])
+                docs.update(header_docs(f.read()))
+
+    def doc_of(e):
+        if "script_doc" in e:
+            return clean_doc_links(" ".join(e["script_doc"].split()))
+        text = " ".join((e.get("doc") or docs.get(e["name"], "")).split())
+        return clean_doc_links(luau_words(text, table, e["returns"] == "bool"))
+
+    pages = {}
+    symbols = []
+    emitted_functions = set()
+    emitted_script_only = set()
+    script_only_map = {item[0]: item for item in SCRIPT_ONLY}
+
+    def render_script_entry(e, heading, page_id):
+        kind, full_name, luau_sig = ref_luau_sig_for_entry(e, table)
+        doc = doc_of(e)
+        facts = ref_facts_for_entry(e, table)
+        anc = heading_slug(heading)
+        emitted_functions.add(e["name"])
+        symbols.append({
+            "page": page_id,
+            "anchor": anc,
+            "kind": kind,
+            "title": full_name,
+            "cName": e["name"],
+            "signature": luau_sig,
+            "text": one_line_summary(plain_text(doc)),
+        })
+        return f"\n### {heading}\n\n```luau\n{luau_sig}\n```\n\n{facts}\n\n{doc}\n"
+
+    def render_script_only_entry(name, heading, page_id):
+        _, side, params, ret, doc = script_only_map[name]
+        emitted_script_only.add(name)
+        full_name = "tgg." + name
+        luau_sig = f"{full_name}({params}): {ret}"
+        facts = f"{side_badge(side)} · since `{SCRIPT_SINCE}`"
+        anc = heading_slug(heading)
+        symbols.append({
+            "page": page_id,
+            "anchor": anc,
+            "kind": "function",
+            "title": full_name,
+            "signature": luau_sig,
+            "text": one_line_summary(plain_text(doc)),
+        })
+        return f"\n### {heading}\n\n```luau\n{luau_sig}\n```\n\n{facts}\n\n{doc}\n"
+
+    # Build lookup of scripted functions by namespace and C-only functions by header
+    scripted_by_ns = {}
+    flat_scripted = []
+    c_only_by_header = {}
+    for e in table["functions"]:
+        if bound(e) or e["name"] in ADAPTED:
+            kind, sname = script_name(e, table)
+            if "." in sname or ":" in sname:
+                ns = re.split(r"[.:]", sname, maxsplit=1)[0]
+                scripted_by_ns.setdefault(ns, []).append((kind, sname, e))
+            else:
+                flat_scripted.append((kind, sname, e))
+        else:
+            c_only_by_header.setdefault(e["header"], []).append(e)
+
+    # ---- 1. reference/tgg.md (core top-level tgg.* + C-only rollback/settings) ----
+    core_builtins = [
+        ("state", "both", "tgg.state<T>(defaults: T): T",
+         "Declares `sim.luau`'s rolled-back state with its starting values. Call once at the top of "
+         "`sim.luau` with numbers, booleans, strings, handles, and tables of those (up to 64 KB). "
+         "The port saves it on every snapshot and rebuilds it on every restore. In `view.luau`, call "
+         "with the same defaults to read a copy of `sim.luau`'s state on each shown frame."),
+        ("settings", "both", "tgg.settings: { [string]: any }",
+         "The mod's settings table, keyed by the names declared in `manifest.json` under `\"settings\"`: "
+         "toggles are booleans, integers are numbers, choices and text are strings. Settings only change "
+         "between matches."),
+        ("log", "both", "tgg.log(text: string): ()",
+         "Writes a line to the game's log under your mod's id. Suppressed while frames are re-run after a rollback."),
+        ("f32", "both", "tgg.f32(x: number): number",
+         "Rounds `x` to a 32-bit IEEE float, matching the precision of the game's internal floats."),
+        ("post", "sim", "tgg.post(value: any): ()",
+         "Sends `value` to `view.luau`'s [`tgg.on.posted`](events.md#posted) once the current frame is final. "
+         "Use it to report simulation events to presentation code without duplicates across rollbacks. "
+         "Accepts the same types as `tgg.state`, up to 4 KB per post (kept 600 frames, 256 at a time)."),
+    ]
+    tgg_page = "reference/tgg"
+    tgg_out = [
+        md_frontmatter(
+            "tgg (core)",
+            "Core tgg.* script helpers (state, settings, logging, frame numbers, random numbers, and mod interop) plus editor type definitions.",
+            label="tgg (core)",
+        ),
+        "\nEvery script loads the runtime API with `local tgg = require(\"@tgg\")`.\n\n"
+        "> [!TIP]\n"
+        "> Download [`tgg.luau`](../../mods/api/tgg.luau) for Luau autocomplete, type checking, and hover documentation in `luau-lsp`. "
+        "`tgg mod new` and `tgg mod dev` copy it into `build/tgg.luau` automatically.\n",
+        "\n## Summary\n\n| Member | Side | Summary |\n| --- | --- | --- |\n",
+    ]
+    for bname, bside, _, bdoc in core_builtins:
+        tgg_out.append(f"| [`tgg.{bname}`](#{heading_slug(bname)}) | {side_badge(bside)} | {md_escape_cell(one_line_summary(bdoc))} |\n")
+    for _, sname, e in flat_scripted:
+        tgg_out.append(f"| [`tgg.{sname}`](#{heading_slug(sname)}) | {side_badge(e['script'])} | {md_escape_cell(one_line_summary(doc_of(e)))} |\n")
+    mod_item = script_only_map["mod"]
+    tgg_out.append(f"| [`tgg.mod`](#mod) | {side_badge(mod_item[1])} | {md_escape_cell(one_line_summary(mod_item[4]))} |\n")
+    tgg_out.append("\n## Functions and properties\n")
+    for bname, bside, bsig, bdoc in core_builtins:
+        bkind = "property" if bname == "settings" else "function"
+        anc = heading_slug(bname)
+        tgg_out.append(f"\n### {bname}\n\n```luau\n{bsig}\n```\n\n{side_badge(bside)} · since `{SCRIPT_SINCE}`\n\n{bdoc}\n")
+        symbols.append({
+            "page": tgg_page,
+            "anchor": anc,
+            "kind": bkind,
+            "title": f"tgg.{bname}",
+            "signature": bsig,
+            "text": one_line_summary(plain_text(bdoc)),
+        })
+    for _, sname, e in flat_scripted:
+        tgg_out.append(render_script_entry(e, sname, tgg_page))
+    tgg_out.append(render_script_only_entry("mod", "mod", tgg_page))
+    tgg_c_only = c_only_by_header.get("rollback", []) + c_only_by_header.get("settings", [])
+    for e in tgg_c_only:
+        emitted_functions.add(e["name"])
+    tgg_out.append(render_c_only_section(tgg_c_only, table, docs, tgg_page, symbols))
+    pages["tgg.md"] = "".join(tgg_out)
+
+    # ---- 2. reference/events.md ----
+    ev_page = "reference/events"
+    structs = table["structs"]
+    extra_view_events = [
+        ("init", "view", "() -> ()",
+         "Runs once at startup after the mod's settings are loaded (where a C mod's `TGG_INIT` runs). "
+         "Use it for startup calls that depend on settings before the game enters menus, such as `tgg.control.boot_mode`."),
+        ("posted", "view", "(value: any) -> ()",
+         "Runs once for each value `sim.luau` passed to [`tgg.post`](tgg.md#post) once that frame is final, "
+         "so rollbacks cannot undo or duplicate it. Delivered in posted order, before `advance` handlers."),
+    ]
+    sim_events_list = [e for e in table["events"] if scripted(e) and e["phase"] == "sim"]
+    view_events_list = [e for e in table["events"] if scripted(e) and e["phase"] == "present"]
+    c_only_events = [e for e in table["events"] if not scripted(e)]
+
+    ev_out = [
+        md_frontmatter(
+            "Events",
+            "Every event tgg-melee emits, when it runs, its payload fields, and what tgg.change handlers can modify.",
+            label="Events",
+        ),
+        "\nSubscribe to an event with `tgg.on.<event>(fn)` to observe it, or `tgg.change.<event>(fn)` to modify writable payload fields. "
+        "Simulation events run in `sim.luau` and re-run on rollbacks; view events run in `view.luau` outside the simulation and never re-run. "
+        "Handlers run in mod load order so each subscriber sees the previous one's changes.\n",
+        "\n## Every event\n\n| Event | File | Phase | Writable fields | Summary |\n| --- | --- | --- | --- | --- |\n",
+    ]
+    for ename, _, _, edoc in extra_view_events:
+        ev_out.append(f"| [`{ename}`](#{ename}) | `view.luau` | `present` | - | {md_escape_cell(one_line_summary(edoc))} |\n")
+    for e in table["events"]:
+        ch = script_changeable(e, structs) if scripted(e) else changeable(e, structs)
+        ch_txt = ", ".join(f"`{f['name']}`" for _, f in ch) if ch else "-"
+        file_txt = f"`{e['script']}.luau`" if scripted(e) else "C only"
+        summary = luau_words(e["summary"], table) if scripted(e) else e["summary"]
+        ev_out.append(f"| [`{e['name']}`](#{e['name']}) | {file_txt} | `{e['phase']}` | {ch_txt} | {md_escape_cell(one_line_summary(summary))} |\n")
+
+    def render_event_entry(e, is_c_only=False):
+        ename = e["name"]
+        anc = heading_slug(ename)
+        fields_ch = script_changeable(e, structs) if not is_c_only else changeable(e, structs)
+        c_params = params_c(e, structs)
+        c_sig = f"typedef void tgg_event_{ename}_fn({c_params})"
+        if not is_c_only:
+            lparams = ", ".join(
+                f"{n}: {luau_param(k)}" + ("?" if k == "player" else "")
+                for n, k in e["params"]
+            )
+            sig_lines = [f"tgg.on.{ename}(fn: ({lparams}) -> ())"]
+            if fields_ch:
+                sig_lines.append(f"tgg.change.{ename}(fn: ({lparams}) -> ())")
+            code_block = "```luau\n" + "\n".join(sig_lines) + "\n```"
+            facts = [f"`{e['script']}.luau`", f"`{e['phase']}`"]
+            if fields_ch:
+                if e["phase"] == "sim" and any(f.get("gameplay", True) for _, f in fields_ch):
+                    facts.append("`tgg.change` makes mod gameplay")
+                else:
+                    facts.append("writable via `tgg.change`")
+            facts.append(f"since `{e['since']}`")
+            facts.append(f"C: `TGG_ON({ename}, fn)` (`{c_params}`)")
+            raw_doc = e["doc"].strip()
+            doc = clean_doc_links(luau_words(raw_doc, table, boolean=True))
+            sym_title = f"tgg.on.{ename}"
+            sym_sig = sig_lines[0]
+        else:
+            code_block = f"```c\n{c_sig};\n```"
+            facts = ["`C only`", f"`{e['phase']}`", f"since `{e['since']}`", "header [`tgg/events.h`](../../mods/include/tgg/events.h)"]
+            doc = clean_doc_links(e["doc"].strip())
+            sym_title = ename
+            sym_sig = c_sig
+
+        parts = [f"\n### {ename}\n\n{code_block}\n\n" + " · ".join(facts) + f"\n\n{doc}\n"]
+        # Payload fields table if any struct parameter
+        for pname, kind in e["params"]:
+            base = kind.removeprefix("const ")
+            if base.startswith("struct:"):
+                st = structs[base.split(":", 1)[1]]
+                writable_struct = not kind.startswith("const ") and (is_c_only or e.get("script_change", True))
+                parts.append(f"\nPayload `{pname}`:\n\n| Field | Type | Writable | Description |\n| --- | --- | --- | --- |\n")
+                for f in st["fields"]:
+                    ftype = C_TYPE[f["type"]] if is_c_only else (LUAU_TYPE[f["type"]] + ("?" if f["type"] in HANDLES else ""))
+                    w = "yes" if (writable_struct and f.get("change")) else "no"
+                    fdoc = f["doc"] if is_c_only else luau_words(f["doc"], table, f["type"] == "bool")
+                    parts.append(f"| `{f['name']}` | `{ftype}` | {w} | {md_escape_cell(fdoc)} |\n")
+            elif kind == "match" and not is_c_only:
+                parts.append(f"\nPayload `{pname}` is a read-only [`Match`](match.md#type-match) table.\n")
+
+        symbols.append({
+            "page": ev_page,
+            "anchor": anc,
+            "kind": "event",
+            "title": sym_title,
+            "cName": f"tgg_event_{ename}_fn {ename}",
+            "signature": sym_sig,
+            "text": one_line_summary(plain_text(doc)),
+        })
+        return "".join(parts)
+
+    ev_out.append("\n## Simulation events\n")
+    for e in sim_events_list:
+        ev_out.append(render_event_entry(e, is_c_only=False))
+
+    ev_out.append("\n## View events\n")
+    for ename, side, lsig, edoc in extra_view_events:
+        anc = heading_slug(ename)
+        sig = f"tgg.on.{ename}(fn: {lsig})"
+        ev_out.append(f"\n### {ename}\n\n```luau\n{sig}\n```\n\n`{side}.luau` · `present` · since `{SCRIPT_SINCE}`\n\n{edoc}\n")
+        symbols.append({
+            "page": ev_page,
+            "anchor": anc,
+            "kind": "event",
+            "title": f"tgg.on.{ename}",
+            "signature": sig,
+            "text": one_line_summary(plain_text(edoc)),
+        })
+    for e in view_events_list:
+        ev_out.append(render_event_entry(e, is_c_only=False))
+
+    ev_out.append(
+        "\n## C only\n\n"
+        "These events are available to native C mods only.\n"
+    )
+    for e in c_only_events:
+        ev_out.append(render_event_entry(e, is_c_only=True))
+
+    pad_read_doc = (
+        "A game-tier event declared in [`tgg/game/events.h`](../../mods/include/tgg/game/events.h) "
+        "(with `tgg_pads` and `tgg_pad_process`). Runs each logic frame right after the game reads "
+        "its controllers and before anything acts on them. Modify `pads->raw[port]` and call "
+        "`tgg_pad_process(&pads->status[port], &pads->raw[port])` to feed recorded, scripted, or "
+        "remote player input into the simulation."
+    )
+    ev_out.append(
+        "\n### pad_read\n\n"
+        "```c\ntypedef void tgg_event_pad_read_fn(tgg_pads* pads);\n```\n\n"
+        "`C only` · `sim` · `game tier` · header [`tgg/game/events.h`](../../mods/include/tgg/game/events.h)\n\n"
+        f"{pad_read_doc}\n"
+    )
+    symbols.append({
+        "page": ev_page,
+        "anchor": "pad_read",
+        "kind": "event",
+        "title": "pad_read",
+        "cName": "tgg_event_pad_read_fn pad_read tgg_pads",
+        "signature": "typedef void tgg_event_pad_read_fn(tgg_pads* pads)",
+        "text": one_line_summary(plain_text(pad_read_doc)),
+    })
+    pages["events.md"] = "".join(ev_out)
+
+    # ---- 3. Handle pages: fighter, player, item ----
+    handle_meta = {
+        "fighter": ("Fighter", "fighter", "Read fighter state, action, position, percent, hitstun, and attributes, or modify fighters from simulation events."),
+        "player": ("Player", "player", "Read a player's kind, team, stocks, and HUD coordinates."),
+        "item": ("Item", "item", "Read an active item's kind, position, and owner."),
+    }
+    for kind in HANDLES:
+        h_info = table["handles"][kind]
+        h_title, h_label, h_desc = handle_meta[kind]
+        h_page = f"reference/{kind}"
+        lo, hi = HANDLE_RANGE[kind]
+        t_luau = LUAU_TYPE[kind]
+        members = scripted_by_ns.get(kind, [])
+        ns_funcs = [(k, n, e) for k, n, e in members if k == "function"]
+        props = [(k, n, e) for k, n, e in members if k == "property"]
+        methods = [(k, n, e) for k, n, e in members if k == "method"]
+        has_at = any(n == f"{kind}.at" for _, n, _ in ns_funcs)
+
+        out = [
+            md_frontmatter(h_title, h_desc, label=h_label),
+            f"\n{clean_doc_links(luau_words(h_info['doc'].strip(), table))}\n\n"
+            f"C handle type: `{h_info['c']}` (`{h_info['none']}` represents `nil`).\n",
+            "\n## Summary\n\n| Member | Kind | Side | Summary |\n| --- | --- | --- | --- |\n",
+        ]
+        if not has_at:
+            out.append(f"| [`tgg.{kind}.at`](#at) | function | `sim.luau` or `view.luau` | Look up a `{t_luau}` handle by number ({lo} to {hi}). |\n")
+        for _, sname, e in ns_funcs:
+            leaf = sname.split(".", 1)[1]
+            out.append(f"| [`tgg.{sname}`](#{heading_slug(leaf)}) | function | {side_badge(e['script'])} | {md_escape_cell(one_line_summary(doc_of(e)))} |\n")
+        out.append(f"| [`{kind}.number`](#number) | property | `sim.luau` or `view.luau` | The handle's numeric id ({lo} to {hi}). |\n")
+        for _, sname, e in props:
+            leaf = sname.split(".", 1)[1]
+            out.append(f"| [`{sname}`](#{heading_slug(leaf)}) | property | {side_badge(e['script'])} | {md_escape_cell(one_line_summary(doc_of(e)))} |\n")
+        for _, sname, e in methods:
+            leaf = sname.split(":", 1)[1]
+            out.append(f"| [`{sname}`](#{heading_slug(leaf)}) | method | {side_badge(e['script'])} | {md_escape_cell(one_line_summary(doc_of(e)))} |\n")
+
+        out.append("\n## Lookup\n")
+        if not has_at:
+            at_sig = f"tgg.{kind}.at(n: number): {t_luau}?"
+            at_doc = f"Returns the `{t_luau}` handle with number `n` ({lo} to {hi}), or `nil` if out of range."
+            out.append(f"\n### at\n\n```luau\n{at_sig}\n```\n\n`sim.luau` or `view.luau` · `read` · since `{SCRIPT_SINCE}`\n\n{at_doc}\n")
+            symbols.append({
+                "page": h_page,
+                "anchor": "at",
+                "kind": "function",
+                "title": f"tgg.{kind}.at",
+                "signature": at_sig,
+                "text": one_line_summary(plain_text(at_doc)),
+            })
+        for _, sname, e in ns_funcs:
+            leaf = sname.split(".", 1)[1]
+            out.append(render_script_entry(e, leaf, h_page))
+
+        out.append("\n## Properties\n")
+        num_sig = f"{kind}.number: number"
+        num_doc = f"The handle's number ({lo} to {hi}), matching the integer value of `{h_info['c']}` in C."
+        out.append(f"\n### number\n\n```luau\n{num_sig}\n```\n\n`sim.luau` or `view.luau` · `read` · since `{SCRIPT_SINCE}`\n\n{num_doc}\n")
+        symbols.append({
+            "page": h_page,
+            "anchor": "number",
+            "kind": "property",
+            "title": f"{kind}.number",
+            "signature": num_sig,
+            "text": one_line_summary(plain_text(num_doc)),
+        })
+        for _, sname, e in props:
+            leaf = sname.split(".", 1)[1]
+            out.append(render_script_entry(e, leaf, h_page))
+
+        if methods:
+            out.append("\n## Methods\n")
+            for _, sname, e in methods:
+                leaf = sname.split(":", 1)[1]
+                out.append(render_script_entry(e, leaf, h_page))
+
+        c_only = c_only_by_header.get(kind, [])
+        for e in c_only:
+            emitted_functions.add(e["name"])
+        out.append(render_c_only_section(c_only, table, docs, h_page, symbols))
+        pages[f"{kind}.md"] = "".join(out)
+
+    # ---- 4. Namespace pages ----
+    def struct_type_entry(key):
+        st = table["structs"][key]
+        tname = st["luau"]
+        tdoc = clean_doc_links(luau_words(st["doc"].strip(), table))
+        fields = [
+            (f["name"], luau_field_type(f["type"], f), clean_doc_links(luau_words(f["doc"].strip(), table, f["type"] == "bool")))
+            for f in st["fields"]
+        ]
+        tsig = f"type {tname} = {{\n" + "".join(f"    {fn}: {ft},\n" for fn, ft, _ in fields) + "}"
+        return (tname, tdoc, tsig, fields)
+
+    ns_types = {
+        "match": [
+            struct_type_entry("match"),
+            struct_type_entry("match_player"),
+            (
+                "ChooseHow",
+                "Options for `tgg.match.choose`.",
+                "type ChooseHow = {\n    start: Match?,\n    stage: string?,\n}",
+                [
+                    ("start", "Match?", "Initial rules and picks for character select (`nil` for VS defaults)."),
+                    ("stage", "string?", "Fixed stage content id to skip stage select (`nil` to let players pick)."),
+                ],
+            ),
+        ],
+        "draw": [
+            (
+                "Color",
+                "RGBA color with 0-255 channels. `a` defaults to 255 (opaque) when omitted.",
+                "type Color = { r: number, g: number, b: number, a: number? }",
+                [("r", "number", "Red channel (0-255)."), ("g", "number", "Green channel (0-255)."), ("b", "number", "Blue channel (0-255)."), ("a", "number?", "Alpha channel (0-255, default 255).")],
+            ),
+            (
+                "Rect",
+                "A rectangle in the 640x480 screen coordinate space.",
+                "type Rect = { x: number, y: number, w: number, h: number }",
+                [("x", "number", "Left edge in 640x480 coordinates."), ("y", "number", "Top edge in 640x480 coordinates."), ("w", "number", "Width."), ("h", "number", "Height.")],
+            ),
+            (
+                "Image",
+                "An opaque handle to an image loaded with `tgg.image.*`.",
+                "type Image = typeof(newproxy())",
+                [],
+            ),
+        ],
+        "screen": [
+            ("Screen", "An opaque handle returned by `tgg.screen.add`.", "type Screen = typeof(newproxy())", []),
+            (
+                "ScreenSpec",
+                "Callbacks and metadata passed to `tgg.screen.add`.",
+                "type ScreenSpec = {\n    title: string?,\n    enter: ((from_match: boolean) -> ())?,\n    frame: (() -> ())?,\n    draw: (() -> ())?,\n    leave: (() -> ())?,\n}",
+                [
+                    ("title", "string?", "Row label on the Mods page; omit to keep the screen off the Mods page."),
+                    ("enter", "((from_match: boolean) -> ())?", "Called when the screen opens (`from_match` is true when returning from a match it started)."),
+                    ("frame", "(() -> ())?", "Called once per frame while shown."),
+                    ("draw", "(() -> ())?", "Called during `hud_draw` while shown."),
+                    ("leave", "(() -> ())?", "Called when the screen closes."),
+                ],
+            ),
+        ],
+        "menu": [
+            (
+                "MenuEntry",
+                "Description for `tgg.menu.add` and `tgg.menu.change`.",
+                "type MenuEntry = {\n    label: string?,\n    description: string?,\n    after: string?,\n    hidden: boolean?,\n    screen: Screen?,\n    action: (() -> ())?,\n    submenu: string?,\n    describe: (() -> string)?,\n    leave: (() -> ())?,\n    picture: string?,\n}",
+                [
+                    ("label", "string?", "Menu row label (about 16 characters fit)."),
+                    ("description", "string?", "Help line shown under the menu while selected."),
+                    ("after", "string?", "Menu entry id this entry appears after."),
+                    ("hidden", "boolean?", "Hides the entry when true."),
+                    ("screen", "Screen?", "Screen to open when selected."),
+                    ("action", "(() -> ())?", "Callback run when selected."),
+                    ("submenu", "string?", "Submenu id to open when selected."),
+                    ("describe", "(() -> string)?", "Per-frame dynamic description callback."),
+                    ("leave", "(() -> ())?", "Called when leaving the submenu."),
+                    ("picture", "string?", "Game entry id whose preview picture shows beside this entry."),
+                ],
+            ),
+        ],
+        "input": [
+            (
+                "Controller",
+                "Local controller snapshot returned by `tgg.input.controller` (outside simulation).",
+                "type Controller = {\n    held: number,\n    pressed: number,\n    released: number,\n    stick_x: number,\n    stick_y: number,\n    cstick_x: number,\n    cstick_y: number,\n    trigger_l: number,\n    trigger_r: number,\n}",
+                [
+                    ("held", "number", "Bitmask of `tgg.button.*` flags currently held."),
+                    ("pressed", "number", "Bitmask of `tgg.button.*` flags pressed since the last shown frame."),
+                    ("released", "number", "Bitmask of `tgg.button.*` flags released since the last shown frame."),
+                    ("stick_x", "number", "Control stick X (-1 to 1)."),
+                    ("stick_y", "number", "Control stick Y (-1 to 1, up positive)."),
+                    ("cstick_x", "number", "C-stick X (-1 to 1)."),
+                    ("cstick_y", "number", "C-stick Y (-1 to 1, up positive)."),
+                    ("trigger_l", "number", "Analog left trigger (0 to 1)."),
+                    ("trigger_r", "number", "Analog right trigger (0 to 1)."),
+                ],
+            ),
+        ],
+        "snapshot": [
+            ("Snapshot", "An opaque simulation snapshot handle returned by `tgg.snapshot.save`.", "type Snapshot = typeof(newproxy())", []),
+        ],
+    }
+
+    # (page_slug, title, label, description, header_for_intro, subgroups, c_only_headers)
+    # subgroups: list of (section_heading, namespace_key, script_only_names, prefix_in_heading)
+    namespace_specs = [
+        ("match", "Match", "match",
+         "Build, inspect, start, and finish matches, plus Match and MatchPlayer types.",
+         "match", [("Functions", "match", ["match.missing"], False)], ["match"]),
+        ("stage", "Stage", "stage",
+         "Read the current stage id, blast zones, camera bounds, and spawn points.",
+         "stage", [("Functions", "stage", [], False)], ["stage"]),
+        ("mode", "Mode", "mode",
+         "Read the current game mode, pause screen state, and single-player status.",
+         "mode", [("Functions", "mode", [], False)], ["mode"]),
+        ("pad", "Pad", "pad",
+         "Read deterministic per-port controller state inside simulation code.",
+         "pad", [("Functions", "pad", [], False)], ["pad"]),
+        ("draw", "Draw, image, and sound", "draw",
+         "Draw shapes, text, and images over the game, tint fighters, and play local sound effects.",
+         "draw", [("Drawing", "draw", [], False), ("Images", "image", [], True), ("Sound", "sound", [], True)], ["draw"]),
+        ("screen", "Screen", "screen",
+         "Register, open, and close custom full-screen menus and shared online screens.",
+         "screen", [("Functions", "screen", ["screen.add"], False)], ["screen"]),
+        ("menu", "Menu", "menu",
+         "Add or change entries in the game's menus and open the on-screen keyboard.",
+         "menu", [("Functions", "menu", ["menu.add", "menu.change"], False)], ["menu"]),
+        ("input", "Input", "input",
+         "Read local controller, menu navigation, and keyboard input from presentation code.",
+         "input", [("Functions", "input", [], False)], ["input"]),
+        ("control", "Control", "control",
+         "Boot straight into a mode or match, pause, step frames, set speed, and fast-forward offline.",
+         "control", [("Functions", "control", [], False)], ["control"]),
+        ("snapshot", "Snapshot", "snapshot",
+         "Save and restore simulation snapshots offline for training tools and drills.",
+         "snapshot", [("Functions", "snapshot", [], False)], ["snapshot"]),
+        ("session", "Session", "session",
+         "Inspect online session players, local seat, shared menu input, and shared RNG.",
+         "session", [("Functions", "session", [], False)], ["session"]),
+        ("save", "Save", "save",
+         "Read and change VS rules, random stage switch toggles, and unlocks on the save.",
+         "save", [("Functions", "save", [], False)], ["save"]),
+        ("content", "Content", "content",
+         "List installed characters and stages and look up costumes and stage display names.",
+         "content", [("Functions", "content", ["content.stages", "content.characters"], False)], ["content"]),
+        ("data", "Data and files", "data",
+         "Read, write, list, and remove files in your mod's data folder, plus C file utilities.",
+         "files", [("Mod data", "data", ["data.read", "data.write", "data.list", "data.remove"], False),
+                   ("Files", "files", [], True)], ["files"]),
+    ]
+
+    for slug, title, label, desc, intro_hdr, subgroups, c_hdrs in namespace_specs:
+        page_id = f"reference/{slug}"
+        intro = clean_doc_links(luau_words(table["headers"][intro_hdr]["doc"].strip(), table))
+        out = [md_frontmatter(title, desc, label=label), f"\n{intro}\n"]
+
+        # Summary table across all scripted subgroups
+        out.append("\n## Summary\n\n| Member | Side | Summary |\n| --- | --- | --- |\n")
+        for _, ns_key, so_names, prefix_h in subgroups:
+            for so in so_names:
+                _, side, _, _, sdoc = script_only_map[so]
+                heading = so if prefix_h else so.split(".", 1)[1]
+                out.append(f"| [`tgg.{so}`](#{heading_slug(heading)}) | {side_badge(side)} | {md_escape_cell(one_line_summary(sdoc))} |\n")
+            for _, sname, e in scripted_by_ns.get(ns_key, []):
+                heading = sname if prefix_h else sname.split(".", 1)[1]
+                out.append(f"| [`tgg.{sname}`](#{heading_slug(heading)}) | {side_badge(e['script'])} | {md_escape_cell(one_line_summary(doc_of(e)))} |\n")
+
+        if slug in ns_types:
+            out.append(render_type_section(ns_types[slug], page_id, symbols))
+
+        for sec_title, ns_key, so_names, prefix_h in subgroups:
+            out.append(f"\n## {sec_title}\n")
+            for so in so_names:
+                heading = so if prefix_h else so.split(".", 1)[1]
+                out.append(render_script_only_entry(so, heading, page_id))
+            for _, sname, e in scripted_by_ns.get(ns_key, []):
+                heading = sname if prefix_h else sname.split(".", 1)[1]
+                out.append(render_script_entry(e, heading, page_id))
+
+        c_only = []
+        for ch in c_hdrs:
+            c_only.extend(c_only_by_header.get(ch, []))
+        for e in c_only:
+            emitted_functions.add(e["name"])
+        out.append(render_c_only_section(c_only, table, docs, page_id, symbols))
+        pages[f"{slug}.md"] = "".join(out)
+
+    # ---- 5. reference/constants.md ----
+    const_page = "reference/constants"
+    const_groups = []
+    for group in table["constants"]:
+        side = group.get("script") or "both"
+        if side == "no":
+            continue
+        ns = const_namespace(group["prefix"])
+        if group.get("hand_written"):
+            raw_vals = hand_written_constants(table, mods, group)
+            rows = [
+                (
+                    ("DIGIT_" if cname[len(group["prefix"]):][0].isdigit() else "") + cname[len(group["prefix"]):],
+                    cname,
+                    int(str(val), 0),
+                    "",
                 )
-                script = "no"
-                if scripted(e):
-                    script = f"`tgg.on.{e['name']}`" + (f", `tgg.change.{e['name']}`" if fields else "")
-                    script += f" ({e['script']}.luau)"
-                out += f"| `{e['name']}` | {e['phase']} | {script} | {fields or '-'} |\n"
-        for record in table.get("records", []):
-            if record["header"] == name:
-                out += f"\n`{record['name']}(...)`: a declaration (script: {record['script']}).\n"
-        for group in table["constants"]:
-            if group["header"] != name:
-                continue
-            if group.get("hand_written"):
-                values = hand_written_constants(table, mods, group)
-                sample = ", ".join(f"`{n}`" for n, _ in values[:6])
-                out += f"\n`{group['prefix']}*`: {len(values)} names, from {sample} (script: {group['script']}).\n"
-                continue
-            doc = " ".join(group["doc"].split())
-            out += f"\n`{group['prefix']}*`: {doc} {len(group['values'])} names"
-            sample = ", ".join(f"`{group['prefix'] + v[0]}`" for v in group["values"][:6])
-            out += f", from {sample}.\n"
-    return out
+                for cname, val in raw_vals
+            ]
+        else:
+            rows = [
+                (v[0], group["prefix"] + v[0], int(str(v[1]), 0), v[2] if len(v) > 2 else "")
+                for v in group["values"]
+            ]
+        raw_gdoc = group.get("doc") or f"Constants defined in `{table['headers'][group['header']].get('public', table['headers'][group['header']]['file'])}`."
+        gdoc = clean_doc_links(luau_words(" ".join(raw_gdoc.split()), table))
+        const_groups.append((ns, group["prefix"], side, group["since"], gdoc, rows))
+
+    c_out = [
+        md_frontmatter(
+            "Constants",
+            "All tgg.* constant namespaces for actions, modes, buttons, keys, rules, fighter attributes, and checks.",
+            label="Constants",
+        ),
+        "\nNamed constants live under `tgg.<group>.<NAME>` in Luau and `TGG_<GROUP>_<NAME>` in C.\n",
+        "\n## Groups\n\n| Namespace | C prefix | Side | Count | Description |\n| --- | --- | --- | --- | --- |\n",
+    ]
+    for ns, prefix, side, _, gdoc, rows in const_groups:
+        anc = heading_slug(f"tgg.{ns}")
+        c_out.append(f"| [`tgg.{ns}`](#{anc}) | `{prefix}*` | {side_badge(side)} | {len(rows)} | {md_escape_cell(one_line_summary(gdoc))} |\n")
+
+    for ns, prefix, side, since, gdoc, rows in const_groups:
+        heading = f"tgg.{ns}"
+        anc = heading_slug(heading)
+        has_docs = any(r[3] for r in rows)
+        c_out.append(f"\n## {heading}\n\n{side_badge(side)} · since `{since}` · C prefix `{prefix}*`\n\n{gdoc}\n\n")
+        if has_docs:
+            c_out.append("| Luau | C | Value | Description |\n| --- | --- | --- | --- |\n")
+            for lname, cname, val, rdoc in rows:
+                ldoc = clean_doc_links(luau_words(rdoc, table)) if rdoc else ""
+                c_out.append(f"| `tgg.{ns}.{lname}` | `{cname}` | `{val}` | {md_escape_cell(ldoc)} |\n")
+                symbols.append({
+                    "page": const_page,
+                    "anchor": anc,
+                    "kind": "constant",
+                    "title": f"tgg.{ns}.{lname}",
+                    "cName": cname,
+                    "signature": f"tgg.{ns}.{lname} = {val}",
+                    "text": one_line_summary(plain_text(ldoc or gdoc)),
+                })
+        else:
+            c_out.append("| Luau | C | Value |\n| --- | --- | --- |\n")
+            for lname, cname, val, _ in rows:
+                c_out.append(f"| `tgg.{ns}.{lname}` | `{cname}` | `{val}` |\n")
+                symbols.append({
+                    "page": const_page,
+                    "anchor": anc,
+                    "kind": "constant",
+                    "title": f"tgg.{ns}.{lname}",
+                    "cName": cname,
+                    "signature": f"tgg.{ns}.{lname} = {val}",
+                    "text": one_line_summary(plain_text(gdoc)),
+                })
+    pages["constants.md"] = "".join(c_out)
+
+    # Sanity check: 100% coverage of curated.json functions and SCRIPT_ONLY
+    all_fns = {e["name"] for e in table["functions"]}
+    missing_fns = sorted(all_fns - emitted_functions)
+    if missing_fns:
+        die(f"reference_docs missed functions: {', '.join(missing_fns)}")
+    missing_so = sorted(set(script_only_map) - emitted_script_only)
+    if missing_so:
+        die(f"reference_docs missed SCRIPT_ONLY: {', '.join(missing_so)}")
+
+    return pages, symbols
 
 
 def write_events_text(table):
@@ -1151,6 +1869,7 @@ def luau_words(text, table, boolean=False):
             kind, name = script_name(e, table)
             names[e["name"]] = ("tgg." if kind == "function" else "") + name
     text = re.sub(r"\btgg_[a-z0-9_]+\b", lambda m: names.get(m.group(0), m.group(0)), text)
+    text = re.sub(r"\b([a-z_][a-z0-9_]*)->([a-z_][a-z0-9_]*)\b", r"\1.\2", text)
     text = text.replace("TGG_STATE", "state").replace(" (`tgg/action.h`)", "")
     text = re.sub(r"\bNULL\b", "nil", text)
     if boolean:
@@ -1461,7 +2180,14 @@ def main():
     write(os.path.join(mods, "src", "script_bind.inc"), script_bind_text(table))
     write(os.path.join(mods, "src", "script_native.inc"), native_calls_text())
     write(os.path.join(mods, "api", "tgg.luau"), luau_text(table, mods))
-    write(os.path.join(mods, "..", "docs", "reference", "curated.md"), doc_text(table, mods))
+    ref_pages, ref_symbols = reference_docs(table, mods)
+    ref_dir = os.path.join(mods, "..", "docs", "reference")
+    for filename, content in ref_pages.items():
+        write(os.path.join(ref_dir, filename), content)
+    write(
+        os.path.join(mods, "api", "doc-symbols.json"),
+        json.dumps(ref_symbols, indent=2) + "\n",
+    )
 
 
 main()

@@ -18,7 +18,7 @@ A mod is built for one of two tiers, and the tier decides which games it loads o
 
 Use stable when you can. Most of what a mod does has a stable form: events with
 [fighter handles](#fighters), [matches](#matches), the game's state under the API's own names
-(the [curated layer](../reference/curated.md): what a fighter is doing, the mode, the stage, the save),
+(the [curated API](../reference/tgg.md): what a fighter is doing, the mode, the stage, the save),
 state, settings, screens, drawing, files, netplay. Reach for the game tier when you need the game itself: a hook, a field of `Fighter`,
 a game function.
 
@@ -69,7 +69,7 @@ game symbol or adds a stage is refused.
 ## Fighters
 
 Fighter events hand a `tgg_fighter` ([`tgg/fighter.h`](../../mods/include/tgg/fighter.h)): which
-port, and whether it's the follower (Nana). The [curated reads](../reference/curated.md#tggfighterh) say
+port, and whether it's the follower (Nana). The [Fighter reference](../reference/fighter.md) says
 what it's doing:
 
 ```c

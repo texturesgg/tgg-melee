@@ -536,9 +536,11 @@ typedef void tgg_event_fighter_spawn_fn(tgg_fighter fighter);
 /**
  * Event `fighter_input` (SIM): a fighter's input was read this frame and is
  * about to be acted on. Change `input` and the fighter acts on your values;
- * each subscriber sees the previous one's change. Its state and stick timers
- * are already set; the shield timers and which buttons went down follow your
- * changes. This changes how the game plays, so every code mod counts for
+ * each subscriber sees the previous one's change. L, R, or the trigger hold
+ * shield, Z holds A and shield, and START cannot be changed. Its state and
+ * stick timers are already set; the shield timers, which buttons went down,
+ * and every later read in the frame (`tgg_fighter_buttons` included) follow
+ * your changes. This changes how the game plays, so every code mod counts for
  * netplay.
  * See https://textures.gg/docs/mods/latest/reference/events#fighter_input
  */
@@ -553,7 +555,9 @@ typedef void tgg_event_fighter_update_fn(tgg_fighter fighter);
 /**
  * Event `fighter_turn` (SIM): a fighter in a tilt turn that hasn't turned yet
  * checks its input. Its facing is already the direction it is turning to. Set
- * `turn->smash` to nonzero to make it a smash turn.
+ * `turn->smash` to nonzero to make it a smash turn: the fighter turns now and
+ * dashes back if its stick still points the new way. Set `turn->follower_too`
+ * as well so the follower (Nana) dashes back on the same frame.
  * See https://textures.gg/docs/mods/latest/reference/events#fighter_turn
  */
 typedef void tgg_event_fighter_turn_fn(tgg_fighter fighter, tgg_turn* turn);
@@ -577,7 +581,9 @@ typedef void tgg_event_stage_check_fn(tgg_check* check);
 /**
  * Event `fighter_damage` (SIM): before damage is added to a fighter's percent.
  * Change `dmg->amount` to change the percent added, or set it to 0 to cancel
- * it. Change `dmg->knockback` to change how hard a launching hit launches.
+ * it. Change `dmg->knockback` to change how hard a launching hit launches
+ * (before crouching, charging smash, and armor reductions, which still apply;
+ * capped at 2500, and non-launching damage of 0 cannot be made to launch).
  * Damage the fighter can't take isn't reported.
  * See https://textures.gg/docs/mods/latest/reference/events#fighter_damage
  */
@@ -592,9 +598,10 @@ typedef void tgg_event_fighter_damaged_fn(tgg_fighter fighter, const tgg_damage*
 
 /**
  * Event `fighter_land` (SIM): a fighter lands during an aerial, before the
- * game picks the landing lag: whether it applies, the frames since the
- * L-cancel press and the window (read only). Only landings during an aerial
- * come.
+ * game picks the landing lag (read only). `land->lag_applies` is nonzero
+ * unless the aerial auto-canceled; landing lag is halved (an L-cancel) when
+ * `land->press_age` is below `land->window` (7). Only landings during an
+ * aerial come.
  * See https://textures.gg/docs/mods/latest/reference/events#fighter_land
  */
 typedef void tgg_event_fighter_land_fn(tgg_fighter fighter, const tgg_landing* land);
@@ -610,14 +617,18 @@ typedef void tgg_event_fighter_ko_fn(tgg_fighter fighter, const tgg_ko* ko);
 
 /**
  * Event `player_spawn` (SIM): as a multiplayer match is set up, each player's
- * starting point is set; change `spawn` to move it, or turn the player.
+ * starting point is set; change `spawn->x`, `spawn->y`, and `spawn->facing` (1
+ * right, -1 left) to move or turn the player. Use `tgg_stage`,
+ * `tgg_stage_spawn_x`, and `tgg_stage_spawn_y` for the stage's own starting
+ * points.
  * See https://textures.gg/docs/mods/latest/reference/events#player_spawn
  */
 typedef void tgg_event_player_spawn_fn(tgg_spawn* spawn);
 
 /**
  * Event `results_enter` (SIM): the results screen after a match is about to
- * open; set `results->skip` to go on without it.
+ * open; set `results->skip` to nonzero to go on without it. Records, KOs, and
+ * unlock checks still count.
  * See https://textures.gg/docs/mods/latest/reference/events#results_enter
  */
 typedef void tgg_event_results_enter_fn(tgg_results* results);

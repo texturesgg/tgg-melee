@@ -6736,7 +6736,7 @@
     ]
    ],
    "summary": "A fighter's input was read this frame and is about to be acted on: its sticks, buttons and trigger may be changed, and each subscriber sees the previous one's change. The fighter's state and stick timers are already set.",
-   "doc": "A fighter's input was read this frame and is about to be acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous one's change. Its state and stick timers are already set; the shield timers and which buttons went down follow your changes. This changes how the game plays, so every code mod counts for netplay.",
+   "doc": "A fighter's input was read this frame and is about to be acted on. Change `input` and the fighter acts on your values; each subscriber sees the previous one's change. L, R, or the trigger hold shield, Z holds A and shield, and START cannot be changed. Its state and stick timers are already set; the shield timers, which buttons went down, and every later read in the frame (`tgg_fighter_buttons` included) follow your changes. This changes how the game plays, so every code mod counts for netplay.",
    "script": "sim",
    "since": "1.0"
   },
@@ -6768,7 +6768,7 @@
     ]
    ],
    "summary": "A fighter in a tilt turn that hasn't turned yet checks its input: its facing is already the direction it is turning to, and the turn state and animation are as the game left them this frame.",
-   "doc": "A fighter in a tilt turn that hasn't turned yet checks its input. Its facing is already the direction it is turning to. Set `turn->smash` to nonzero to make it a smash turn.",
+   "doc": "A fighter in a tilt turn that hasn't turned yet checks its input. Its facing is already the direction it is turning to. Set `turn->smash` to nonzero to make it a smash turn: the fighter turns now and dashes back if its stick still points the new way. Set `turn->follower_too` as well so the follower (Nana) dashes back on the same frame.",
    "script": "sim",
    "since": "1.0"
   },
@@ -6818,7 +6818,7 @@
     ]
    ],
    "summary": "Before damage is added to a fighter's percent. Changing the amount changes the percent added, and changing the knockback changes the launch. Damage the game ignores (while the fighter can't take it) isn't reported.",
-   "doc": "Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback` to change how hard a launching hit launches. Damage the fighter can't take isn't reported.",
+   "doc": "Before damage is added to a fighter's percent. Change `dmg->amount` to change the percent added, or set it to 0 to cancel it. Change `dmg->knockback` to change how hard a launching hit launches (before crouching, charging smash, and armor reductions, which still apply; capped at 2500, and non-launching damage of 0 cannot be made to launch). Damage the fighter can't take isn't reported.",
    "script": "sim",
    "since": "1.0"
   },
@@ -6854,7 +6854,7 @@
     ]
    ],
    "summary": "A fighter lands during an aerial, before the game picks its landing lag.",
-   "doc": "A fighter lands during an aerial, before the game picks the landing lag: whether it applies, the frames since the L-cancel press and the window (read only). Only landings during an aerial come.",
+   "doc": "A fighter lands during an aerial, before the game picks the landing lag (read only). `land->lag_applies` is nonzero unless the aerial auto-canceled; landing lag is halved (an L-cancel) when `land->press_age` is below `land->window` (7). Only landings during an aerial come.",
    "script": "sim",
    "since": "1.0"
   },
@@ -6886,7 +6886,7 @@
     ]
    ],
    "summary": "A player's starting point for the match is set, as the match is set up: it may be moved.",
-   "doc": "As a multiplayer match is set up, each player's starting point is set; change `spawn` to move it, or turn the player.",
+   "doc": "As a multiplayer match is set up, each player's starting point is set; change `spawn->x`, `spawn->y`, and `spawn->facing` (1 right, -1 left) to move or turn the player. Use `tgg_stage`, `tgg_stage_spawn_x`, and `tgg_stage_spawn_y` for the stage's own starting points.",
    "script": "sim",
    "since": "1.0"
   },
@@ -6900,7 +6900,7 @@
     ]
    ],
    "summary": "The results screen is about to open after a match: it may be skipped.",
-   "doc": "The results screen after a match is about to open; set `results->skip` to go on without it.",
+   "doc": "The results screen after a match is about to open; set `results->skip` to nonzero to go on without it. Records, KOs, and unlock checks still count.",
    "script": "sim",
    "since": "1.0"
   },
