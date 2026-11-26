@@ -25,6 +25,10 @@ subprocess.check_output(
     [sys.executable, "scripts/docs-search.py", "docs", "mods/api/doc-symbols.json", "dev"],
     text=True,
 )
+subprocess.check_output(
+    [sys.executable, "scripts/docs-llms.py", "docs", "mods/include", "dev"],
+    text=True,
+)
 pages: dict[str, set[str]] = {
     page_id: {h["id"] for h in meta["headings"]}
     for page_id, meta in index["pages"].items()

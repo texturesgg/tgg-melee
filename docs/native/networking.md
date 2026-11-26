@@ -3,8 +3,6 @@ title: Networking
 description: Use UDP sockets, TCP connections, DNS, local addresses, and TLS from native mods.
 ---
 
-# Networking
-
 A mod talks to other machines with [`tgg/net.h`](../../mods/include/tgg/net.h): UDP sockets and TCP
 connections that never block, looking up a host's address, this machine's own addresses, and what
 TLS needs from the system. The calls are the same on Linux, macOS and Windows, and the port links

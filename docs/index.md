@@ -20,6 +20,6 @@ tgg-melee has a mod loader built in. Start with a **Luau script mod**: no compil
 
 ## Where to start
 
-1. Follow the [Quickstart](start/quickstart.md) to install `tgg`, create a script mod, and watch it hot reload in five minutes.
-2. Pick a guide above or browse all 13 runnable starters in [Examples](guides/examples.md).
-3. Learn how `sim.luau`, `view.luau`, rolled-back `state`, and netplay classes fit together in [Sim and view](concepts/sim-and-view.md), then look up any API in the [API reference](reference/tgg.md).
+1. Follow the [Quickstart](start/quickstart.md) to install `tgg`, create a script mod, and watch it hot reload in five minutes, then read [How mods work](start/how-mods-work.md).
+2. Configure `luau-lsp` or your coding agent in [Editor and agents](start/editor.md), and browse all 13 runnable starters in [Examples](guides/examples.md).
+3. When your mod is ready to share, follow [Publish a mod](start/publish.md) or look up any function in the [API reference](reference/tgg.md).

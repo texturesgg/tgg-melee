@@ -10,13 +10,14 @@ Every Luau example in the SDK is a complete, runnable mod you can copy with `tgg
 
 ## Starter templates
 
-`tgg mod new` offers three minimal starting templates:
+`tgg mod new` offers four Luau starter templates (plus `--template native` for C):
 
 | Command | Example | Class | What it shows |
 | --- | --- | --- | --- |
 | `tgg mod new my-mod --template rule` | `script-rule` | `gameplay` | Scales every attack's damage by 1.5x in `fighter_damage` ([Gameplay rules](rules.md)) |
 | `tgg mod new my-mod --template hud` | `script-hud` | `display` | Counts landings in rolled-back `state` and draws above each player's HUD ([HUD overlays](hud.md)) |
 | `tgg mod new my-mod --template screen` | `script-screen` | `display` | Adds a main menu entry and a custom screen reading `tgg.input.menu()` ([Menus and screens](screens.md)) |
+| `tgg mod new my-mod --template mode` | `script-first-to-3` | `gameplay` | Multi-round online mode with lockstep shared screen and scoreboard ([Online modes](online-modes.md)) |
 
 ## Gameplay rules
 

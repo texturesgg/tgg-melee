@@ -4,8 +4,6 @@ label: Files
 description: Read folders, Slippi replays, and register added files or costumes from C.
 ---
 
-# The player's files
-
 A mod reads the player's files with the C library, as any program does. Two things it needs
 help with are in [`tgg/files.h`](../../mods/include/tgg/files.h): listing a folder on every
 system, and knowing where Slippi keeps replays.
@@ -88,28 +86,9 @@ mods: GrNBa.dat is the disc's while rollback is on: /home/me/skins/bf-high.dat c
 
 ## Adding costumes
 
-A costume can be added next to a fighter's own, instead of in place of one. The character
-select offers the fighter's costumes, then the added ones. Each stands on one of the
-fighter's own costumes, its `like`, and a match only ever sees that number: a player on
-an added costume plays as `like`, with the added file loaded for them. Players with
-different costumes still play together, and replays still read.
+To ship extra costumes bundled in a mod's `assets/`, declare them in `manifest.json` ([Adding extra costumes](../guides/fighters-and-stages.md#adding-extra-costumes)).
 
-In the manifest, with the files in `assets/`:
-
-```json
-"content": {
-  "costumes": [
-    { "id": "gold", "fighter": "melee/mario", "file": "PlMr-gold.dat", "name": "Gold",
-      "like": 0, "portrait": "gold-portrait.png", "stock_icon": "gold-stock.png" }
-  ]
-}
-```
-
-`fighter` is `melee/<name>` or a fighter a mod adds (`<mod id>/<fighter id>`), which the mod
-then has to depend on. `portrait` (the character select) and `stock_icon` are PNG files;
-left out, the `like` costume's show.
-
-From a mod's code, in `TGG_INIT`, with a file anywhere on the machine:
+From C code in `TGG_INIT`, a native mod can also register extra costumes from any file on the host machine:
 
 ```c
 tgg_costume c = { .id = "gold", .fighter = "melee/mario", .file = "/home/me/skins/gold.dat",
@@ -117,14 +96,6 @@ tgg_costume c = { .id = "gold", .fighter = "melee/mario", .file = "/home/me/skin
 tgg_costume_add(&c);
 ```
 
-Costumes from code come after every manifest's, in the order they're added. A costume is
-checked against its `like` costume; one that changes more than looks loads as the `like`
-costume while rollback is on.
+Costumes from code come after every manifest's, in the order they're added. Each stands on its `like` costume index and is checked against it; one that changes more than looks loads as the `like` costume while rollback is on.
 
-Online, the other games show a player's added costume if they have it, and the `like`
-costume if not. A replay names each player's added costume in its metadata, and plays back
-with the `like` costume on a game without it.
-
-To find out from outside the game whether a costume only changes looks, run
-`tgg-melee --check-costume PlFxOr.dat skin.dat <disc image>`. It prints `looks only`,
-`counts: <what differs>` or `not a costume`.
+To check from outside the game whether a costume only changes looks, run `tgg skin check <file>` (or `tgg-melee --check-costume PlFxOr.dat skin.dat <disc image>`).

@@ -3,8 +3,6 @@ title: Rollback
 description: Drive rollback netplay frames, frame confirmation, and checksums.
 ---
 
-# Rollback
-
 Rollback netplay runs the game ahead on a guess of the other player's input, and when the
 real input arrives and differs, it puts the game back to the frame the guess was first used
 on and runs the frames since again. The port does the saving, restoring and re-running; a
@@ -157,7 +155,7 @@ tgg_rollback_confirm(frame);
 Tells the port the input of every frame up to `frame` is final: those frames will never be
 rolled back. Confirm a frame once you have every player's input for it. The port then:
 
-- counts the frame for good in its own reports (the [replay check](../ship/debugging.md) compares a
+- counts the frame for good in its own reports (the [replay check](../ship/testing.md) compares a
   frame with the console only once it's confirmed);
 - holds the end of a match until its last frame is confirmed. A corrected input could still
   change how the match ends, and once the scene leaves, nothing can be rolled back. While it

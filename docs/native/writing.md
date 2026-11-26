@@ -4,8 +4,6 @@ label: Writing mods
 description: Structure a C mod with events, hooks, state, settings, and cross-mod APIs.
 ---
 
-# Writing mods
-
 A mod is C code built into a library (`mod.so`) that the game loads at startup, plus
 optional game files. The code is written against the game itself: the port is the
 [doldecomp/melee](https://github.com/doldecomp/melee) decompilation compiled for PC, and the
@@ -132,14 +130,7 @@ for an added stage. To give an added stage code of its own, see `tgg/game/stages
 
 ## Netplay
 
-Every mod with code counts toward the mod-set id, which players compare before they play
-each other, so they have to run the same code mods. That goes for a mod that only displays
-things too: it can still give one player information the other doesn't have, like an
-opponent's missed L-cancels. You don't declare anything, and a manifest with a `netplay`
-field is refused. The log says how each mod counted. [Manifest and
-packaging](../reference/manifest.md#what-counts-for-netplay) has the details, and [synctest's per-mod
-check](state-and-rollback.md#checking-a-mod-with-synctest) tells you which of your mods
-changes the game.
+Native code mods count toward the netplay mod-set id by default so players in a room run matching code, unless approved as `display` during registry review or marked `"class": "offline"` in `manifest.json`. See [Netplay classes](../concepts/netplay-classes.md) for the full rules, and [synctest's per-mod check](state-and-rollback.md#checking-a-mod-with-synctest) to verify whether your mod alters simulation state.
 
 ## Building
 

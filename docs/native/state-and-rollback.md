@@ -3,8 +3,6 @@ title: State and rollback
 description: Declare rolled-back C state with TGG_STATE and verify determinism with synctest.
 ---
 
-# State and rollback
-
 Rollback netplay saves the game's state, and when a remote input turns out different from
 the guess, it restores the state and runs those frames again. That only works if running
 the same frames from the same state gives exactly the same result, on every machine. Mods
@@ -138,7 +136,7 @@ a subscriber sets there is what the frame and every re-run of it see.
 
 ### Settings
 
-A switch a player picks (a turn count, a seed, a mode) is a [setting](../guides/settings.md): a
+A switch a player picks (a turn count, a seed, a mode) is a [C setting](api-in-c.md#settings-tggsettingsh): a
 variable the port fills before `TGG_INIT` and changes only between matches.
 
 ```c

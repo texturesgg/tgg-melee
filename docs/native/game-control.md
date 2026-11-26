@@ -3,7 +3,8 @@ title: Game control
 description: Boot straight into a match or mode, control frame stepping, fast-forward, and snapshots.
 ---
 
-# Game control
+> [!NOTE]
+> Building a training tool or save-state mod in Luau? See [Training tools](../guides/training.md). This page covers the C APIs in [`tgg/control.h`](../../mods/include/tgg/control.h), including console-byte `tgg_match` payloads, save holds, and fresh stage starts.
 
 A mod can drive the game as well as change it: start it straight into a match or a game
 mode, and pause, step or speed up the simulation. The functions are in

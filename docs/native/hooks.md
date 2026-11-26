@@ -3,8 +3,6 @@ title: Hooks
 description: Install before, after, and replace hooks on game functions and inspect statics.
 ---
 
-# Hooks
-
 A hook runs your code when the game calls one of its functions. Any function in the game's
 own code can be hooked, by name: the game is compiled with a few spare bytes at the start
 of every function, and the port turns them into a jump to your hooks when it loads your mod.

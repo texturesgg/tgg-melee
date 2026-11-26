@@ -2,7 +2,12 @@
   "nav": [
     {
       "title": "Start",
-      "pages": ["start/quickstart"]
+      "pages": [
+        "start/quickstart",
+        "start/how-mods-work",
+        "start/publish",
+        "start/editor"
+      ]
     },
     {
       "title": "Guides",
@@ -59,15 +64,19 @@
         "reference/content",
         "reference/data",
         "reference/constants",
-        "reference/manifest"
+        "reference/manifest",
+        "reference/cli",
+        "reference/limits"
       ]
     },
     {
       "title": "Native C",
       "advanced": true,
       "pages": [
+        "native/index",
         "native/quickstart",
         "native/writing",
+        "native/api-in-c",
         "native/hooks",
         "native/state-and-rollback",
         "native/tiers",
@@ -77,6 +86,7 @@
         "native/account",
         "native/rollback",
         "native/restart",
+        "native/debugging",
         "native/package-format"
       ]
     }
@@ -85,7 +95,7 @@
     "README": "index",
     "scripts-getting-started": "start/quickstart",
     "scripts": "concepts/sim-and-view",
-    "scripts#when-to-write-c": "concepts/sim-and-view#when-to-write-c",
+    "scripts#when-to-write-c": "native/index#when-to-go-native",
     "curated": "reference/tgg",
     "reference/curated": "reference/tgg",
     "curated#tggfighterh": "reference/fighter",

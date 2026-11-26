@@ -4,8 +4,6 @@ label: Package format
 description: Archive layout, manifest fields, and SDK metadata for tools and registries.
 ---
 
-# Package format (tgg-melee/1)
-
 What tools, installers and registries read from a mod and from a tgg-melee
 build. Every value here except the author's manifest fields comes from the
 compiled code, so tools can compute conflicts and compatibility without

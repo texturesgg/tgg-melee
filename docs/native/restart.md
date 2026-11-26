@@ -4,8 +4,6 @@ label: Replay restart
 description: Relaunch the game with the exact mod set recorded in a replay.
 ---
 
-# Restarting into a replay's mods
-
 A replay plays back as it was played only with the mods it was played with, at the same
 versions and settings. Every replay the recorder writes names them (`metadata.tgg.profile`),
 and a Slippi replay's gecko codes map to the mods that reproduce them. When the running game

@@ -43,9 +43,13 @@ fi
 
 index=$(mktemp)
 search=$(mktemp)
-trap 'rm -f "$index" "$search"' EXIT
+llms=$(mktemp)
+trap 'rm -f "$index" "$search" "$llms"' EXIT
 python3 "$src/scripts/docs-index.py" "$src/docs" "$src/mods/include" "$version" > "$index"
 put "index.json" "$index" "application/json"
 
 python3 "$src/scripts/docs-search.py" "$src/docs" "$src/mods/api/doc-symbols.json" "$version" > "$search"
 put "search.json" "$search" "application/json"
+
+python3 "$src/scripts/docs-llms.py" "$src/docs" "$src/mods/include" "$version" > "$llms"
+put "llms.txt" "$llms" "text/plain; charset=utf-8"

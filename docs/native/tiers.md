@@ -3,8 +3,6 @@ title: Tiers
 description: Stable-tier mods that survive port updates vs. game-tier mods that see game internals.
 ---
 
-# Tiers
-
 A mod is built for one of two tiers, and the tier decides which games it loads on.
 
 - **Stable**: the mod uses only `tgg/`. It never sees the game's own structs, so it doesn't

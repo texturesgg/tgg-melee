@@ -114,14 +114,7 @@ List required native mods in `depends`, or check for `nil` inside `tgg.on.init` 
 
 ## When to write C
 
-Prefer Luau unless your mod needs one of these:
-
-- patching a game function directly (hooks or replacements)
-- the game's own C headers and internal structs (the game tier)
-- raw sockets or filesystem access outside the mod's data folder
-- something the curated API does not expose yet
-
-Native C mods require per-platform builds and manual review. If the curated API is missing something you need, [open an issue](https://github.com/texturesgg/texturesgg/issues/new). To start a C mod, see [Getting started with C mods](../native/quickstart.md).
+Prefer Luau unless your mod needs game function hooks, Melee's internal C structs, raw sockets, or host files outside `mod-data/<id>/`. See [Native C mods](../native/index.md#when-to-go-native) for the full breakdown and when to ask for a curated API addition instead.
 
 ## Related
 

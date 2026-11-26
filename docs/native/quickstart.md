@@ -4,9 +4,7 @@ label: C quickstart
 description: Set up the C SDK, compile a native mod, and run it in tgg-melee.
 ---
 
-# Getting started with C mods
-
-Most mods should be [Luau scripts](../start/quickstart.md). Write a native C mod only when you need game function hooks, game-tier headers, sockets, or filesystem access outside your mod's data folder ([when to write C](../concepts/sim-and-view.md#when-to-write-c)).
+Most mods should be [Luau scripts](../start/quickstart.md). Write a native C mod only when you need game function hooks, game-tier headers, sockets, or filesystem access outside your mod's data folder ([when to go native](index.md#when-to-go-native)).
 
 You do not need to build the port itself to write a C mod. `tgg` installs a release of the port and SDK, compiles your mod, and launches the game. (To work on the port itself, see [building the port](../../BUILDING.md).)
 
@@ -74,7 +72,7 @@ me.my-mod: hello
 mods: mod-set id 2aef62ae7e99828a, from me.my-mod and 0 counted files
 ```
 
-Start a VS match to see spawn logs. If a mod is refused, see [Debugging](../ship/debugging.md#refused-mods).
+Start a VS match to see spawn logs. If a mod is refused, see [Debugging C mods](debugging.md#native-refusal-messages).
 
 ## Change something
 
@@ -129,7 +127,7 @@ The built mod lands in `build/cmake/mods/me.my-mod/`. Run it with `TGG_MODS_DIR=
 
 ## Next
 
-- [Writing mods](writing.md): events, hooks, and state
+- [Writing C mods](writing.md): events, hooks, and state
+- [Curated API in C](api-in-c.md): `TGG_ON`, `TGG_STATE`, `TGG_SETTING_*`, screens, and drawing
 - [State and rollback](state-and-rollback.md): simulation rules and synctest
-- [Examples](../../mods/examples/): event loggers, hooks, and replacements
-- [Debugging](../ship/debugging.md): logs, refused mods, gdb, and scripted runs
+- [Debugging C mods](debugging.md): hook logs, refused mods, `TGG_GAME_FN`, and `gdb`

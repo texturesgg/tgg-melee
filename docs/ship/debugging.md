@@ -88,7 +88,7 @@ A refused mod's scripts never run and its files are not loaded. Every refusal me
 A folder without `manifest.json` is skipped (`no manifest.json; skipped`), and a folder whose name starts with a dot (`.my-mod`) is skipped silently.
 
 > [!NOTE]
-> Building a native C mod and diagnosing hook refusals, symbol mismatches, or crashes under `gdb`? See [Hooks](../native/hooks.md), [Tiers](../native/tiers.md), and [Getting started with C mods](../native/quickstart.md).
+> Building a native C mod and diagnosing hook refusals, symbol mismatches, `TGG_GAME_FN` warnings, or crashes under `gdb`? See [Debugging C mods](../native/debugging.md).
 
 ## Running on NixOS
 
