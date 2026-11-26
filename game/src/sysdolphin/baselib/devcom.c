@@ -22,10 +22,17 @@ struct HSD_DevCom {
 #define DEVCOMDEST_SBUF 2
 #define DEVCOM_BUF_SIZE 0x4000
 
+#ifdef TARGET_PC
+#define DEVCOM_ALIGN32 __attribute__((aligned(32)))
+#else
+#define DEVCOM_ALIGN32
+#endif
+
 static ARQRequest devComARQR[2][2];
 static struct HSD_DevCom* devComStatus[4];
 static struct HSD_DevCom* HSD_DevCom_804C6330[4];
-static int HSD_DevCom_804C6330_bufs[2][DEVCOM_BUF_SIZE / sizeof(int)];
+static int HSD_DevCom_804C6330_bufs[2][DEVCOM_BUF_SIZE / sizeof(int)]
+    DEVCOM_ALIGN32;
 static DVDFileInfo fileinfo;
 
 static struct HSD_DevCom* HSD_DevCom_804D77F0; // next devcom
