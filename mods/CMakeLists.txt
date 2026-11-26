@@ -168,8 +168,11 @@ endif()
 add_test(NAME script-battery COMMAND tgg-script battery ${TGG_SCRIPT_TESTS}/battery.luau
     --expect e0d373815fdb811e)
 # Every titled Luau block in docs/ is a complete file checked by tgg-script check
-add_test(NAME script-docs COMMAND ${TGG_PYTHON} ${CMAKE_SOURCE_DIR}/scripts/check-doc-scripts.py
-    $<TARGET_FILE:tgg-script> ${CMAKE_SOURCE_DIR}/docs)
+# (native builds only: cross-compiled tgg-script.exe cannot be exec'd by host Python).
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME script-docs COMMAND ${TGG_PYTHON} ${CMAKE_SOURCE_DIR}/scripts/check-doc-scripts.py
+        $<TARGET_FILE:tgg-script> ${CMAKE_SOURCE_DIR}/docs)
+endif()
 set_target_properties(tgg_mods PROPERTIES C_STANDARD 17 C_EXTENSIONS ON)
 
 add_subdirectory(tests)
