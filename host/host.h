@@ -729,6 +729,12 @@ void host_sss_pages(int page, int pages);
 /* Closes every socket mods opened (tgg/net.h). */
 void host_net_close_all(void);
 
+/* sdk/gx.cpp */
+/* Compile missing GX pipelines synchronously (1) or asynchronously (0).
+ * Synchronous during menus and initial match load avoids missing geometry
+ * popping in; async during active gameplay keeps frame pacing smooth. */
+void host_gx_set_draws_blocking(int blocking);
+
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */

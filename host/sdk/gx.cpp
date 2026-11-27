@@ -20,8 +20,11 @@
 #include <math.h>
 
 #include <dolphin/gx.h>
+#include <dolphin/gx/GXAurora.h>
 
 #include <sdk/sdk.h>
+
+extern "C" int host_headless(void);
 
 namespace aurora::gx::fifo {
 void drain();
@@ -58,4 +61,18 @@ void GXWaitDrawDone(void)
 {
     GXFlush();
     aurora::gx::fifo::drain();
+}
+
+extern "C" void host_gx_set_draws_blocking(int blocking)
+{
+    static int current = 0;
+    if (host_headless()) {
+        return;
+    }
+    const int want = blocking != 0;
+    if (want == current) {
+        return;
+    }
+    current = want;
+    AuroraSetDrawsBlocking(want != 0);
 }

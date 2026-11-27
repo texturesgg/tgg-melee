@@ -67,6 +67,7 @@
  * drawing writes undone (host_draw_begin, host_draw_end).
  */
 #include <melee/gm/gmvs.h>
+#include <melee/gm/types.h>
 #include <sysdolphin/baselib/controller.h>
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/video.h>
@@ -542,6 +543,8 @@ static int roll_back(int from, void (*frame_fn)(void), void (*draw_fn)(void), in
         rb.max_depth = (unsigned) (end - from);
     }
     tgg_mods_set_resim(true);
+    /* Never block on pipeline compilation during rollback re-run draws. */
+    host_gx_set_draws_blocking(0);
     int left = 0;
     for (int f = from; f < end; f++) {
         if (f != from) {
@@ -648,6 +651,9 @@ void host_jitter(int site)
 /* Draws the frame that just ran without showing it, as a re-run is drawn */
 static void draw_unshown(void (*draw_fn)(void))
 {
+    /* Never block on pipeline compilation during unshown rollback re-runs or
+     * fast-forward frames. */
+    host_gx_set_draws_blocking(0);
     /* As a re-run's: GX callbacks from aurora's thread wait for the
      * drawing's end, or one that came during it (the displayed frame's
      * copy finishing) would be undone with the video state, and the
@@ -846,6 +852,14 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
 
 void host_draw_begin(void)
 {
+    /* Compile missing GX pipelines synchronously outside active gameplay
+     * (menus, CSS, SSS, results) and during the match's opening intro
+     * (before players gain control / first drawn frames of the stage) so
+     * stages render whole on first load instead of popping in piece by
+     * piece. Active gameplay stays async to avoid mid-match frame stutter. */
+    const int blocking = !tgg_in_match() || !rb.active || rb.frame <= 1 ||
+                         (!gmVs_GetSceneState()->hud_enabled && rb.frame < 90);
+    host_gx_set_draws_blocking(blocking);
     rb.ran = 0;
     if (!rb.active || !rb.held) {
         return;
