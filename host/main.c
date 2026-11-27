@@ -43,6 +43,7 @@ void host_quit(void)
     tgg_emit_quit();
     tgg_account_cancel();
     tgg_restart_cancel();
+    host_companion_close();
     host_net_close_all();
 }
 
@@ -301,6 +302,7 @@ int main(int argc, char* argv[])
     }
     host_script_api_init();
     host_mods_load(convert);
+    host_companion_init();
 
     if (!host_dol_load()) {
         fprintf(stderr, "tgg-melee: can't read the game's fonts from the disc\n");

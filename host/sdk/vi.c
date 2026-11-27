@@ -202,7 +202,7 @@ void host_vi_flush_unshown(void)
 
 static void handle_events(void)
 {
-    if (host_exit_requested()) {
+    if (host_exit_requested() || host_companion_quit_requested()) {
         host_quit();
         aurora_shutdown();
         exit(0);
@@ -241,6 +241,7 @@ void VIWaitForRetrace(void)
     host_screens_frame();
     host_scripts_present();
     tgg_emit_frame();
+    host_companion_frame();
     host_in_logic_frame = in_logic;
     if (in_frame) {
         aurora_end_frame();

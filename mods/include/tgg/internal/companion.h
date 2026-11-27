@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Internal companion bridge between tgg-melee's host and tgg.direct-connect.
+ * Not part of the public mod API; may change without notice. */
+#ifndef TGG_INTERNAL_COMPANION_H
+#define TGG_INTERNAL_COMPANION_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define TGG_COMPANION_MAX_PLAYERS 8
+
+typedef struct tgg_companion_online {
+    /* "idle", "connecting", "signing-in", "choosing", "searching", "matched",
+     * "room-waiting", "room-playing", "getting-mods", "ended" */
+    const char* state;
+    const char* queue_label;
+    uint64_t search_ms;
+    const char* opponent;
+    /* Room fields (empty when not in a room) */
+    const char* room_code;
+    const char* room_link;
+    const char* room_host;
+    const char* room_players[TGG_COMPANION_MAX_PLAYERS];
+    int room_n_players;
+    int room_max;
+    /* Device sign-in fields (when state is "signing-in") */
+    const char* signin_url;
+    const char* signin_code;
+    /* Human-readable reason (when state is "ended") */
+    const char* why;
+} tgg_companion_online;
+
+/* Command callback registered by tgg.direct-connect.
+ * `cmd` is one of: "start_search", "stop_search", "host_room", "join_room", "leave_room".
+ * `arg` is optional (e.g. room code for "join_room", mode for "start_search"), else "".
+ * Return 0 on success; non-zero on failure, optionally writing a short machine reason
+ * ("in-match", "busy", "invalid", "failed") into `reason` (size `reason_cap`). */
+typedef int (*tgg_companion_cmd_fn)(const char* cmd, const char* arg,
+                                    char* reason, int reason_cap);
+
+void tgg_companion_set_online(const tgg_companion_online* status);
+void tgg_companion_on_command(tgg_companion_cmd_fn fn);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
