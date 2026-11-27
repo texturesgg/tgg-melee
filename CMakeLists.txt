@@ -29,13 +29,12 @@ option(TGG_MODS "Build the mod runtime and the built-in modules (unlocks)" ON)
 
 if(WIN32)
     # Dawn, nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them
-    # and builds everything else. SDL3's MinGW development package has the
-    # MinGW import library; the Dawn and nod packages ship MSVC import
-    # libraries, which GNU ld reads.
+    # and builds everything else. Their Windows packages ship MSVC import
+    # libraries, which GNU ld reads. Leave AURORA_SDL3_PACKAGE_URL unset so
+    # aurora uses encounter/sdl3-build's package, which is built with libusb
+    # enabled (required by SDL's GameCube WUP-028 HIDAPI driver; upstream
+    # SDL3-devel-*-mingw.tar.gz is built without libusb).
     set(AURORA_SDL3_PROVIDER package CACHE STRING "" FORCE)
-    set(AURORA_SDL3_PACKAGE_URL
-        "https://github.com/libsdl-org/SDL/releases/download/release-3.4.10/SDL3-devel-3.4.10-mingw.tar.gz"
-        CACHE STRING "" FORCE)
 
     # nod's package config only knows MSVC, so define its import target here
     # from the same package and tell aurora it is a system library
