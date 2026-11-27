@@ -11,6 +11,7 @@ extern "C" {
 #endif
 
 #define TGG_COMPANION_MAX_PLAYERS 8
+#define TGG_COMPANION_UNHANDLED 1
 
 typedef struct tgg_companion_online {
     /* "idle", "connecting", "signing-in", "choosing", "searching", "matched",
@@ -33,11 +34,15 @@ typedef struct tgg_companion_online {
     const char* why;
 } tgg_companion_online;
 
-/* Command callback registered by tgg.direct-connect.
- * `cmd` is one of: "start_search", "stop_search", "host_room", "join_room", "leave_room".
+/* Command callback registered by a mod (e.g. tgg.direct-connect).
+ * `cmd` is the command name (e.g. "start_search", "stop_search", "host_room",
+ * "join_room", "leave_room", "leave_match").
  * `arg` is optional (e.g. room code for "join_room", mode for "start_search"), else "".
- * Return 0 on success; non-zero on failure, optionally writing a short machine reason
- * ("in-match", "busy", "invalid", "failed") into `reason` (size `reason_cap`). */
+ * Return:
+ *   0 on success (handled),
+ *   TGG_COMPANION_UNHANDLED (>0) if this handler does not recognize `cmd`,
+ *   <0 on failure (handled with error; optionally write a short machine reason
+ *      like "in-match", "busy", "invalid", "failed" into `reason`). */
 typedef int (*tgg_companion_cmd_fn)(const char* cmd, const char* arg,
                                     char* reason, int reason_cap);
 

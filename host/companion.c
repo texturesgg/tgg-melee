@@ -34,12 +34,15 @@
 #include <string.h>
 
 #include "host.h"
+#include "tgg_cli.h"
 #include "tgg_mods.h"
 #define TGG_RUNTIME 1
 #include "tgg/mode.h"
 #include "tgg/internal/companion.h"
 
 int tgg_in_match(void);
+
+#define COMP_MAX_HANDLERS 16
 
 #ifdef _WIN32
 typedef SOCKET comp_sock_t;
@@ -65,7 +68,8 @@ static struct {
     /* Last serialized state snapshot so we only push on change */
     char last_state[4096];
     char online_json[3072];
-    tgg_companion_cmd_fn on_cmd;
+    tgg_companion_cmd_fn handlers[COMP_MAX_HANDLERS];
+    int n_handlers;
     /* Receive line buffer */
     char rx[4096];
     size_t rx_len;
@@ -177,56 +181,6 @@ static void push_state(void)
     comp_send_line(line);
 }
 
-/* Minimal JSON field extractors for flat command objects:
- * {"id":1,"cmd":"join_room","code":"KFXD"} */
-static int json_get_int(const char* json, const char* key, int* out)
-{
-    char pat[64];
-    snprintf(pat, sizeof pat, "\"%s\":", key);
-    const char* p = strstr(json, pat);
-    if (p == NULL) {
-        return 0;
-    }
-    p += strlen(pat);
-    while (*p == ' ' || *p == '\t') {
-        p++;
-    }
-    char* end = NULL;
-    long v = strtol(p, &end, 10);
-    if (end == p) {
-        return 0;
-    }
-    *out = (int) v;
-    return 1;
-}
-
-static int json_get_str(const char* json, const char* key, char* out, size_t cap)
-{
-    char pat[64];
-    snprintf(pat, sizeof pat, "\"%s\":", key);
-    const char* p = strstr(json, pat);
-    if (p == NULL) {
-        return 0;
-    }
-    p += strlen(pat);
-    while (*p == ' ' || *p == '\t') {
-        p++;
-    }
-    if (*p != '"') {
-        return 0;
-    }
-    p++;
-    size_t n = 0;
-    while (*p != '\0' && *p != '"' && n + 1 < cap) {
-        if (*p == '\\' && p[1] != '\0') {
-            p++;
-        }
-        out[n++] = *p++;
-    }
-    out[n] = '\0';
-    return 1;
-}
-
 static void send_ack(int id, int ok, const char* reason)
 {
     char line[256];
@@ -243,12 +197,18 @@ static void send_ack(int id, int ok, const char* reason)
 
 static void handle_command(const char* line)
 {
-    int id = 0;
-    char cmd[64] = "";
-    if (!json_get_str(line, "cmd", cmd, sizeof cmd)) {
+    const char* p = line;
+    jval* root = jparse(&p, 0);
+    if (root == NULL || root->type != J_OBJ) {
+        jfree(root);
         return;
     }
-    json_get_int(line, "id", &id);
+    const char* cmd = jstr(root, "cmd");
+    if (cmd == NULL || cmd[0] == '\0') {
+        jfree(root);
+        return;
+    }
+    int id = (int) jnum(root, "id");
 
     if (strcmp(cmd, "focus") == 0) {
         SDL_Window* win = aurora_get_window();
@@ -257,40 +217,57 @@ static void handle_command(const char* line)
             SDL_RaiseWindow(win);
         }
         send_ack(id, 1, NULL);
+        jfree(root);
         return;
     }
     if (strcmp(cmd, "quit") == 0) {
         send_ack(id, 1, NULL);
         g_comp.quit_requested = 1;
+        jfree(root);
         return;
     }
     if (strcmp(cmd, "leave_match") == 0) {
-        if (g_comp.on_cmd != NULL) {
+        for (int i = 0; i < g_comp.n_handlers; i++) {
             char ignored[64] = "";
-            g_comp.on_cmd("leave_match", "", ignored, (int) sizeof ignored);
+            g_comp.handlers[i]("leave_match", "", ignored, (int) sizeof ignored);
         }
         if (tgg_in_match() || host_screen_choosing()) {
             host_screen_leave_to_menu();
         }
         send_ack(id, 1, NULL);
         push_state();
+        jfree(root);
         return;
     }
 
-    if (g_comp.on_cmd == NULL) {
-        send_ack(id, 0, "unsupported");
+    const char* arg = jstr(root, "arg");
+    if (arg == NULL) {
+        if (strcmp(cmd, "join_room") == 0) {
+            arg = jstr(root, "code");
+        } else if (strcmp(cmd, "start_search") == 0) {
+            arg = jstr(root, "mode");
+        } else if (strcmp(cmd, "load_replay") == 0) {
+            arg = jstr(root, "path");
+        }
+    }
+    if (arg == NULL) {
+        arg = "";
+    }
+
+    for (int i = 0; i < g_comp.n_handlers; i++) {
+        char reason[64] = "";
+        int rc = g_comp.handlers[i](cmd, arg, reason, (int) sizeof reason);
+        if (rc > 0) {
+            continue;
+        }
+        send_ack(id, rc == 0, reason);
+        push_state();
+        jfree(root);
         return;
     }
-    char arg[128] = "";
-    if (strcmp(cmd, "join_room") == 0) {
-        json_get_str(line, "code", arg, sizeof arg);
-    } else if (strcmp(cmd, "start_search") == 0) {
-        json_get_str(line, "mode", arg, sizeof arg);
-    }
-    char reason[64] = "";
-    int rc = g_comp.on_cmd(cmd, arg, reason, (int) sizeof reason);
-    send_ack(id, rc == 0, reason);
-    push_state();
+
+    send_ack(id, 0, "unsupported");
+    jfree(root);
 }
 
 static void send_hello(void)
@@ -461,6 +438,13 @@ void host_companion_restarting(void)
         return;
     }
     comp_send_line("{\"type\":\"restarting\"}");
+    if (g_comp.fd != COMP_BAD_SOCK) {
+#ifdef _WIN32
+        shutdown(g_comp.fd, SD_SEND);
+#else
+        shutdown(g_comp.fd, SHUT_WR);
+#endif
+    }
     comp_disconnect();
 }
 
@@ -509,5 +493,15 @@ void tgg_companion_set_online(const tgg_companion_online* s)
 
 void tgg_companion_on_command(tgg_companion_cmd_fn fn)
 {
-    g_comp.on_cmd = fn;
+    if (fn == NULL) {
+        return;
+    }
+    for (int i = 0; i < g_comp.n_handlers; i++) {
+        if (g_comp.handlers[i] == fn) {
+            return;
+        }
+    }
+    if (g_comp.n_handlers < COMP_MAX_HANDLERS) {
+        g_comp.handlers[g_comp.n_handlers++] = fn;
+    }
 }
