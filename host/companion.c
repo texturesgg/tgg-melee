@@ -264,6 +264,18 @@ static void handle_command(const char* line)
         g_comp.quit_requested = 1;
         return;
     }
+    if (strcmp(cmd, "leave_match") == 0) {
+        if (g_comp.on_cmd != NULL) {
+            char ignored[64] = "";
+            g_comp.on_cmd("leave_match", "", ignored, (int) sizeof ignored);
+        }
+        if (tgg_in_match() || host_screen_choosing()) {
+            host_screen_leave_to_menu();
+        }
+        send_ack(id, 1, NULL);
+        push_state();
+        return;
+    }
 
     if (g_comp.on_cmd == NULL) {
         send_ack(id, 0, "unsupported");
@@ -441,6 +453,15 @@ void host_companion_frame(void)
 bool host_companion_quit_requested(void)
 {
     return g_comp.quit_requested != 0;
+}
+
+void host_companion_restarting(void)
+{
+    if (!g_comp.connected || !g_comp.hello_sent) {
+        return;
+    }
+    comp_send_line("{\"type\":\"restarting\"}");
+    comp_disconnect();
 }
 
 void host_companion_close(void)

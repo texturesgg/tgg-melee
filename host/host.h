@@ -364,6 +364,7 @@ void host_screen_match_enter(struct GameModeState* state);
 extern struct CSSData host_choose_css;
 extern struct SSSData host_choose_sss;
 int host_screen_choosing(void); /* the selects are open for tgg_match_choose */
+void host_screen_leave_to_menu(void); /* leave current match or choose screen back to main menu */
 /* mncharsel.c: a character select is shown and its panel `port` is open */
 int host_css_panel_open(int port);
 void host_choose_css_enter(struct GameModeState* state);
@@ -626,6 +627,7 @@ void host_quit(void);
 void host_companion_init(void);
 void host_companion_frame(void);
 bool host_companion_quit_requested(void);
+void host_companion_restarting(void);
 void host_companion_close(void);
 /* The port's functions for script mods (script_api.cpp) */
 void host_script_api_init(void);

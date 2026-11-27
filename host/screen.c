@@ -188,14 +188,6 @@ int tgg_screen_open(const tgg_screen* screen)
     return r;
 }
 
-void tgg_screen_close(void)
-{
-    if (sc.in_scene && sc.shown != NULL) {
-        sc.close = 1;
-    }
-}
-
-
 const tgg_screen* tgg_screen_shown(void)
 {
     return sc.in_scene && sc.shown != &mods_page ? sc.shown : NULL;
@@ -221,6 +213,30 @@ SSSData host_choose_sss;
 int host_screen_choosing(void)
 {
     return ch.done != NULL && !ch.have;
+}
+
+void host_screen_leave_to_menu(void)
+{
+    ch.asked = 0;
+    ch.done = NULL;
+    ch.have = 0;
+    sc.play = 0;
+    sc.next = NULL;
+    sc.close = 0;
+    sc.from_page = 0;
+    sc.shown = NULL;
+    sc.in_scene = 0;
+    gm_ChangeGameModeAfterCurrentScene(GM_MENU);
+    gm_801A4B60();
+}
+
+void tgg_screen_close(void)
+{
+    if (sc.in_scene && sc.shown != NULL) {
+        sc.close = 1;
+    } else if (!sc.in_scene && ch.done != NULL && !ch.have) {
+        host_screen_leave_to_menu();
+    }
 }
 
 int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_match* match))

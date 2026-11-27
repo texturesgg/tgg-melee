@@ -174,6 +174,7 @@ static void relaunch(const char* exe)
         argv[i] = g_argv[i];
     }
     fflush(NULL);
+    host_companion_restarting();
     host_reexec(exe, argv);
     free(argv);
 }
