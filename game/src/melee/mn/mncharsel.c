@@ -4294,8 +4294,17 @@ void fn_80262F44(HSD_GObj* gobj)
             }
         }
 
+#ifdef TARGET_PC
+        /* Offline tgg_match_choose (e.g. solo pick before matchmaking) lets a
+         * single player ready up and press Start without opening a CPU door. */
+        if (valid_count >= (host_screen_choosing() && !host_online() ? 1 : 2)) {
+            if (mnCharSel_804D6CB0->vs.start.rules.is_teams == 1 &&
+                valid_count >= 2)
+            {
+#else
         if (valid_count >= 2) {
             if (mnCharSel_804D6CB0->vs.start.rules.is_teams == 1) {
+#endif
                 for (i = 0; i < (s32) (mnCharSel_804D6CF5 - 1); i++) {
                     s32 j;
                     if (mnCharSel_803F0DFC.doors[i].p_kind == 3) {

@@ -231,6 +231,15 @@ int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_mat
     ch.vs = *gmVsMelee_GetVsData();
     if (how->start != NULL) {
         tgg_match_to_game(how->start, &ch.vs.start);
+    } else if (!host_online()) {
+        /* Offline character select without preset slots (e.g. solo pick before
+         * matchmaking): open only port 1 so doors 2-4 stay closed unless the
+         * player opens them, and clear Teams so a solo pick can start. */
+        ch.vs.start.players[0].slot_type = Gm_PKind_Human;
+        for (int i = 1; i < 4; i++) {
+            ch.vs.start.players[i].slot_type = Gm_PKind_NA;
+        }
+        ch.vs.start.rules.is_teams = 0;
     }
     ch.stage = how->stage != NULL ? tgg_content_stage_number(how->stage) : -1;
     ch.done = done;
