@@ -70,6 +70,27 @@ typedef int comp_sock_t;
 #define comp_pid() ((int) getpid())
 #endif
 
+typedef struct {
+    int kind;
+    int ckind;
+    unsigned costume;
+    int stocks;
+    int percent;
+    int team;
+} comp_player_snap;
+
+typedef struct {
+    int valid;
+    int stkind;
+    int match_kind;
+    int has_timer;
+    int timer_secs;
+    int time_limit;
+    int teams;
+    int paused;
+    comp_player_snap players[4];
+} comp_match_snap;
+
 static struct {
     int enabled;
     comp_sock_t fd;
@@ -83,13 +104,21 @@ static struct {
     int n_caps;
 
     /* Topic state buffers & dedup caches */
-    char online_json[3584];
+    char online_json[4224];
     char replay_path[1024];
-    char last_session[2048];
-    char last_online[4096];
-    char last_match[3072];
-    char last_match_key[512];
-    char last_active_match[2560];
+
+    int session_sent;
+    const char* last_activity;
+    char last_mod_set[128];
+    char last_replay[1024];
+
+    int online_dirty;
+    char last_online_sig[2048];
+    size_t last_online_sig_len;
+
+    int match_sent_state; /* 0 = unsent, 1 = null, 2 = active */
+    comp_match_snap sent_match;
+    comp_match_snap latest_match;
     uint64_t last_match_ms;
     int was_in_match;
 
@@ -147,6 +176,13 @@ static void comp_disconnect(void)
     g_comp.connected = 0;
     g_comp.hello_sent = 0;
     g_comp.enabled = 0;
+    g_comp.session_sent = 0;
+    g_comp.online_dirty = 0;
+    g_comp.last_online_sig_len = 0;
+    g_comp.match_sent_state = 0;
+    g_comp.sent_match.valid = 0;
+    g_comp.latest_match.valid = 0;
+    g_comp.was_in_match = 0;
     g_comp.tx_head = 0;
     g_comp.tx_len = 0;
     g_comp.rx_len = 0;
@@ -229,11 +265,20 @@ static void push_session_state(void)
     }
     const char* activity = current_activity();
     const char* mod_set = tgg_mods_set_id();
-    char mod_set_q[128];
-    json_str(mod_set_q, sizeof mod_set_q, mod_set != NULL ? mod_set : "");
-    char replay_q[1200];
+    if (mod_set == NULL) {
+        mod_set = "";
+    }
     const char* rpath =
         (g_comp.replay_path[0] != '\0' && tgg_in_match()) ? g_comp.replay_path : "";
+    if (g_comp.session_sent && g_comp.last_activity == activity &&
+        strcmp(g_comp.last_mod_set, mod_set) == 0 &&
+        strcmp(g_comp.last_replay, rpath) == 0)
+    {
+        return;
+    }
+    char mod_set_q[128];
+    json_str(mod_set_q, sizeof mod_set_q, mod_set);
+    char replay_q[1200];
     json_str(replay_q, sizeof replay_q, rpath);
     char line[2048];
     int n = snprintf(
@@ -244,55 +289,116 @@ static void push_session_state(void)
     if (n <= 0 || (size_t) n >= sizeof line) {
         return;
     }
-    if (strcmp(line, g_comp.last_session) == 0) {
-        return;
-    }
     if (comp_send_line(line)) {
-        snprintf(g_comp.last_session, sizeof g_comp.last_session, "%s", line);
+        g_comp.session_sent = 1;
+        g_comp.last_activity = activity;
+        snprintf(g_comp.last_mod_set, sizeof g_comp.last_mod_set, "%s", mod_set);
+        snprintf(g_comp.last_replay, sizeof g_comp.last_replay, "%s", rpath);
     }
 }
 
 static void push_online_state(void)
 {
-    if (!g_comp.connected || !g_comp.hello_sent) {
+    if (!g_comp.connected || !g_comp.hello_sent || !g_comp.online_dirty) {
         return;
     }
     const char* online = g_comp.online_json[0] != '\0'
                              ? g_comp.online_json
                              : "{\"state\":\"idle\"}";
-    char line[4096];
+    char line[4352];
     int n = snprintf(line, sizeof line,
                      "{\"type\":\"state\",\"topic\":\"online\",\"data\":%s}", online);
     if (n <= 0 || (size_t) n >= sizeof line) {
         return;
     }
-    if (strcmp(line, g_comp.last_online) == 0) {
-        return;
-    }
     if (comp_send_line(line)) {
-        snprintf(g_comp.last_online, sizeof g_comp.last_online, "%s", line);
+        g_comp.online_dirty = 0;
     }
 }
 
-static int build_match_json(char* out, size_t cap, char* key_out, size_t key_cap)
+static void capture_match_snap(comp_match_snap* out)
 {
+    memset(out, 0, sizeof *out);
+    out->valid = 1;
     const struct StartMeleeRules* rules = gm_GetStartMeleeRules();
-    const int stkind = rules != NULL ? (int) rules->stkind : -1;
-    const char* stage_id = stkind >= 0 ? tgg_content_stage_id(stkind) : NULL;
-    const char* stage_name = stage_id != NULL ? tgg_content_stage_name(stage_id) : NULL;
+    out->stkind = rules != NULL ? (int) rules->stkind : -1;
+    out->match_kind = rules != NULL ? (int) rules->match_kind : -1;
 
     int timer_secs = 0;
-    const bool has_timer = GetMatchTimer(&timer_secs);
-    const int time_limit = (rules != NULL && rules->timer_enabled) ? (int) rules->time_limit : 0;
-    const bool teams = rules != NULL && rules->is_teams != 0;
-    const bool paused = tgg_mode_pause_screen() != 0;
-    const char* match_kind = "time";
-    if (rules != NULL) {
-        if (rules->match_kind == MatchKind_Stock) {
-            match_kind = "stock";
-        } else if (rules->match_kind == MatchKind_Coin) {
-            match_kind = "coin";
+    out->has_timer = GetMatchTimer(&timer_secs) ? 1 : 0;
+    out->timer_secs = out->has_timer ? timer_secs : 0;
+    out->time_limit = (rules != NULL && rules->timer_enabled) ? (int) rules->time_limit : 0;
+    out->teams = (rules != NULL && rules->is_teams != 0) ? 1 : 0;
+    out->paused = tgg_mode_pause_screen() != 0 ? 1 : 0;
+
+    for (int port = 0; port < 4; port++) {
+        const int kind = tgg_player_kind(port);
+        out->players[port].kind = kind;
+        if (kind == TGG_PLAYER_NONE) {
+            continue;
         }
+        out->players[port].ckind = (int) Player_GetPlayerCharacter(port);
+        out->players[port].costume = Player_GetCostumeId(port);
+        int stocks = Player_GetStocks(port);
+        out->players[port].stocks = stocks > 0 ? stocks : 0;
+        int percent = (int) Player_GetDamage(port);
+        out->players[port].percent = percent > 0 ? percent : 0;
+        out->players[port].team = Player_GetTeam(port);
+    }
+}
+
+static int match_snap_structural_eq(const comp_match_snap* a, const comp_match_snap* b)
+{
+    if (a->valid != b->valid || a->stkind != b->stkind || a->match_kind != b->match_kind ||
+        a->time_limit != b->time_limit || a->teams != b->teams || a->paused != b->paused)
+    {
+        return 0;
+    }
+    for (int port = 0; port < 4; port++) {
+        const comp_player_snap* pa = &a->players[port];
+        const comp_player_snap* pb = &b->players[port];
+        if (pa->kind != pb->kind) {
+            return 0;
+        }
+        if (pa->kind == TGG_PLAYER_NONE) {
+            continue;
+        }
+        if (pa->ckind != pb->ckind || pa->costume != pb->costume || pa->stocks != pb->stocks ||
+            pa->team != pb->team)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int match_snap_eq(const comp_match_snap* a, const comp_match_snap* b)
+{
+    if (!match_snap_structural_eq(a, b) || a->has_timer != b->has_timer ||
+        a->timer_secs != b->timer_secs)
+    {
+        return 0;
+    }
+    for (int port = 0; port < 4; port++) {
+        if (a->players[port].kind != TGG_PLAYER_NONE &&
+            a->players[port].percent != b->players[port].percent)
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int format_match_json(const comp_match_snap* snap, char* out, size_t cap)
+{
+    const char* stage_id = snap->stkind >= 0 ? tgg_content_stage_id(snap->stkind) : NULL;
+    const char* stage_name = stage_id != NULL ? tgg_content_stage_name(stage_id) : NULL;
+
+    const char* match_kind = "time";
+    if (snap->match_kind == MatchKind_Stock) {
+        match_kind = "stock";
+    } else if (snap->match_kind == MatchKind_Coin) {
+        match_kind = "coin";
     }
 
     char stage_q[96], sname_q[160];
@@ -300,8 +406,8 @@ static int build_match_json(char* out, size_t cap, char* key_out, size_t key_cap
     json_str(sname_q, sizeof sname_q, stage_name != NULL ? stage_name : "");
 
     char timer_field[32];
-    if (has_timer) {
-        snprintf(timer_field, sizeof timer_field, "%d", timer_secs);
+    if (snap->has_timer) {
+        snprintf(timer_field, sizeof timer_field, "%d", snap->timer_secs);
     } else {
         snprintf(timer_field, sizeof timer_field, "null");
     }
@@ -311,47 +417,27 @@ static int build_match_json(char* out, size_t cap, char* key_out, size_t key_cap
     players[plen++] = '[';
     players[plen] = '\0';
 
-    size_t klen = (size_t) snprintf(key_out, key_cap, "%d|%s|%d|%d", stkind, match_kind,
-                                    teams ? 1 : 0, paused ? 1 : 0);
-
     int count = 0;
     for (int port = 0; port < 4; port++) {
-        const int kind = tgg_player_kind(port);
-        if (kind == TGG_PLAYER_NONE) {
+        const comp_player_snap* p = &snap->players[port];
+        if (p->kind == TGG_PLAYER_NONE) {
             continue;
         }
-        const char* kind_s = kind == TGG_PLAYER_HUMAN ? "human"
-                             : kind == TGG_PLAYER_CPU ? "cpu"
-                                                      : "demo";
-        const int ckind = (int) Player_GetPlayerCharacter(port);
-        const char* cid = tgg_content_character_id(ckind);
+        const char* kind_s = p->kind == TGG_PLAYER_HUMAN ? "human"
+                             : p->kind == TGG_PLAYER_CPU ? "cpu"
+                                                         : "demo";
+        const char* cid = tgg_content_character_id(p->ckind);
         char cid_q[96];
         json_str(cid_q, sizeof cid_q, cid != NULL ? cid : "");
-        const unsigned costume = Player_GetCostumeId(port);
-        int stocks = Player_GetStocks(port);
-        if (stocks < 0) {
-            stocks = 0;
-        }
-        int percent = (int) Player_GetDamage(port);
-        if (percent < 0) {
-            percent = 0;
-        }
-        const int team = Player_GetTeam(port);
 
         int written = snprintf(
             players + plen, sizeof players - plen,
             "%s{\"port\":%d,\"kind\":\"%s\",\"character\":%s,\"character_id\":%d,"
             "\"costume\":%u,\"stocks\":%d,\"percent\":%d,\"team\":%d}",
-            count > 0 ? "," : "", port + 1, kind_s, cid_q, ckind, costume, stocks, percent, team);
+            count > 0 ? "," : "", port + 1, kind_s, cid_q, p->ckind, p->costume, p->stocks,
+            p->percent, p->team);
         if (written > 0 && plen + (size_t) written < sizeof players) {
             plen += (size_t) written;
-        }
-        if (klen < key_cap) {
-            int kw = snprintf(key_out + klen, key_cap - klen, "|%d:%d:%u:%d:%d", port + 1, ckind,
-                              costume, stocks, team);
-            if (kw > 0) {
-                klen += (size_t) kw;
-            }
         }
         count++;
     }
@@ -364,8 +450,8 @@ static int build_match_json(char* out, size_t cap, char* key_out, size_t key_cap
         out, cap,
         "{\"stage\":%s,\"stage_name\":%s,\"stage_id\":%d,\"match_kind\":\"%s\","
         "\"timer_secs\":%s,\"time_limit\":%d,\"teams\":%s,\"paused\":%s,\"players\":%s}",
-        stage_q, sname_q, stkind, match_kind, timer_field, time_limit,
-        teams ? "true" : "false", paused ? "true" : "false", players);
+        stage_q, sname_q, snap->stkind, match_kind, timer_field, snap->time_limit,
+        snap->teams ? "true" : "false", snap->paused ? "true" : "false", players);
     return n > 0 && (size_t) n < cap;
 }
 
@@ -375,39 +461,44 @@ static void push_match_state(int force)
         return;
     }
     if (!tgg_in_match()) {
-        const char* line = "{\"type\":\"state\",\"topic\":\"match\",\"data\":null}";
-        if (strcmp(line, g_comp.last_match) != 0 && comp_send_line(line)) {
-            snprintf(g_comp.last_match, sizeof g_comp.last_match, "%s", line);
-            g_comp.last_match_key[0] = '\0';
+        if (g_comp.match_sent_state == 1) {
+            return;
+        }
+        if (comp_send_line("{\"type\":\"state\",\"topic\":\"match\",\"data\":null}")) {
+            g_comp.match_sent_state = 1;
+            g_comp.sent_match.valid = 0;
         }
         return;
     }
 
-    char data[2560];
-    char key[512];
-    if (!build_match_json(data, sizeof data, key, sizeof key)) {
+    comp_match_snap snap;
+    capture_match_snap(&snap);
+    g_comp.latest_match = snap;
+
+    if (!force && g_comp.match_sent_state == 2 && match_snap_eq(&snap, &g_comp.sent_match)) {
         return;
     }
-    snprintf(g_comp.last_active_match, sizeof g_comp.last_active_match, "%s", data);
 
+    const int structural_changed =
+        (g_comp.match_sent_state != 2) || !match_snap_structural_eq(&snap, &g_comp.sent_match);
+    const uint64_t now = SDL_GetTicks();
+    if (!force && !structural_changed && (now - g_comp.last_match_ms) < COMP_MATCH_THROTTLE_MS) {
+        return;
+    }
+
+    char data[2560];
+    if (!format_match_json(&snap, data, sizeof data)) {
+        return;
+    }
     char line[3072];
     int n = snprintf(line, sizeof line,
                      "{\"type\":\"state\",\"topic\":\"match\",\"data\":%s}", data);
     if (n <= 0 || (size_t) n >= sizeof line) {
         return;
     }
-    if (strcmp(line, g_comp.last_match) == 0) {
-        return;
-    }
-
-    const uint64_t now = SDL_GetTicks();
-    const int structural_changed = strcmp(key, g_comp.last_match_key) != 0;
-    if (!force && !structural_changed && (now - g_comp.last_match_ms) < COMP_MATCH_THROTTLE_MS) {
-        return;
-    }
     if (comp_send_line(line)) {
-        snprintf(g_comp.last_match, sizeof g_comp.last_match, "%s", line);
-        snprintf(g_comp.last_match_key, sizeof g_comp.last_match_key, "%s", key);
+        g_comp.match_sent_state = 2;
+        g_comp.sent_match = snap;
         g_comp.last_match_ms = now;
     }
 }
@@ -561,10 +652,10 @@ static void send_hello(void)
         return;
     }
     g_comp.hello_sent = 1;
-    g_comp.last_session[0] = '\0';
-    g_comp.last_online[0] = '\0';
-    g_comp.last_match[0] = '\0';
-    g_comp.last_match_key[0] = '\0';
+    g_comp.session_sent = 0;
+    g_comp.online_dirty = 1;
+    g_comp.match_sent_state = 0;
+    g_comp.sent_match.valid = 0;
     push_all_topics();
 }
 
@@ -710,9 +801,13 @@ void host_companion_frame(void)
 
     const int in_match = tgg_in_match() != 0;
     if (g_comp.was_in_match && !in_match) {
-        tgg_companion_emit_event(
-            "match_ended", g_comp.last_active_match[0] != '\0' ? g_comp.last_active_match : "{}");
-        g_comp.last_active_match[0] = '\0';
+        char data[2560];
+        const char* payload = (g_comp.latest_match.valid &&
+                               format_match_json(&g_comp.latest_match, data, sizeof data))
+                                  ? data
+                                  : "{}";
+        tgg_companion_emit_event("match_ended", payload);
+        g_comp.latest_match.valid = 0;
     }
     g_comp.was_in_match = in_match;
 
@@ -778,35 +873,133 @@ static void format_string_array(char* out, size_t cap, const char* const* items,
     }
 }
 
+static size_t sig_append_bytes(char* buf, size_t pos, size_t cap, const void* data, size_t len)
+{
+    if (pos == (size_t) -1 || pos + len > cap) {
+        return (size_t) -1;
+    }
+    memcpy(buf + pos, data, len);
+    return pos + len;
+}
+
+static size_t sig_append_str(char* buf, size_t pos, size_t cap, const char* s)
+{
+    if (pos == (size_t) -1) {
+        return pos;
+    }
+    if (s == NULL) {
+        s = "";
+    }
+    return sig_append_bytes(buf, pos, cap, s, strlen(s) + 1);
+}
+
+static size_t pack_online_sig(const tgg_companion_online* s, char* buf, size_t cap)
+{
+    struct {
+        uint64_t search_ms;
+        int n_players;
+        int room_n_players;
+        int room_max;
+    } hdr;
+    memset(&hdr, 0, sizeof hdr);
+
+    if (s == NULL || s->state == NULL || s->state[0] == '\0') {
+        size_t pos = sig_append_bytes(buf, 0, cap, &hdr, sizeof hdr);
+        return sig_append_str(buf, pos, cap, "");
+    }
+
+    int n_players = s->n_players;
+    if (n_players < 0) {
+        n_players = 0;
+    } else if (n_players > TGG_COMPANION_MAX_PLAYERS) {
+        n_players = TGG_COMPANION_MAX_PLAYERS;
+    }
+    int room_n_players = s->room_n_players;
+    if (room_n_players < 0) {
+        room_n_players = 0;
+    } else if (room_n_players > TGG_COMPANION_MAX_PLAYERS) {
+        room_n_players = TGG_COMPANION_MAX_PLAYERS;
+    }
+
+    hdr.search_ms = s->search_ms;
+    hdr.n_players = n_players;
+    hdr.room_n_players = room_n_players;
+    hdr.room_max = s->room_max;
+
+    size_t pos = sig_append_bytes(buf, 0, cap, &hdr, sizeof hdr);
+    pos = sig_append_str(buf, pos, cap, s->state);
+    pos = sig_append_str(buf, pos, cap, s->queue_label);
+    for (int i = 0; i < n_players; i++) {
+        pos = sig_append_str(buf, pos, cap, s->players[i]);
+    }
+    pos = sig_append_str(buf, pos, cap, s->room_code);
+    pos = sig_append_str(buf, pos, cap, s->room_link);
+    pos = sig_append_str(buf, pos, cap, s->room_host);
+    for (int i = 0; i < room_n_players; i++) {
+        pos = sig_append_str(buf, pos, cap, s->room_players[i]);
+    }
+    pos = sig_append_str(buf, pos, cap, s->signin_url);
+    pos = sig_append_str(buf, pos, cap, s->signin_code);
+    pos = sig_append_str(buf, pos, cap, s->why);
+    return pos;
+}
+
 void tgg_companion_set_online(const tgg_companion_online* s)
 {
-    if (s == NULL || s->state == NULL || s->state[0] == '\0') {
-        snprintf(g_comp.online_json, sizeof g_comp.online_json, "{\"state\":\"idle\"}");
-        push_online_state();
+    if (!g_comp.enabled) {
         return;
     }
-    char st[64], ql[160], code[48], link[160], host[160], url[320], scode[80], why[700];
-    json_str(st, sizeof st, s->state);
-    json_str(ql, sizeof ql, s->queue_label);
-    json_str(code, sizeof code, s->room_code);
-    json_str(link, sizeof link, s->room_link);
-    json_str(host, sizeof host, s->room_host);
-    json_str(url, sizeof url, s->signin_url);
-    json_str(scode, sizeof scode, s->signin_code);
-    json_str(why, sizeof why, s->why);
 
-    char match_players[TGG_COMPANION_MAX_PLAYERS * 140 + 8];
-    format_string_array(match_players, sizeof match_players, s->players, s->n_players);
+    char sig[sizeof g_comp.last_online_sig];
+    const size_t sig_len = pack_online_sig(s, sig, sizeof sig);
+    if (sig_len != (size_t) -1 && sig_len == g_comp.last_online_sig_len &&
+        memcmp(sig, g_comp.last_online_sig, sig_len) == 0)
+    {
+        if (g_comp.online_dirty) {
+            push_online_state();
+        }
+        return;
+    }
 
-    char room_players[TGG_COMPANION_MAX_PLAYERS * 140 + 8];
-    format_string_array(room_players, sizeof room_players, s->room_players, s->room_n_players);
+    char next[sizeof g_comp.online_json];
+    if (s == NULL || s->state == NULL || s->state[0] == '\0') {
+        snprintf(next, sizeof next, "{\"state\":\"idle\"}");
+    } else {
+        char st[64], ql[160], code[48], link[160], host[160], url[320], scode[80], why[700];
+        json_str(st, sizeof st, s->state);
+        json_str(ql, sizeof ql, s->queue_label);
+        json_str(code, sizeof code, s->room_code);
+        json_str(link, sizeof link, s->room_link);
+        json_str(host, sizeof host, s->room_host);
+        json_str(url, sizeof url, s->signin_url);
+        json_str(scode, sizeof scode, s->signin_code);
+        json_str(why, sizeof why, s->why);
 
-    snprintf(g_comp.online_json, sizeof g_comp.online_json,
-             "{\"state\":%s,\"queue_label\":%s,\"search_ms\":%llu,\"players\":%s,"
-             "\"room\":{\"code\":%s,\"link\":%s,\"host\":%s,\"players\":%s,\"max\":%d},"
-             "\"signin\":{\"url\":%s,\"code\":%s},\"why\":%s}",
-             st, ql, (unsigned long long) s->search_ms, match_players,
-             code, link, host, room_players, s->room_max, url, scode, why);
+        char match_players[TGG_COMPANION_MAX_PLAYERS * 140 + 8];
+        format_string_array(match_players, sizeof match_players, s->players, s->n_players);
+
+        char room_players[TGG_COMPANION_MAX_PLAYERS * 140 + 8];
+        format_string_array(room_players, sizeof room_players, s->room_players, s->room_n_players);
+
+        snprintf(next, sizeof next,
+                 "{\"state\":%s,\"queue_label\":%s,\"search_ms\":%llu,\"players\":%s,"
+                 "\"room\":{\"code\":%s,\"link\":%s,\"host\":%s,\"players\":%s,\"max\":%d},"
+                 "\"signin\":{\"url\":%s,\"code\":%s},\"why\":%s}",
+                 st, ql, (unsigned long long) s->search_ms, match_players,
+                 code, link, host, room_players, s->room_max, url, scode, why);
+    }
+
+    if (sig_len != (size_t) -1) {
+        memcpy(g_comp.last_online_sig, sig, sig_len);
+        g_comp.last_online_sig_len = sig_len;
+    } else {
+        g_comp.last_online_sig_len = 0;
+    }
+
+    if (strcmp(next, g_comp.online_json) != 0) {
+        snprintf(g_comp.online_json, sizeof g_comp.online_json, "%s", next);
+        g_comp.online_dirty = 1;
+    }
     push_online_state();
 }
 
