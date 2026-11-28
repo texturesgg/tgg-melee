@@ -66,8 +66,9 @@ static struct {
     int quit_requested;
     char token[128];
     /* Last serialized state snapshot so we only push on change */
-    char last_state[4096];
+    char last_state[5120];
     char online_json[3072];
+    char replay_path[1024];
     tgg_companion_cmd_fn handlers[COMP_MAX_HANDLERS];
     int n_handlers;
     /* Receive line buffer */
@@ -123,7 +124,7 @@ static void comp_send_line(const char* line)
         return;
     }
     size_t len = strlen(line);
-    char buf[4200];
+    char buf[5248];
     if (len + 2 > sizeof buf) {
         return;
     }
@@ -149,7 +150,7 @@ static void comp_send_line(const char* line)
 
 static const char* current_activity(void)
 {
-    if (host_replay_enabled()) {
+    if (host_replay_enabled() || (g_comp.replay_path[0] != '\0' && tgg_in_match())) {
         return "replay";
     }
     if (tgg_in_match()) {
@@ -167,13 +168,16 @@ static void push_state(void)
     const char* mod_set = tgg_mods_set_id();
     char mod_set_q[128];
     json_str(mod_set_q, sizeof mod_set_q, mod_set != NULL ? mod_set : "");
+    char replay_q[1200];
+    const char* rpath = (g_comp.replay_path[0] != '\0' && tgg_in_match()) ? g_comp.replay_path : "";
+    json_str(replay_q, sizeof replay_q, rpath);
     const char* online = g_comp.online_json[0] != '\0'
                              ? g_comp.online_json
                              : "{\"state\":\"idle\"}";
-    char line[4096];
+    char line[5120];
     snprintf(line, sizeof line,
-             "{\"type\":\"state\",\"activity\":\"%s\",\"mod_set_id\":%s,\"online\":%s}",
-             activity, mod_set_q, online);
+             "{\"type\":\"state\",\"activity\":\"%s\",\"mod_set_id\":%s,\"replay_path\":%s,\"online\":%s}",
+             activity, mod_set_q, replay_q, online);
     if (strcmp(line, g_comp.last_state) == 0) {
         return;
     }
@@ -489,6 +493,15 @@ void tgg_companion_set_online(const tgg_companion_online* s)
              st, ql, (unsigned long long) s->search_ms, opp,
              code, link, host, players, s->room_max, url, scode, why);
     push_state();
+}
+
+void tgg_companion_set_replay(const char* path)
+{
+    if (path == NULL || path[0] == '\0') {
+        g_comp.replay_path[0] = '\0';
+    } else {
+        snprintf(g_comp.replay_path, sizeof g_comp.replay_path, "%s", path);
+    }
 }
 
 void tgg_companion_on_command(tgg_companion_cmd_fn fn)

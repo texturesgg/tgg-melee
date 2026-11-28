@@ -498,7 +498,7 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_net_interfaces tgg_net_host_name tgg_net_time_ms tgg_net_error tgg_net_connect_
         tgg_net_connected tgg_net_write tgg_net_read tgg_net_random tgg_net_trust_roots
         tgg_account_ticket tgg_account_poll tgg_account_cancel
-        tgg_companion_set_online tgg_companion_on_command)
+        tgg_companion_set_online tgg_companion_set_replay tgg_companion_on_command)
 else()
     # The game still emits events and reads the version strings; the stand-in
     # answers both with nothing loaded (host/nomods.c)

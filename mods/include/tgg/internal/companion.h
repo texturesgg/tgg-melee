@@ -34,10 +34,11 @@ typedef struct tgg_companion_online {
     const char* why;
 } tgg_companion_online;
 
-/* Command callback registered by a mod (e.g. tgg.direct-connect).
+/* Command callback registered by a mod (e.g. tgg.direct-connect, tgg.replay-player).
  * `cmd` is the command name (e.g. "start_search", "stop_search", "host_room",
- * "join_room", "leave_room", "leave_match").
- * `arg` is optional (e.g. room code for "join_room", mode for "start_search"), else "".
+ * "join_room", "leave_room", "leave_match", "load_replay").
+ * `arg` is optional (e.g. room code for "join_room", mode for "start_search",
+ * file path for "load_replay"), else "".
  * Return:
  *   0 on success (handled),
  *   TGG_COMPANION_UNHANDLED (>0) if this handler does not recognize `cmd`,
@@ -47,6 +48,7 @@ typedef int (*tgg_companion_cmd_fn)(const char* cmd, const char* arg,
                                     char* reason, int reason_cap);
 
 void tgg_companion_set_online(const tgg_companion_online* status);
+void tgg_companion_set_replay(const char* path);
 void tgg_companion_on_command(tgg_companion_cmd_fn fn);
 
 #ifdef __cplusplus
