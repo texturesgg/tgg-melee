@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Companion protocol (TGG_COMPANION=127.0.0.1:<port>:<token>):
+ * Companion protocol v2 (TGG_COMPANION=127.0.0.1:<port>:<token>):
  * Outbound loopback TCP connection from tgg-melee to tgg-studio.
- * Sends newline-delimited JSON snapshots of game + online state and handles
- * commands (focus, quit, start_search, stop_search, host_room, join_room,
- * leave_room) on the displayed frame without blocking.
+ * Uses a non-blocking outbound ring buffer flushed on displayed frames,
+ * advertises host + mod capabilities in `hello`, pushes topic-split state
+ * snapshots (`session`, `online`, `match`) on change, emits one-shot events
+ * (`match_ended`, `replay_saved`), and dispatches commands with acks.
  */
 #ifdef _WIN32
 #ifndef _WIN32_WINNT
@@ -33,16 +34,27 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <melee/gm/gmvs.h>
+#include <melee/gm/types.h>
+#include <melee/pl/forward.h>
+#include <melee/pl/player.h>
+
 #include "host.h"
 #include "tgg_cli.h"
 #include "tgg_mods.h"
 #define TGG_RUNTIME 1
+#include "tgg/content.h"
 #include "tgg/mode.h"
+#include "tgg/player.h"
 #include "tgg/internal/companion.h"
 
 int tgg_in_match(void);
 
 #define COMP_MAX_HANDLERS 16
+#define COMP_MAX_CAPS 32
+#define COMP_CAP_LEN 48
+#define COMP_TX_CAP 32768
+#define COMP_MATCH_THROTTLE_MS 250
 
 #ifdef _WIN32
 typedef SOCKET comp_sock_t;
@@ -65,12 +77,31 @@ static struct {
     int hello_sent;
     int quit_requested;
     char token[128];
-    /* Last serialized state snapshot so we only push on change */
-    char last_state[5120];
-    char online_json[3072];
+
+    /* Registered capabilities (host defaults + mod-added) */
+    char caps[COMP_MAX_CAPS][COMP_CAP_LEN];
+    int n_caps;
+
+    /* Topic state buffers & dedup caches */
+    char online_json[3584];
     char replay_path[1024];
+    char last_session[2048];
+    char last_online[4096];
+    char last_match[3072];
+    char last_match_key[512];
+    char last_active_match[2560];
+    uint64_t last_match_ms;
+    int was_in_match;
+
+    /* Command handlers registered by mods */
     tgg_companion_cmd_fn handlers[COMP_MAX_HANDLERS];
     int n_handlers;
+
+    /* Outbound ring buffer (never writes partial JSON lines) */
+    char tx[COMP_TX_CAP];
+    size_t tx_head;
+    size_t tx_len;
+
     /* Receive line buffer */
     char rx[4096];
     size_t rx_len;
@@ -116,36 +147,68 @@ static void comp_disconnect(void)
     g_comp.connected = 0;
     g_comp.hello_sent = 0;
     g_comp.enabled = 0;
+    g_comp.tx_head = 0;
+    g_comp.tx_len = 0;
+    g_comp.rx_len = 0;
 }
 
-static void comp_send_line(const char* line)
+static void tx_flush(void)
 {
-    if (g_comp.fd == COMP_BAD_SOCK || !g_comp.connected) {
-        return;
-    }
-    size_t len = strlen(line);
-    char buf[5248];
-    if (len + 2 > sizeof buf) {
-        return;
-    }
-    memcpy(buf, line, len);
-    buf[len++] = '\n';
-    size_t sent = 0;
-    while (sent < len) {
+    while (g_comp.tx_len > 0 && g_comp.fd != COMP_BAD_SOCK && g_comp.connected) {
+        size_t chunk = COMP_TX_CAP - g_comp.tx_head;
+        if (chunk > g_comp.tx_len) {
+            chunk = g_comp.tx_len;
+        }
 #ifdef _WIN32
-        int n = send(g_comp.fd, buf + sent, (int) (len - sent), 0);
+        int n = send(g_comp.fd, g_comp.tx + g_comp.tx_head, (int) chunk, 0);
 #else
-        ssize_t n = send(g_comp.fd, buf + sent, len - sent, MSG_NOSIGNAL);
+        ssize_t n = send(g_comp.fd, g_comp.tx + g_comp.tx_head, chunk, MSG_NOSIGNAL);
 #endif
         if (n > 0) {
-            sent += (size_t) n;
+            g_comp.tx_head = (g_comp.tx_head + (size_t) n) % COMP_TX_CAP;
+            g_comp.tx_len -= (size_t) n;
         } else if (n < 0 && comp_would_block()) {
-            break; /* loopback buffer full; next state push will resync */
+            return;
         } else {
             comp_disconnect();
             return;
         }
     }
+}
+
+static void tx_append_bytes(const char* data, size_t len)
+{
+    size_t tail = (g_comp.tx_head + g_comp.tx_len) % COMP_TX_CAP;
+    size_t first = COMP_TX_CAP - tail;
+    if (first > len) {
+        first = len;
+    }
+    memcpy(g_comp.tx + tail, data, first);
+    if (len > first) {
+        memcpy(g_comp.tx, data + first, len - first);
+    }
+    g_comp.tx_len += len;
+}
+
+static int comp_send_line(const char* line)
+{
+    if (g_comp.fd == COMP_BAD_SOCK || !g_comp.connected || line == NULL) {
+        return 0;
+    }
+    size_t len = strlen(line);
+    if (len + 1 > COMP_TX_CAP) {
+        return 0;
+    }
+    if (len + 1 > COMP_TX_CAP - g_comp.tx_len) {
+        tx_flush();
+        if (!g_comp.connected || len + 1 > COMP_TX_CAP - g_comp.tx_len) {
+            return 0; /* drop whole line rather than writing a partial frame */
+        }
+    }
+    tx_append_bytes(line, len);
+    tx_append_bytes("\n", 1);
+    tx_flush();
+    return 1;
 }
 
 static const char* current_activity(void)
@@ -159,7 +222,7 @@ static const char* current_activity(void)
     return "menu";
 }
 
-static void push_state(void)
+static void push_session_state(void)
 {
     if (!g_comp.connected || !g_comp.hello_sent) {
         return;
@@ -169,20 +232,191 @@ static void push_state(void)
     char mod_set_q[128];
     json_str(mod_set_q, sizeof mod_set_q, mod_set != NULL ? mod_set : "");
     char replay_q[1200];
-    const char* rpath = (g_comp.replay_path[0] != '\0' && tgg_in_match()) ? g_comp.replay_path : "";
+    const char* rpath =
+        (g_comp.replay_path[0] != '\0' && tgg_in_match()) ? g_comp.replay_path : "";
     json_str(replay_q, sizeof replay_q, rpath);
+    char line[2048];
+    int n = snprintf(
+        line, sizeof line,
+        "{\"type\":\"state\",\"topic\":\"session\",\"data\":"
+        "{\"activity\":\"%s\",\"mod_set_id\":%s,\"replay_path\":%s}}",
+        activity, mod_set_q, replay_q);
+    if (n <= 0 || (size_t) n >= sizeof line) {
+        return;
+    }
+    if (strcmp(line, g_comp.last_session) == 0) {
+        return;
+    }
+    if (comp_send_line(line)) {
+        snprintf(g_comp.last_session, sizeof g_comp.last_session, "%s", line);
+    }
+}
+
+static void push_online_state(void)
+{
+    if (!g_comp.connected || !g_comp.hello_sent) {
+        return;
+    }
     const char* online = g_comp.online_json[0] != '\0'
                              ? g_comp.online_json
                              : "{\"state\":\"idle\"}";
-    char line[5120];
-    snprintf(line, sizeof line,
-             "{\"type\":\"state\",\"activity\":\"%s\",\"mod_set_id\":%s,\"replay_path\":%s,\"online\":%s}",
-             activity, mod_set_q, replay_q, online);
-    if (strcmp(line, g_comp.last_state) == 0) {
+    char line[4096];
+    int n = snprintf(line, sizeof line,
+                     "{\"type\":\"state\",\"topic\":\"online\",\"data\":%s}", online);
+    if (n <= 0 || (size_t) n >= sizeof line) {
         return;
     }
-    snprintf(g_comp.last_state, sizeof g_comp.last_state, "%s", line);
-    comp_send_line(line);
+    if (strcmp(line, g_comp.last_online) == 0) {
+        return;
+    }
+    if (comp_send_line(line)) {
+        snprintf(g_comp.last_online, sizeof g_comp.last_online, "%s", line);
+    }
+}
+
+static int build_match_json(char* out, size_t cap, char* key_out, size_t key_cap)
+{
+    const struct StartMeleeRules* rules = gm_GetStartMeleeRules();
+    const int stkind = rules != NULL ? (int) rules->stkind : -1;
+    const char* stage_id = stkind >= 0 ? tgg_content_stage_id(stkind) : NULL;
+    const char* stage_name = stage_id != NULL ? tgg_content_stage_name(stage_id) : NULL;
+
+    int timer_secs = 0;
+    const bool has_timer = GetMatchTimer(&timer_secs);
+    const int time_limit = (rules != NULL && rules->timer_enabled) ? (int) rules->time_limit : 0;
+    const bool teams = rules != NULL && rules->is_teams != 0;
+    const bool paused = tgg_mode_pause_screen() != 0;
+    const char* match_kind = "time";
+    if (rules != NULL) {
+        if (rules->match_kind == MatchKind_Stock) {
+            match_kind = "stock";
+        } else if (rules->match_kind == MatchKind_Coin) {
+            match_kind = "coin";
+        }
+    }
+
+    char stage_q[96], sname_q[160];
+    json_str(stage_q, sizeof stage_q, stage_id != NULL ? stage_id : "");
+    json_str(sname_q, sizeof sname_q, stage_name != NULL ? stage_name : "");
+
+    char timer_field[32];
+    if (has_timer) {
+        snprintf(timer_field, sizeof timer_field, "%d", timer_secs);
+    } else {
+        snprintf(timer_field, sizeof timer_field, "null");
+    }
+
+    char players[1536];
+    size_t plen = 0;
+    players[plen++] = '[';
+    players[plen] = '\0';
+
+    size_t klen = (size_t) snprintf(key_out, key_cap, "%d|%s|%d|%d", stkind, match_kind,
+                                    teams ? 1 : 0, paused ? 1 : 0);
+
+    int count = 0;
+    for (int port = 0; port < 4; port++) {
+        const int kind = tgg_player_kind(port);
+        if (kind == TGG_PLAYER_NONE) {
+            continue;
+        }
+        const char* kind_s = kind == TGG_PLAYER_HUMAN ? "human"
+                             : kind == TGG_PLAYER_CPU ? "cpu"
+                                                      : "demo";
+        const int ckind = (int) Player_GetPlayerCharacter(port);
+        const char* cid = tgg_content_character_id(ckind);
+        char cid_q[96];
+        json_str(cid_q, sizeof cid_q, cid != NULL ? cid : "");
+        const unsigned costume = Player_GetCostumeId(port);
+        int stocks = Player_GetStocks(port);
+        if (stocks < 0) {
+            stocks = 0;
+        }
+        int percent = (int) Player_GetDamage(port);
+        if (percent < 0) {
+            percent = 0;
+        }
+        const int team = Player_GetTeam(port);
+
+        int written = snprintf(
+            players + plen, sizeof players - plen,
+            "%s{\"port\":%d,\"kind\":\"%s\",\"character\":%s,\"character_id\":%d,"
+            "\"costume\":%u,\"stocks\":%d,\"percent\":%d,\"team\":%d}",
+            count > 0 ? "," : "", port + 1, kind_s, cid_q, ckind, costume, stocks, percent, team);
+        if (written > 0 && plen + (size_t) written < sizeof players) {
+            plen += (size_t) written;
+        }
+        if (klen < key_cap) {
+            int kw = snprintf(key_out + klen, key_cap - klen, "|%d:%d:%u:%d:%d", port + 1, ckind,
+                              costume, stocks, team);
+            if (kw > 0) {
+                klen += (size_t) kw;
+            }
+        }
+        count++;
+    }
+    if (plen + 1 < sizeof players) {
+        players[plen++] = ']';
+        players[plen] = '\0';
+    }
+
+    int n = snprintf(
+        out, cap,
+        "{\"stage\":%s,\"stage_name\":%s,\"stage_id\":%d,\"match_kind\":\"%s\","
+        "\"timer_secs\":%s,\"time_limit\":%d,\"teams\":%s,\"paused\":%s,\"players\":%s}",
+        stage_q, sname_q, stkind, match_kind, timer_field, time_limit,
+        teams ? "true" : "false", paused ? "true" : "false", players);
+    return n > 0 && (size_t) n < cap;
+}
+
+static void push_match_state(int force)
+{
+    if (!g_comp.connected || !g_comp.hello_sent) {
+        return;
+    }
+    if (!tgg_in_match()) {
+        const char* line = "{\"type\":\"state\",\"topic\":\"match\",\"data\":null}";
+        if (strcmp(line, g_comp.last_match) != 0 && comp_send_line(line)) {
+            snprintf(g_comp.last_match, sizeof g_comp.last_match, "%s", line);
+            g_comp.last_match_key[0] = '\0';
+        }
+        return;
+    }
+
+    char data[2560];
+    char key[512];
+    if (!build_match_json(data, sizeof data, key, sizeof key)) {
+        return;
+    }
+    snprintf(g_comp.last_active_match, sizeof g_comp.last_active_match, "%s", data);
+
+    char line[3072];
+    int n = snprintf(line, sizeof line,
+                     "{\"type\":\"state\",\"topic\":\"match\",\"data\":%s}", data);
+    if (n <= 0 || (size_t) n >= sizeof line) {
+        return;
+    }
+    if (strcmp(line, g_comp.last_match) == 0) {
+        return;
+    }
+
+    const uint64_t now = SDL_GetTicks();
+    const int structural_changed = strcmp(key, g_comp.last_match_key) != 0;
+    if (!force && !structural_changed && (now - g_comp.last_match_ms) < COMP_MATCH_THROTTLE_MS) {
+        return;
+    }
+    if (comp_send_line(line)) {
+        snprintf(g_comp.last_match, sizeof g_comp.last_match, "%s", line);
+        snprintf(g_comp.last_match_key, sizeof g_comp.last_match_key, "%s", key);
+        g_comp.last_match_ms = now;
+    }
+}
+
+static void push_all_topics(void)
+{
+    push_session_state();
+    push_online_state();
+    push_match_state(1);
 }
 
 static void send_ack(int id, int ok, const char* reason)
@@ -239,7 +473,8 @@ static void handle_command(const char* line)
             host_screen_leave_to_menu();
         }
         send_ack(id, 1, NULL);
-        push_state();
+        push_session_state();
+        push_online_state();
         jfree(root);
         return;
     }
@@ -265,7 +500,8 @@ static void handle_command(const char* line)
             continue;
         }
         send_ack(id, rc == 0, reason);
-        push_state();
+        push_session_state();
+        push_online_state();
         jfree(root);
         return;
     }
@@ -274,23 +510,62 @@ static void handle_command(const char* line)
     jfree(root);
 }
 
+static void add_cap_internal(const char* cap)
+{
+    if (cap == NULL || cap[0] == '\0' || g_comp.n_caps >= COMP_MAX_CAPS) {
+        return;
+    }
+    for (int i = 0; i < g_comp.n_caps; i++) {
+        if (strcmp(g_comp.caps[i], cap) == 0) {
+            return;
+        }
+    }
+    snprintf(g_comp.caps[g_comp.n_caps++], COMP_CAP_LEN, "%s", cap);
+}
+
 static void send_hello(void)
 {
     if (!g_comp.connected || g_comp.hello_sent) {
         return;
     }
+    add_cap_internal("match");
+    add_cap_internal("events");
+
     char tok_q[260], mod_q[128];
     json_str(tok_q, sizeof tok_q, g_comp.token);
     const char* mod_set = tgg_mods_set_id();
     json_str(mod_q, sizeof mod_q, mod_set != NULL ? mod_set : "");
-    char hello[512];
+
+    char caps_json[1024];
+    size_t clen = 0;
+    caps_json[clen++] = '[';
+    caps_json[clen] = '\0';
+    for (int i = 0; i < g_comp.n_caps; i++) {
+        char cq[COMP_CAP_LEN * 2 + 4];
+        json_str(cq, sizeof cq, g_comp.caps[i]);
+        int w = snprintf(caps_json + clen, sizeof caps_json - clen, "%s%s", i > 0 ? "," : "", cq);
+        if (w > 0 && clen + (size_t) w < sizeof caps_json) {
+            clen += (size_t) w;
+        }
+    }
+    if (clen + 1 < sizeof caps_json) {
+        caps_json[clen++] = ']';
+        caps_json[clen] = '\0';
+    }
+
+    char hello[1600];
     snprintf(hello, sizeof hello,
-             "{\"type\":\"hello\",\"v\":1,\"token\":%s,\"pid\":%d,\"mod_set_id\":%s}",
-             tok_q, comp_pid(), mod_q);
-    comp_send_line(hello);
+             "{\"type\":\"hello\",\"v\":2,\"token\":%s,\"pid\":%d,\"mod_set_id\":%s,\"caps\":%s}",
+             tok_q, comp_pid(), mod_q, caps_json);
+    if (!comp_send_line(hello)) {
+        return;
+    }
     g_comp.hello_sent = 1;
-    g_comp.last_state[0] = '\0';
-    push_state();
+    g_comp.last_session[0] = '\0';
+    g_comp.last_online[0] = '\0';
+    g_comp.last_match[0] = '\0';
+    g_comp.last_match_key[0] = '\0';
+    push_all_topics();
 }
 
 static void poll_connect(void)
@@ -427,8 +702,24 @@ void host_companion_frame(void)
     if (!g_comp.connected) {
         return;
     }
+    tx_flush();
     poll_rx();
-    push_state();
+    if (!g_comp.connected) {
+        return;
+    }
+
+    const int in_match = tgg_in_match() != 0;
+    if (g_comp.was_in_match && !in_match) {
+        tgg_companion_emit_event(
+            "match_ended", g_comp.last_active_match[0] != '\0' ? g_comp.last_active_match : "{}");
+        g_comp.last_active_match[0] = '\0';
+    }
+    g_comp.was_in_match = in_match;
+
+    push_session_state();
+    push_online_state();
+    push_match_state(0);
+    tx_flush();
 }
 
 bool host_companion_quit_requested(void)
@@ -442,6 +733,7 @@ void host_companion_restarting(void)
         return;
     }
     comp_send_line("{\"type\":\"restarting\"}");
+    tx_flush();
     if (g_comp.fd != COMP_BAD_SOCK) {
 #ifdef _WIN32
         shutdown(g_comp.fd, SD_SEND);
@@ -459,17 +751,43 @@ void host_companion_close(void)
 
 /* ---- Internal mod API (tgg/internal/companion.h) --------------------------- */
 
+void tgg_companion_add_cap(const char* cap)
+{
+    add_cap_internal(cap);
+}
+
+static void format_string_array(char* out, size_t cap, const char* const* items, int count)
+{
+    size_t len = 0;
+    out[len++] = '[';
+    out[len] = '\0';
+    for (int i = 0; i < count && i < TGG_COMPANION_MAX_PLAYERS; i++) {
+        if (items[i] == NULL || items[i][0] == '\0') {
+            continue;
+        }
+        char pq[140];
+        json_str(pq, sizeof pq, items[i]);
+        int w = snprintf(out + len, cap - len, "%s%s", len > 1 ? "," : "", pq);
+        if (w > 0 && len + (size_t) w < cap) {
+            len += (size_t) w;
+        }
+    }
+    if (len + 1 < cap) {
+        out[len++] = ']';
+        out[len] = '\0';
+    }
+}
+
 void tgg_companion_set_online(const tgg_companion_online* s)
 {
     if (s == NULL || s->state == NULL || s->state[0] == '\0') {
         snprintf(g_comp.online_json, sizeof g_comp.online_json, "{\"state\":\"idle\"}");
-        push_state();
+        push_online_state();
         return;
     }
-    char st[64], ql[160], opp[160], code[48], link[160], host[160], url[320], scode[80], why[700];
+    char st[64], ql[160], code[48], link[160], host[160], url[320], scode[80], why[700];
     json_str(st, sizeof st, s->state);
     json_str(ql, sizeof ql, s->queue_label);
-    json_str(opp, sizeof opp, s->opponent);
     json_str(code, sizeof code, s->room_code);
     json_str(link, sizeof link, s->room_link);
     json_str(host, sizeof host, s->room_host);
@@ -477,22 +795,19 @@ void tgg_companion_set_online(const tgg_companion_online* s)
     json_str(scode, sizeof scode, s->signin_code);
     json_str(why, sizeof why, s->why);
 
-    char players[TGG_COMPANION_MAX_PLAYERS * 140 + 8] = "[";
-    for (int i = 0; i < s->room_n_players && i < TGG_COMPANION_MAX_PLAYERS; i++) {
-        char pq[140];
-        json_str(pq, sizeof pq, s->room_players[i]);
-        snprintf(players + strlen(players), sizeof players - strlen(players), "%s%s",
-                 i > 0 ? "," : "", pq);
-    }
-    snprintf(players + strlen(players), sizeof players - strlen(players), "]");
+    char match_players[TGG_COMPANION_MAX_PLAYERS * 140 + 8];
+    format_string_array(match_players, sizeof match_players, s->players, s->n_players);
+
+    char room_players[TGG_COMPANION_MAX_PLAYERS * 140 + 8];
+    format_string_array(room_players, sizeof room_players, s->room_players, s->room_n_players);
 
     snprintf(g_comp.online_json, sizeof g_comp.online_json,
-             "{\"state\":%s,\"queue_label\":%s,\"search_ms\":%llu,\"opponent\":%s,"
+             "{\"state\":%s,\"queue_label\":%s,\"search_ms\":%llu,\"players\":%s,"
              "\"room\":{\"code\":%s,\"link\":%s,\"host\":%s,\"players\":%s,\"max\":%d},"
              "\"signin\":{\"url\":%s,\"code\":%s},\"why\":%s}",
-             st, ql, (unsigned long long) s->search_ms, opp,
-             code, link, host, players, s->room_max, url, scode, why);
-    push_state();
+             st, ql, (unsigned long long) s->search_ms, match_players,
+             code, link, host, room_players, s->room_max, url, scode, why);
+    push_online_state();
 }
 
 void tgg_companion_set_replay(const char* path)
@@ -501,6 +816,22 @@ void tgg_companion_set_replay(const char* path)
         g_comp.replay_path[0] = '\0';
     } else {
         snprintf(g_comp.replay_path, sizeof g_comp.replay_path, "%s", path);
+    }
+}
+
+void tgg_companion_emit_event(const char* name, const char* json_data)
+{
+    if (!g_comp.connected || !g_comp.hello_sent || name == NULL || name[0] == '\0') {
+        return;
+    }
+    char name_q[96];
+    json_str(name_q, sizeof name_q, name);
+    const char* data = (json_data != NULL && json_data[0] != '\0') ? json_data : "{}";
+    char line[3072];
+    int n = snprintf(line, sizeof line, "{\"type\":\"event\",\"name\":%s,\"data\":%s}",
+                     name_q, data);
+    if (n > 0 && (size_t) n < sizeof line) {
+        comp_send_line(line);
     }
 }
 

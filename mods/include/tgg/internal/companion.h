@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Internal companion bridge between tgg-melee's host and tgg.direct-connect.
+/* Internal companion bridge between tgg-melee's host and official mods
+ * (tgg.direct-connect, tgg.replay-player, tgg.replay-recorder).
  * Not part of the public mod API; may change without notice. */
 #ifndef TGG_INTERNAL_COMPANION_H
 #define TGG_INTERNAL_COMPANION_H
@@ -19,7 +20,9 @@ typedef struct tgg_companion_online {
     const char* state;
     const char* queue_label;
     uint64_t search_ms;
-    const char* opponent;
+    /* Other players in a matched session (empty when not matched) */
+    const char* players[TGG_COMPANION_MAX_PLAYERS];
+    int n_players;
     /* Room fields (empty when not in a room) */
     const char* room_code;
     const char* room_link;
@@ -43,12 +46,14 @@ typedef struct tgg_companion_online {
  *   0 on success (handled),
  *   TGG_COMPANION_UNHANDLED (>0) if this handler does not recognize `cmd`,
  *   <0 on failure (handled with error; optionally write a short machine reason
- *      like "in-match", "busy", "invalid", "failed" into `reason`). */
+ *      like "in-match", "busy", "invalid", "bad-replay", "failed" into `reason`). */
 typedef int (*tgg_companion_cmd_fn)(const char* cmd, const char* arg,
                                     char* reason, int reason_cap);
 
+void tgg_companion_add_cap(const char* cap);
 void tgg_companion_set_online(const tgg_companion_online* status);
 void tgg_companion_set_replay(const char* path);
+void tgg_companion_emit_event(const char* name, const char* json_data);
 void tgg_companion_on_command(tgg_companion_cmd_fn fn);
 
 #ifdef __cplusplus
