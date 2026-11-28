@@ -374,7 +374,7 @@ bundle_tgg() {
     macos) triple=universal-apple-darwin archive=tar.gz exe=tgg ;;
     esac
     local name="tgg-$version-$triple"
-    local url="https://github.com/texturesgg/texturesgg/releases/download/cli-v$version"
+    local url="https://assets.textures.gg/cli/$version"
     local tmp="$stage/tgg"
     mkdir -p "$tmp"
     curl -fsSL --retry 5 --retry-all-errors -o "$tmp/$name.$archive" "$url/$name.$archive" ||

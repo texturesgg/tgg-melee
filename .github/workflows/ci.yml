@@ -231,7 +231,7 @@ jobs:
           set -eu
           v=$(cat scripts/tgg-cli.version)
           name=tgg-$v-x86_64-unknown-linux-musl
-          url=https://github.com/texturesgg/texturesgg/releases/download/cli-v$v
+          url=https://assets.textures.gg/cli/$v
           mkdir cli && cd cli
           curl -fsSL --retry 5 -o $name.tar.gz $url/$name.tar.gz
           curl -fsSL --retry 5 -o SHA256SUMS $url/SHA256SUMS
