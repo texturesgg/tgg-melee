@@ -1100,6 +1100,24 @@
   },
   {
     "page": "reference/match",
+    "anchor": "tgg_match_player_side",
+    "kind": "c_function",
+    "title": "tgg_match_player_side",
+    "cName": "tgg_match_player_side",
+    "signature": "int tgg_match_player_side(const tgg_match* match, int player)",
+    "text": "The 0-based session side assigned to player player in an online session, or -1 when unassigned (default sequential assignment)."
+  },
+  {
+    "page": "reference/match",
+    "anchor": "tgg_match_set_player_side",
+    "kind": "c_function",
+    "title": "tgg_match_set_player_side",
+    "cName": "tgg_match_set_player_side",
+    "signature": "void tgg_match_set_player_side(tgg_match* match, int player, int side)",
+    "text": ""
+  },
+  {
+    "page": "reference/match",
     "anchor": "tgg_match_character",
     "kind": "c_function",
     "title": "tgg_match_character",

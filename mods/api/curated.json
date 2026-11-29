@@ -2575,6 +2575,49 @@
    "gameplay": false
   },
   {
+   "name": "tgg_match_player_side",
+   "header": "match",
+   "returns": "int",
+   "params": [
+    [
+     "match",
+     "match"
+    ],
+    [
+     "player",
+     "int"
+    ]
+   ],
+   "access": "read",
+   "phase": "sim",
+   "since": "1.0",
+   "script": "no"
+  },
+  {
+   "name": "tgg_match_set_player_side",
+   "header": "match",
+   "returns": "void",
+   "params": [
+    [
+     "match",
+     "mut match"
+    ],
+    [
+     "player",
+     "int"
+    ],
+    [
+     "side",
+     "int"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.0",
+   "script": "no",
+   "gameplay": false
+  },
+  {
    "name": "tgg_match_character",
    "header": "match",
    "returns": "string",
@@ -6534,6 +6577,13 @@
      "name": "cpu_level",
      "type": "int",
      "doc": "A computer player's level, 1 to 9. 0 gives a computer player level 9.",
+     "since": "1.0"
+    },
+    {
+     "name": "side",
+     "type": "int",
+     "optional": true,
+     "doc": "Online, the 0-based session side that plays this human slot (0 is the host). Nil leaves default sequential assignment.",
      "since": "1.0"
     }
    ]

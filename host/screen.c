@@ -338,7 +338,7 @@ static void chosen(const StartMeleeData* start)
     ch.have = 1;
     gm_SetNextGameModeStateId(STATE_SCREEN);
     if (host_online() && host_online_me() == 0) {
-        host_online_post_choice(start != NULL ? (int) start->rules.stkind : -1);
+        host_online_post_choice(start);
     }
 }
 
@@ -356,14 +356,13 @@ void host_choose_css_exit(GameModeState* state)
     }
     ch.vs = css->vs;
     if (host_online() && host_online_me() != 0) {
-        /* Another game hosts: it chose the stage, and this select left when it
-         * said so */
-        const int stage = host_online_choice();
+        /* Another game hosts: it chose the rules and stage, and this select
+         * left when it said so */
+        const int stage = host_online_choice(&ch.vs.start);
         if (stage < 0) {
             chosen(NULL);
             return;
         }
-        ch.vs.start.rules.stkind = (u16) stage;
         chosen(&ch.vs.start);
         return;
     }

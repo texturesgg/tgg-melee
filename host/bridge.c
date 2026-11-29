@@ -30,6 +30,7 @@
 #include "tgg/internal/emit.h"
 #include "tgg/game/bridge.h"
 #include "tgg/input.h"
+#include "tgg/session.h"
 
 /* ---- Fighters ------------------------------------------------------------ */
 
@@ -284,6 +285,27 @@ void tgg_match_set_player(tgg_match* match, int player, int kind)
         if (kind == TGG_PLAYER_CPU && p[0xF] == 0) {
             p[0xF] = 9;
         }
+    }
+}
+
+int tgg_match_player_side(const tgg_match* match, int player)
+{
+    if (match == NULL || player < 0 || player >= TGG_MATCH_PLAYERS) {
+        return -1;
+    }
+    const uint8_t v = match->player_side[player];
+    return v > 0 ? (int) v - 1 : -1;
+}
+
+void tgg_match_set_player_side(tgg_match* match, int player, int side)
+{
+    if (match == NULL || player < 0 || player >= TGG_MATCH_PLAYERS) {
+        return;
+    }
+    if (side < 0) {
+        match->player_side[player] = 0;
+    } else if (side < TGG_SESSION_MAX) {
+        match->player_side[player] = (uint8_t) (side + 1);
     }
 }
 
@@ -586,8 +608,26 @@ const char* host_match_problem(const tgg_match* match, int need_stage, char* buf
     if (need_stage && tgg_match_stage(match) == NULL) {
         return "match.stage is needed";
     }
+    int seen_side[TGG_SESSION_MAX] = { 0 };
     for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
-        if (tgg_match_player(match, i) == TGG_PLAYER_NONE) {
+        const int kind = tgg_match_player(match, i);
+        const int side = tgg_match_player_side(match, i);
+        if (side >= 0) {
+            if (kind != TGG_PLAYER_HUMAN) {
+                snprintf(buf, cap, "match.players[%d].side is only for human slots", i + 1);
+                return buf;
+            }
+            if (side >= TGG_SESSION_MAX) {
+                snprintf(buf, cap, "match.players[%d].side is out of range", i + 1);
+                return buf;
+            }
+            if (seen_side[side]) {
+                snprintf(buf, cap, "match.players[%d].side (%d) is already assigned", i + 1, side);
+                return buf;
+            }
+            seen_side[side] = 1;
+        }
+        if (kind == TGG_PLAYER_NONE) {
             continue;
         }
         const int ckind = tgg_match_character_number(match, i);

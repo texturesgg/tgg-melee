@@ -53,10 +53,13 @@ typedef struct tgg_match {
     /** TGG_MATCH_* flags: what the setup needs that the console's bytes
      * don't hold. */
     uint32_t flags;
-    /** Room for what later versions add: 196 bytes, enough for two more
-     * players' records (36 bytes each) with room to spare, so the struct is
-     * 512 bytes. tgg_match_defaults zeroes it. */
-    uint32_t reserved[49];
+    /** Session side assigned to each player slot: 0 for default sequential
+     * assignment, or (side + 1) for explicit 0-based session side. */
+    uint8_t player_side[TGG_MATCH_PLAYERS];
+    uint8_t player_side_pad[2];
+    /** Room for what later versions add: 188 bytes, so the struct stays 512
+     * bytes. tgg_match_defaults zeroes it. */
+    uint32_t reserved[47];
 } tgg_match;
 
 /** A player slot's kind, tgg_match_player */
@@ -77,6 +80,13 @@ void tgg_match_defaults(tgg_match* match);
 /** Player `player`'s kind: TGG_PLAYER_HUMAN, _CPU, _DEMO or _NONE. */
 int tgg_match_player(const tgg_match* match, int player);
 void tgg_match_set_player(tgg_match* match, int player, int kind);
+
+/**
+ * The 0-based session side assigned to player `player` in an online session,
+ * or -1 when unassigned (default sequential assignment).
+ */
+int tgg_match_player_side(const tgg_match* match, int player);
+void tgg_match_set_player_side(tgg_match* match, int player, int side);
 
 /**
  * Player `player`'s character as a content id ("melee/fox"), or NULL when

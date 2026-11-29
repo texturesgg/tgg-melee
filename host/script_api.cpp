@@ -955,12 +955,16 @@ void push_match(lua_State* L, const void* arg)
     set_bool(L, "pause", tgg_match_pause(m) != 0);
     lua_createtable(L, TGG_MATCH_PLAYERS, 0);
     for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
-        lua_createtable(L, 0, 5);
+        lua_createtable(L, 0, 6);
         set_number(L, "kind", tgg_match_player(m, i));
         set_string(L, "character", tgg_match_character(m, i));
         set_number(L, "costume", tgg_match_costume(m, i));
         set_number(L, "team", tgg_match_team(m, i));
         set_number(L, "cpu_level", tgg_match_cpu_level(m, i));
+        const int side = tgg_match_player_side(m, i);
+        if (side >= 0) {
+            set_number(L, "side", side);
+        }
         lua_rawseti(L, -2, i + 1);
     }
     lua_setfield(L, -2, "players");
@@ -1121,6 +1125,9 @@ bool check_match(lua_State* L, int idx, tgg_match* m, std::string* missing)
                 }
                 if (match_int(L, p, what, "cpu_level", 0, 9, &v) && v > 0) {
                     tgg_match_set_cpu_level(m, i, v);
+                }
+                if (match_int(L, p, what, "side", 0, TGG_SESSION_MAX - 1, &v)) {
+                    tgg_match_set_player_side(m, i, v);
                 }
                 const char* character = match_string(L, p, what, "character");
                 if (character != nullptr && tgg_match_set_character(m, i, character) != 0 && missing->empty()) {

@@ -80,6 +80,9 @@ export type MatchPlayer = {
 	team: number,
 	--- A computer player's level, 1 to 9. 0 gives a computer player level 9.
 	cpu_level: number,
+	--- Online, the 0-based session side that plays this human slot (0 is the host). Nil leaves default
+	--- sequential assignment.
+	side: number?,
 }
 
 --- How tgg.match.choose chooses: `start` the rules and the picks the character select starts from

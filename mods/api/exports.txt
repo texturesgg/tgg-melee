@@ -33,6 +33,8 @@ tgg_player_hud_y
 tgg_match_defaults
 tgg_match_player
 tgg_match_set_player
+tgg_match_player_side
+tgg_match_set_player_side
 tgg_match_character
 tgg_match_set_character
 tgg_match_character_number

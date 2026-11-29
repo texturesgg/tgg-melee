@@ -72,6 +72,8 @@ static struct {
     StartMeleeData offer;
     int have_choice; /* the host chose (tgg_match_choose) */
     int choice;      /* its stage, or -1: it backed out */
+    int choice_has_rules;
+    uint8_t choice_rules[0x38];
     int backed;      /* the host backed out of the character select */
     int to_vs; /* the host went to VS mode's character select */
     char open[96]; /* the host opened this shared entry, "" for none */
@@ -281,9 +283,13 @@ void tgg_session_posted(int from, const void* data, int len)
         host_session_hashes_posted(from, m, len);
     } else if (m[0] == 'b' && from == 0) {
         on.backed = 1;
-    } else if (m[0] == 'c' && from == 0 && len == 3) {
+    } else if (m[0] == 'c' && from == 0 && (len == 3 || len == 3 + 0x38)) {
         const int stage = m[1] << 8 | m[2];
         on.choice = stage == 0xFFFF ? -1 : stage;
+        on.choice_has_rules = (len == 3 + 0x38 && on.choice >= 0);
+        if (on.choice_has_rules) {
+            memcpy(on.choice_rules, m + 3, 0x38);
+        }
         on.have_choice = 1;
     } else if (m[0] == 'p' && len >= 5) {
         host_online_pick* p = &on.picks[from];
@@ -312,9 +318,21 @@ int host_online_backed(void)
 
 /* ---- tgg_match_choose: the host's choice ---------------------------------------- */
 
-void host_online_post_choice(int stage)
+void host_online_post_choice(const StartMeleeData* start)
 {
-    const uint8_t msg[3] = { 'c', (uint8_t) ((stage >> 8) & 0xFF), (uint8_t) (stage & 0xFF) };
+    if (start == NULL) {
+        const uint8_t msg[3] = { 'c', 0xFF, 0xFF };
+        post(msg, (int) sizeof msg);
+        return;
+    }
+    const int stage = (int) start->rules.stkind;
+    tgg_match m;
+    tgg_match_from_game(&m, start);
+    uint8_t msg[3 + 0x38];
+    msg[0] = 'c';
+    msg[1] = (uint8_t) ((stage >> 8) & 0xFF);
+    msg[2] = (uint8_t) (stage & 0xFF);
+    memcpy(msg + 3, m.console, 0x38);
     post(msg, (int) sizeof msg);
 }
 
@@ -323,10 +341,23 @@ int host_online_chosen(void)
     return on.have_choice;
 }
 
-int host_online_choice(void)
+int host_online_choice(StartMeleeData* out)
 {
     const int r = on.have_choice ? on.choice : -1;
+    if (r >= 0 && out != NULL) {
+        if (on.choice_has_rules) {
+            uint8_t console[TGG_CONSOLE_MATCH_SIZE];
+            memset(console, 0, sizeof console);
+            memcpy(console, on.choice_rules, 0x38);
+            StartMeleeData tmp;
+            memset(&tmp, 0, sizeof tmp);
+            host_match_from_console(&tmp, console);
+            memcpy(&out->rules, &tmp.rules, offsetof(StartMeleeRules, on_unpause_override));
+        }
+        out->rules.stkind = (u16) r;
+    }
     on.have_choice = 0;
+    on.choice_has_rules = 0;
     return r;
 }
 

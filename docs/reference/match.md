@@ -62,6 +62,7 @@ type MatchPlayer = {
     costume: number,
     team: number,
     cpu_level: number,
+    side: number?,
 }
 ```
 
@@ -74,6 +75,7 @@ A player slot in a `Match`.
 | `costume` | `number` | The costume, 0 the character's default. |
 | `team` | `number` | The team in a team match: 0 red, 1 blue, 2 green. |
 | `cpu_level` | `number` | A computer player's level, 1 to 9. 0 gives a computer player level 9. |
+| `side` | `number?` | Online, the 0-based session side that plays this human slot (0 is the host). Nil leaves default sequential assignment. |
 
 ### type ChooseHow
 
@@ -171,6 +173,26 @@ Player `player`'s kind: TGG_PLAYER_HUMAN, _CPU, _DEMO or _NONE.
 
 ```c
 void tgg_match_set_player(tgg_match* match, int player, int kind);
+```
+
+`write` · `present` · since `1.0` · header [`tgg/match.h`](../../mods/include/tgg/match.h)
+
+
+
+### tgg_match_player_side
+
+```c
+int tgg_match_player_side(const tgg_match* match, int player);
+```
+
+`read` · `sim` · since `1.0` · header [`tgg/match.h`](../../mods/include/tgg/match.h)
+
+The 0-based session side assigned to player `player` in an online session, or -1 when unassigned (default sequential assignment).
+
+### tgg_match_set_player_side
+
+```c
+void tgg_match_set_player_side(tgg_match* match, int player, int side);
 ```
 
 `write` · `present` · since `1.0` · header [`tgg/match.h`](../../mods/include/tgg/match.h)

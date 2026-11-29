@@ -336,10 +336,10 @@ void host_online_post_back(void);
  * NULL for none), for tgg_session_name */
 void host_online_set_tag(const char* sjis);
 int host_online_backed(void);
-void host_online_post_choice(int stage);
+void host_online_post_choice(const struct StartMeleeData* start);
 int host_online_chosen(void);
-/* The host's choice, once: -1 for backing out */
-int host_online_choice(void);
+/* The host's choice, once: -1 for backing out; copies chosen rules + stage into `out` */
+int host_online_choice(struct StartMeleeData* out);
 /* The host offers its match; `vs` (the VS data) then keeps it as offered */
 void host_online_offer(const struct StartMeleeData* data, struct StartMeleeData* vs);
 void host_online_frame(void);
