@@ -1,19 +1,16 @@
 # AGENTS.md
 
-Rules for agents working in this repository. The workspace guide in
-`~/dev/AGENTS.md` applies too; this file overrides it where they differ.
+Rules for agents working in this repository.
 
 Platform-wide facts (the other repositories, the merge and release policy for
-every repo, mod platform rules, identity, copy, test machines) are in the
-"Platform overview" section of `../core/AGENTS.md`. Read it first.
+every repo, mod platform rules, identity, copy) are in the "Platform overview"
+section of `../core/AGENTS.md`. Read it first.
 
 This repository is `texturesgg/tgg-melee`: the native PC port of
 Melee NTSC 1.02 with the mod runtime built in. `game/` is doldecomp/melee as
 a subtree, `host/` is the port, `mods/` is the runtime and SDK, `docs/` is the
 mod maker documentation, and `tools/replay-harness/` checks the port against
 console replays. Read `README.md` and `BUILDING.md` first.
-Current port state and open threads are in
-`~/dev/texturesgg/tgg-melee-goals/HANDOFF.md` and `launch-plan.md`.
 
 ## How work lands
 
@@ -21,14 +18,9 @@ Current port state and open threads are in
   after the gate passes, then push. No PRs. Tagging `v*` releases is the
   owner's.
 - For parallel work, make a worktree:
-  `git -C ~/dev/texturesgg/tgg-melee worktree add ../tgg-melee-<name> -b <name> main`,
+  `git worktree add ../tgg-melee-<name> -b <name> main`,
   then `git submodule update --init` in it. Removing one needs
   `git worktree remove --force` because of the submodule.
-- The owner plays from the main checkout and `~/dev/texturesgg/play/play.sh`.
-  Don't rebuild those while he plays. His saves and pack are test data, not
-  something to protect.
-- `~/dev/texturesgg/tgg-melee-corpus` belongs to the corpus watcher. Leave it
-  alone.
 
 ## Building
 
@@ -59,7 +51,7 @@ nix develop --command bash -c 'cmake -S . -B build -G Ninja && ninja -C build dw
 
 ## Running the game (hard rules)
 
-- Never play sound on this machine and never open the owner's controllers.
+- Never play audio or open host controllers during automated runs.
   Run every game (Linux or Wine, including `tgg mod dev` and ctest under
   Wine) under
   `bwrap --dev-bind / / --tmpfs /dev/input --tmpfs /dev/bus/usb --tmpfs /run/udev --tmpfs /run/user/$(id -u)`,
@@ -83,14 +75,11 @@ nix develop --command bash -c 'cmake -S . -B build -G Ninja && ninja -C build dw
 - Run `tools/replay-harness/gate.sh [-j N] [--changed REV] OUT` for every
   change (about 2 minutes). `tools/replay-harness/README.md` explains it and
   what `MODS` must hold.
-- Run the full corpus (`sweep.sh` over `~/dev/texturesgg/slp-corpus`) for
+- Run the full corpus (`sweep.sh` over `$TGG_CORPUS`) for
   changes meant to change the match, release candidates and upstream syncs.
   When a change is meant to move the simulation, rebaseline the per-frame
-  sums with `SUMS_UPDATE=1`.
-- After pushing, check the corpus watcher's report in
-  `~/.local/share/tgg-melee-harness/corpus/latest.txt`. When the full corpus
-  catches something the golden set missed, add it to
-  `golden-history.txt` and re-pick.
+  sums with `SUMS_UPDATE=1`. When the full corpus catches something the golden
+  set missed, add it to `golden-history.txt` and re-pick.
 - Replay frame alignment: Slippi frame -123 is the port's frame 0
   (`host/replay.c`). `rules.py` names the Slippi rule mods a replay's console
   ran.
@@ -119,13 +108,6 @@ nix develop --command bash -c 'cmake -S . -B build -G Ninja && ninja -C build dw
 
 ## Online play
 
-- Test kit: `~/dev/texturesgg/online-test` (`play.sh`, with `--bot` for a
-  scripted opponent).
-- A local meet Worker listens on 8790, which the desktop firewall blocks on
-  the tailnet. Reach it from the Mac mini with `ssh -R 8790:127.0.0.1:8790`,
-  and from the Windows VM at `ws://10.0.2.2:8790`.
-- The owner's home network is ISP CGNAT (no port forwarding, no IPv6), so
-  direct connections need hole punching or the relay.
 - Before claiming a Windows build of a networking mod works, check its
   imports for unexpected `__imp_` symbols with MinGW's `nm`.
 
@@ -144,7 +126,7 @@ nix develop --command bash -c 'cmake -S . -B build -G Ninja && ninja -C build dw
   `README.md`). Converge toward upstream's tooling rather than keeping a
   fork.
 - Upstream PRs are the owner's to send. Prepare branches only when asked, in
-  `~/dev/texturesgg/melee-upstream`, and never open a PR. They must be tiny,
+  a separate clone of `doldecomp/melee`, and never open a PR. They must be tiny,
   add no new names (keep `x<offset>` names), have evidence-backed types,
   keep the matching build matching, and never carry `TARGET_PC`, `DAT_*` or
   host glue. Upstream bans AI-chosen names and AI-written PR text.
