@@ -1,0 +1,17 @@
+[package]
+name = "tgg-gfx"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[features]
+default = []
+# Bundle tgg-convert into this staticlib so tgg-melee links a single Rust std
+# across Linux, macOS, and Windows MinGW.
+bundle-convert = ["dep:tgg-convert"]
+
+[dependencies]
+tgg-convert = { path = "../convert", optional = true }

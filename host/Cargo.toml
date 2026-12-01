@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["convert", "gfx"]
+
+[profile.release]
+# A panic while converting a mod's file is caught and reported, not fatal
+panic = "unwind"

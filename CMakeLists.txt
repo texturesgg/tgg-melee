@@ -67,6 +67,11 @@ if(APPLE)
 endif()
 if(TGG_GFX STREQUAL "own")
     set(AURORA_ENABLE_GX OFF CACHE BOOL "" FORCE)
+    # aurora_core.cmake still lists sqlite3 even though sqlite3 is only used by
+    # gpu_cache.cpp / pipeline_cache.cpp (both off when AURORA_ENABLE_GX=OFF).
+    if(NOT TARGET sqlite3)
+        add_library(sqlite3 INTERFACE)
+    endif()
 else()
     set(AURORA_ENABLE_GX ON CACHE BOOL "" FORCE)
 endif()
@@ -111,16 +116,16 @@ if(TGG_GFX STREQUAL "own")
             ${TGG_GFX_SHADERS}
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py" ${TGG_GFX_SHADERS}
         COMMENT "Compiling host/gfx shaders (SPIR-V, MSL, DXIL)")
-    add_library(tgg_gfx STATIC
+    add_library(tgg_gpu_sdl STATIC
         host/gfx/gpu.c
         "${TGG_GFX_SHADERS_H}")
-    target_include_directories(tgg_gfx PUBLIC
+    target_include_directories(tgg_gpu_sdl PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx"
         "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(tgg_gfx PUBLIC ${AURORA_SDL3_TARGET})
+    target_link_libraries(tgg_gpu_sdl PUBLIC ${AURORA_SDL3_TARGET})
 
     add_executable(tgg-gfx-smoke host/gfx/smoke_main.c)
-    target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gfx ${AURORA_SDL3_TARGET})
+    target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${AURORA_SDL3_TARGET})
     add_test(NAME gfx-smoke COMMAND tgg-gfx-smoke)
 endif()
 if(APPLE AND AURORA_NOD_PROVIDER STREQUAL "package")
@@ -221,30 +226,41 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/compat/melee_sqrt.c")
 
-# The converter (host/convert, a Rust staticlib over game/tools/dat-cli).
-# A custom target runs cargo, which decides what to rebuild; it needs no
-# extra download in the way a CMake-Rust integration like corrosion does,
-# and the build is one cargo command whose own cache applies.
+# Host Rust staticlib: host/convert alone when TGG_GFX=aurora, or host/gfx
+# bundling host/convert when TGG_GFX=own so tgg-melee links a single Rust std
+# on Linux, macOS, and Windows MinGW.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
+if(TGG_GFX STREQUAL "own")
+    set(TGG_RUST_PACKAGE tgg-gfx)
+    set(TGG_RUST_LIB_NAME libtgg_gfx.a)
+    set(TGG_RUST_EXTRA_ARGS --features bundle-convert)
+    set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert)")
+else()
+    set(TGG_RUST_PACKAGE tgg-convert)
+    set(TGG_RUST_LIB_NAME libtgg_convert.a)
+    set(TGG_RUST_EXTRA_ARGS "")
+    set(TGG_RUST_COMMENT "Building the converter library")
+endif()
 if(WIN32)
     # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
     set(TGG_RUST_TARGET x86_64-pc-windows-gnu)
-    set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/${TGG_RUST_TARGET}/release/libtgg_convert.a")
+    set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/${TGG_RUST_TARGET}/release/${TGG_RUST_LIB_NAME}")
     set(TGG_CONVERT_CARGO_ENV
         "RUSTC=$ENV{TGG_MINGW_RUSTC}"
         "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CMAKE_C_COMPILER}")
     set(TGG_CONVERT_CARGO_ARGS --target ${TGG_RUST_TARGET})
 else()
-    set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/release/libtgg_convert.a")
+    set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/release/${TGG_RUST_LIB_NAME}")
 endif()
 add_custom_target(tgg_convert_cargo
     COMMAND ${CMAKE_COMMAND} -E env ${TGG_CONVERT_CARGO_ENV}
         ${CARGO} build --release --locked ${TGG_CONVERT_CARGO_ARGS}
-        --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/convert/Cargo.toml"
+        --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
+        -p ${TGG_RUST_PACKAGE} ${TGG_RUST_EXTRA_ARGS}
         --target-dir "${TGG_CONVERT_TARGET_DIR}"
     BYPRODUCTS "${TGG_CONVERT_LIB}"
-    COMMENT "Building the converter library"
+    COMMENT "${TGG_RUST_COMMENT}"
     USES_TERMINAL)
 if(WIN32)
     # What Rust's std for windows-gnu links
@@ -411,8 +427,10 @@ else()
 endif()
 if(TGG_GFX STREQUAL "aurora")
     set(TGG_GFX_LIBS aurora::gx aurora::gd)
+    set(TGG_POST_RUST_LIBS "")
 else()
-    set(TGG_GFX_LIBS tgg_gfx)
+    set(TGG_GFX_LIBS "")
+    set(TGG_POST_RUST_LIBS tgg_gpu_sdl)
 endif()
 target_link_libraries(tgg-melee PRIVATE
     ${TGG_GAME_ARCHIVES}
@@ -420,6 +438,7 @@ target_link_libraries(tgg-melee PRIVATE
     aurora::main aurora::core ${TGG_GFX_LIBS} aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
     tgg_convert
+    ${TGG_POST_RUST_LIBS}
     PNG::PNG
     ${AURORA_SDL3_TARGET}
     m)
