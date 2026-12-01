@@ -19,7 +19,7 @@
 #define EFB_LOGICAL_W 640u
 #define EFB_LOGICAL_H 480u
 #define MAX_TEXTURES 4096u
-#define PIPE_HASH_SIZE 256u
+#define PIPE_HASH_INIT 256u
 #define SAMP_HASH_SIZE 256u
 
 typedef struct {
@@ -70,8 +70,10 @@ struct TggGpu {
     SDL_GPUSampler* linear_sampler;
     bool efb_initialized;
 
-    /* Pipelines */
-    PipeEntry pipes[PIPE_HASH_SIZE];
+    /* Pipelines (growable open-addressing table) */
+    PipeEntry* pipes;
+    uint32_t pipe_cap;
+    uint32_t pipe_count;
     SDL_GPUGraphicsPipeline* clear_pipes[8];
     SDL_GPUGraphicsPipeline* copy_tex_pipe;
     SDL_GPUGraphicsPipeline* present_pipe;
@@ -410,11 +412,41 @@ static SDL_GPUBlendFactor map_blend_factor(uint32_t f, bool is_src)
     }
 }
 
+static bool grow_pipe_table(TggGpu* gpu)
+{
+    uint32_t new_cap = gpu->pipe_cap ? (gpu->pipe_cap * 2u) : PIPE_HASH_INIT;
+    PipeEntry* next = calloc(new_cap, sizeof(*next));
+    if (next == NULL) {
+        return false;
+    }
+    uint32_t mask = new_cap - 1u;
+    for (uint32_t i = 0; i < gpu->pipe_cap; i++) {
+        if (!gpu->pipes[i].used) {
+            continue;
+        }
+        uint32_t slot = (gpu->pipes[i].key * 2654435761u) & mask;
+        while (next[slot].used) {
+            slot = (slot + 1u) & mask;
+        }
+        next[slot] = gpu->pipes[i];
+    }
+    free(gpu->pipes);
+    gpu->pipes = next;
+    gpu->pipe_cap = new_cap;
+    return true;
+}
+
 static SDL_GPUGraphicsPipeline* get_gx_pipeline(TggGpu* gpu, uint32_t key)
 {
-    uint32_t idx = (key * 2654435761u) & (PIPE_HASH_SIZE - 1u);
-    for (uint32_t step = 0; step < PIPE_HASH_SIZE; step++) {
-        uint32_t slot = (idx + step) & (PIPE_HASH_SIZE - 1u);
+    if (gpu->pipe_cap == 0 || (gpu->pipe_count + 1u) * 10u >= gpu->pipe_cap * 7u) {
+        if (!grow_pipe_table(gpu) && gpu->pipe_cap == 0) {
+            return NULL;
+        }
+    }
+    uint32_t mask = gpu->pipe_cap - 1u;
+    uint32_t idx = (key * 2654435761u) & mask;
+    for (uint32_t step = 0; step < gpu->pipe_cap; step++) {
+        uint32_t slot = (idx + step) & mask;
         if (!gpu->pipes[slot].used) {
             uint32_t cull = key & 3u;
             bool z_cmp_en = ((key >> 2u) & 1u) != 0;
@@ -510,6 +542,7 @@ static SDL_GPUGraphicsPipeline* get_gx_pipeline(TggGpu* gpu, uint32_t key)
             gpu->pipes[slot].used = true;
             gpu->pipes[slot].key = key;
             gpu->pipes[slot].pipe = p;
+            gpu->pipe_count++;
             return p;
         }
         if (gpu->pipes[slot].key == key) {
@@ -874,11 +907,15 @@ void tgg_gpu_destroy(TggGpu* gpu)
     if (gpu->device != NULL) {
         SDL_WaitForGPUIdle(gpu->device);
         tgg_gpu_release_window(gpu);
-        for (uint32_t i = 0; i < PIPE_HASH_SIZE; i++) {
+        for (uint32_t i = 0; i < gpu->pipe_cap; i++) {
             if (gpu->pipes[i].used && gpu->pipes[i].pipe != NULL) {
                 SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->pipes[i].pipe);
             }
         }
+        free(gpu->pipes);
+        gpu->pipes = NULL;
+        gpu->pipe_cap = 0;
+        gpu->pipe_count = 0;
         for (uint32_t i = 0; i < 8; i++) {
             if (gpu->clear_pipes[i] != NULL) {
                 SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->clear_pipes[i]);
@@ -1310,6 +1347,13 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
     uint32_t last_vsl = UINT32_MAX;
     uint32_t last_fst = UINT32_MAX;
     bool geom_bound = false;
+    bool have_vp = false;
+    bool have_sc = false;
+    bool have_samplers = false;
+    SDL_GPUViewport last_vp = { 0 };
+    SDL_Rect last_sc = { 0 };
+    uint32_t last_tex_ids[8] = { 0 };
+    uint32_t last_sampler_keys[8] = { 0 };
 
     for (uint32_t i = 0; i < frame->op_count; i++) {
         const TggFrameOp* op = &frame->ops[i];
@@ -1331,6 +1375,9 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 last_vsl = UINT32_MAX;
                 last_fst = UINT32_MAX;
                 geom_bound = false;
+                have_vp = false;
+                have_sc = false;
+                have_samplers = false;
             }
             if (op->pipeline_key != last_pipe_key) {
                 SDL_BindGPUGraphicsPipeline(rp, pipe);
@@ -1352,7 +1399,11 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
             };
             if (vp.w <= 0.0f) vp.w = (float) ew;
             if (vp.h <= 0.0f) vp.h = (float) eh;
-            SDL_SetGPUViewport(rp, &vp);
+            if (!have_vp || memcmp(&vp, &last_vp, sizeof(vp)) != 0) {
+                SDL_SetGPUViewport(rp, &vp);
+                last_vp = vp;
+                have_vp = true;
+            }
 
             int sx = (int) (op->sc_x * sx_scale + 0.5f);
             int sy = (int) (op->sc_y * sy_scale + 0.5f);
@@ -1370,7 +1421,11 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 continue;
             }
             SDL_Rect sc = { sx, sy, sw, sh };
-            SDL_SetGPUScissor(rp, &sc);
+            if (!have_sc || memcmp(&sc, &last_sc, sizeof(sc)) != 0) {
+                SDL_SetGPUScissor(rp, &sc);
+                last_sc = sc;
+                have_sc = true;
+            }
 
             if (op->vs_globals_idx != last_vsg) {
                 SDL_PushGPUVertexUniformData(
@@ -1394,16 +1449,24 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 last_fst = op->fs_tev_idx;
             }
 
-            SDL_GPUTextureSamplerBinding tbinds[8];
-            for (int t = 0; t < 8; t++) {
-                uint32_t tid = op->tex_ids[t];
-                SDL_GPUTexture* tx = (tid > 0 && tid < MAX_TEXTURES && gpu->textures[tid].tex != NULL)
-                                         ? gpu->textures[tid].tex
-                                         : gpu->white_tex;
-                tbinds[t].texture = tx;
-                tbinds[t].sampler = get_sampler(gpu, op->sampler_keys[t]);
+            if (!have_samplers
+                || memcmp(op->tex_ids, last_tex_ids, sizeof(last_tex_ids)) != 0
+                || memcmp(op->sampler_keys, last_sampler_keys, sizeof(last_sampler_keys)) != 0)
+            {
+                SDL_GPUTextureSamplerBinding tbinds[8];
+                for (int t = 0; t < 8; t++) {
+                    uint32_t tid = op->tex_ids[t];
+                    SDL_GPUTexture* tx = (tid > 0 && tid < MAX_TEXTURES && gpu->textures[tid].tex != NULL)
+                                             ? gpu->textures[tid].tex
+                                             : gpu->white_tex;
+                    tbinds[t].texture = tx;
+                    tbinds[t].sampler = get_sampler(gpu, op->sampler_keys[t]);
+                }
+                SDL_BindGPUFragmentSamplers(rp, 0, tbinds, 8);
+                memcpy(last_tex_ids, op->tex_ids, sizeof(last_tex_ids));
+                memcpy(last_sampler_keys, op->sampler_keys, sizeof(last_sampler_keys));
+                have_samplers = true;
             }
-            SDL_BindGPUFragmentSamplers(rp, 0, tbinds, 8);
             SDL_DrawGPUIndexedPrimitives(rp, op->index_count, 1, op->first_index, 0, 0);
         } else if (op->kind == TGG_OP_COPY_DISP) {
             if (rp != NULL) {

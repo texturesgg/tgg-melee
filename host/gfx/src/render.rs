@@ -274,6 +274,17 @@ pub struct Renderer {
     fs_tev: Vec<FsTev>,
     ui2d: Ui2dBatch,
 
+    // Per-frame dirty-generation cache to skip redundant uniform packing
+    last_vs_gen: u64,
+    last_vs_prim_kind: u8,
+    last_vs_ws_bits: u32,
+    last_vsg_idx: u32,
+    last_lights_gen: u64,
+    last_vsl_idx: u32,
+    last_fs_gen: u64,
+    last_fs_efb_w: u32,
+    last_fst_idx: u32,
+
     // Optional automated screenshot capture (TGG_OWN_SHOT_DIR + TGG_OWN_SHOT_FRAMES)
     shot_dir: Option<PathBuf>,
     shot_frames: Vec<u64>,
@@ -343,6 +354,15 @@ impl Renderer {
             vs_lights: Vec::with_capacity(64),
             fs_tev: Vec::with_capacity(1024),
             ui2d: Ui2dBatch::new(),
+            last_vs_gen: 0,
+            last_vs_prim_kind: 0xFF,
+            last_vs_ws_bits: 0,
+            last_vsg_idx: 0,
+            last_lights_gen: 0,
+            last_vsl_idx: 0,
+            last_fs_gen: 0,
+            last_fs_efb_w: 0,
+            last_fst_idx: 0,
             shot_dir,
             shot_frames,
             readback_buf: Vec::new(),
@@ -423,6 +443,10 @@ impl Renderer {
         self.vs_lights.clear();
         self.fs_tev.clear();
         self.ui2d.reset_frame();
+        self.last_vs_gen = 0;
+        self.last_vs_prim_kind = 0xFF;
+        self.last_lights_gen = 0;
+        self.last_fs_gen = 0;
     }
 
     fn push_vs_globals(&mut self, v: VsGlobals) -> u32 {
@@ -1040,10 +1064,43 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
     }
 
     let ws_x = r.widescreen_scale_x;
+    let ws_bits = ws_x.to_bits();
+    let prim_kind = match prim {
+        GX_POINTS => 2u8,
+        GX_LINES | GX_LINESTRIP => 1u8,
+        _ => 0u8,
+    };
+    let vsg_idx = if r.last_vs_gen == st.vs_gen
+        && r.last_vs_prim_kind == prim_kind
+        && r.last_vs_ws_bits == ws_bits
+    {
+        r.last_vsg_idx
+    } else {
+        let idx = r.push_vs_globals(pack_vs_globals(st, prim, ws_x));
+        r.last_vs_gen = st.vs_gen;
+        r.last_vs_prim_kind = prim_kind;
+        r.last_vs_ws_bits = ws_bits;
+        r.last_vsg_idx = idx;
+        idx
+    };
+    let vsl_idx = if r.last_lights_gen == st.lights_gen {
+        r.last_vsl_idx
+    } else {
+        let idx = r.push_vs_lights(pack_vs_lights(st));
+        r.last_lights_gen = st.lights_gen;
+        r.last_vsl_idx = idx;
+        idx
+    };
     let efb_w = r.cur_efb_w;
-    let vsg_idx = r.push_vs_globals(pack_vs_globals(st, prim, ws_x));
-    let vsl_idx = r.push_vs_lights(pack_vs_lights(st));
-    let fst_idx = r.push_fs_tev(pack_fs_tev(st, efb_w));
+    let fst_idx = if r.last_fs_gen == st.fs_gen && r.last_fs_efb_w == efb_w {
+        r.last_fst_idx
+    } else {
+        let idx = r.push_fs_tev(pack_fs_tev(st, efb_w));
+        r.last_fs_gen = st.fs_gen;
+        r.last_fs_efb_w = efb_w;
+        r.last_fst_idx = idx;
+        idx
+    };
 
     let op = TggFrameOp {
         kind: TGG_OP_DRAW,

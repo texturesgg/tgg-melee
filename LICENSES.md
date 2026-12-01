@@ -42,23 +42,18 @@ the game includes AGPL-3.0-or-later code. The port's converter additions in `dat
 
 aurora and the port fetch these when building and link them into the game, or bundle them beside it:
 
-- Dawn and Tint, with SPIRV-Tools, SPIRV-Headers, Vulkan-Headers and Abseil inside it
-  (BSD-3-Clause, Apache-2.0, MIT)
-- the DirectX Shader Compiler on Windows (`dxcompiler.dll`: NCSA and MIT; `dxil.dll`: Microsoft's
-  license)
 - SDL 3 (Zlib)
+- Abseil (Apache-2.0)
 - nod (MIT or Apache-2.0), with bzip2, liblzma, zlib, zstd and its Rust crates inside it
-- Dear ImGui, {fmt} (MIT)
-- FreeType (FTL)
+- {fmt} (MIT)
 - libpng (libpng)
 - zlib or zlib-ng (Zlib)
 - Zstandard (BSD-3-Clause)
 - xxHash (BSD-2-Clause)
 - Tracy (BSD-3-Clause)
-- SQLite (public domain)
 - winpthreads and MCF Gthread on Windows (MIT and BSD-3-Clause; LGPL-3.0-or-later with the GCC
   Runtime Library Exception)
-- the Microsoft Visual C++ runtime on Windows
+- the Microsoft Visual C++ runtime on Windows (for prebuilt SDL3 and nod DLLs)
 - the converter's Rust crates, and the Rust standard library (MIT or Apache-2.0)
 
 ## What a release ships
@@ -86,7 +81,7 @@ python3 scripts/notices.py crates --manifest nod/nod-ffi/Cargo.toml \
   --title "nod 2.0.0-alpha.12 (nod-ffi, as aurora links it)" --out licenses/nod-crates.txt
 ```
 
-The list pins the Dawn and nod versions its texts were taken from, so changing either one fails
+The list pins the nod version its texts were taken from, so changing it fails
 the check until the texts are redone.
 
 Each default mod in a release carries its own license files in its `licenses/` folder.

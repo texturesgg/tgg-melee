@@ -21,6 +21,30 @@ fn with_state<R>(f: impl FnOnce(&mut GxState) -> R) -> R {
 }
 
 #[inline]
+fn with_vs_state<R>(f: impl FnOnce(&mut GxState) -> R) -> R {
+    with_state(|st| {
+        st.vs_gen = st.vs_gen.wrapping_add(1).max(1);
+        f(st)
+    })
+}
+
+#[inline]
+fn with_lights_state<R>(f: impl FnOnce(&mut GxState) -> R) -> R {
+    with_state(|st| {
+        st.lights_gen = st.lights_gen.wrapping_add(1).max(1);
+        f(st)
+    })
+}
+
+#[inline]
+fn with_fs_state<R>(f: impl FnOnce(&mut GxState) -> R) -> R {
+    with_state(|st| {
+        st.fs_gen = st.fs_gen.wrapping_add(1).max(1);
+        f(st)
+    })
+}
+
+#[inline]
 unsafe fn tex_repr(obj: *const GXTexObj) -> &'static TexObjRepr {
     unsafe { &*(obj.cast::<TexObjRepr>()) }
 }
@@ -105,7 +129,7 @@ pub unsafe extern "C" fn GXSetProjection(mtx: *const c_void, ty: u32) {
         return;
     }
     let m = unsafe { &*(mtx.cast::<[[f32; 4]; 4]>()) };
-    with_state(|st| st.set_projection(m, ty));
+    with_vs_state(|st| st.set_projection(m, ty));
 }
 
 #[unsafe(no_mangle)]
@@ -114,7 +138,7 @@ pub unsafe extern "C" fn GXSetProjectionv(ptr: *const f32) {
         return;
     }
     let p = unsafe { &*(ptr.cast::<[f32; 7]>()) };
-    with_state(|st| {
+    with_vs_state(|st| {
         st.proj_type = if p[0] == 0.0 {
             GX_PERSPECTIVE
         } else {
@@ -244,7 +268,7 @@ pub unsafe extern "C" fn GXLoadPosMtxImm(mtx: *const c_void, id: u32) {
         return;
     }
     let m = unsafe { *(mtx.cast::<[[f32; 4]; 3]>()) };
-    with_state(|st| st.pos_mtx[(id / 3) as usize] = m);
+    with_vs_state(|st| st.pos_mtx[(id / 3) as usize] = m);
 }
 
 #[unsafe(no_mangle)]
@@ -258,7 +282,7 @@ pub unsafe extern "C" fn GXLoadNrmMtxImm(mtx: *const c_void, id: u32) {
         [m[1][0], m[1][1], m[1][2]],
         [m[2][0], m[2][1], m[2][2]],
     ];
-    with_state(|st| st.nrm_mtx[(id / 3) as usize] = nrm);
+    with_vs_state(|st| st.nrm_mtx[(id / 3) as usize] = nrm);
 }
 
 #[unsafe(no_mangle)]
@@ -277,7 +301,7 @@ pub unsafe extern "C" fn GXLoadTexMtxImm(mtx: *const c_void, id: u32, ty: u32) {
     if rows == 2 {
         m[2] = [0.0, 0.0, 1.0, 0.0];
     }
-    with_state(|st| {
+    with_vs_state(|st| {
         if id >= GX_PTTEXMTX0 && id < GX_PTIDENTITY && ((id - GX_PTTEXMTX0) % 3) == 0 {
             let slot = ((id - GX_PTTEXMTX0) / 3) as usize;
             if slot < st.pt_tex_mtx.len() {
@@ -299,7 +323,7 @@ pub unsafe extern "C" fn GXLoadTexMtxImm(mtx: *const c_void, id: u32, ty: u32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetCurrentMtx(id: u32) {
-    with_state(|st| st.current_mtx = id);
+    with_vs_state(|st| st.current_mtx = id);
 }
 
 // ---------------------------------------------------------------------------
@@ -308,12 +332,12 @@ pub unsafe extern "C" fn GXSetCurrentMtx(id: u32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXClearVtxDesc() {
-    with_state(|st| st.clear_vtx_desc());
+    with_vs_state(|st| st.clear_vtx_desc());
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetVtxDesc(attr: u32, ty: u32) {
-    with_state(|st| st.set_vtx_desc(attr, ty));
+    with_vs_state(|st| st.set_vtx_desc(attr, ty));
 }
 
 #[unsafe(no_mangle)]
@@ -349,7 +373,7 @@ pub unsafe extern "C" fn GXInvalidateVtxCache() {}
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetLineWidth(width: u8, tex_offsets: u32) {
-    with_state(|st| {
+    with_vs_state(|st| {
         st.line_width = width;
         st.line_tex_offsets = tex_offsets;
     });
@@ -357,7 +381,7 @@ pub unsafe extern "C" fn GXSetLineWidth(width: u8, tex_offsets: u32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetPointSize(point_size: u8, tex_offsets: u32) {
-    with_state(|st| {
+    with_vs_state(|st| {
         st.point_size = point_size;
         st.point_tex_offsets = tex_offsets;
     });
@@ -371,7 +395,7 @@ pub unsafe extern "C" fn GXEnableTexOffsets(
 ) {
     if coord < 8 {
         let bit = 1u8 << coord;
-        with_state(|st| {
+        with_vs_state(|st| {
             if line_enable != 0 {
                 st.tex_offsets_line |= bit;
             } else {
@@ -415,6 +439,9 @@ pub unsafe extern "C" fn GXCallDisplayList(list: *const c_void, nbytes: u32) {
 // Immediate-mode vertex writers
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXPosition3f32(x: f32, y: f32, z: f32) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_f32(st, x);
         vtx::push_f32(st, y);
@@ -424,6 +451,9 @@ pub unsafe extern "C" fn GXPosition3f32(x: f32, y: f32, z: f32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXPosition2f32(x: f32, y: f32) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_f32(st, x);
         vtx::push_f32(st, y);
@@ -432,6 +462,9 @@ pub unsafe extern "C" fn GXPosition2f32(x: f32, y: f32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXPosition2u8(x: u8, y: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_u8(st, x);
         vtx::push_u8(st, y);
@@ -440,6 +473,9 @@ pub unsafe extern "C" fn GXPosition2u8(x: u8, y: u8) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXNormal3f32(x: f32, y: f32, z: f32) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_f32(st, x);
         vtx::push_f32(st, y);
@@ -449,6 +485,9 @@ pub unsafe extern "C" fn GXNormal3f32(x: f32, y: f32, z: f32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXColor4u8(r: u8, g: u8, b: u8, a: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_u8(st, r);
         vtx::push_u8(st, g);
@@ -459,6 +498,9 @@ pub unsafe extern "C" fn GXColor4u8(r: u8, g: u8, b: u8, a: u8) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXColor3u8(r: u8, g: u8, b: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_u8(st, r);
         vtx::push_u8(st, g);
@@ -468,26 +510,41 @@ pub unsafe extern "C" fn GXColor3u8(r: u8, g: u8, b: u8) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXColor1u16(clr: u16) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u16(st, clr));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXColor1u32(clr: u32) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u32(st, clr));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXColor1x8(idx: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u8(st, idx));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXColor1x16(idx: u16) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u16(st, idx));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXTexCoord2f32(s: f32, t: f32) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_f32(st, s);
         vtx::push_f32(st, t);
@@ -496,11 +553,17 @@ pub unsafe extern "C" fn GXTexCoord2f32(s: f32, t: f32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXTexCoord1f32(s: f32) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_f32(st, s));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXTexCoord2u8(s: u8, t: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| {
         vtx::push_u8(st, s);
         vtx::push_u8(st, t);
@@ -509,16 +572,25 @@ pub unsafe extern "C" fn GXTexCoord2u8(s: u8, t: u8) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXTexCoord1u8(s: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u8(st, s));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXTexCoord1x8(idx: u8) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u8(st, idx));
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXTexCoord1x16(idx: u16) {
+    if !crate::render::is_active() {
+        return;
+    }
     with_state(|st| vtx::push_u16(st, idx));
 }
 
@@ -528,7 +600,7 @@ pub unsafe extern "C" fn GXTexCoord1x16(idx: u16) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetNumChans(n_chans: u8) {
-    with_state(|st| st.num_chans = n_chans);
+    with_vs_state(|st| st.num_chans = n_chans);
 }
 
 #[unsafe(no_mangle)]
@@ -549,7 +621,7 @@ pub unsafe extern "C" fn GXSetChanCtrl(
         diff_fn,
         attn_fn,
     };
-    with_state(|st| match chan {
+    with_vs_state(|st| match chan {
         GX_COLOR0A0 => {
             st.chan_ctrl[GX_COLOR0 as usize] = ctrl;
             st.chan_ctrl[GX_ALPHA0 as usize] = ctrl;
@@ -565,7 +637,7 @@ pub unsafe extern "C" fn GXSetChanCtrl(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetChanAmbColor(chan: u32, color: GXColor) {
-    with_state(|st| match chan {
+    with_vs_state(|st| match chan {
         GX_COLOR0 => {
             st.chan_amb[0].r = color.r;
             st.chan_amb[0].g = color.g;
@@ -586,7 +658,7 @@ pub unsafe extern "C" fn GXSetChanAmbColor(chan: u32, color: GXColor) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetChanMatColor(chan: u32, color: GXColor) {
-    with_state(|st| match chan {
+    with_vs_state(|st| match chan {
         GX_COLOR0 => {
             st.chan_mat[0].r = color.r;
             st.chan_mat[0].g = color.g;
@@ -735,7 +807,7 @@ pub unsafe extern "C" fn GXLoadLightObjImm(lt: *const GXLightObj, light_id: u32)
     let idx = light_id.trailing_zeros() as usize;
     if idx < 8 {
         let copy = *unsafe { light_repr(lt) };
-        with_state(|st| st.lights[idx] = copy);
+        with_lights_state(|st| st.lights[idx] = copy);
     }
 }
 
@@ -821,7 +893,7 @@ pub unsafe extern "C" fn GXLoadTexObj(obj: *const GXTexObj, id: u32) {
         return;
     }
     let copy = *unsafe { tex_repr(obj) };
-    with_state(|st| st.tex_maps[id as usize] = Some(copy));
+    with_fs_state(|st| st.tex_maps[id as usize] = Some(copy));
 }
 
 #[unsafe(no_mangle)]
@@ -895,7 +967,7 @@ pub unsafe extern "C" fn GXLoadTlut(obj: *const GXTlutObj, idx: u32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetNumTexGens(n_tex_gens: u8) {
-    with_state(|st| st.num_tex_gens = n_tex_gens);
+    with_vs_state(|st| st.num_tex_gens = n_tex_gens);
 }
 
 #[unsafe(no_mangle)]
@@ -908,7 +980,7 @@ pub unsafe extern "C" fn GXSetTexCoordGen2(
     post_mtx: u32,
 ) {
     if (dst_coord as usize) < 8 {
-        with_state(|st| {
+        with_vs_state(|st| {
             st.tex_gen[dst_coord as usize] = crate::state::TexCoordGen {
                 func,
                 src_param,
@@ -928,7 +1000,7 @@ pub unsafe extern "C" fn GXSetTexCoordScaleManually(
     ts: u16,
 ) {
     if (coord as usize) < 8 {
-        with_state(|st| {
+        with_vs_state(|st| {
             st.tex_scale[coord as usize] = crate::state::TexCoordScale {
                 manual: enable != 0,
                 ss,
@@ -944,13 +1016,13 @@ pub unsafe extern "C" fn GXSetTexCoordScaleManually(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetNumTevStages(n_stages: u8) {
-    with_state(|st| st.num_tev_stages = n_stages);
+    with_fs_state(|st| st.num_tev_stages = n_stages);
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevOrder(stage: u32, coord: u32, map: u32, color: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| {
+        with_fs_state(|st| {
             let s = &mut st.tev_stages[stage as usize];
             s.tex_coord = coord;
             s.tex_map = map;
@@ -962,14 +1034,14 @@ pub unsafe extern "C" fn GXSetTevOrder(stage: u32, coord: u32, map: u32, color: 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevColorIn(stage: u32, a: u32, b: u32, c: u32, d: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| st.tev_stages[stage as usize].color_in = [a, b, c, d]);
+        with_fs_state(|st| st.tev_stages[stage as usize].color_in = [a, b, c, d]);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevAlphaIn(stage: u32, a: u32, b: u32, c: u32, d: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| st.tev_stages[stage as usize].alpha_in = [a, b, c, d]);
+        with_fs_state(|st| st.tev_stages[stage as usize].alpha_in = [a, b, c, d]);
     }
 }
 
@@ -983,7 +1055,7 @@ pub unsafe extern "C" fn GXSetTevColorOp(
     out_reg: u32,
 ) {
     if (stage as usize) < 16 {
-        with_state(|st| {
+        with_fs_state(|st| {
             let s = &mut st.tev_stages[stage as usize];
             s.color_op = op;
             s.color_bias = bias;
@@ -1004,7 +1076,7 @@ pub unsafe extern "C" fn GXSetTevAlphaOp(
     out_reg: u32,
 ) {
     if (stage as usize) < 16 {
-        with_state(|st| {
+        with_fs_state(|st| {
             let s = &mut st.tev_stages[stage as usize];
             s.alpha_op = op;
             s.alpha_bias = bias;
@@ -1056,7 +1128,7 @@ pub unsafe extern "C" fn GXSetTevOp(id: u32, mode: u32) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevColor(id: u32, color: GXColor) {
     if (id as usize) < 4 {
-        with_state(|st| {
+        with_fs_state(|st| {
             st.tev_colors[id as usize] = GXColorS10 {
                 r: color.r as i16,
                 g: color.g as i16,
@@ -1070,35 +1142,35 @@ pub unsafe extern "C" fn GXSetTevColor(id: u32, color: GXColor) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevColorS10(id: u32, color: GXColorS10) {
     if (id as usize) < 4 {
-        with_state(|st| st.tev_colors[id as usize] = color);
+        with_fs_state(|st| st.tev_colors[id as usize] = color);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevKColor(id: u32, color: GXColor) {
     if (id as usize) < 4 {
-        with_state(|st| st.tev_kcolors[id as usize] = color);
+        with_fs_state(|st| st.tev_kcolors[id as usize] = color);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevKColorSel(stage: u32, sel: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| st.tev_stages[stage as usize].kcolor_sel = sel);
+        with_fs_state(|st| st.tev_stages[stage as usize].kcolor_sel = sel);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevKAlphaSel(stage: u32, sel: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| st.tev_stages[stage as usize].kalpha_sel = sel);
+        with_fs_state(|st| st.tev_stages[stage as usize].kalpha_sel = sel);
     }
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevSwapMode(stage: u32, ras_sel: u32, tex_sel: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| {
+        with_fs_state(|st| {
             st.tev_stages[stage as usize].ras_swap = ras_sel;
             st.tev_stages[stage as usize].tex_swap = tex_sel;
         });
@@ -1114,7 +1186,7 @@ pub unsafe extern "C" fn GXSetTevSwapModeTable(
     alpha: u32,
 ) {
     if (table as usize) < 4 {
-        with_state(|st| {
+        with_fs_state(|st| {
             st.tev_swap_table[table as usize] = [red as u8, green as u8, blue as u8, alpha as u8];
         });
     }
@@ -1128,7 +1200,7 @@ pub unsafe extern "C" fn GXSetAlphaCompare(
     comp1: u32,
     ref1: u8,
 ) {
-    with_state(|st| {
+    with_fs_state(|st| {
         st.alpha_compare = crate::state::AlphaCompare {
             comp0,
             ref0,
@@ -1141,7 +1213,7 @@ pub unsafe extern "C" fn GXSetAlphaCompare(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetZTexture(op: u32, fmt: u32, bias: u32) {
-    with_state(|st| {
+    with_fs_state(|st| {
         st.z_tex_op = op;
         st.z_tex_fmt = fmt;
         st.z_tex_bias = bias;
@@ -1150,13 +1222,13 @@ pub unsafe extern "C" fn GXSetZTexture(op: u32, fmt: u32, bias: u32) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetNumIndStages(n_stages: u8) {
-    with_state(|st| st.num_ind_stages = n_stages);
+    with_fs_state(|st| st.num_ind_stages = n_stages);
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetIndTexOrder(ind_stage: u32, tex_coord: u32, tex_map: u32) {
     if (ind_stage as usize) < 4 {
-        with_state(|st| {
+        with_fs_state(|st| {
             st.ind_order[ind_stage as usize] = crate::state::IndTexOrder { tex_coord, tex_map };
         });
     }
@@ -1165,7 +1237,7 @@ pub unsafe extern "C" fn GXSetIndTexOrder(ind_stage: u32, tex_coord: u32, tex_ma
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetIndTexCoordScale(ind_stage: u32, scale_s: u32, scale_t: u32) {
     if (ind_stage as usize) < 4 {
-        with_state(|st| {
+        with_fs_state(|st| {
             st.ind_scale[ind_stage as usize] = crate::state::IndTexScale { scale_s, scale_t };
         });
     }
@@ -1183,7 +1255,7 @@ pub unsafe extern "C" fn GXSetIndTexMtx(mtx_sel: u32, offset: *const c_void, sca
         _ => return,
     };
     let m = unsafe { *(offset.cast::<[[f32; 3]; 2]>()) };
-    with_state(|st| {
+    with_fs_state(|st| {
         st.ind_mtx[slot] = crate::state::IndTexMtx {
             offset: m,
             scale_exp,
@@ -1194,7 +1266,7 @@ pub unsafe extern "C" fn GXSetIndTexMtx(mtx_sel: u32, offset: *const c_void, sca
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetTevDirect(stage: u32) {
     if (stage as usize) < 16 {
-        with_state(|st| {
+        with_fs_state(|st| {
             let s = &mut st.tev_stages[stage as usize];
             s.ind_stage = 0;
             s.ind_format = 0;
@@ -1223,7 +1295,7 @@ pub unsafe extern "C" fn GXSetTevIndirect(
     alpha_sel: u32,
 ) {
     if (stage as usize) < 16 {
-        with_state(|st| {
+        with_fs_state(|st| {
             let s = &mut st.tev_stages[stage as usize];
             s.ind_stage = ind_stage;
             s.ind_format = format;
@@ -1304,7 +1376,7 @@ pub unsafe extern "C" fn GXSetDither(dither: GXBool) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetDstAlpha(enable: GXBool, alpha: u8) {
-    with_state(|st| {
+    with_fs_state(|st| {
         st.dst_alpha_enable = enable != 0;
         st.dst_alpha_val = alpha;
     });
@@ -1327,7 +1399,7 @@ pub unsafe extern "C" fn GXSetFog(
     far_z: f32,
     color: GXColor,
 ) {
-    with_state(|st| {
+    with_fs_state(|st| {
         st.fog.ty = ty;
         st.fog.start_z = start_z;
         st.fog.end_z = end_z;
@@ -1343,7 +1415,7 @@ pub unsafe extern "C" fn GXSetFogRangeAdj(
     center: u16,
     table: *const GXFogAdjTable,
 ) {
-    with_state(|st| {
+    with_fs_state(|st| {
         st.fog.adj_enable = enable != 0;
         st.fog.adj_center = center;
         if !table.is_null() {

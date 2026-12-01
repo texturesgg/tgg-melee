@@ -426,14 +426,59 @@ pub fn is_paletted(fmt: u32) -> bool {
     matches!(fmt, GX_TF_C4 | GX_TF_C8 | GX_TF_C14X2)
 }
 
+/// Fast 4-lane 64-bit hash for detecting CPU mutations to GameCube texture
+/// buffers after `GXInvalidateTexAll()`.
 #[inline]
-fn fnv1a_64(mut hash: u64, bytes: &[u8]) -> u64 {
-    // Sample every byte for small textures; stride for huge ones? No, only called on invalidate!
-    for &b in bytes {
-        hash ^= b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
+fn fast_hash_64(seed: u64, bytes: &[u8]) -> u64 {
+    const P1: u64 = 0x9E37_79B1_85EB_CA87;
+    const P2: u64 = 0xC2B2_AE3D_27D4_EB4F;
+    const P3: u64 = 0x1656_67B1_9E37_79F9;
+    const P4: u64 = 0x85EB_CA77_C2B2_AE63;
+    const P5: u64 = 0x27D4_EB2F_1656_67C5;
+
+    let mut s0 = seed ^ P1;
+    let mut s1 = seed.wrapping_add(P2);
+    let mut s2 = seed.wrapping_sub(P3);
+    let mut s3 = seed ^ P4;
+
+    let mut chunks = bytes.chunks_exact(32);
+    for c in &mut chunks {
+        let a = u64::from_ne_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]);
+        let b = u64::from_ne_bytes([c[8], c[9], c[10], c[11], c[12], c[13], c[14], c[15]]);
+        let d = u64::from_ne_bytes([c[16], c[17], c[18], c[19], c[20], c[21], c[22], c[23]]);
+        let e = u64::from_ne_bytes([c[24], c[25], c[26], c[27], c[28], c[29], c[30], c[31]]);
+        s0 = (s0 ^ a.wrapping_mul(P2)).rotate_left(31).wrapping_mul(P1);
+        s1 = (s1 ^ b.wrapping_mul(P2)).rotate_left(31).wrapping_mul(P1);
+        s2 = (s2 ^ d.wrapping_mul(P2)).rotate_left(31).wrapping_mul(P1);
+        s3 = (s3 ^ e.wrapping_mul(P2)).rotate_left(31).wrapping_mul(P1);
     }
-    hash
+
+    let mut h = s0
+        .rotate_left(1)
+        .wrapping_add(s1.rotate_left(7))
+        .wrapping_add(s2.rotate_left(12))
+        .wrapping_add(s3.rotate_left(18))
+        ^ (bytes.len() as u64).wrapping_mul(P5);
+
+    let mut rem = chunks.remainder().chunks_exact(8);
+    for c in &mut rem {
+        let v = u64::from_ne_bytes([c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7]]);
+        h = (h ^ v.wrapping_mul(P2))
+            .rotate_left(27)
+            .wrapping_mul(P1)
+            .wrapping_add(P4);
+    }
+    for &b in rem.remainder() {
+        h = (h ^ (b as u64).wrapping_mul(P5))
+            .rotate_left(11)
+            .wrapping_mul(P1);
+    }
+    h ^= h >> 33;
+    h = h.wrapping_mul(P2);
+    h ^= h >> 29;
+    h = h.wrapping_mul(P3);
+    h ^= h >> 32;
+    h
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -593,12 +638,12 @@ impl TexCache {
                 mips.saturating_sub(1),
             ) as usize;
             let raw = unsafe { std::slice::from_raw_parts(tex.data.cast::<u8>(), total_bytes) };
-            let mut h = fnv1a_64(0xcbf29ce484222325, raw);
+            let mut h = fast_hash_64(0xcbf29ce484222325, raw);
             if tlut_ptr != 0 && tlut_entries > 0 {
                 let traw = unsafe {
                     std::slice::from_raw_parts(tlut_ptr as *const u8, tlut_entries as usize * 2)
                 };
-                h = fnv1a_64(h, traw);
+                h = fast_hash_64(h, traw);
             }
             cached.last_epoch = epoch;
             if h == cached.content_hash {
@@ -619,12 +664,12 @@ impl TexCache {
             mips.saturating_sub(1),
         ) as usize;
         let raw = unsafe { std::slice::from_raw_parts(tex.data.cast::<u8>(), total_bytes) };
-        let mut h = fnv1a_64(0xcbf29ce484222325, raw);
+        let mut h = fast_hash_64(0xcbf29ce484222325, raw);
         if tlut_ptr != 0 && tlut_entries > 0 {
             let traw = unsafe {
                 std::slice::from_raw_parts(tlut_ptr as *const u8, tlut_entries as usize * 2)
             };
-            h = fnv1a_64(h, traw);
+            h = fast_hash_64(h, traw);
         }
 
         let gpu_id = unsafe {

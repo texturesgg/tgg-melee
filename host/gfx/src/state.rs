@@ -382,6 +382,11 @@ pub struct GxState {
     pub decoded_scratch: Vec<DecodedVertex>,
     pub draws_this_frame: u64,
     pub dl_calls_this_frame: u64,
+
+    // Monotonic dirty generations for VS globals, lights, and FS TEV uniforms
+    pub vs_gen: u64,
+    pub lights_gen: u64,
+    pub fs_gen: u64,
 }
 
 impl Default for GxState {
@@ -511,6 +516,9 @@ impl Default for GxState {
             decoded_scratch: Vec::with_capacity(4096),
             draws_this_frame: 0,
             dl_calls_this_frame: 0,
+            vs_gen: 1,
+            lights_gen: 1,
+            fs_gen: 1,
         }
     }
 }
@@ -518,9 +526,15 @@ impl Default for GxState {
 impl GxState {
     pub fn reset(&mut self) {
         let cb = self.draw_done_cb;
+        let next_vs = self.vs_gen.wrapping_add(1).max(1);
+        let next_lights = self.lights_gen.wrapping_add(1).max(1);
+        let next_fs = self.fs_gen.wrapping_add(1).max(1);
         *self = Self::default();
         self.initialized = true;
         self.draw_done_cb = cb;
+        self.vs_gen = next_vs;
+        self.lights_gen = next_lights;
+        self.fs_gen = next_fs;
     }
 
     pub fn set_projection(&mut self, mtx: &[[f32; 4]; 4], ty: u32) {
