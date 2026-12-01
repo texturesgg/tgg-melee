@@ -20,6 +20,7 @@ pub struct TggGpuConfig {
 pub const TGG_OP_DRAW: u32 = 0;
 pub const TGG_OP_COPY_DISP: u32 = 1;
 pub const TGG_OP_COPY_TEX: u32 = 2;
+pub const TGG_OP_CLEAR_EFB: u32 = 3;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -102,8 +103,10 @@ pub struct TggFrameSubmit {
 #[cfg(not(test))]
 unsafe extern "C" {
     pub fn tgg_gpu_create(cfg: *const TggGpuConfig) -> *mut TggGpu;
+    pub fn tgg_gpu_init_resources(gpu: *mut TggGpu) -> bool;
     pub fn tgg_gpu_destroy(gpu: *mut TggGpu);
     pub fn tgg_gpu_driver_name(gpu: *const TggGpu) -> *const c_char;
+    pub fn tgg_gpu_show_fatal_error(title: *const c_char, message: *const c_char);
     pub fn tgg_gpu_claim_window(gpu: *mut TggGpu, sdl_window: *mut c_void) -> bool;
     pub fn tgg_gpu_release_window(gpu: *mut TggGpu);
     pub fn tgg_gpu_get_window_pixel_size(
@@ -133,9 +136,13 @@ unsafe extern "C" {
 #[cfg(test)]
 pub unsafe fn tgg_gpu_create(_cfg: *const TggGpuConfig) -> *mut TggGpu { std::ptr::null_mut() }
 #[cfg(test)]
+pub unsafe fn tgg_gpu_init_resources(_gpu: *mut TggGpu) -> bool { false }
+#[cfg(test)]
 pub unsafe fn tgg_gpu_destroy(_gpu: *mut TggGpu) {}
 #[cfg(test)]
 pub unsafe fn tgg_gpu_driver_name(_gpu: *const TggGpu) -> *const c_char { c"test".as_ptr() }
+#[cfg(test)]
+pub unsafe fn tgg_gpu_show_fatal_error(_title: *const c_char, _message: *const c_char) {}
 #[cfg(test)]
 pub unsafe fn tgg_gpu_claim_window(_gpu: *mut TggGpu, _sdl_window: *mut c_void) -> bool { false }
 #[cfg(test)]
@@ -231,3 +238,10 @@ pub struct FsTev {
     pub stage_b: [[u32; 4]; 16],
     pub tex_size: [[f32; 4]; 8],
 }
+
+// Compile-time checks against GLSL std140 reflected block sizes (verified in
+// host/gfx/shaders/compile.py and host/gfx/gpu_frame.c).
+const _: () = assert!(std::mem::size_of::<VsGlobals>() == 2880);
+const _: () = assert!(std::mem::size_of::<GpuLight>() == 80);
+const _: () = assert!(std::mem::size_of::<VsLights>() == 640);
+const _: () = assert!(std::mem::size_of::<FsTev>() == 1104);

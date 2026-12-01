@@ -150,7 +150,8 @@ macos)
     ;;
 esac
 ninja -C "$build" ${TGG_JOBS:+-j "$TGG_JOBS"}
-ctest --test-dir "$build" --output-on-failure ${TGG_JOBS:+-j "$TGG_JOBS"}
+ctest --test-dir "$build" --output-on-failure -E '^gfx-(smoke|conformance)$' ${TGG_JOBS:+-j "$TGG_JOBS"}
+ctest --test-dir "$build" -V -R '^gfx-(smoke|conformance)$'
 
 sdk_json="$build/tgg-melee-sdk/tgg-game-sdk.json"
 field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$sdk_json" "$1"; }

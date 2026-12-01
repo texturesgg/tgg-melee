@@ -645,3 +645,28 @@ add_test(NAME net COMMAND net-test)
 add_executable(sizes-test host/tests/sizes.c)
 target_include_directories(sizes-test PRIVATE mods/include)
 add_test(NAME sizes COMMAND sizes-test)
+
+# Full GX frontend + SDL3 GPU ubershader conformance test (no game assets).
+# Exercises lighting, TEV, textures, Z-tex, indirect, display lists, GXCopyTex,
+# D3D12 sampler-heap command-buffer splitting, and native-res ui2d.
+add_executable(tgg-gfx-conformance host/gfx/conformance_main.c)
+target_compile_definitions(tgg-gfx-conformance PRIVATE TARGET_PC)
+target_include_directories(tgg-gfx-conformance PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/include")
+target_link_libraries(tgg-gfx-conformance PRIVATE
+    tgg_convert
+    tgg_gpu_sdl
+    ${AURORA_SDL3_TARGET}
+    m)
+if(WIN32)
+    target_link_options(tgg-gfx-conformance PRIVATE -static-libgcc -static-libstdc++)
+    target_link_libraries(tgg-gfx-conformance PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+endif()
+add_test(NAME gfx-conformance COMMAND tgg-gfx-conformance)
+if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME gfx-rust-tests
+        COMMAND ${CARGO} test --locked
+            --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
+            -p tgg-gfx
+            --target-dir "${TGG_CONVERT_TARGET_DIR}")
+endif()

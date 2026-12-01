@@ -44,34 +44,51 @@ fn with_fs_state<R>(f: impl FnOnce(&mut GxState) -> R) -> R {
     })
 }
 
+// C's GXTexObj, GXTlutObj, and GXLightObj have 4-byte alignment (u32 dummy[]),
+// while TexObjRepr / TlutObjRepr contain 8-byte pointers. Never form Rust
+// references directly to those pointers — always copy via read/write_unaligned.
 #[inline]
-unsafe fn tex_repr(obj: *const GXTexObj) -> &'static TexObjRepr {
-    unsafe { &*(obj.cast::<TexObjRepr>()) }
+unsafe fn read_tex(obj: *const GXTexObj) -> TexObjRepr {
+    unsafe { std::ptr::read_unaligned(obj.cast::<TexObjRepr>()) }
 }
 
 #[inline]
-unsafe fn tex_repr_mut(obj: *mut GXTexObj) -> &'static mut TexObjRepr {
-    unsafe { &mut *(obj.cast::<TexObjRepr>()) }
+unsafe fn write_tex(obj: *mut GXTexObj, val: TexObjRepr) {
+    unsafe { std::ptr::write_unaligned(obj.cast::<TexObjRepr>(), val) }
 }
 
 #[inline]
-unsafe fn tlut_repr(obj: *const GXTlutObj) -> &'static TlutObjRepr {
-    unsafe { &*(obj.cast::<TlutObjRepr>()) }
+unsafe fn modify_tex(obj: *mut GXTexObj, f: impl FnOnce(&mut TexObjRepr)) {
+    let mut val = unsafe { read_tex(obj) };
+    f(&mut val);
+    unsafe { write_tex(obj, val) };
 }
 
 #[inline]
-unsafe fn tlut_repr_mut(obj: *mut GXTlutObj) -> &'static mut TlutObjRepr {
-    unsafe { &mut *(obj.cast::<TlutObjRepr>()) }
+unsafe fn read_tlut(obj: *const GXTlutObj) -> TlutObjRepr {
+    unsafe { std::ptr::read_unaligned(obj.cast::<TlutObjRepr>()) }
 }
 
 #[inline]
-unsafe fn light_repr(obj: *const GXLightObj) -> &'static LightObjRepr {
-    unsafe { &*(obj.cast::<LightObjRepr>()) }
+unsafe fn write_tlut(obj: *mut GXTlutObj, val: TlutObjRepr) {
+    unsafe { std::ptr::write_unaligned(obj.cast::<TlutObjRepr>(), val) }
 }
 
 #[inline]
-unsafe fn light_repr_mut(obj: *mut GXLightObj) -> &'static mut LightObjRepr {
-    unsafe { &mut *(obj.cast::<LightObjRepr>()) }
+unsafe fn read_light(obj: *const GXLightObj) -> LightObjRepr {
+    unsafe { std::ptr::read_unaligned(obj.cast::<LightObjRepr>()) }
+}
+
+#[inline]
+unsafe fn write_light(obj: *mut GXLightObj, val: LightObjRepr) {
+    unsafe { std::ptr::write_unaligned(obj.cast::<LightObjRepr>(), val) }
+}
+
+#[inline]
+unsafe fn modify_light(obj: *mut GXLightObj, f: impl FnOnce(&mut LightObjRepr)) {
+    let mut val = unsafe { read_light(obj) };
+    f(&mut val);
+    unsafe { write_light(obj, val) };
 }
 
 // ---------------------------------------------------------------------------
@@ -694,13 +711,16 @@ pub unsafe extern "C" fn GXInitLightAttn(
     if lt.is_null() {
         return;
     }
-    let l = unsafe { light_repr_mut(lt) };
-    l.a0 = a0;
-    l.a1 = a1;
-    l.a2 = a2;
-    l.k0 = k0;
-    l.k1 = k1;
-    l.k2 = k2;
+    unsafe {
+        modify_light(lt, |l| {
+            l.a0 = a0;
+            l.a1 = a1;
+            l.a2 = a2;
+            l.k0 = k0;
+            l.k1 = k1;
+            l.k2 = k2;
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -730,10 +750,13 @@ pub unsafe extern "C" fn GXInitLightSpot(lt: *mut GXLightObj, cutoff: f32, mut s
         }
         _ => (1.0, 0.0, 0.0),
     };
-    let l = unsafe { light_repr_mut(lt) };
-    l.a0 = a0;
-    l.a1 = a1;
-    l.a2 = a2;
+    unsafe {
+        modify_light(lt, |l| {
+            l.a0 = a0;
+            l.a1 = a1;
+            l.a2 = a2;
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -767,10 +790,13 @@ pub unsafe extern "C" fn GXInitLightDistAttn(
         ),
         _ => (1.0, 0.0, 0.0),
     };
-    let l = unsafe { light_repr_mut(lt) };
-    l.k0 = k0;
-    l.k1 = k1;
-    l.k2 = k2;
+    unsafe {
+        modify_light(lt, |l| {
+            l.k0 = k0;
+            l.k1 = k1;
+            l.k2 = k2;
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -778,10 +804,13 @@ pub unsafe extern "C" fn GXInitLightPos(lt: *mut GXLightObj, x: f32, y: f32, z: 
     if lt.is_null() {
         return;
     }
-    let l = unsafe { light_repr_mut(lt) };
-    l.px = x;
-    l.py = y;
-    l.pz = z;
+    unsafe {
+        modify_light(lt, |l| {
+            l.px = x;
+            l.py = y;
+            l.pz = z;
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -789,10 +818,13 @@ pub unsafe extern "C" fn GXInitLightDir(lt: *mut GXLightObj, nx: f32, ny: f32, n
     if lt.is_null() {
         return;
     }
-    let l = unsafe { light_repr_mut(lt) };
-    l.nx = -nx;
-    l.ny = -ny;
-    l.nz = -nz;
+    unsafe {
+        modify_light(lt, |l| {
+            l.nx = -nx;
+            l.ny = -ny;
+            l.nz = -nz;
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -800,7 +832,7 @@ pub unsafe extern "C" fn GXInitLightColor(lt: *mut GXLightObj, color: GXColor) {
     if lt.is_null() {
         return;
     }
-    unsafe { light_repr_mut(lt) }.color = color;
+    unsafe { modify_light(lt, |l| l.color = color) };
 }
 
 #[unsafe(no_mangle)]
@@ -810,7 +842,7 @@ pub unsafe extern "C" fn GXLoadLightObjImm(lt: *const GXLightObj, light_id: u32)
     }
     let idx = light_id.trailing_zeros() as usize;
     if idx < 8 {
-        let copy = *unsafe { light_repr(lt) };
+        let copy = unsafe { read_light(lt) };
         with_lights_state(|st| st.lights[idx] = copy);
     }
 }
@@ -833,8 +865,8 @@ pub unsafe extern "C" fn GXInitTexObj(
     if obj.is_null() {
         return;
     }
-    unsafe { std::ptr::write_bytes(obj, 0, 1) };
-    let t = unsafe { tex_repr_mut(obj) };
+    unsafe { std::ptr::write_bytes(obj.cast::<u8>(), 0, std::mem::size_of::<GXTexObj>()) };
+    let mut t: TexObjRepr = unsafe { std::mem::zeroed() };
     t.data = data;
     t.width = width;
     t.height = height;
@@ -845,6 +877,7 @@ pub unsafe extern "C" fn GXInitTexObj(
     t.min_filt = if mipmap != 0 { 5 } else { 1 }; // GX_LIN_MIP_LIN / GX_LINEAR
     t.mag_filt = 1; // GX_LINEAR
     t.version = 1;
+    unsafe { write_tex(obj, t) };
 }
 
 #[unsafe(no_mangle)]
@@ -861,7 +894,7 @@ pub unsafe extern "C" fn GXInitTexObjCI(
 ) {
     unsafe { GXInitTexObj(obj, data, width, height, format, wrap_s, wrap_t, mipmap) };
     if !obj.is_null() {
-        unsafe { tex_repr_mut(obj) }.tlut = tlut;
+        unsafe { modify_tex(obj, |t| t.tlut = tlut) };
     }
 }
 
@@ -880,15 +913,18 @@ pub unsafe extern "C" fn GXInitTexObjLOD(
     if obj.is_null() {
         return;
     }
-    let t = unsafe { tex_repr_mut(obj) };
-    t.min_filt = min_filt as u8;
-    t.mag_filt = mag_filt as u8;
-    t.min_lod = min_lod.clamp(0.0, 10.0);
-    t.max_lod = max_lod.clamp(0.0, 10.0);
-    t.lod_bias = lod_bias.clamp(-4.0, 3.99);
-    t.bias_clamp = if bias_clamp != 0 { 1 } else { 0 };
-    t.do_edge_lod = if do_edge_lod != 0 { 1 } else { 0 };
-    t.max_aniso = max_aniso as u8;
+    unsafe {
+        modify_tex(obj, |t| {
+            t.min_filt = min_filt as u8;
+            t.mag_filt = mag_filt as u8;
+            t.min_lod = min_lod.clamp(0.0, 10.0);
+            t.max_lod = max_lod.clamp(0.0, 10.0);
+            t.lod_bias = lod_bias.clamp(-4.0, 3.99);
+            t.bias_clamp = if bias_clamp != 0 { 1 } else { 0 };
+            t.do_edge_lod = if do_edge_lod != 0 { 1 } else { 0 };
+            t.max_aniso = max_aniso as u8;
+        });
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -896,7 +932,7 @@ pub unsafe extern "C" fn GXLoadTexObj(obj: *const GXTexObj, id: u32) {
     if obj.is_null() || (id as usize) >= 8 {
         return;
     }
-    let copy = *unsafe { tex_repr(obj) };
+    let copy = unsafe { read_tex(obj) };
     with_fs_state(|st| st.tex_maps[id as usize] = Some(copy));
 }
 
@@ -905,7 +941,7 @@ pub unsafe extern "C" fn GXGetTexObjWidth(obj: *const GXTexObj) -> u16 {
     if obj.is_null() {
         return 0;
     }
-    unsafe { tex_repr(obj) }.width
+    unsafe { read_tex(obj) }.width
 }
 
 #[unsafe(no_mangle)]
@@ -913,7 +949,7 @@ pub unsafe extern "C" fn GXGetTexObjHeight(obj: *const GXTexObj) -> u16 {
     if obj.is_null() {
         return 0;
     }
-    unsafe { tex_repr(obj) }.height
+    unsafe { read_tex(obj) }.height
 }
 
 #[unsafe(no_mangle)]
@@ -921,7 +957,7 @@ pub unsafe extern "C" fn GXGetTexObjFmt(obj: *const GXTexObj) -> u32 {
     if obj.is_null() {
         return 0;
     }
-    unsafe { tex_repr(obj) }.format
+    unsafe { read_tex(obj) }.format
 }
 
 #[unsafe(no_mangle)]
@@ -952,12 +988,13 @@ pub unsafe extern "C" fn GXInitTlutObj(
     if obj.is_null() {
         return;
     }
-    unsafe { std::ptr::write_bytes(obj, 0, 1) };
-    let t = unsafe { tlut_repr_mut(obj) };
+    unsafe { std::ptr::write_bytes(obj.cast::<u8>(), 0, std::mem::size_of::<GXTlutObj>()) };
+    let mut t: TlutObjRepr = unsafe { std::mem::zeroed() };
     t.data = data;
     t.format = format;
     t.num_entries = entries;
     t.version = 1;
+    unsafe { write_tlut(obj, t) };
 }
 
 #[unsafe(no_mangle)]
@@ -965,7 +1002,7 @@ pub unsafe extern "C" fn GXLoadTlut(obj: *const GXTlutObj, idx: u32) {
     if obj.is_null() || (idx as usize) >= 20 {
         return;
     }
-    let copy = *unsafe { tlut_repr(obj) };
+    let copy = unsafe { read_tlut(obj) };
     with_state(|st| st.tluts[idx as usize] = Some(copy));
 }
 
@@ -1533,6 +1570,64 @@ mod tests {
             assert_eq!(st.chan_ctrl[GX_ALPHA1 as usize].diff_fn, 0);
             assert_eq!(st.chan_ctrl[GX_COLOR0 as usize].attn_fn, 1);
             assert_eq!(st.chan_ctrl[GX_COLOR0 as usize].diff_fn, 2);
+        });
+    }
+
+    #[test]
+    fn unaligned_tex_tlut_light_objs_safe() {
+        // C's GXTexObj/GXTlutObj/GXLightObj only guarantee 4-byte alignment
+        // (u32 dummy[]), whereas TexObjRepr/TlutObjRepr hold 8-byte pointers.
+        // Force a 4-byte-aligned (not 8-byte-aligned) address by offsetting by 1 u32.
+        #[repr(align(8))]
+        struct Buf([u32; 20]);
+        let mut tex_buf = Buf([0xDEAD_BEEFu32; 20]);
+        let tex_ptr = unsafe { tex_buf.0.as_mut_ptr().add(1).cast::<GXTexObj>() };
+        assert_eq!((tex_ptr as usize) % 8, 4);
+
+        let dummy_pixels = [0u8; 64];
+        unsafe {
+            GXInitTexObj(
+                tex_ptr,
+                dummy_pixels.as_ptr().cast(),
+                16,
+                32,
+                GX_TF_RGBA8,
+                0,
+                0,
+                GX_FALSE,
+            );
+            GXInitTexObjLOD(tex_ptr, 0, 0, 0.0, 4.0, 0.0, GX_FALSE, GX_FALSE, 0);
+            assert_eq!(GXGetTexObjWidth(tex_ptr), 16);
+            assert_eq!(GXGetTexObjHeight(tex_ptr), 32);
+            assert_eq!(GXGetTexObjFmt(tex_ptr), GX_TF_RGBA8);
+            GXLoadTexObj(tex_ptr, 0);
+        }
+
+        let mut tlut_buf = Buf([0xDEAD_BEEFu32; 20]);
+        let tlut_ptr = unsafe { tlut_buf.0.as_mut_ptr().add(1).cast::<GXTlutObj>() };
+        assert_eq!((tlut_ptr as usize) % 8, 4);
+        unsafe {
+            GXInitTlutObj(tlut_ptr, dummy_pixels.as_ptr().cast(), 1, 16);
+            GXLoadTlut(tlut_ptr, 0);
+        }
+
+        let mut lt_buf = Buf([0u32; 20]);
+        let lt_ptr = unsafe { lt_buf.0.as_mut_ptr().add(1).cast::<GXLightObj>() };
+        assert_eq!((lt_ptr as usize) % 8, 4);
+        unsafe {
+            GXInitLightPos(lt_ptr, 1.0, 2.0, 3.0);
+            GXInitLightColor(lt_ptr, GXColor { r: 10, g: 20, b: 30, a: 255 });
+            GXLoadLightObjImm(lt_ptr, 1);
+        }
+        with_state(|st| {
+            let t = st.tex_maps[0].expect("tex loaded");
+            assert_eq!(t.width, 16);
+            assert_eq!(t.height, 32);
+            assert_eq!(t.data, dummy_pixels.as_ptr().cast());
+            let tl = st.tluts[0].expect("tlut loaded");
+            assert_eq!(tl.num_entries, 16);
+            assert_eq!(st.lights[0].px, 1.0);
+            assert_eq!(st.lights[0].color.g, 20);
         });
     }
 }

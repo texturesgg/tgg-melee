@@ -13,6 +13,7 @@
 #include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_messagebox.h>
 #include <SDL3/SDL_properties.h>
 #include <SDL3/SDL_video.h>
 #include <stdio.h>
@@ -24,6 +25,11 @@
 #define PIPE_HASH_INIT 256u
 #define SAMP_HASH_INIT 256u
 #define TEX_TABLE_INIT 512u
+/* SDL 3.4.20 D3D12 uses a 2048-entry sampler heap and only checks for overflow
+ * before writing a whole binding batch (up to 8 samplers), so mid-frame 1-sampler
+ * binds (copy_tex, blit, ui2d) can misalign the cursor and overrun the heap.
+ * Split into a fresh command buffer comfortably below 2048. */
+#define D3D12_SAFE_SAMPLER_DESC_BUDGET 1536u
 
 typedef struct {
     SDL_GPUTexture* tex;
@@ -52,6 +58,7 @@ struct TggGpu {
 
     /* Core GX & helper shaders (compiled once on first use) */
     bool shaders_ready;
+    bool resources_failed;
     SDL_GPUShader* gx_vs;
     SDL_GPUShader* gx_fs;
     SDL_GPUShader* gx_ztex_fs;
@@ -78,6 +85,7 @@ struct TggGpu {
     uint32_t pipe_cap;
     uint32_t pipe_count;
     SDL_GPUGraphicsPipeline* clear_pipes[8];
+    uint8_t clear_pipe_failed_mask;
     SDL_GPUGraphicsPipeline* copy_tex_pipe;
     SDL_GPUGraphicsPipeline* present_pipe;
     SDL_GPUTextureFormat present_pipe_fmt;

@@ -21,6 +21,7 @@ typedef enum {
     TGG_OP_DRAW = 0,
     TGG_OP_COPY_DISP = 1,
     TGG_OP_COPY_TEX = 2,
+    TGG_OP_CLEAR_EFB = 3,
 } TggOpKind;
 
 typedef struct {
@@ -90,8 +91,10 @@ typedef struct {
 } TggFrameSubmit;
 
 TggGpu* tgg_gpu_create(const TggGpuConfig* cfg);
+bool tgg_gpu_init_resources(TggGpu* gpu);
 void tgg_gpu_destroy(TggGpu* gpu);
 const char* tgg_gpu_driver_name(const TggGpu* gpu);
+void tgg_gpu_show_fatal_error(const char* title, const char* message);
 
 bool tgg_gpu_claim_window(TggGpu* gpu, void* sdl_window);
 void tgg_gpu_release_window(TggGpu* gpu);

@@ -72,6 +72,13 @@ def reflect_and_validate(spv: Path, stage: str, spirv_cross: str) -> dict:
             raise ValueError(
                 f"{spv.name}: uniform buffer '{r['name']}' in set {r.get('set', 0)}, expected set {ubo_set}"
             )
+        block_size = r.get("block_size", 0)
+        # SDL3 GPU Vulkan backend caps push-uniform range at 4096 bytes
+        # (SDL_gpu_vulkan.c UNIFORM_BUFFER_SIZE / push uniform range).
+        if block_size <= 0 or block_size > 4096:
+            raise ValueError(
+                f"{spv.name}: uniform buffer '{r['name']}' block_size={block_size} out of (0, 4096]"
+            )
 
     textures.sort(key=lambda r: r.get("binding", 0))
     storage_images.sort(key=lambda r: r.get("binding", 0))
@@ -155,6 +162,10 @@ def compile_one(
         "num_storage_textures": len(refl["storage_images"]),
         "num_storage_buffers": len(refl["ssbos"]),
         "num_uniform_buffers": len(refl["ubos"]),
+        "ubo_sizes": [
+            (r.get("binding", 0), r["name"], int(r["block_size"]))
+            for r in refl["ubos"]
+        ],
     }
 
 
@@ -259,6 +270,9 @@ def main() -> None:
         lines.append(f"    .num_storage_buffers = {c['num_storage_buffers']},")
         lines.append(f"    .num_uniform_buffers = {c['num_uniform_buffers']},")
         lines.append("};")
+        for _binding, ubo_name, ubo_size in c["ubo_sizes"]:
+            macro = re.sub(r"[^A-Za-z0-9_]", "_", f"TGG_UBO_{n}_{ubo_name}_SIZE").upper()
+            lines.append(f"#define {macro} {ubo_size}u")
         lines.append("")
 
     lines.append("#endif /* TGG_GFX_SHADERS_H */")

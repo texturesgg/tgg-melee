@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Frame recorder and SDL3 GPU submission bridge for `host/gfx`.
 
-use std::ffi::{c_void, CStr};
+use std::ffi::{c_char, c_void, CStr, CString};
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
@@ -11,9 +11,10 @@ use std::sync::Mutex;
 pub use crate::gpu_ffi::{tgg_gpu_tex_create, tgg_gpu_tex_destroy, tgg_gpu_tex_upload, TggGpu};
 use crate::gpu_ffi::{
     tgg_gpu_claim_window, tgg_gpu_create, tgg_gpu_destroy, tgg_gpu_driver_name,
-    tgg_gpu_get_window_pixel_size, tgg_gpu_release_window, tgg_gpu_submit_frame, FsTev, GpuVertex,
-    TggFrameOp, TggFrameSubmit, TggGpuConfig, VsGlobals, VsLights, TGG_OP_COPY_DISP,
-    TGG_OP_COPY_TEX, TGG_OP_DRAW,
+    tgg_gpu_get_window_pixel_size, tgg_gpu_init_resources, tgg_gpu_release_window,
+    tgg_gpu_show_fatal_error, tgg_gpu_submit_frame, FsTev, GpuVertex, TggFrameOp, TggFrameSubmit,
+    TggGpuConfig, VsGlobals, VsLights, TGG_OP_CLEAR_EFB, TGG_OP_COPY_DISP, TGG_OP_COPY_TEX,
+    TGG_OP_DRAW,
 };
 use crate::pack::{
     build_projection_col_major, make_gpu_vertex, pack_fs_tev, pack_pipeline_key, pack_sampler_key,
@@ -69,6 +70,7 @@ pub struct Renderer {
     shot_dir: Option<PathBuf>,
     shot_frames: Vec<u64>,
     readback_buf: Vec<u8>,
+    submit_failed_logged: bool,
 }
 
 unsafe impl Send for Renderer {}
@@ -146,6 +148,7 @@ impl Renderer {
             shot_dir,
             shot_frames,
             readback_buf: Vec::new(),
+            submit_failed_logged: false,
         };
         r.refresh_efb_size();
         r
@@ -268,7 +271,7 @@ static RENDERER_UNSHOWN: AtomicBool = AtomicBool::new(false);
 
 #[inline]
 pub fn is_active() -> bool {
-    RENDERER_ACTIVE.load(Ordering::Relaxed) && !RENDERER_UNSHOWN.load(Ordering::Relaxed)
+    RENDERER_ACTIVE.load(Ordering::Relaxed)
 }
 
 /// Record a decoded primitive draw into the current frame command list.
@@ -562,8 +565,19 @@ pub fn record_copy_tex(st: &GxState, dest: *mut c_void, clear: bool) {
     let gpu = r.gpu;
     let frame = r.submit_index;
     let dst_tex_id = if !dest.is_null() && dst_w > 0 && dst_h > 0 {
-        r.tex_cache
-            .get_or_create_efb_copy(gpu, dest as usize, dst_w, dst_h, frame)
+        unsafe {
+            r.tex_cache.get_or_create_efb_copy(
+                gpu,
+                dest as usize,
+                dst_w,
+                dst_h,
+                logical_w as u16,
+                logical_h as u16,
+                st.tex_copy_dst.2,
+                st.tex_invalidate_epoch,
+                frame,
+            )
+        }
     } else {
         0
     };
@@ -617,6 +631,32 @@ fn write_ppm(path: &PathBuf, w: u32, h: u32, rgba: &[u8]) {
 // C lifecycle hooks called by host/main.c and host/sdk/vi.c
 // ---------------------------------------------------------------------------
 
+fn preferred_driver_from_env() -> Option<&'static CStr> {
+    let val = std::env::var("TGG_BACKEND")
+        .ok()
+        .filter(|s| !s.is_empty())
+        .or_else(|| std::env::var("TGG_GPU_DRIVER").ok().filter(|s| !s.is_empty()))
+        .unwrap_or_default();
+    match val.as_str() {
+        "vulkan" | "VULKAN" => Some(c"vulkan"),
+        "d3d12" | "D3D12" | "direct3d12" | "DIRECT3D12" => Some(c"direct3d12"),
+        "metal" | "METAL" => Some(c"metal"),
+        _ => None,
+    }
+}
+
+fn fatal_gfx_error(interactive: bool, msg: &str) -> ! {
+    if interactive {
+        let c_msg = CString::new(msg).unwrap_or_else(|_| CString::new("Graphics error").unwrap());
+        unsafe {
+            tgg_gpu_show_fatal_error(c"tgg-melee - Graphics Error".as_ptr(), c_msg.as_ptr());
+        }
+    } else {
+        eprintln!("tgg-gfx: fatal: {}", msg);
+    }
+    std::process::exit(1);
+}
+
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_gfx_init(
     sdl_window: *mut c_void,
@@ -630,15 +670,12 @@ pub unsafe extern "C" fn tgg_gfx_init(
         return;
     }
 
-    let preferred_driver_c: Option<&'static CStr> = match backend_str {
-        "vulkan" | "VULKAN" => Some(c"vulkan"),
-        "d3d12" | "D3D12" | "direct3d12" => Some(c"direct3d12"),
-        "metal" | "METAL" => Some(c"metal"),
-        _ => None,
-    };
+    let interactive = !headless && !sdl_window.is_null() && !want_offscreen;
+    let preferred_driver_c = preferred_driver_from_env();
 
     let cfg = TggGpuConfig {
-        debug: std::env::var_os("TGG_GFX_DEBUG").is_some(),
+        debug: std::env::var_os("TGG_GFX_DEBUG").is_some()
+            || std::env::var_os("TGG_GPU_DEBUG").is_some(),
         allow_cpu_adapter: allow_cpu || want_offscreen,
         preferred_driver: preferred_driver_c
             .map(|c| c.as_ptr())
@@ -647,14 +684,32 @@ pub unsafe extern "C" fn tgg_gfx_init(
 
     let gpu = unsafe { tgg_gpu_create(&cfg) };
     if gpu.is_null() {
-        eprintln!("tgg-gfx: failed to create SDL3 GPU device; falling back to null renderer");
-        return;
+        fatal_gfx_error(
+            interactive,
+            "Failed to initialize an SDL3 GPU device (Vulkan, D3D12, or Metal required). \
+             Check your GPU drivers or set TGG_CPU_GPU=1 for software rendering.",
+        );
+    }
+
+    if !unsafe { tgg_gpu_init_resources(gpu) } {
+        unsafe { tgg_gpu_destroy(gpu) };
+        fatal_gfx_error(
+            interactive,
+            "Failed to compile core GX shaders or allocate initial GPU resources.",
+        );
     }
 
     let drv = unsafe { CStr::from_ptr(tgg_gpu_driver_name(gpu)) }.to_string_lossy();
     let mut has_window = false;
     if !headless && !sdl_window.is_null() {
         has_window = unsafe { tgg_gpu_claim_window(gpu, sdl_window) };
+        if !has_window {
+            unsafe { tgg_gpu_destroy(gpu) };
+            fatal_gfx_error(
+                interactive,
+                "Failed to claim the SDL window for the GPU device.",
+            );
+        }
     }
     eprintln!(
         "tgg-gfx: initialized SDL3 GPU driver={} window={}",
@@ -665,6 +720,96 @@ pub unsafe extern "C" fn tgg_gfx_init(
     *guard = Some(Renderer::new(gpu, has_window));
     RENDERER_ACTIVE.store(true, Ordering::Release);
     RENDERER_UNSHOWN.store(false, Ordering::Release);
+}
+
+/// Offscreen initializer for synthetic GX conformance tests (returns false on error instead of exiting).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_init_offscreen(allow_cpu: bool) -> bool {
+    let preferred_driver_c = preferred_driver_from_env();
+    let cfg = TggGpuConfig {
+        debug: std::env::var_os("TGG_GFX_DEBUG").is_some()
+            || std::env::var_os("TGG_GPU_DEBUG").is_some(),
+        allow_cpu_adapter: allow_cpu,
+        preferred_driver: preferred_driver_c
+            .map(|c| c.as_ptr())
+            .unwrap_or(std::ptr::null()),
+    };
+    let gpu = unsafe { tgg_gpu_create(&cfg) };
+    if gpu.is_null() {
+        return false;
+    }
+    if !unsafe { tgg_gpu_init_resources(gpu) } {
+        unsafe { tgg_gpu_destroy(gpu) };
+        return false;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    *guard = Some(Renderer::new(gpu, false));
+    RENDERER_ACTIVE.store(true, Ordering::Release);
+    RENDERER_UNSHOWN.store(false, Ordering::Release);
+    true
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_driver_name() -> *const c_char {
+    let guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(r) if !r.gpu.is_null() => unsafe { tgg_gpu_driver_name(r.gpu) },
+        _ => c"none".as_ptr(),
+    }
+}
+
+/// Submit the recorded frame and read back RGBA8 pixels into `out_rgba` (`w * h * 4` bytes).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_end_frame_readback(
+    out_rgba: *mut u8,
+    w: u32,
+    h: u32,
+) -> bool {
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(r) = guard.as_mut() else {
+        return false;
+    };
+    if !r.active || out_rgba.is_null() || w == 0 || h == 0 {
+        r.reset_frame();
+        return false;
+    }
+    r.shown_frame_index += 1;
+    r.submit_index += 1;
+    let submit_idx = r.submit_index;
+
+    let submit = TggFrameSubmit {
+        verts: r.verts.as_ptr().cast(),
+        vert_count: r.verts.len() as u32,
+        vert_stride: std::mem::size_of::<GpuVertex>() as u32,
+        indices: r.indices.as_ptr(),
+        index_count: r.indices.len() as u32,
+        ops: r.ops.as_ptr(),
+        op_count: r.ops.len() as u32,
+        vs_globals: r.vs_globals.as_ptr().cast(),
+        vs_globals_stride: std::mem::size_of::<VsGlobals>() as u32,
+        vs_lights: r.vs_lights.as_ptr().cast(),
+        vs_lights_stride: std::mem::size_of::<VsLights>() as u32,
+        fs_tev: r.fs_tev.as_ptr().cast(),
+        fs_tev_stride: std::mem::size_of::<FsTev>() as u32,
+        ui2d_verts: r.ui2d.verts.as_ptr().cast(),
+        ui2d_vert_count: r.ui2d.verts.len() as u32,
+        ui2d_vert_stride: std::mem::size_of::<Ui2dVertex>() as u32,
+        ui2d_ops: r.ui2d.ops.as_ptr(),
+        ui2d_op_count: r.ui2d.ops.len() as u32,
+        ui2d_left: r.ui2d.left,
+        ui2d_right: r.ui2d.right,
+        efb_w: w,
+        efb_h: h,
+        present: false,
+        readback_rgba: out_rgba,
+    };
+
+    let ok = unsafe { tgg_gpu_submit_frame(r.gpu, &submit) };
+    let gpu = r.gpu;
+    r.tex_cache.flush_pending_destroys(gpu);
+    r.tex_cache.sweep_stale(gpu, submit_idx);
+    r.reset_frame();
+    ok
 }
 
 #[unsafe(no_mangle)]
@@ -693,12 +838,34 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
     }
 
     // Unshown rollback re-run frame: skip GPU submission completely unless it
-    // contains a GXCopyTex; when it does, truncate ops right after the last
-    // GXCopyTex so one-shot EFB grabs survive fast-forward with minimal work.
+    // contains a GXCopyTex; when it does, keep ops through the last GXCopyTex
+    // so one-shot EFB grabs survive fast-forward, then clear EFB so the next
+    // shown frame starts on a clean color/depth buffer without touching XFB.
     if !shown {
         if let Some(last_copy) = r.ops.iter().rposition(|o| o.kind == TGG_OP_COPY_TEX) {
+            let clear_op = r.ops[last_copy + 1..]
+                .iter()
+                .rev()
+                .find(|o| o.kind == TGG_OP_COPY_DISP && (o.clear_flags & 1) != 0)
+                .map(|o| TggFrameOp {
+                    kind: TGG_OP_CLEAR_EFB,
+                    clear_flags: 0xF,
+                    clear_rgba: o.clear_rgba,
+                    clear_z: o.clear_z,
+                    ..Default::default()
+                })
+                .unwrap_or(TggFrameOp {
+                    kind: TGG_OP_CLEAR_EFB,
+                    clear_flags: 0xF,
+                    clear_rgba: [0.0, 0.0, 0.0, 1.0],
+                    clear_z: 1.0,
+                    ..Default::default()
+                });
             r.ops.truncate(last_copy + 1);
+            r.ops.push(clear_op);
         } else {
+            let gpu = r.gpu;
+            r.tex_cache.flush_pending_destroys(gpu);
             r.reset_frame();
             return;
         }
@@ -749,9 +916,13 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
         readback_rgba: readback_ptr,
     };
 
-    unsafe { tgg_gpu_submit_frame(r.gpu, &submit) };
-
-    if want_shot {
+    let ok = unsafe { tgg_gpu_submit_frame(r.gpu, &submit) };
+    if !ok {
+        if !r.submit_failed_logged {
+            eprintln!("tgg-gfx: tgg_gpu_submit_frame failed (suppressing repeat errors)");
+            r.submit_failed_logged = true;
+        }
+    } else if want_shot {
         if let Some(dir) = &r.shot_dir {
             let p = dir.join(format!("frame_{:05}.ppm", shown_idx));
             write_ppm(&p, efb_w, efb_h, &r.readback_buf);
@@ -760,6 +931,7 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
     }
 
     let gpu = r.gpu;
+    r.tex_cache.flush_pending_destroys(gpu);
     r.tex_cache.sweep_stale(gpu, submit_idx);
     r.reset_frame();
 }

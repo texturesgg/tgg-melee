@@ -5,6 +5,24 @@
  */
 #include "gpu_internal.h"
 
+/* Verify C push-uniform layouts against SPIR-V reflected UBO block sizes. */
+_Static_assert(TGG_UBO_GX_FRAG_FSTEV_SIZE == TGG_UBO_GX_ZTEX_FRAG_FSTEV_SIZE,
+               "gx.frag and gx_ztex.frag FsTev UBO sizes must match");
+_Static_assert(TGG_UBO_CLEAR_VERT_CLEARVS_SIZE == 4u * sizeof(float),
+               "clear.vert ClearVS UBO size mismatch");
+_Static_assert(TGG_UBO_CLEAR_FRAG_CLEARFS_SIZE == 4u * sizeof(float),
+               "clear.frag ClearFS UBO size mismatch");
+_Static_assert(TGG_UBO_UI2D_VERT_UI2DGLOBALS_SIZE == 4u * sizeof(float),
+               "ui2d.vert Ui2dGlobals UBO size mismatch");
+_Static_assert(TGG_UBO_COPY_TEX_FRAG_COPYTEXPARAMS_SIZE == 32u,
+               "copy_tex.frag CopyTexParams UBO size mismatch");
+_Static_assert(TGG_UBO_GX_VERT_VSGLOBALS_SIZE <= 4096u,
+               "VsGlobals UBO exceeds Vulkan 4096-byte push-uniform range");
+_Static_assert(TGG_UBO_GX_VERT_VSLIGHTS_SIZE <= 4096u,
+               "VsLights UBO exceeds Vulkan 4096-byte push-uniform range");
+_Static_assert(TGG_UBO_GX_FRAG_FSTEV_SIZE <= 4096u,
+               "FsTev UBO exceeds Vulkan 4096-byte push-uniform range");
+
 static SDL_GPURenderPass* begin_efb_pass(TggGpu* gpu, SDL_GPUCommandBuffer* cmd, bool clear_all)
 {
     SDL_GPUColorTargetInfo ct = { 0 };
@@ -181,6 +199,45 @@ static void draw_ui2d_into_pass(TggGpu* gpu, SDL_GPUCommandBuffer* cmd, SDL_GPUR
     }
 }
 
+static bool split_cmd_if_needed(TggGpu* gpu, SDL_GPUCommandBuffer** cmd_io,
+                                SDL_GPURenderPass** rp_io, uint32_t* sampler_descs_io,
+                                uint32_t next_descs,
+                                uint32_t* last_pipe_key, uint32_t* last_vsg,
+                                uint32_t* last_vsl, uint32_t* last_fst,
+                                bool* geom_bound, bool* have_vp,
+                                bool* have_sc, bool* have_samplers)
+{
+    if (*sampler_descs_io == 0 ||
+        *sampler_descs_io + next_descs <= D3D12_SAFE_SAMPLER_DESC_BUDGET)
+    {
+        return true;
+    }
+    if (*rp_io != NULL) {
+        SDL_EndGPURenderPass(*rp_io);
+        *rp_io = NULL;
+    }
+    if (!SDL_SubmitGPUCommandBuffer(*cmd_io)) {
+        fprintf(stderr, "tgg-gfx: SDL_SubmitGPUCommandBuffer(split) failed: %s\n", SDL_GetError());
+        *cmd_io = NULL;
+        return false;
+    }
+    *cmd_io = SDL_AcquireGPUCommandBuffer(gpu->device);
+    if (*cmd_io == NULL) {
+        fprintf(stderr, "tgg-gfx: SDL_AcquireGPUCommandBuffer(split) failed: %s\n", SDL_GetError());
+        return false;
+    }
+    *sampler_descs_io = 0;
+    *last_pipe_key = UINT32_MAX;
+    *last_vsg = UINT32_MAX;
+    *last_vsl = UINT32_MAX;
+    *last_fst = UINT32_MAX;
+    *geom_bound = false;
+    *have_vp = false;
+    *have_sc = false;
+    *have_samplers = false;
+    return true;
+}
+
 bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
 {
     if (gpu == NULL || gpu->device == NULL || frame == NULL) {
@@ -191,6 +248,20 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
     }
     uint32_t req_w = frame->efb_w ? frame->efb_w : EFB_LOGICAL_W;
     uint32_t req_h = frame->efb_h ? frame->efb_h : EFB_LOGICAL_H;
+    if ((frame->vert_count > 0 && frame->vert_stride != 168u) ||
+        (frame->ui2d_vert_count > 0 && frame->ui2d_vert_stride != 48u) ||
+        (frame->vs_globals != NULL && frame->vs_globals_stride != TGG_UBO_GX_VERT_VSGLOBALS_SIZE) ||
+        (frame->vs_lights != NULL && frame->vs_lights_stride != TGG_UBO_GX_VERT_VSLIGHTS_SIZE) ||
+        (frame->fs_tev != NULL && frame->fs_tev_stride != TGG_UBO_GX_FRAG_FSTEV_SIZE))
+    {
+        fprintf(stderr,
+                "tgg_gpu: FFI layout mismatch (v=%u/168 ui=%u/48 vsg=%u/%u vsl=%u/%u fst=%u/%u)\n",
+                frame->vert_stride, frame->ui2d_vert_stride,
+                frame->vs_globals_stride, TGG_UBO_GX_VERT_VSGLOBALS_SIZE,
+                frame->vs_lights_stride, TGG_UBO_GX_VERT_VSLIGHTS_SIZE,
+                frame->fs_tev_stride, TGG_UBO_GX_FRAG_FSTEV_SIZE);
+        return false;
+    }
     if (!tgg_gpu_ensure_efb_targets(gpu, req_w, req_h)) {
         return false;
     }
@@ -259,17 +330,27 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         SDL_EndGPUCopyPass(cp);
     }
 
-    /* Ensure EFB has defined contents on first frame */
+    /* Ensure both EFB and XFB have defined contents on first frame or after resize */
     if (!gpu->efb_initialized) {
         SDL_GPURenderPass* init_rp = begin_efb_pass(gpu, cmd, true);
         if (init_rp != NULL) {
             SDL_EndGPURenderPass(init_rp);
+        }
+        SDL_GPUColorTargetInfo xct = { 0 };
+        xct.texture = gpu->xfb_color;
+        xct.load_op = SDL_GPU_LOADOP_CLEAR;
+        xct.store_op = SDL_GPU_STOREOP_STORE;
+        xct.clear_color.a = 1.0f;
+        SDL_GPURenderPass* xfb_rp = SDL_BeginGPURenderPass(cmd, &xct, 1, NULL);
+        if (xfb_rp != NULL) {
+            SDL_EndGPURenderPass(xfb_rp);
         }
         gpu->efb_initialized = true;
     }
 
     /* 2. Execute recorded ops */
     SDL_GPURenderPass* rp = NULL;
+    uint32_t cmd_sampler_descs = 0;
     uint32_t last_pipe_key = UINT32_MAX;
     uint32_t last_vsg = UINT32_MAX;
     uint32_t last_vsl = UINT32_MAX;
@@ -289,9 +370,40 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
             if (op->index_count == 0) {
                 continue;
             }
+            int sx = (int) (op->sc_x * sx_scale + 0.5f);
+            int sy = (int) (op->sc_y * sy_scale + 0.5f);
+            int sw = (int) (op->sc_w * sx_scale + 0.5f);
+            int sh = (int) (op->sc_h * sy_scale + 0.5f);
+            if (sx < 0) sx = 0;
+            if (sx > (int) ew) sx = (int) ew;
+            if (sy < 0) sy = 0;
+            if (sy > (int) eh) sy = (int) eh;
+            if (sw < 0) sw = 0;
+            if (sh < 0) sh = 0;
+            if (sx + sw > (int) ew) sw = (int) ew - sx;
+            if (sy + sh > (int) eh) sh = (int) eh - sy;
+            if (sw <= 0 || sh <= 0) {
+                continue;
+            }
             SDL_GPUGraphicsPipeline* pipe = tgg_gpu_get_gx_pipeline(gpu, op->pipeline_key);
             if (pipe == NULL) {
                 continue;
+            }
+            bool need_pipe = (rp == NULL) || (op->pipeline_key != last_pipe_key);
+            bool need_samp = (rp == NULL) || !have_samplers
+                || memcmp(op->tex_ids, last_tex_ids, sizeof(last_tex_ids)) != 0
+                || memcmp(op->sampler_keys, last_sampler_keys, sizeof(last_sampler_keys)) != 0;
+            if (need_pipe || need_samp) {
+                if (!split_cmd_if_needed(gpu, &cmd, &rp, &cmd_sampler_descs, 8u,
+                                         &last_pipe_key, &last_vsg, &last_vsl, &last_fst,
+                                         &geom_bound, &have_vp, &have_sc, &have_samplers))
+                {
+                    return false;
+                }
+                if (rp == NULL) {
+                    need_pipe = true;
+                    need_samp = true;
+                }
             }
             if (rp == NULL) {
                 rp = begin_efb_pass(gpu, cmd, false);
@@ -333,21 +445,6 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 have_vp = true;
             }
 
-            int sx = (int) (op->sc_x * sx_scale + 0.5f);
-            int sy = (int) (op->sc_y * sy_scale + 0.5f);
-            int sw = (int) (op->sc_w * sx_scale + 0.5f);
-            int sh = (int) (op->sc_h * sy_scale + 0.5f);
-            if (sx < 0) sx = 0;
-            if (sx > (int) ew) sx = (int) ew;
-            if (sy < 0) sy = 0;
-            if (sy > (int) eh) sy = (int) eh;
-            if (sw < 0) sw = 0;
-            if (sh < 0) sh = 0;
-            if (sx + sw > (int) ew) sw = (int) ew - sx;
-            if (sy + sh > (int) eh) sh = (int) eh - sy;
-            if (sw <= 0 || sh <= 0) {
-                continue;
-            }
             SDL_Rect sc = { sx, sy, sw, sh };
             if (!have_sc || memcmp(&sc, &last_sc, sizeof(sc)) != 0) {
                 SDL_SetGPUScissor(rp, &sc);
@@ -377,10 +474,7 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 last_fst = op->fs_tev_idx;
             }
 
-            if (!have_samplers
-                || memcmp(op->tex_ids, last_tex_ids, sizeof(last_tex_ids)) != 0
-                || memcmp(op->sampler_keys, last_sampler_keys, sizeof(last_sampler_keys)) != 0)
-            {
+            if (need_samp) {
                 SDL_GPUTextureSamplerBinding tbinds[8];
                 for (int t = 0; t < 8; t++) {
                     TexSlot* ts = tgg_gpu_get_tex_slot(gpu, op->tex_ids[t]);
@@ -393,6 +487,9 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 have_samplers = true;
             }
             SDL_DrawGPUIndexedPrimitives(rp, op->index_count, 1, op->first_index, 0, 0);
+            if (need_pipe || need_samp) {
+                cmd_sampler_descs += 8u;
+            }
         } else if (op->kind == TGG_OP_COPY_DISP) {
             if (rp != NULL) {
                 SDL_EndGPURenderPass(rp);
@@ -411,6 +508,12 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
             if (px + pw > ew) pw = px < ew ? ew - px : 0;
             if (py + ph > eh) ph = py < eh ? eh - py : 0;
             if (pw > 0 && ph > 0) {
+                if (!split_cmd_if_needed(gpu, &cmd, &rp, &cmd_sampler_descs, 1u,
+                                         &last_pipe_key, &last_vsg, &last_vsl, &last_fst,
+                                         &geom_bound, &have_vp, &have_sc, &have_samplers))
+                {
+                    return false;
+                }
                 SDL_GPUBlitInfo blit = { 0 };
                 blit.source.texture = gpu->efb_color;
                 blit.source.x = px;
@@ -425,6 +528,7 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
                 blit.filter = SDL_GPU_FILTER_LINEAR;
                 SDL_BlitGPUTexture(cmd, &blit);
+                cmd_sampler_descs += 1u;
             }
             if ((op->clear_flags & 1u) != 0 && pw > 0 && ph > 0) {
                 clear_efb_region(gpu, cmd, px, py, pw, ph,
@@ -442,6 +546,12 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 if (op->src_y + lh > EFB_LOGICAL_H) lh = EFB_LOGICAL_H - op->src_y;
                 TexSlot* dst = tgg_gpu_get_tex_slot(gpu, op->dst_tex_id);
                 if (lw > 0 && lh > 0 && dst != NULL) {
+                    if (!split_cmd_if_needed(gpu, &cmd, &rp, &cmd_sampler_descs, 1u,
+                                             &last_pipe_key, &last_vsg, &last_vsl, &last_fst,
+                                             &geom_bound, &have_vp, &have_sc, &have_samplers))
+                    {
+                        return false;
+                    }
                     uint32_t dw = op->dst_w ? op->dst_w : dst->w;
                     uint32_t dh = op->dst_h ? op->dst_h : dst->h;
                     SDL_GPUColorTargetInfo cct = { 0 };
@@ -475,6 +585,7 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                         SDL_PushGPUFragmentUniformData(cmd, 0, &cparams, (uint32_t) sizeof(cparams));
                         SDL_DrawGPUPrimitives(crp, 3, 1, 0, 0);
                         SDL_EndGPURenderPass(crp);
+                        cmd_sampler_descs += 1u;
                     }
                 }
                 if ((op->clear_flags & 1u) != 0 && lw > 0 && lh > 0) {
@@ -486,12 +597,38 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                                      op->clear_flags, op->clear_rgba, op->clear_z);
                 }
             }
+        } else if (op->kind == TGG_OP_CLEAR_EFB) {
+            if (rp != NULL) {
+                SDL_EndGPURenderPass(rp);
+                rp = NULL;
+            }
+            clear_efb_region(gpu, cmd, 0, 0, ew, eh,
+                             op->clear_flags, op->clear_rgba, op->clear_z);
         }
     }
 
     if (rp != NULL) {
         SDL_EndGPURenderPass(rp);
         rp = NULL;
+    }
+
+    /* Ensure the post-pass (ui2d + swapchain present) has ample D3D12 sampler headroom. */
+    uint32_t tail_descs = 2u + frame->ui2d_op_count * 2u;
+    if (cmd_sampler_descs > 0 &&
+        cmd_sampler_descs + tail_descs > D3D12_SAFE_SAMPLER_DESC_BUDGET)
+    {
+        if (!SDL_SubmitGPUCommandBuffer(cmd)) {
+            fprintf(stderr, "tgg-gfx: SDL_SubmitGPUCommandBuffer(pre-present split) failed: %s\n",
+                    SDL_GetError());
+            return false;
+        }
+        cmd = SDL_AcquireGPUCommandBuffer(gpu->device);
+        if (cmd == NULL) {
+            fprintf(stderr, "tgg-gfx: SDL_AcquireGPUCommandBuffer(pre-present split) failed: %s\n",
+                    SDL_GetError());
+            return false;
+        }
+        cmd_sampler_descs = 0;
     }
 
     /* 2b. When capturing readback, composite ui2d onto XFB so screenshots include mod HUDs */
@@ -591,14 +728,18 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         if (fence == NULL) {
             return false;
         }
-        SDL_WaitForGPUFences(gpu->device, true, &fence, 1);
+        bool waited = SDL_WaitForGPUFences(gpu->device, true, &fence, 1);
         SDL_ReleaseGPUFence(gpu->device, fence);
+        if (!waited) {
+            return false;
+        }
 
         const void* mapped = SDL_MapGPUTransferBuffer(gpu->device, gpu->xfer_down, false);
-        if (mapped != NULL) {
-            memcpy(frame->readback_rgba, mapped, fb_bytes);
-            SDL_UnmapGPUTransferBuffer(gpu->device, gpu->xfer_down);
+        if (mapped == NULL) {
+            return false;
         }
+        memcpy(frame->readback_rgba, mapped, fb_bytes);
+        SDL_UnmapGPUTransferBuffer(gpu->device, gpu->xfer_down);
         return true;
     }
 

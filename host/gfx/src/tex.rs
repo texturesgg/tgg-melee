@@ -504,12 +504,18 @@ pub struct EfbCopyTex {
     pub gpu_id: u32,
     pub width: u32,
     pub height: u32,
+    pub logical_w: u16,
+    pub logical_h: u16,
+    pub probe_bytes: usize,
+    pub probe_hash: u64,
+    pub last_epoch: u64,
     pub last_frame: u64,
 }
 
 pub struct TexCache {
     entries: HashMap<TexKey, CachedTex>,
     efb_copies: HashMap<usize, EfbCopyTex>,
+    pending_destroys: Vec<u32>,
 }
 
 impl TexCache {
@@ -517,10 +523,26 @@ impl TexCache {
         Self {
             entries: HashMap::with_capacity(512),
             efb_copies: HashMap::with_capacity(32),
+            pending_destroys: Vec::with_capacity(16),
+        }
+    }
+
+    /// Release textures whose destruction was deferred until after frame submission.
+    pub fn flush_pending_destroys(&mut self, gpu: *mut TggGpu) {
+        if self.pending_destroys.is_empty() {
+            return;
+        }
+        if !gpu.is_null() {
+            for id in self.pending_destroys.drain(..) {
+                unsafe { tgg_gpu_tex_destroy(gpu, id) };
+            }
+        } else {
+            self.pending_destroys.clear();
         }
     }
 
     pub fn clear(&mut self, gpu: *mut TggGpu) {
+        self.flush_pending_destroys(gpu);
         if !gpu.is_null() {
             for e in self.entries.values() {
                 unsafe { tgg_gpu_tex_destroy(gpu, e.gpu_id) };
@@ -534,24 +556,45 @@ impl TexCache {
     }
 
     /// Ensure an EFB copy render-target texture exists for `dest_ptr` with `(w, h)`.
-    pub fn get_or_create_efb_copy(
+    ///
+    /// Old textures replaced mid-frame are queued in `pending_destroys` so earlier
+    /// ops in the same frame cannot reference a freed or recycled texture ID.
+    pub unsafe fn get_or_create_efb_copy(
         &mut self,
         gpu: *mut TggGpu,
         dest_ptr: usize,
         w: u32,
         h: u32,
+        logical_w: u16,
+        logical_h: u16,
+        dst_fmt: u32,
+        epoch: u64,
         frame: u64,
     ) -> u32 {
         if dest_ptr == 0 || w == 0 || h == 0 || gpu.is_null() {
             return 0;
         }
+        let buf_bytes =
+            gx_get_tex_buffer_size(logical_w, logical_h, dst_fmt, false, 0) as usize;
+        let probe_bytes = buf_bytes.min(256);
+        let probe_hash = if probe_bytes > 0 {
+            let raw = unsafe { std::slice::from_raw_parts(dest_ptr as *const u8, probe_bytes) };
+            fast_hash_64(0xcbf29ce484222325, raw)
+        } else {
+            0
+        };
         if let Some(existing) = self.efb_copies.get_mut(&dest_ptr) {
             if existing.width == w && existing.height == h {
+                existing.logical_w = logical_w;
+                existing.logical_h = logical_h;
+                existing.probe_bytes = probe_bytes;
+                existing.probe_hash = probe_hash;
+                existing.last_epoch = epoch;
                 existing.last_frame = frame;
                 return existing.gpu_id;
             }
             let old_id = existing.gpu_id;
-            unsafe { tgg_gpu_tex_destroy(gpu, old_id) };
+            self.pending_destroys.push(old_id);
         }
         let id = unsafe { tgg_gpu_tex_create(gpu, w, h, 1, true) };
         if id != 0 {
@@ -561,9 +604,16 @@ impl TexCache {
                     gpu_id: id,
                     width: w,
                     height: h,
+                    logical_w,
+                    logical_h,
+                    probe_bytes,
+                    probe_hash,
+                    last_epoch: epoch,
                     last_frame: frame,
                 },
             );
+        } else {
+            self.efb_copies.remove(&dest_ptr);
         }
         id
     }
@@ -582,10 +632,37 @@ impl TexCache {
         }
         let data_ptr = tex.data as usize;
 
-        // If an EFB copy wrote directly to this pointer, bind the GPU render target!
+        // If an EFB copy wrote directly to this pointer, bind the GPU render target,
+        // unless heap reuse changed the dimensions or CPU bytes since the copy.
+        let mut stale_efb_copy = false;
         if let Some(copy) = self.efb_copies.get_mut(&data_ptr) {
-            copy.last_frame = frame;
-            return copy.gpu_id;
+            let dims_match = (tex.width == copy.logical_w && tex.height == copy.logical_h)
+                || (tex.width as u32 == copy.width && tex.height as u32 == copy.height);
+            if !dims_match {
+                stale_efb_copy = true;
+            } else if copy.last_epoch != epoch {
+                if copy.probe_bytes > 0 {
+                    let raw = unsafe {
+                        std::slice::from_raw_parts(tex.data.cast::<u8>(), copy.probe_bytes)
+                    };
+                    let h = fast_hash_64(0xcbf29ce484222325, raw);
+                    if h != copy.probe_hash {
+                        stale_efb_copy = true;
+                    }
+                }
+                if !stale_efb_copy {
+                    copy.last_epoch = epoch;
+                }
+            }
+            if !stale_efb_copy {
+                copy.last_frame = frame;
+                return copy.gpu_id;
+            }
+        }
+        if stale_efb_copy {
+            if let Some(evicted) = self.efb_copies.remove(&data_ptr) {
+                self.pending_destroys.push(evicted.gpu_id);
+            }
         }
 
         let mut mips: u8 = 1;
@@ -706,6 +783,16 @@ impl TexCache {
                 true
             }
         });
+        self.efb_copies.retain(|_, v| {
+            if v.last_frame < cutoff {
+                if !gpu.is_null() {
+                    unsafe { tgg_gpu_tex_destroy(gpu, v.gpu_id) };
+                }
+                false
+            } else {
+                true
+            }
+        });
     }
 }
 
@@ -741,5 +828,40 @@ unsafe fn upload_all_mips(
         offset += lvl_bytes;
         mw = (mw >> 1).max(1);
         mh = (mh >> 1).max(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn efb_copy_lru_eviction_and_deferred_destroy() {
+        let mut cache = TexCache::new();
+        cache.efb_copies.insert(
+            0x1000,
+            EfbCopyTex {
+                gpu_id: 42,
+                width: 64,
+                height: 64,
+                logical_w: 64,
+                logical_h: 64,
+                probe_bytes: 0,
+                probe_hash: 0,
+                last_epoch: 1,
+                last_frame: 10,
+            },
+        );
+        // Too early to evict at frame 600 (last_frame = 10 >= 0).
+        cache.sweep_stale(std::ptr::null_mut(), 600);
+        assert!(cache.efb_copies.contains_key(&0x1000));
+        // At frame 660 (cutoff = 60 > 10), stale EFB copy is evicted.
+        cache.sweep_stale(std::ptr::null_mut(), 660);
+        assert!(!cache.efb_copies.contains_key(&0x1000));
+
+        // Deferred destroys flush cleanly even with null gpu handle.
+        cache.pending_destroys.push(99);
+        cache.flush_pending_destroys(std::ptr::null_mut());
+        assert!(cache.pending_destroys.is_empty());
     }
 }

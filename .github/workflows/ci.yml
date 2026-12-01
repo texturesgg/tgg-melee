@@ -150,6 +150,19 @@ jobs:
           TGG_VC_RUNTIME: ${{ github.workspace }}/vc
         run: nix develop .#windows --command scripts/release.sh --target windows --types types/types.bin
 
+      - name: Stage Windows gfx tests in R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          mkdir -p gfx-tests
+          cp build-release-windows/tgg-gfx-smoke.exe build-release-windows/tgg-gfx-conformance.exe gfx-tests/
+          cp build-release-windows/*.dll gfx-tests/
+          tar -czf gfx-tests-x86_64-windows.tar.gz -C gfx-tests .
+          npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$CI_STAGE/gfx-tests-x86_64-windows.tar.gz" \
+            --file gfx-tests-x86_64-windows.tar.gz --content-type application/gzip --cache-control "no-store" --remote
+
       - name: Stage Windows SDK in R2
         if: github.event_name == 'push'
         env:
@@ -160,6 +173,50 @@ jobs:
           f=$(ls dist/tgg-melee-sdk-*.tar.gz | head -1)
           npx --yes wrangler@4.146.0 r2 object put "tgg-melee-releases/$CI_STAGE/sdk-x86_64-windows.tar.gz" \
             --file "$f" --content-type application/gzip --cache-control "no-store" --remote
+
+  # Runs the graphics smoke and full GX conformance suite natively on Windows
+  # D3D12 (WARP) — Wine's ctest above exercises Vulkan, whereas real Windows
+  # defaults to D3D12.
+  windows-d3d12:
+    needs: [windows-x86_64]
+    runs-on: blacksmith-2vcpu-windows-2025
+    timeout-minutes: 20
+    steps:
+      - name: Fetch Windows gfx tests from R2
+        shell: pwsh
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npx --yes wrangler@4.146.0 r2 object get "tgg-melee-releases/$env:CI_STAGE/gfx-tests-x86_64-windows.tar.gz" `
+            --file gfx-tests.tar.gz --remote
+          New-Item -ItemType Directory gfx-tests | Out-Null
+          tar -xzf gfx-tests.tar.gz -C gfx-tests
+
+      - name: Run gfx-smoke and gfx-conformance on native D3D12 (WARP)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $env:TGG_GPU_DRIVER = 'direct3d12'
+          $env:TGG_BACKEND = 'd3d12'
+          $env:TGG_CPU_GPU = '1'
+
+          $smokeOut = (& .\gfx-tests\tgg-gfx-smoke.exe 2>&1 | Out-String)
+          Write-Host $smokeOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($smokeOut -notmatch 'driver=direct3d12') {
+            Write-Error "expected driver=direct3d12 in tgg-gfx-smoke output"
+            exit 1
+          }
+
+          $confOut = (& .\gfx-tests\tgg-gfx-conformance.exe 2>&1 | Out-String)
+          Write-Host $confOut
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($confOut -notmatch 'driver=direct3d12') {
+            Write-Error "expected driver=direct3d12 in tgg-gfx-conformance output"
+            exit 1
+          }
 
   macos-arm64:
     needs: types
@@ -292,7 +349,7 @@ jobs:
         run: scripts/upload-docs.sh . main main "no-cache"
 
   cleanup:
-    needs: [types, vc-runtime, linux-x86_64, windows-x86_64, macos-arm64, mod-impact, publish-main-sdk]
+    needs: [types, vc-runtime, linux-x86_64, windows-x86_64, windows-d3d12, macos-arm64, mod-impact, publish-main-sdk]
     if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: blacksmith-2vcpu-ubuntu-2404
     timeout-minutes: 10
@@ -302,6 +359,6 @@ jobs:
     steps:
       - name: Remove temporary R2 staging objects
         run: |
-          for obj in types.bin vc-runtime.tar.gz sdk-x86_64-linux.tar.gz sdk-x86_64-windows.tar.gz sdk-aarch64-macos.tar.gz; do
+          for obj in types.bin vc-runtime.tar.gz gfx-tests-x86_64-windows.tar.gz sdk-x86_64-linux.tar.gz sdk-x86_64-windows.tar.gz sdk-aarch64-macos.tar.gz; do
             npx --yes wrangler@4.146.0 r2 object delete "tgg-melee-releases/$CI_STAGE/$obj" --remote || true
           done

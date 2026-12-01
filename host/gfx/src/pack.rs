@@ -336,7 +336,10 @@ pub fn pack_sampler_key(t: &TexObjRepr) -> u32 {
     } else {
         0
     };
-    ((t.wrap_s as u32) & 3)
+    // Bit 31 marks a valid explicit sampler key so key 0 stays reserved for the
+    // unbound linear fallback (otherwise CLAMP + CLAMP + GX_NEAR + GX_NEAR = 0).
+    0x8000_0000u32
+        | ((t.wrap_s as u32) & 3)
         | (((t.wrap_t as u32) & 3) << 2)
         | (((t.min_filt as u32) & 7) << 4)
         | (((t.mag_filt as u32) & 1) << 7)
@@ -409,5 +412,29 @@ pub fn transform_to_ndc(
         [cx / cw, cy / cw]
     } else {
         [cx, cy]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sampler_key_clamp_nearest_is_nonzero() {
+        // P0 #5: CLAMP + CLAMP + GX_NEAR + GX_NEAR must not collide with
+        // key 0 (reserved for the unbound linear fallback).
+        let mut t: TexObjRepr = unsafe { std::mem::zeroed() };
+        t.wrap_s = 0; // GX_CLAMP
+        t.wrap_t = 0; // GX_CLAMP
+        t.min_filt = 0; // GX_NEAR
+        t.mag_filt = 0; // GX_NEAR
+        let k_near = pack_sampler_key(&t);
+        assert_ne!(k_near, 0);
+        assert_ne!(k_near & 0x8000_0000, 0);
+
+        t.min_filt = 1; // GX_LINEAR
+        t.mag_filt = 1; // GX_LINEAR
+        let k_lin = pack_sampler_key(&t);
+        assert_ne!(k_lin, k_near);
     }
 }
