@@ -69,8 +69,8 @@ static AuroraBackend backend_from_env(void)
 }
 
 /* $TGG_HEADLESS=1: no window, no display server and no GPU. The game still
- * draws every frame (its drawing writes state the simulation reads); Dawn's
- * null backend takes the draws and does nothing with them. */
+ * draws every frame (its drawing writes state the simulation reads); host/gfx
+ * skips GPU device creation and drops submitted draws. */
 bool host_headless(void)
 {
     static int headless = -1;

@@ -624,14 +624,25 @@ pub unsafe extern "C" fn tgg_gfx_init(
     allow_cpu: bool,
 ) {
     let want_offscreen = std::env::var_os("TGG_OWN_SHOT_DIR").is_some();
-    if headless && !want_offscreen {
+    let backend_env = std::env::var("TGG_BACKEND").ok();
+    let backend_str = backend_env.as_deref().unwrap_or("");
+    if (headless || backend_str.eq_ignore_ascii_case("null")) && !want_offscreen {
         return;
     }
+
+    let preferred_driver_c: Option<&'static CStr> = match backend_str {
+        "vulkan" | "VULKAN" => Some(c"vulkan"),
+        "d3d12" | "D3D12" | "direct3d12" => Some(c"direct3d12"),
+        "metal" | "METAL" => Some(c"metal"),
+        _ => None,
+    };
 
     let cfg = TggGpuConfig {
         debug: std::env::var_os("TGG_GFX_DEBUG").is_some(),
         allow_cpu_adapter: allow_cpu || want_offscreen,
-        preferred_driver: std::ptr::null(),
+        preferred_driver: preferred_driver_c
+            .map(|c| c.as_ptr())
+            .unwrap_or(std::ptr::null()),
     };
 
     let gpu = unsafe { tgg_gpu_create(&cfg) };

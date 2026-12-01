@@ -27,4 +27,5 @@ exec timeout -s KILL "${TGG_WINE_TIMEOUT:-120}" "${sandbox[@]}" \
     WINEDLLOVERRIDES="mscoree,mshtml=;winepulse.drv,winealsa.drv,wineoss.drv=" \
     XDG_RUNTIME_DIR="$prefix/run" \
     DISPLAY="${DISPLAY:-}" LD_LIBRARY_PATH="${TGG_WINE_LD_LIBRARY_PATH:-}" \
+    VK_ADD_DRIVER_FILES="${VK_ADD_DRIVER_FILES:-${TGG_LVP_ICD:-}}" \
     wine "$@"

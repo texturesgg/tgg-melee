@@ -74,6 +74,7 @@
         # Wine's winevulkan loads the host's Vulkan loader; lavapipe is the GPU
         TGG_WINE_LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.vulkan-loader pkgs.libx11 pkgs.libxcb ];
         TGG_LVP_ICD = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
+        VK_ADD_DRIVER_FILES = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
         shellHook = ''
           unset NIX_CFLAGS_LINK
         '';
@@ -117,6 +118,10 @@
           ++ runtimeLibs;
 
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
+        # Append Mesa's lavapipe ICD so headless CI tests (tgg-gfx-smoke) can
+        # run Vulkan without a hardware GPU; normal game runs still require a
+        # hardware GPU unless TGG_CPU_GPU=1 is set.
+        VK_ADD_DRIVER_FILES = "${pkgs.mesa}/share/vulkan/icd.d/lvp_icd.x86_64.json";
 
         # A buildFHSEnv parent (such as a sandboxed editor) exports
         # NIX_CFLAGS_LINK=-L/usr/lib, which makes the cc-wrapper link the

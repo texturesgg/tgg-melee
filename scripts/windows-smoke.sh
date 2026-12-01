@@ -9,11 +9,11 @@
 # Xvfb. Everything it writes (Wine prefix, saves, converted archives) goes in
 # $TGG_SMOKE_DIR, default a fresh temporary directory.
 #
-# TGG_BACKEND picks the graphics backend: null (the default here: Dawn's
-# no-GPU backend, draws nothing), vulkan (needs Wine's winevulkan and a Vulkan
-# driver: the dev shell's lavapipe when TGG_LVP_ICD is set), d3d12 and d3d11
-# (neither works under Wine). Other TGG_* variables pass through, so
-# TGG_FORCE_STAGE and TGG_INPUT_SCRIPT drive a match (docs/debugging.md).
+# TGG_BACKEND picks the graphics backend: null (the default here: skips GPU
+# device creation, draws nothing), vulkan (needs Wine's winevulkan and a Vulkan
+# driver: the dev shell's lavapipe when TGG_LVP_ICD is set), or d3d12. Other
+# TGG_* variables pass through, so TGG_FORCE_STAGE and TGG_INPUT_SCRIPT drive
+# a match (docs/debugging.md).
 set -euo pipefail
 
 build=${1:?usage: windows-smoke.sh <build dir> <disc image> [frames]}
