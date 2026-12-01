@@ -3,6 +3,7 @@
 #include <aurora/aurora.h>
 #include <aurora/dvd.h>
 #include <aurora/main.h>
+#include <dolphin/gx/GXAurora.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -288,6 +289,9 @@ int main(int argc, char* argv[])
         host_mkdirs(host_data_dir());
 #endif
         aurora_initialize(argc, argv, &config);
+        /* Keep Melee at its native 4:3 aspect ratio (pillarboxed in wide or
+         * fullscreen windows) rather than stretching the 640x480 EFB. */
+        AuroraSetViewportPolicy(AURORA_VIEWPORT_FIT);
     }
     host_install_exit_handler();
 
