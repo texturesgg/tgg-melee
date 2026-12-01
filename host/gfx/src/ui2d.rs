@@ -407,6 +407,7 @@ impl Ui2dBatch {
         &mut self,
         gpu: *mut TggGpu,
         tex_cache: &mut TexCache,
+        epoch: u64,
         frame_idx: u64,
         data: *const c_void,
         tex_w: u16,
@@ -457,7 +458,7 @@ impl Ui2dBatch {
                 version: 0,
             });
         }
-        let tex_id = unsafe { tex_cache.resolve(gpu, &tex, &tluts, 0, frame_idx) };
+        let tex_id = unsafe { tex_cache.resolve(gpu, &tex, &tluts, epoch, frame_idx) };
         if tex_id == 0 {
             return;
         }

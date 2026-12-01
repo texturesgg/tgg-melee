@@ -20,7 +20,6 @@ pub struct TggGpuConfig {
 pub const TGG_OP_DRAW: u32 = 0;
 pub const TGG_OP_COPY_DISP: u32 = 1;
 pub const TGG_OP_COPY_TEX: u32 = 2;
-pub const TGG_OP_CLEAR_EFB: u32 = 3;
 
 #[repr(C)]
 #[derive(Clone, Copy)]

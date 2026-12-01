@@ -450,7 +450,7 @@ pub unsafe extern "C" fn GXCallDisplayList(list: *const c_void, nbytes: u32) {
         return;
     }
     let slice = unsafe { std::slice::from_raw_parts(list.cast::<u8>(), nbytes as usize) };
-    with_state(|st| unsafe { vtx::call_display_list(st, slice, true) });
+    with_state(|st| unsafe { crate::render::record_display_list(st, slice) });
 }
 
 // Immediate-mode vertex writers
@@ -1003,7 +1003,11 @@ pub unsafe extern "C" fn GXLoadTlut(obj: *const GXTlutObj, idx: u32) {
         return;
     }
     let copy = unsafe { read_tlut(obj) };
-    with_state(|st| st.tluts[idx as usize] = Some(copy));
+    with_fs_state(|st| st.tluts[idx as usize] = Some(copy));
+}
+
+pub fn current_tex_invalidate_epoch() -> u64 {
+    with_state(|st| st.tex_invalidate_epoch)
 }
 
 #[unsafe(no_mangle)]

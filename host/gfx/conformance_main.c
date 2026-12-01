@@ -563,20 +563,20 @@ int main(int argc, char* argv[])
     ok &= check_rgb("r7_ui2d_clip_outside", rgba, 560, 435, 230, 110, 20, 8);
 
     /* ---------------------------------------------------------------------
-     * Frame 2a (unshown rollback frame): record a one-shot GXCopyTex of a
-     * lime-green quad into copy_buf_b, then flush as unshown (shown=false).
-     * Verifies P0 #8: unshown frames preserve GXCopyTex and clear EFB.
+     * Frame 2a (unshown rollback frame): draw a full-screen bright lime quad
+     * and GXCopyTex into copy_buf_b, then flush as unshown (shown=false).
+     * Unshown rollback frames must drop all GPU work cleanly without touching
+     * EFB, XFB, or existing EFB copies.
      * --------------------------------------------------------------------- */
     tgg_gfx_begin_frame();
     tgg_gfx_set_unshown(true);
     reset_common_state();
-    draw_vtx_quad_clr(0.0f, 0.0f, 64.0f, 64.0f, -0.5f,
+    draw_vtx_quad_clr(0.0f, 0.0f, (float) W, (float) H, -0.5f,
                       (GXColor) { 40, 240, 60, 255 }, (GXColor) { 40, 240, 60, 255 },
                       (GXColor) { 40, 240, 60, 255 }, (GXColor) { 40, 240, 60, 255 });
     GXSetTexCopySrc(0, 0, 64, 64);
     GXSetTexCopyDst(16, 16, GX_TF_RGBA8, GX_FALSE);
     GXCopyTex(copy_buf_b, GX_FALSE);
-    GXSetCopyClear((GXColor) { 10, 12, 16, 255 }, 0x00FFFFFF);
     GXSetDispCopySrc(0, 0, W, H);
     GXCopyDisp(NULL, GX_TRUE);
     tgg_gfx_end_frame(false);
@@ -586,8 +586,10 @@ int main(int argc, char* argv[])
      * - Overwrite copy_buf_a CPU memory with solid magenta (same 64x64 dims)
      *   and call GXInvalidateTexAll(): verifies P0 #4 (stale EFB copy evicted
      *   by probe hash so CPU texture data wins instead of old cyan EFB copy).
-     * - Sample copy_buf_b from Frame 2a: verifies unshown GXCopyTex survived.
-     * - Sample background (0..64, 0..64): verifies Frame 2a cleared EFB.
+     * - Sample (32, 32): verifies Frame 2a's unshown lime draw was dropped
+     *   (EFB still has Frame 1's left-red gradient, NOT lime!).
+     * - Sample copy_buf_b: verifies Frame 2a's unshown GXCopyTex did NOT
+     *   overwrite Frame 1's capture with lime.
      * --------------------------------------------------------------------- */
     {
         uint8_t mag_tile[64];
@@ -617,11 +619,11 @@ int main(int argc, char* argv[])
     GXLoadTexObj(&reused_tex, GX_TEXMAP0);
     draw_tex_quad(100.0f, 100.0f, 300.0f, 300.0f, -0.5f, 0.0f, 0.0f, 1.0f, 1.0f);
 
-    /* Right half (340..540, 100..300): copy_buf_b from unshown Frame 2a -> must be lime! */
-    GXTexObj unshown_copy_tex;
-    GXInitTexObj(&unshown_copy_tex, copy_buf_b, 16, 16, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
-    GXInitTexObjLOD(&unshown_copy_tex, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
-    GXLoadTexObj(&unshown_copy_tex, GX_TEXMAP0);
+    /* Right half (340..540, 100..300): copy_buf_b -> must retain Frame 1 capture, NOT lime! */
+    GXTexObj kept_copy_tex;
+    GXInitTexObj(&kept_copy_tex, copy_buf_b, 16, 16, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GXInitTexObjLOD(&kept_copy_tex, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GXLoadTexObj(&kept_copy_tex, GX_TEXMAP0);
     draw_tex_quad(340.0f, 100.0f, 540.0f, 300.0f, -0.5f, 0.0f, 0.0f, 1.0f, 1.0f);
 
     GXSetDispCopySrc(0, 0, W, H);
@@ -631,9 +633,11 @@ int main(int argc, char* argv[])
         fprintf(stderr, "tgg-gfx-conformance: frame 2 readback FAILED\n");
         ok = false;
     } else {
-        ok &= check_rgb("f2_efb_cleared_bg", rgba, 32, 32, 10, 12, 16, 4);
+        /* (8, 120) must still be Frame 1's left-red gradient, untouched by unshown Frame 2a */
+        ok &= check_rgb("f2_unshown_draw_dropped", rgba, 8, 120, 242, 13, 0, 12);
         ok &= check_rgb("f2_reused_ptr_evicted_mag", rgba, 200, 200, 230, 20, 210, 8);
-        ok &= check_rgb("f2_unshown_copytex_lime", rgba, 440, 200, 40, 240, 60, 8);
+        /* Left quarter of copy_buf_b holds split_tex's red half from Frame 1 (not Frame 2a lime) */
+        ok &= check_rgb("f2_unshown_copy_dropped", rgba, 360, 150, 240, 20, 20, 12);
     }
 
     free(rgba);

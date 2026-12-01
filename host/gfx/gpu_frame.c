@@ -309,7 +309,11 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         return false;
     }
 
-    /* 1. Upload frame vertex, index, and ui2d buffers */
+    /* 1. Flush queued texture uploads + frame vertex/index/ui2d buffers */
+    if (!tgg_gpu_flush_tex_uploads(gpu, cmd)) {
+        SDL_CancelGPUCommandBuffer(cmd);
+        return false;
+    }
     if (total_up > 0) {
         SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
         if (vbytes > 0) {
@@ -597,13 +601,6 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                                      op->clear_flags, op->clear_rgba, op->clear_z);
                 }
             }
-        } else if (op->kind == TGG_OP_CLEAR_EFB) {
-            if (rp != NULL) {
-                SDL_EndGPURenderPass(rp);
-                rp = NULL;
-            }
-            clear_efb_region(gpu, cmd, 0, 0, ew, eh,
-                             op->clear_flags, op->clear_rgba, op->clear_z);
         }
     }
 

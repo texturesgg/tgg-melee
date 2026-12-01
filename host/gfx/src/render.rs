@@ -13,8 +13,7 @@ use crate::gpu_ffi::{
     tgg_gpu_claim_window, tgg_gpu_create, tgg_gpu_destroy, tgg_gpu_driver_name,
     tgg_gpu_get_window_pixel_size, tgg_gpu_init_resources, tgg_gpu_release_window,
     tgg_gpu_show_fatal_error, tgg_gpu_submit_frame, FsTev, GpuVertex, TggFrameOp, TggFrameSubmit,
-    TggGpuConfig, VsGlobals, VsLights, TGG_OP_CLEAR_EFB, TGG_OP_COPY_DISP, TGG_OP_COPY_TEX,
-    TGG_OP_DRAW,
+    TggGpuConfig, VsGlobals, VsLights, TGG_OP_COPY_DISP, TGG_OP_COPY_TEX, TGG_OP_DRAW,
 };
 use crate::pack::{
     build_projection_col_major, make_gpu_vertex, pack_fs_tev, pack_pipeline_key, pack_sampler_key,
@@ -49,13 +48,14 @@ pub struct Renderer {
 
     verts: Vec<GpuVertex>,
     indices: Vec<u32>,
+    lp_scratch: Vec<GpuVertex>,
     ops: Vec<TggFrameOp>,
     vs_globals: Vec<VsGlobals>,
     vs_lights: Vec<VsLights>,
     fs_tev: Vec<FsTev>,
     ui2d: Ui2dBatch,
 
-    // Per-frame dirty-generation cache to skip redundant uniform packing
+    // Per-frame dirty-generation cache to skip redundant uniform packing and tex lookups
     last_vs_gen: u64,
     last_vs_prim_kind: u8,
     last_vs_ws_bits: u32,
@@ -65,6 +65,10 @@ pub struct Renderer {
     last_fs_gen: u64,
     last_fs_efb_w: u32,
     last_fst_idx: u32,
+    last_tex_fs_gen: u64,
+    last_tex_epoch: u64,
+    last_tex_ids: [u32; 8],
+    last_sampler_keys: [u32; 8],
 
     // Optional automated screenshot capture (TGG_OWN_SHOT_DIR + TGG_OWN_SHOT_FRAMES)
     shot_dir: Option<PathBuf>,
@@ -131,6 +135,7 @@ impl Renderer {
             tex_cache: TexCache::new(),
             verts: Vec::with_capacity(65536),
             indices: Vec::with_capacity(131072),
+            lp_scratch: Vec::with_capacity(4096),
             ops: Vec::with_capacity(2048),
             vs_globals: Vec::with_capacity(1024),
             vs_lights: Vec::with_capacity(64),
@@ -145,6 +150,10 @@ impl Renderer {
             last_fs_gen: 0,
             last_fs_efb_w: 0,
             last_fst_idx: 0,
+            last_tex_fs_gen: 0,
+            last_tex_epoch: 0,
+            last_tex_ids: [0; 8],
+            last_sampler_keys: [0; 8],
             shot_dir,
             shot_frames,
             readback_buf: Vec::new(),
@@ -162,6 +171,10 @@ impl Renderer {
         } else {
             false
         };
+        // Window minimized or occluded (0x0): keep last valid EFB dimensions.
+        if self.has_window && (!got_win || win_w == 0 || win_h == 0) && self.cur_efb_w > 0 && self.cur_efb_h > 0 {
+            return;
+        }
 
         let scale = if let Some(ov) = self.res_scale_override {
             ov
@@ -230,6 +243,7 @@ impl Renderer {
         self.last_vs_prim_kind = 0xFF;
         self.last_lights_gen = 0;
         self.last_fs_gen = 0;
+        self.last_tex_fs_gen = 0;
     }
 
     fn push_vs_globals(&mut self, v: VsGlobals) -> u32 {
@@ -271,7 +285,377 @@ static RENDERER_UNSHOWN: AtomicBool = AtomicBool::new(false);
 
 #[inline]
 pub fn is_active() -> bool {
-    RENDERER_ACTIVE.load(Ordering::Relaxed)
+    RENDERER_ACTIVE.load(Ordering::Relaxed) && !RENDERER_UNSHOWN.load(Ordering::Relaxed)
+}
+
+fn emit_prim_indices(prim: u8, base_v: u32, n: u32, indices: &mut Vec<u32>) {
+    match prim {
+        GX_TRIANGLES => {
+            let tri_n = n - (n % 3);
+            indices.reserve(tri_n as usize);
+            for i in 0..tri_n {
+                indices.push(base_v + i);
+            }
+        }
+        GX_QUADS => {
+            let quads = n / 4;
+            indices.reserve((quads * 6) as usize);
+            for q in 0..quads {
+                let b = base_v + q * 4;
+                indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 3, b]);
+            }
+        }
+        GX_TRIANGLESTRIP => {
+            if n >= 3 {
+                indices.reserve(((n - 2) * 3) as usize);
+                indices.extend_from_slice(&[base_v, base_v + 1, base_v + 2]);
+                for i in 3..n {
+                    let idx = base_v + i;
+                    if (i & 1) == 0 {
+                        indices.extend_from_slice(&[idx - 2, idx - 1, idx]);
+                    } else {
+                        indices.extend_from_slice(&[idx - 1, idx - 2, idx]);
+                    }
+                }
+            }
+        }
+        GX_TRIANGLEFAN => {
+            if n >= 3 {
+                indices.reserve(((n - 2) * 3) as usize);
+                for i in 2..n {
+                    indices.extend_from_slice(&[base_v, base_v + i - 1, base_v + i]);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+#[inline]
+fn transform_gpu_vert_to_ndc(
+    st: &GxState,
+    proj: &[[f32; 4]; 4],
+    v: &GpuVertex,
+    has_pn: bool,
+) -> [f32; 2] {
+    let slot = if has_pn {
+        ((v.mtx[0] as usize) / 3).min(9)
+    } else {
+        ((st.current_mtx as usize) / 3).min(9)
+    };
+    let m = &st.pos_mtx[slot];
+    let p = v.pos;
+    let mx = m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3];
+    let my = m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3];
+    let mz = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3];
+    let cx = proj[0][0] * mx + proj[1][0] * my + proj[2][0] * mz + proj[3][0];
+    let cy = proj[0][1] * mx + proj[1][1] * my + proj[2][1] * mz + proj[3][1];
+    let cw = proj[0][3] * mx + proj[1][3] * my + proj[2][3] * mz + proj[3][3];
+    if cw.abs() > 1e-6 {
+        [cx / cw, cy / cw]
+    } else {
+        [cx, cy]
+    }
+}
+
+impl Renderer {
+    fn expand_gpu_line_or_point(&mut self, st: &GxState, prim: u8) {
+        let count = self.lp_scratch.len();
+        if count == 0 {
+            return;
+        }
+        if prim == GX_POINTS {
+            let vp_w = st.vp_wd.abs().max(1.0);
+            let vp_h = st.vp_ht.abs().max(1.0);
+            let size_px = (st.point_size.max(1) as f32) / 6.0;
+            let hx = size_px / vp_w;
+            let hy = size_px / vp_h;
+            self.verts.reserve(count * 4);
+            self.indices.reserve(count * 6);
+            for i in 0..count {
+                let mut v0 = self.lp_scratch[i];
+                let flags = v0.mtx[3];
+                let b = self.verts.len() as u32;
+                v0.screen_off = [-hx, hy];
+                self.verts.push(v0);
+                let mut v1 = v0;
+                v1.mtx[3] = flags | (1 << 9);
+                v1.screen_off = [hx, hy];
+                self.verts.push(v1);
+                let mut v2 = v0;
+                v2.mtx[3] = flags | (1 << 9) | (1 << 10);
+                v2.screen_off = [hx, -hy];
+                self.verts.push(v2);
+                let mut v3 = v0;
+                v3.mtx[3] = flags | (1 << 10);
+                v3.screen_off = [-hx, -hy];
+                self.verts.push(v3);
+                self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+        } else {
+            let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
+            let vp_w = st.vp_wd.abs().max(1.0);
+            let vp_h = st.vp_ht.abs().max(1.0);
+            let hw_px = (st.line_width.max(1) as f32) / 12.0;
+            let proj = build_projection_col_major(st, self.widescreen_scale_x);
+            let segs = if prim == GX_LINES {
+                count / 2
+            } else {
+                count.saturating_sub(1)
+            };
+            self.verts.reserve(segs * 4);
+            self.indices.reserve(segs * 6);
+            let scale_x = 2.0 / vp_w;
+            let scale_y = 2.0 / vp_h;
+            for s in 0..segs {
+                let (i0, i1) = if prim == GX_LINES {
+                    (s * 2, s * 2 + 1)
+                } else {
+                    (s, s + 1)
+                };
+                let mut a = self.lp_scratch[i0];
+                let mut c = self.lp_scratch[i1];
+                let p0 = transform_gpu_vert_to_ndc(st, &proj, &a, has_pn);
+                let p1 = transform_gpu_vert_to_ndc(st, &proj, &c, has_pn);
+                let dx = (p1[0] - p0[0]) * vp_w * 0.5;
+                let dy = (p1[1] - p0[1]) * vp_h * 0.5;
+                let len = (dx * dx + dy * dy).sqrt();
+                let (nx, ny) = if len > 1e-5 { (-dy / len, dx / len) } else { (0.0, 1.0) };
+                let ox = nx * hw_px * scale_x;
+                let oy = ny * hw_px * scale_y;
+                let b = self.verts.len() as u32;
+                let fa = a.mtx[3];
+                let fc = c.mtx[3];
+                a.screen_off = [-ox, -oy];
+                self.verts.push(a);
+                let mut a2 = a;
+                a2.mtx[3] = fa | (1 << 10);
+                a2.screen_off = [ox, oy];
+                self.verts.push(a2);
+                let mut c2 = c;
+                c2.mtx[3] = fc | (1 << 10);
+                c2.screen_off = [ox, oy];
+                self.verts.push(c2);
+                c.screen_off = [-ox, -oy];
+                self.verts.push(c);
+                self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+        }
+    }
+
+    fn expand_line_or_point(&mut self, st: &GxState, prim: u8, verts: &[DecodedVertex]) {
+        let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
+        let mut mtx_flags = if has_pn { 1u32 } else { 0u32 };
+        for i in 0..8 {
+            if st.vcd[GX_VA_TEX0MTXIDX as usize + i] != GX_NONE {
+                mtx_flags |= 1 << (1 + i);
+            }
+        }
+        if prim == GX_POINTS {
+            let vp_w = st.vp_wd.abs().max(1.0);
+            let vp_h = st.vp_ht.abs().max(1.0);
+            let size_px = (st.point_size.max(1) as f32) / 6.0;
+            let hx = size_px / vp_w;
+            let hy = size_px / vp_h;
+            self.verts.reserve(verts.len() * 4);
+            self.indices.reserve(verts.len() * 6);
+            for v in verts {
+                let b = self.verts.len() as u32;
+                self.verts.push(make_gpu_vertex(v, mtx_flags, [-hx, hy]));
+                self.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9), [hx, hy]));
+                self.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9) | (1 << 10), [hx, -hy]));
+                self.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 10), [-hx, -hy]));
+                self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+        } else {
+            let vp_w = st.vp_wd.abs().max(1.0);
+            let vp_h = st.vp_ht.abs().max(1.0);
+            let hw_px = (st.line_width.max(1) as f32) / 12.0;
+            let proj = build_projection_col_major(st, self.widescreen_scale_x);
+            let segs = if prim == GX_LINES {
+                verts.len() / 2
+            } else {
+                verts.len().saturating_sub(1)
+            };
+            self.verts.reserve(segs * 4);
+            self.indices.reserve(segs * 6);
+            let mut emit_seg = |v0: &DecodedVertex, v1: &DecodedVertex| {
+                let p0 = transform_to_ndc(st, &proj, v0, has_pn);
+                let p1 = transform_to_ndc(st, &proj, v1, has_pn);
+                let dx = (p1[0] - p0[0]) * vp_w * 0.5;
+                let dy = (p1[1] - p0[1]) * vp_h * 0.5;
+                let len = (dx * dx + dy * dy).sqrt();
+                let (nx, ny) = if len > 1e-5 { (-dy / len, dx / len) } else { (0.0, 1.0) };
+                let ox = nx * hw_px * (2.0 / vp_w);
+                let oy = ny * hw_px * (2.0 / vp_h);
+                let b = self.verts.len() as u32;
+                self.verts.push(make_gpu_vertex(v0, mtx_flags, [-ox, -oy]));
+                self.verts.push(make_gpu_vertex(v0, mtx_flags | (1 << 10), [ox, oy]));
+                self.verts.push(make_gpu_vertex(v1, mtx_flags | (1 << 10), [ox, oy]));
+                self.verts.push(make_gpu_vertex(v1, mtx_flags, [-ox, -oy]));
+                self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+            };
+            if prim == GX_LINES {
+                for i in 0..segs {
+                    emit_seg(&verts[i * 2], &verts[i * 2 + 1]);
+                }
+            } else {
+                for i in 0..segs {
+                    emit_seg(&verts[i], &verts[i + 1]);
+                }
+            }
+        }
+    }
+
+    unsafe fn emit_draw_op(&mut self, st: &GxState, prim: u8, first_idx: u32, index_count: u32) {
+        if index_count == 0 {
+            return;
+        }
+        let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
+
+        // Resolve textures referenced by active TEV stages and indirect stages
+        // (skip when neither fs_gen nor tex_invalidate_epoch changed since the last draw).
+        let (tex_ids, sampler_keys) = if st.fs_gen != 0
+            && self.last_tex_fs_gen == st.fs_gen
+            && self.last_tex_epoch == st.tex_invalidate_epoch
+        {
+            (self.last_tex_ids, self.last_sampler_keys)
+        } else {
+            let mut used_maps = 0u8;
+            let nstages = (st.num_tev_stages as usize).clamp(1, 16);
+            for s in 0..nstages {
+                let m = st.tev_stages[s].tex_map;
+                if m < 8 {
+                    used_maps |= 1 << m;
+                }
+            }
+            let nind = (st.num_ind_stages as usize).min(4);
+            for i in 0..nind {
+                let m = st.ind_order[i].tex_map;
+                if m < 8 {
+                    used_maps |= 1 << m;
+                }
+            }
+
+            let mut tids = [0u32; 8];
+            let mut skeys = [0u32; 8];
+            let gpu = self.gpu;
+            let frame = self.submit_index;
+            for i in 0..8 {
+                if (used_maps & (1 << i)) == 0 {
+                    continue;
+                }
+                if let Some(tex_obj) = st.tex_maps[i] {
+                    tids[i] = unsafe {
+                        self.tex_cache
+                            .resolve(gpu, &tex_obj, &st.tluts, st.tex_invalidate_epoch, frame)
+                    };
+                    skeys[i] = pack_sampler_key(&tex_obj);
+                }
+            }
+            self.last_tex_fs_gen = st.fs_gen;
+            self.last_tex_epoch = st.tex_invalidate_epoch;
+            self.last_tex_ids = tids;
+            self.last_sampler_keys = skeys;
+            (tids, skeys)
+        };
+
+        let ws_x = self.widescreen_scale_x;
+        let ws_bits = ws_x.to_bits();
+        let prim_kind = match prim {
+            GX_POINTS => 2u8,
+            GX_LINES | GX_LINESTRIP => 1u8,
+            _ => 0u8,
+        };
+        let vsg_idx = if self.last_vs_gen == st.vs_gen
+            && self.last_vs_prim_kind == prim_kind
+            && self.last_vs_ws_bits == ws_bits
+        {
+            self.last_vsg_idx
+        } else {
+            let idx = self.push_vs_globals(pack_vs_globals(st, prim, ws_x));
+            self.last_vs_gen = st.vs_gen;
+            self.last_vs_prim_kind = prim_kind;
+            self.last_vs_ws_bits = ws_bits;
+            self.last_vsg_idx = idx;
+            idx
+        };
+        let vsl_idx = if self.last_lights_gen == st.lights_gen {
+            self.last_vsl_idx
+        } else {
+            let idx = self.push_vs_lights(pack_vs_lights(st));
+            self.last_lights_gen = st.lights_gen;
+            self.last_vsl_idx = idx;
+            idx
+        };
+        let efb_w = self.cur_efb_w;
+        let fst_idx = if self.last_fs_gen == st.fs_gen && self.last_fs_efb_w == efb_w {
+            self.last_fst_idx
+        } else {
+            let idx = self.push_fs_tev(pack_fs_tev(st, efb_w));
+            self.last_fs_gen = st.fs_gen;
+            self.last_fs_efb_w = efb_w;
+            self.last_fst_idx = idx;
+            idx
+        };
+
+        let pipeline_key = pack_pipeline_key(st, is_line_or_point);
+        let sc_x = st.scissor.left as i32;
+        let sc_y = st.scissor.top as i32;
+        let sc_w = st.scissor.wd as i32;
+        let sc_h = st.scissor.ht as i32;
+
+        // Coalesce contiguous draws with identical pipeline, uniforms, textures,
+        // viewport, and scissor.
+        if let Some(prev) = self.ops.last_mut() {
+            if prev.kind == TGG_OP_DRAW
+                && prev.first_index + prev.index_count == first_idx
+                && prev.pipeline_key == pipeline_key
+                && prev.vs_globals_idx == vsg_idx
+                && prev.vs_lights_idx == vsl_idx
+                && prev.fs_tev_idx == fst_idx
+                && prev.tex_ids == tex_ids
+                && prev.sampler_keys == sampler_keys
+                && prev.sc_x == sc_x
+                && prev.sc_y == sc_y
+                && prev.sc_w == sc_w
+                && prev.sc_h == sc_h
+                && prev.vp_x.to_bits() == st.vp_left.to_bits()
+                && prev.vp_y.to_bits() == st.vp_top.to_bits()
+                && prev.vp_w.to_bits() == st.vp_wd.to_bits()
+                && prev.vp_h.to_bits() == st.vp_ht.to_bits()
+                && prev.vp_min_z.to_bits() == st.vp_near_z.to_bits()
+                && prev.vp_max_z.to_bits() == st.vp_far_z.to_bits()
+            {
+                prev.index_count += index_count;
+                return;
+            }
+        }
+
+        let op = TggFrameOp {
+            kind: TGG_OP_DRAW,
+            pipeline_key,
+            first_index: first_idx,
+            index_count,
+            vp_x: st.vp_left,
+            vp_y: st.vp_top,
+            vp_w: st.vp_wd,
+            vp_h: st.vp_ht,
+            vp_min_z: st.vp_near_z,
+            vp_max_z: st.vp_far_z,
+            sc_x,
+            sc_y,
+            sc_w,
+            sc_h,
+            tex_ids,
+            sampler_keys,
+            vs_globals_idx: vsg_idx,
+            vs_lights_idx: vsl_idx,
+            fs_tev_idx: fst_idx,
+            ..Default::default()
+        };
+        self.ops.push(op);
+    }
 }
 
 /// Record a decoded primitive draw into the current frame command list.
@@ -287,225 +671,180 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
     if !r.active {
         return;
     }
-
     let first_idx = r.indices.len() as u32;
-
-    // Build mtx flags mask from current VCD
-    let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
-    let mut mtx_flags = 0u32;
-    if has_pn {
-        mtx_flags |= 1;
-    }
-    for i in 0..8 {
-        if st.vcd[GX_VA_TEX0MTXIDX as usize + i] != GX_NONE {
-            mtx_flags |= 1 << (1 + i);
-        }
-    }
-
-    if prim == GX_POINTS {
-        let vp_w = st.vp_wd.abs().max(1.0);
-        let vp_h = st.vp_ht.abs().max(1.0);
-        let size_px = (st.point_size.max(1) as f32) / 6.0;
-        let hx = size_px / vp_w;
-        let hy = size_px / vp_h;
-        r.verts.reserve(verts.len() * 4);
-        r.indices.reserve(verts.len() * 6);
-        for v in verts {
-            let b = r.verts.len() as u32;
-            r.verts.push(make_gpu_vertex(v, mtx_flags, [-hx, hy]));
-            r.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9), [hx, hy]));
-            r.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9) | (1 << 10), [hx, -hy]));
-            r.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 10), [-hx, -hy]));
-            r.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
-        }
-    } else if prim == GX_LINES || prim == GX_LINESTRIP {
-        let vp_w = st.vp_wd.abs().max(1.0);
-        let vp_h = st.vp_ht.abs().max(1.0);
-        let hw_px = (st.line_width.max(1) as f32) / 12.0;
-        let proj = build_projection_col_major(st, r.widescreen_scale_x);
-        let segs = if prim == GX_LINES {
-            verts.len() / 2
-        } else {
-            verts.len().saturating_sub(1)
-        };
-        r.verts.reserve(segs * 4);
-        r.indices.reserve(segs * 6);
-        let mut emit_seg = |v0: &DecodedVertex, v1: &DecodedVertex| {
-            let p0 = transform_to_ndc(st, &proj, v0, has_pn);
-            let p1 = transform_to_ndc(st, &proj, v1, has_pn);
-            let dx = (p1[0] - p0[0]) * vp_w * 0.5;
-            let dy = (p1[1] - p0[1]) * vp_h * 0.5;
-            let len = (dx * dx + dy * dy).sqrt();
-            let (nx, ny) = if len > 1e-5 { (-dy / len, dx / len) } else { (0.0, 1.0) };
-            let ox = nx * hw_px * (2.0 / vp_w);
-            let oy = ny * hw_px * (2.0 / vp_h);
-            let b = r.verts.len() as u32;
-            r.verts.push(make_gpu_vertex(v0, mtx_flags, [-ox, -oy]));
-            r.verts.push(make_gpu_vertex(v0, mtx_flags | (1 << 10), [ox, oy]));
-            r.verts.push(make_gpu_vertex(v1, mtx_flags | (1 << 10), [ox, oy]));
-            r.verts.push(make_gpu_vertex(v1, mtx_flags, [-ox, -oy]));
-            r.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
-        };
-        if prim == GX_LINES {
-            for i in 0..segs {
-                emit_seg(&verts[i * 2], &verts[i * 2 + 1]);
-            }
-        } else {
-            for i in 0..segs {
-                emit_seg(&verts[i], &verts[i + 1]);
-            }
-        }
+    if is_line_or_point {
+        r.expand_line_or_point(st, prim, verts);
     } else {
+        let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
+        let mut mtx_flags = if has_pn { 1u32 } else { 0u32 };
+        for i in 0..8 {
+            if st.vcd[GX_VA_TEX0MTXIDX as usize + i] != GX_NONE {
+                mtx_flags |= 1 << (1 + i);
+            }
+        }
         let base_v = r.verts.len() as u32;
         r.verts.reserve(verts.len());
         for v in verts {
             r.verts.push(make_gpu_vertex(v, mtx_flags, [0.0, 0.0]));
         }
-
-        let n = verts.len() as u32;
-        match prim {
-            GX_TRIANGLES => {
-                let tri_n = n - (n % 3);
-                r.indices.reserve(tri_n as usize);
-                for i in 0..tri_n {
-                    r.indices.push(base_v + i);
-                }
-            }
-            GX_QUADS => {
-                let quads = n / 4;
-                r.indices.reserve((quads * 6) as usize);
-                for q in 0..quads {
-                    let b = base_v + q * 4;
-                    r.indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 3, b]);
-                }
-            }
-            GX_TRIANGLESTRIP => {
-                if n >= 3 {
-                    r.indices.reserve(((n - 2) * 3) as usize);
-                    r.indices.extend_from_slice(&[base_v, base_v + 1, base_v + 2]);
-                    for i in 3..n {
-                        let idx = base_v + i;
-                        if (i & 1) == 0 {
-                            r.indices.extend_from_slice(&[idx - 2, idx - 1, idx]);
-                        } else {
-                            r.indices.extend_from_slice(&[idx - 1, idx - 2, idx]);
-                        }
-                    }
-                }
-            }
-            GX_TRIANGLEFAN => {
-                if n >= 3 {
-                    r.indices.reserve(((n - 2) * 3) as usize);
-                    for i in 2..n {
-                        r.indices.extend_from_slice(&[base_v, base_v + i - 1, base_v + i]);
-                    }
-                }
-            }
-            _ => {}
-        }
+        emit_prim_indices(prim, base_v, verts.len() as u32, &mut r.indices);
     }
-
     let index_count = (r.indices.len() as u32) - first_idx;
-    if index_count == 0 {
+    unsafe { r.emit_draw_op(st, prim, first_idx, index_count) };
+}
+
+/// Record a single immediate-mode vertex stream directly into `r.verts` when possible.
+pub unsafe fn record_draw_stream(
+    st: &mut GxState,
+    prim: u8,
+    vtx_fmt: u8,
+    nverts: u16,
+    stream: &[u8],
+) {
+    let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
+    if nverts == 0 || (!is_line_or_point && st.cull_mode == 3 /* GX_CULL_ALL */) {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(r) = guard.as_mut() else {
+        return;
+    };
+    if !r.active {
+        return;
+    }
+    let first_idx = r.indices.len() as u32;
+    let mut off = 0usize;
+    if is_line_or_point {
+        r.lp_scratch.clear();
+        if !unsafe {
+            crate::vtx::decode_into_gpu_verts(st, vtx_fmt, nverts, stream, &mut off, &mut r.lp_scratch)
+        } {
+            return;
+        }
+        r.expand_gpu_line_or_point(st, prim);
+    } else {
+        let base_v = r.verts.len() as u32;
+        if !unsafe {
+            crate::vtx::decode_into_gpu_verts(st, vtx_fmt, nverts, stream, &mut off, &mut r.verts)
+        } {
+            return;
+        }
+        emit_prim_indices(prim, base_v, nverts as u32, &mut r.indices);
+    }
+    let index_count = (r.indices.len() as u32) - first_idx;
+    unsafe { r.emit_draw_op(st, prim, first_idx, index_count) };
+}
+
+/// Parse and record an entire GameCube GX display list under a single `RENDERER` lock,
+/// decoding vertices straight into `r.verts` and emitting one draw op per contiguous run.
+pub unsafe fn record_display_list(st: &mut GxState, list: &[u8]) {
+    st.dl_calls_this_frame += 1;
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(r) = guard.as_mut() else {
+        return;
+    };
+    if !r.active {
         return;
     }
 
-    // Resolve textures referenced by active TEV stages and indirect stages
-    let mut used_maps = 0u8;
-    let nstages = (st.num_tev_stages as usize).clamp(1, 16);
-    for s in 0..nstages {
-        let m = st.tev_stages[s].tex_map;
-        if m < 8 {
-            used_maps |= 1 << m;
-        }
-    }
-    let nind = (st.num_ind_stages as usize).min(4);
-    for i in 0..nind {
-        let m = st.ind_order[i].tex_map;
-        if m < 8 {
-            used_maps |= 1 << m;
+    let mut pos = 0usize;
+    let mut tri_first_idx = r.indices.len() as u32;
+
+    while pos < list.len() {
+        let cmd = list[pos];
+        pos += 1;
+        match cmd {
+            0x00 | 0x48 => {}
+            0x08 => {
+                if pos + 5 > list.len() {
+                    break;
+                }
+                pos += 5;
+            }
+            0x10 => {
+                if pos + 4 > list.len() {
+                    break;
+                }
+                let count = (u16::from_be_bytes([list[pos], list[pos + 1]]) as usize) + 1;
+                pos += 4;
+                let payload = count * 4;
+                if pos + payload > list.len() {
+                    break;
+                }
+                pos += payload;
+            }
+            0x20 | 0x28 | 0x30 | 0x38 | 0x61 => {
+                if pos + 4 > list.len() {
+                    break;
+                }
+                pos += 4;
+            }
+            0x80..=0xBF => {
+                if pos + 2 > list.len() {
+                    break;
+                }
+                let prim = cmd & 0xF8;
+                let vtx_fmt = cmd & 0x07;
+                let nverts = u16::from_be_bytes([list[pos], list[pos + 1]]);
+                pos += 2;
+                st.draws_this_frame += 1;
+                let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
+                if is_line_or_point {
+                    let pending_tri = (r.indices.len() as u32) - tri_first_idx;
+                    if pending_tri > 0 {
+                        unsafe { r.emit_draw_op(st, GX_TRIANGLES, tri_first_idx, pending_tri) };
+                    }
+                    r.lp_scratch.clear();
+                    if !unsafe {
+                        crate::vtx::decode_into_gpu_verts(
+                            st,
+                            vtx_fmt,
+                            nverts,
+                            list,
+                            &mut pos,
+                            &mut r.lp_scratch,
+                        )
+                    } {
+                        tri_first_idx = r.indices.len() as u32;
+                        break;
+                    }
+                    let lp_first = r.indices.len() as u32;
+                    r.expand_gpu_line_or_point(st, prim);
+                    let lp_count = (r.indices.len() as u32) - lp_first;
+                    unsafe { r.emit_draw_op(st, prim, lp_first, lp_count) };
+                    tri_first_idx = r.indices.len() as u32;
+                } else if st.cull_mode == 3 {
+                    let stride = crate::vtx::stream_vertex_bytes(st, vtx_fmt);
+                    let skip = (nverts as usize).saturating_mul(stride);
+                    if pos + skip > list.len() {
+                        break;
+                    }
+                    pos += skip;
+                } else {
+                    let base_v = r.verts.len() as u32;
+                    if !unsafe {
+                        crate::vtx::decode_into_gpu_verts(
+                            st,
+                            vtx_fmt,
+                            nverts,
+                            list,
+                            &mut pos,
+                            &mut r.verts,
+                        )
+                    } {
+                        break;
+                    }
+                    emit_prim_indices(prim, base_v, nverts as u32, &mut r.indices);
+                }
+            }
+            _ => break,
         }
     }
 
-    let mut tex_ids = [0u32; 8];
-    let mut sampler_keys = [0u32; 8];
-    let gpu = r.gpu;
-    let frame = r.submit_index;
-    for i in 0..8 {
-        if (used_maps & (1 << i)) == 0 {
-            continue;
-        }
-        if let Some(tex_obj) = st.tex_maps[i] {
-            tex_ids[i] = unsafe {
-                r.tex_cache
-                    .resolve(gpu, &tex_obj, &st.tluts, st.tex_invalidate_epoch, frame)
-            };
-            sampler_keys[i] = pack_sampler_key(&tex_obj);
-        }
+    let pending_tri = (r.indices.len() as u32) - tri_first_idx;
+    if pending_tri > 0 {
+        unsafe { r.emit_draw_op(st, GX_TRIANGLES, tri_first_idx, pending_tri) };
     }
-
-    let ws_x = r.widescreen_scale_x;
-    let ws_bits = ws_x.to_bits();
-    let prim_kind = match prim {
-        GX_POINTS => 2u8,
-        GX_LINES | GX_LINESTRIP => 1u8,
-        _ => 0u8,
-    };
-    let vsg_idx = if r.last_vs_gen == st.vs_gen
-        && r.last_vs_prim_kind == prim_kind
-        && r.last_vs_ws_bits == ws_bits
-    {
-        r.last_vsg_idx
-    } else {
-        let idx = r.push_vs_globals(pack_vs_globals(st, prim, ws_x));
-        r.last_vs_gen = st.vs_gen;
-        r.last_vs_prim_kind = prim_kind;
-        r.last_vs_ws_bits = ws_bits;
-        r.last_vsg_idx = idx;
-        idx
-    };
-    let vsl_idx = if r.last_lights_gen == st.lights_gen {
-        r.last_vsl_idx
-    } else {
-        let idx = r.push_vs_lights(pack_vs_lights(st));
-        r.last_lights_gen = st.lights_gen;
-        r.last_vsl_idx = idx;
-        idx
-    };
-    let efb_w = r.cur_efb_w;
-    let fst_idx = if r.last_fs_gen == st.fs_gen && r.last_fs_efb_w == efb_w {
-        r.last_fst_idx
-    } else {
-        let idx = r.push_fs_tev(pack_fs_tev(st, efb_w));
-        r.last_fs_gen = st.fs_gen;
-        r.last_fs_efb_w = efb_w;
-        r.last_fst_idx = idx;
-        idx
-    };
-
-    let op = TggFrameOp {
-        kind: TGG_OP_DRAW,
-        pipeline_key: pack_pipeline_key(st, is_line_or_point),
-        first_index: first_idx,
-        index_count,
-        vp_x: st.vp_left,
-        vp_y: st.vp_top,
-        vp_w: st.vp_wd,
-        vp_h: st.vp_ht,
-        vp_min_z: st.vp_near_z,
-        vp_max_z: st.vp_far_z,
-        sc_x: st.scissor.left as i32,
-        sc_y: st.scissor.top as i32,
-        sc_w: st.scissor.wd as i32,
-        sc_h: st.scissor.ht as i32,
-        tex_ids,
-        sampler_keys,
-        vs_globals_idx: vsg_idx,
-        vs_lights_idx: vsl_idx,
-        fs_tev_idx: fst_idx,
-        ..Default::default()
-    };
-    r.ops.push(op);
 }
 
 pub fn record_copy_disp(st: &GxState, clear: bool) {
@@ -607,6 +946,7 @@ pub fn record_copy_tex(st: &GxState, dest: *mut c_void, clear: bool) {
         clear_z: ((st.copy_clear_z & 0x00FF_FFFF) as f32) / 16777215.0,
         ..Default::default()
     };
+    r.last_tex_fs_gen = 0;
     r.ops.push(op);
 }
 
@@ -837,41 +1177,17 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
         return;
     }
 
-    // Unshown rollback re-run frame: skip GPU submission completely unless it
-    // contains a GXCopyTex; when it does, keep ops through the last GXCopyTex
-    // so one-shot EFB grabs survive fast-forward, then clear EFB so the next
-    // shown frame starts on a clean color/depth buffer without touching XFB.
+    // Unshown rollback / fast-forward frame: drop all GPU work completely.
+    // Rollback and fast-forward only run inside active matches where every
+    // EFB copy (shadows, FoD mirror, PS jumbotron, refraction, magnify) is
+    // redrawn on the displayed frame.
     if !shown {
-        if let Some(last_copy) = r.ops.iter().rposition(|o| o.kind == TGG_OP_COPY_TEX) {
-            let clear_op = r.ops[last_copy + 1..]
-                .iter()
-                .rev()
-                .find(|o| o.kind == TGG_OP_COPY_DISP && (o.clear_flags & 1) != 0)
-                .map(|o| TggFrameOp {
-                    kind: TGG_OP_CLEAR_EFB,
-                    clear_flags: 0xF,
-                    clear_rgba: o.clear_rgba,
-                    clear_z: o.clear_z,
-                    ..Default::default()
-                })
-                .unwrap_or(TggFrameOp {
-                    kind: TGG_OP_CLEAR_EFB,
-                    clear_flags: 0xF,
-                    clear_rgba: [0.0, 0.0, 0.0, 1.0],
-                    clear_z: 1.0,
-                    ..Default::default()
-                });
-            r.ops.truncate(last_copy + 1);
-            r.ops.push(clear_op);
-        } else {
-            let gpu = r.gpu;
-            r.tex_cache.flush_pending_destroys(gpu);
-            r.reset_frame();
-            return;
-        }
-    } else {
-        r.shown_frame_index += 1;
+        let gpu = r.gpu;
+        r.tex_cache.flush_pending_destroys(gpu);
+        r.reset_frame();
+        return;
     }
+    r.shown_frame_index += 1;
 
     r.submit_index += 1;
     let submit_idx = r.submit_index;
@@ -1119,6 +1435,7 @@ pub unsafe extern "C" fn tgg_gfx_ui2d_image(
     if !is_active() {
         return;
     }
+    let epoch = crate::gx_api::current_tex_invalidate_epoch();
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(ren) = guard.as_mut() {
         let gpu = ren.gpu;
@@ -1127,6 +1444,7 @@ pub unsafe extern "C" fn tgg_gfx_ui2d_image(
             ren.ui2d.push_image(
                 gpu,
                 &mut ren.tex_cache,
+                epoch,
                 frame,
                 data,
                 tex_w,

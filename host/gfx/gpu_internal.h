@@ -51,6 +51,14 @@ typedef struct {
     SDL_GPUSampler* sampler;
 } SampEntry;
 
+typedef struct {
+    uint32_t tex_id;
+    uint32_t mip;
+    uint32_t w;
+    uint32_t h;
+    uint32_t offset;
+} PendingTexUpload;
+
 struct TggGpu {
     SDL_GPUDevice* device;
     SDL_GPUShaderFormat shader_formats;
@@ -114,6 +122,16 @@ struct TggGpu {
     uint32_t xfer_up_cap;
     SDL_GPUTransferBuffer* xfer_down;
     uint32_t xfer_down_cap;
+
+    /* Batched texture upload staging arena (flushed once per frame submit) */
+    uint8_t* tex_stage_bytes;
+    size_t tex_stage_len;
+    size_t tex_stage_cap;
+    PendingTexUpload* tex_uploads;
+    uint32_t tex_upload_count;
+    uint32_t tex_upload_cap;
+    SDL_GPUTransferBuffer* tex_xfer_up;
+    uint32_t tex_xfer_up_cap;
 };
 
 static inline TexSlot* tgg_gpu_get_tex_slot(TggGpu* gpu, uint32_t tex_id)
@@ -128,6 +146,7 @@ static inline TexSlot* tgg_gpu_get_tex_slot(TggGpu* gpu, uint32_t tex_id)
 SDL_GPUShader* tgg_gpu_create_shader(TggGpu* gpu, const TggShaderBlob* blob);
 bool tgg_gpu_ensure_xfer_up(TggGpu* gpu, uint32_t size);
 bool tgg_gpu_ensure_xfer_down(TggGpu* gpu, uint32_t size);
+bool tgg_gpu_flush_tex_uploads(TggGpu* gpu, SDL_GPUCommandBuffer* cmd);
 bool tgg_gpu_ensure_geom_buffers(TggGpu* gpu, uint32_t vbytes, uint32_t ibytes);
 bool tgg_gpu_ensure_ui2d_vbuf(TggGpu* gpu, uint32_t bytes);
 bool tgg_gpu_ensure_efb_targets(TggGpu* gpu, uint32_t w, uint32_t h);

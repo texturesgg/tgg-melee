@@ -166,7 +166,6 @@ bool tgg_gpu_ensure_efb_targets(TggGpu* gpu, uint32_t w, uint32_t h)
         return true;
     }
     if (gpu->efb_color != NULL) {
-        SDL_WaitForGPUIdle(gpu->device);
         SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color);
         gpu->efb_color = NULL;
     }
@@ -970,6 +969,15 @@ void tgg_gpu_destroy(TggGpu* gpu)
         if (gpu->ui2d_vbuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->ui2d_vbuf);
         if (gpu->xfer_up) SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->xfer_up);
         if (gpu->xfer_down) SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->xfer_down);
+        if (gpu->tex_xfer_up) SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->tex_xfer_up);
+        free(gpu->tex_stage_bytes);
+        gpu->tex_stage_bytes = NULL;
+        gpu->tex_stage_len = 0;
+        gpu->tex_stage_cap = 0;
+        free(gpu->tex_uploads);
+        gpu->tex_uploads = NULL;
+        gpu->tex_upload_count = 0;
+        gpu->tex_upload_cap = 0;
         if (gpu->gx_vs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_vs);
         if (gpu->gx_fs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_fs);
         if (gpu->gx_ztex_fs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_ztex_fs);
@@ -1077,6 +1085,107 @@ uint32_t tgg_gpu_tex_create(TggGpu* gpu, uint32_t w, uint32_t h, uint32_t mips, 
     return slot;
 }
 
+static bool ensure_tex_xfer_up(TggGpu* gpu, uint32_t size)
+{
+    if (gpu->tex_xfer_up != NULL && gpu->tex_xfer_up_cap >= size) {
+        return true;
+    }
+    uint32_t new_cap = gpu->tex_xfer_up_cap ? gpu->tex_xfer_up_cap : (256u * 1024u);
+    while (new_cap < size) {
+        if (new_cap > (UINT32_MAX / 2u)) {
+            new_cap = size;
+            break;
+        }
+        new_cap *= 2u;
+    }
+    if (gpu->tex_xfer_up != NULL) {
+        SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->tex_xfer_up);
+        gpu->tex_xfer_up = NULL;
+        gpu->tex_xfer_up_cap = 0;
+    }
+    SDL_GPUTransferBufferCreateInfo tci = { 0 };
+    tci.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    tci.size = new_cap;
+    gpu->tex_xfer_up = SDL_CreateGPUTransferBuffer(gpu->device, &tci);
+    if (gpu->tex_xfer_up == NULL) {
+        fprintf(stderr, "tgg-gfx: CreateGPUTransferBuffer(tex_up=%u) failed: %s\n",
+                new_cap, SDL_GetError());
+        return false;
+    }
+    gpu->tex_xfer_up_cap = new_cap;
+    return true;
+}
+
+bool tgg_gpu_flush_tex_uploads(TggGpu* gpu, SDL_GPUCommandBuffer* cmd)
+{
+    if (gpu == NULL || gpu->device == NULL || cmd == NULL || gpu->tex_upload_count == 0) {
+        return true;
+    }
+    if (gpu->tex_stage_len == 0 || gpu->tex_stage_len > UINT32_MAX) {
+        gpu->tex_upload_count = 0;
+        gpu->tex_stage_len = 0;
+        return true;
+    }
+    uint32_t total = (uint32_t) gpu->tex_stage_len;
+    if (!ensure_tex_xfer_up(gpu, total)) {
+        gpu->tex_upload_count = 0;
+        gpu->tex_stage_len = 0;
+        return false;
+    }
+    void* mapped = SDL_MapGPUTransferBuffer(gpu->device, gpu->tex_xfer_up, true);
+    if (mapped == NULL) {
+        fprintf(stderr, "tgg-gfx: MapGPUTransferBuffer(tex_up) failed: %s\n", SDL_GetError());
+        gpu->tex_upload_count = 0;
+        gpu->tex_stage_len = 0;
+        return false;
+    }
+    memcpy(mapped, gpu->tex_stage_bytes, total);
+    SDL_UnmapGPUTransferBuffer(gpu->device, gpu->tex_xfer_up);
+
+    SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
+    if (cp == NULL) {
+        gpu->tex_upload_count = 0;
+        gpu->tex_stage_len = 0;
+        return false;
+    }
+    for (uint32_t i = 0; i < gpu->tex_upload_count; i++) {
+        const PendingTexUpload* u = &gpu->tex_uploads[i];
+        TexSlot* ts = tgg_gpu_get_tex_slot(gpu, u->tex_id);
+        if (ts == NULL || u->mip >= ts->mips) {
+            continue;
+        }
+        SDL_GPUTextureTransferInfo src = { 0 };
+        src.transfer_buffer = gpu->tex_xfer_up;
+        src.offset = u->offset;
+        src.pixels_per_row = u->w;
+        src.rows_per_layer = u->h;
+
+        SDL_GPUTextureRegion dst = { 0 };
+        dst.texture = ts->tex;
+        dst.mip_level = u->mip;
+        dst.w = u->w;
+        dst.h = u->h;
+        dst.d = 1;
+        SDL_UploadToGPUTexture(cp, &src, &dst, false);
+    }
+    SDL_EndGPUCopyPass(cp);
+
+    gpu->tex_upload_count = 0;
+    gpu->tex_stage_len = 0;
+    /* Release oversized one-off stage-load buffers so steady-state RSS stays low. */
+    if (gpu->tex_xfer_up_cap > (4u * 1024u * 1024u)) {
+        SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->tex_xfer_up);
+        gpu->tex_xfer_up = NULL;
+        gpu->tex_xfer_up_cap = 0;
+    }
+    if (gpu->tex_stage_cap > (2u * 1024u * 1024u)) {
+        free(gpu->tex_stage_bytes);
+        gpu->tex_stage_bytes = NULL;
+        gpu->tex_stage_cap = 0;
+    }
+    return true;
+}
+
 void tgg_gpu_tex_upload(TggGpu* gpu, uint32_t tex_id, uint32_t mip, uint32_t w, uint32_t h,
                         const uint8_t* rgba8)
 {
@@ -1087,37 +1196,43 @@ void tgg_gpu_tex_upload(TggGpu* gpu, uint32_t tex_id, uint32_t mip, uint32_t w, 
     if (ts == NULL || mip >= ts->mips || w == 0 || h == 0) {
         return;
     }
-    uint32_t bytes = w * h * 4u;
-    if (!tgg_gpu_ensure_xfer_up(gpu, bytes)) {
+    size_t bytes = (size_t) w * (size_t) h * 4u;
+    size_t aligned_off = (gpu->tex_stage_len + 15u) & ~(size_t) 15u;
+    size_t needed = aligned_off + bytes;
+    if (needed > (size_t) UINT32_MAX) {
         return;
     }
-    void* mapped = SDL_MapGPUTransferBuffer(gpu->device, gpu->xfer_up, true);
-    if (mapped == NULL) {
-        return;
+    if (needed > gpu->tex_stage_cap) {
+        size_t new_cap = gpu->tex_stage_cap ? gpu->tex_stage_cap : (256u * 1024u);
+        while (new_cap < needed) {
+            new_cap *= 2u;
+        }
+        uint8_t* grown = realloc(gpu->tex_stage_bytes, new_cap);
+        if (grown == NULL) {
+            fprintf(stderr, "tgg-gfx: out of memory growing texture staging buffer\n");
+            return;
+        }
+        gpu->tex_stage_bytes = grown;
+        gpu->tex_stage_cap = new_cap;
     }
-    memcpy(mapped, rgba8, bytes);
-    SDL_UnmapGPUTransferBuffer(gpu->device, gpu->xfer_up);
-
-    SDL_GPUCommandBuffer* cmd = SDL_AcquireGPUCommandBuffer(gpu->device);
-    if (cmd == NULL) {
-        return;
+    if (gpu->tex_upload_count == gpu->tex_upload_cap) {
+        uint32_t new_cap = gpu->tex_upload_cap ? (gpu->tex_upload_cap * 2u) : 128u;
+        PendingTexUpload* grown = realloc(gpu->tex_uploads, (size_t) new_cap * sizeof(*grown));
+        if (grown == NULL) {
+            fprintf(stderr, "tgg-gfx: out of memory growing texture upload queue\n");
+            return;
+        }
+        gpu->tex_uploads = grown;
+        gpu->tex_upload_cap = new_cap;
     }
-    SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
-    SDL_GPUTextureTransferInfo src = { 0 };
-    src.transfer_buffer = gpu->xfer_up;
-    src.offset = 0;
-    src.pixels_per_row = w;
-    src.rows_per_layer = h;
-
-    SDL_GPUTextureRegion dst = { 0 };
-    dst.texture = ts->tex;
-    dst.mip_level = mip;
-    dst.w = w;
-    dst.h = h;
-    dst.d = 1;
-    SDL_UploadToGPUTexture(cp, &src, &dst, false);
-    SDL_EndGPUCopyPass(cp);
-    SDL_SubmitGPUCommandBuffer(cmd);
+    memcpy(gpu->tex_stage_bytes + aligned_off, rgba8, bytes);
+    gpu->tex_stage_len = needed;
+    PendingTexUpload* u = &gpu->tex_uploads[gpu->tex_upload_count++];
+    u->tex_id = tex_id;
+    u->mip = mip;
+    u->w = w;
+    u->h = h;
+    u->offset = (uint32_t) aligned_off;
 }
 
 void tgg_gpu_tex_destroy(TggGpu* gpu, uint32_t tex_id)

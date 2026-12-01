@@ -21,7 +21,6 @@ typedef enum {
     TGG_OP_DRAW = 0,
     TGG_OP_COPY_DISP = 1,
     TGG_OP_COPY_TEX = 2,
-    TGG_OP_CLEAR_EFB = 3,
 } TggOpKind;
 
 typedef struct {
