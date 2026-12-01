@@ -712,7 +712,7 @@ impl TexCache {
                 tex.height,
                 tex.format,
                 mips > 1,
-                mips.saturating_sub(1),
+                mips,
             ) as usize;
             let raw = unsafe { std::slice::from_raw_parts(tex.data.cast::<u8>(), total_bytes) };
             let mut h = fast_hash_64(0xcbf29ce484222325, raw);
@@ -738,7 +738,7 @@ impl TexCache {
             tex.height,
             tex.format,
             mips > 1,
-            mips.saturating_sub(1),
+            mips,
         ) as usize;
         let raw = unsafe { std::slice::from_raw_parts(tex.data.cast::<u8>(), total_bytes) };
         let mut h = fast_hash_64(0xcbf29ce484222325, raw);

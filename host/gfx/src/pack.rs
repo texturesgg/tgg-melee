@@ -113,9 +113,9 @@ pub fn pack_vs_globals(st: &GxState, prim: u8, widescreen_scale_x: f32) -> VsGlo
         tex_gen[i] = [tg.func, tg.src_param, tg.mtx, w];
         let ts = st.tex_scale[i];
         if ts.manual {
-            let sx = if ts.ss > 0 { 1.0 / (ts.ss as f32) } else { 1.0 };
-            let sy = if ts.ts > 0 { 1.0 / (ts.ts as f32) } else { 1.0 };
-            tex_scale[i] = [sx, sy, 0.0, 0.0];
+            // GXSetTexCoordScaleManually multiplies incoming UVs by (ss, ts) in texel units;
+            // gx.frag divides by the bound texture's (width, height) when ind_meta.w bit i is set.
+            tex_scale[i] = [ts.ss as f32, ts.ts as f32, 0.0, 0.0];
         }
     }
 
@@ -231,7 +231,13 @@ pub fn pack_fs_tev(st: &GxState, efb_w: u32) -> FsTev {
     }
 
     let ztex_packed = (st.z_tex_op & 0xF) | ((st.z_tex_fmt & 0xFF) << 4);
-    let ind_meta = [st.num_ind_stages as u32, ztex_packed, st.z_tex_bias, 0];
+    let mut manual_tc_mask = 0u32;
+    for i in 0..8 {
+        if st.tex_scale[i].manual {
+            manual_tc_mask |= 1u32 << i;
+        }
+    }
+    let ind_meta = [st.num_ind_stages as u32, ztex_packed, st.z_tex_bias, manual_tc_mask];
 
     let mut tev_reg = [[0i32; 4]; 4];
     for i in 0..4 {
@@ -300,7 +306,13 @@ pub fn pack_fs_tev(st: &GxState, efb_w: u32) -> FsTev {
         }
     }
 
-    let dst_alpha_meta = (st.dst_alpha_enable as u32) | ((st.dst_alpha_val as u32) << 8);
+    // Only override fragment out_color.a for GXSetDstAlpha when EFB alpha is actually
+    // written AND RGB blending doesn't read SRC_ALPHA/INVSRCALPHA (otherwise overriding
+    // out_color.a before the blend unit would corrupt RGB blend weights).
+    let blend_uses_src_alpha = st.blend.ty == GX_BM_BLEND
+        && (matches!(st.blend.src_factor, 4 | 5) || matches!(st.blend.dst_factor, 4 | 5));
+    let shader_dst_alpha = st.dst_alpha_enable && st.alpha_update && !blend_uses_src_alpha;
+    let dst_alpha_meta = (shader_dst_alpha as u32) | ((st.dst_alpha_val as u32) << 8);
 
     FsTev {
         meta: [nstages as u32, acmp_packed, fog_meta, dst_alpha_meta],
@@ -336,6 +348,11 @@ pub fn pack_sampler_key(t: &TexObjRepr) -> u32 {
     } else {
         0
     };
+    let lod_bias_i8 = if t.mipmap != 0 {
+        (t.lod_bias * 32.0).round().clamp(-128.0, 127.0) as i8
+    } else {
+        0
+    };
     // Bit 31 marks a valid explicit sampler key so key 0 stays reserved for the
     // unbound linear fallback (otherwise CLAMP + CLAMP + GX_NEAR + GX_NEAR = 0).
     0x8000_0000u32
@@ -346,11 +363,17 @@ pub fn pack_sampler_key(t: &TexObjRepr) -> u32 {
         | (((t.max_aniso as u32) & 3) << 8)
         | (min_lod << 10)
         | (max_lod << 14)
+        | ((lod_bias_i8 as u8 as u32) << 18)
 }
 
 pub fn pack_pipeline_key(st: &GxState, force_no_cull: bool) -> u32 {
     let cull = if force_no_cull { 0 } else { st.cull_mode & 3 };
     let use_ztex = (st.z_tex_op != 0) as u32;
+    let blend_uses_src_alpha = st.blend.ty == GX_BM_BLEND
+        && (matches!(st.blend.src_factor, 4 | 5) || matches!(st.blend.dst_factor, 4 | 5));
+    let dst_alpha_zero =
+        (st.dst_alpha_enable && st.alpha_update && blend_uses_src_alpha && st.dst_alpha_val == 0)
+            as u32;
     cull
         | ((st.z_mode.compare_enable as u32) << 2)
         | ((st.z_mode.func & 7) << 3)
@@ -361,6 +384,7 @@ pub fn pack_pipeline_key(st: &GxState, force_no_cull: bool) -> u32 {
         | ((st.color_update as u32) << 15)
         | ((st.alpha_update as u32) << 16)
         | (use_ztex << 19)
+        | (dst_alpha_zero << 20)
 }
 
 pub fn make_gpu_vertex(v: &DecodedVertex, mtx_flags: u32, screen_off: [f32; 2]) -> GpuVertex {
@@ -436,5 +460,23 @@ mod tests {
         t.mag_filt = 1; // GX_LINEAR
         let k_lin = pack_sampler_key(&t);
         assert_ne!(k_lin, k_near);
+    }
+
+    #[test]
+    fn sampler_key_encodes_signed_lod_bias() {
+        let mut t_neg: TexObjRepr = unsafe { std::mem::zeroed() };
+        t_neg.mipmap = 1;
+        t_neg.max_lod = 4.0;
+        t_neg.lod_bias = -1.5;
+        let k_neg = pack_sampler_key(&t_neg);
+        let bias_neg = ((k_neg >> 18) & 0xFF) as u8 as i8;
+        assert_eq!(bias_neg, -48); // -1.5 * 32
+
+        let mut t_pos = t_neg;
+        t_pos.lod_bias = 2.25;
+        let k_pos = pack_sampler_key(&t_pos);
+        let bias_pos = ((k_pos >> 18) & 0xFF) as u8 as i8;
+        assert_eq!(bias_pos, 72); // 2.25 * 32
+        assert_ne!(k_neg, k_pos);
     }
 }

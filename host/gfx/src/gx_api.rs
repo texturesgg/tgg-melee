@@ -876,6 +876,11 @@ pub unsafe extern "C" fn GXInitTexObj(
     t.mipmap = if mipmap != 0 { 1 } else { 0 };
     t.min_filt = if mipmap != 0 { 5 } else { 1 }; // GX_LIN_MIP_LIN / GX_LINEAR
     t.mag_filt = 1; // GX_LINEAR
+    if mipmap != 0 {
+        // Matches Dolphin GXInitTexObj: default max_lod = floor(log2(max(width, height))).
+        let max_dim = width.max(height).max(1) as u32;
+        t.max_lod = (31 - max_dim.leading_zeros()) as f32;
+    }
     t.version = 1;
     unsafe { write_tex(obj, t) };
 }
@@ -1046,6 +1051,7 @@ pub unsafe extern "C" fn GXSetTexCoordScaleManually(
 ) {
     if (coord as usize) < 8 {
         with_vs_state(|st| {
+            st.fs_gen = st.fs_gen.wrapping_add(1).max(1);
             st.tex_scale[coord as usize] = crate::state::TexCoordScale {
                 manual: enable != 0,
                 ss,
@@ -1373,6 +1379,9 @@ pub unsafe extern "C" fn GXSetBlendMode(
             dst_factor,
             logic_op,
         };
+        if st.dst_alpha_enable {
+            st.fs_gen = st.fs_gen.wrapping_add(1).max(1);
+        }
     });
 }
 
@@ -1383,7 +1392,12 @@ pub unsafe extern "C" fn GXSetColorUpdate(enable: GXBool) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetAlphaUpdate(enable: GXBool) {
-    with_state(|st| st.alpha_update = enable != 0);
+    with_state(|st| {
+        st.alpha_update = enable != 0;
+        if st.dst_alpha_enable {
+            st.fs_gen = st.fs_gen.wrapping_add(1).max(1);
+        }
+    });
 }
 
 #[unsafe(no_mangle)]
@@ -1633,5 +1647,17 @@ mod tests {
             assert_eq!(st.lights[0].px, 1.0);
             assert_eq!(st.lights[0].color.g, 20);
         });
+    }
+
+    #[test]
+    fn init_tex_obj_mipmap_sets_default_max_lod() {
+        let mut obj = GXTexObj { dummy: [0; 16] };
+        let dummy = [0u8; 64];
+        unsafe {
+            GXInitTexObj(&mut obj, dummy.as_ptr().cast(), 64, 32, GX_TF_RGBA8, 0, 0, GX_TRUE);
+            let repr = read_tex(&obj);
+            assert_eq!(repr.mipmap, 1);
+            assert_eq!(repr.max_lod, 6.0);
+        }
     }
 }

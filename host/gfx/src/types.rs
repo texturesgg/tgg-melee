@@ -107,6 +107,9 @@ pub const GX_CA_ZERO: u32 = 7;
 pub const GX_TEV_ADD: u32 = 0;
 pub const GX_TB_ZERO: u32 = 0;
 pub const GX_CS_SCALE_1: u32 = 0;
+
+// GXBlendMode
+pub const GX_BM_BLEND: u32 = 1;
 pub const GX_TEVPREV: u32 = 0;
 
 // GXSpotFn

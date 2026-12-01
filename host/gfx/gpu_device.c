@@ -456,6 +456,7 @@ SDL_GPUGraphicsPipeline* tgg_gpu_get_gx_pipeline(TggGpu* gpu, uint32_t key)
             bool alp_upd = ((key >> 16u) & 1u) != 0;
             uint32_t prim = (key >> 17u) & 3u;
             bool use_ztex = ((key >> 19u) & 1u) != 0;
+            bool dst_alpha_zero = ((key >> 20u) & 1u) != 0;
 
             SDL_GPUVertexBufferDescription vb = { 0 };
             vb.slot = 0;
@@ -494,7 +495,8 @@ SDL_GPUGraphicsPipeline* tgg_gpu_get_gx_pipeline(TggGpu* gpu, uint32_t key)
                 ct.blend_state.src_color_blendfactor = map_blend_factor(blend_src, true);
                 ct.blend_state.dst_color_blendfactor = map_blend_factor(blend_dst, false);
                 ct.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
-                ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+                ct.blend_state.src_alpha_blendfactor =
+                    dst_alpha_zero ? SDL_GPU_BLENDFACTOR_ZERO : SDL_GPU_BLENDFACTOR_ONE;
                 ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
             } else if (blend_ty == 3u) {
                 ct.blend_state.enable_blend = true;
@@ -739,6 +741,7 @@ SDL_GPUSampler* tgg_gpu_get_sampler(TggGpu* gpu, uint32_t key)
             uint32_t aniso = (key >> 8u) & 3u;
             uint32_t min_lod = (key >> 10u) & 0xFu;
             uint32_t max_lod = (key >> 14u) & 0xFu;
+            int8_t lod_bias_q5 = (int8_t) ((key >> 18u) & 0xFFu);
 
             SDL_GPUSamplerCreateInfo si = { 0 };
             si.address_mode_u = map_wrap(wrap_s);
@@ -770,6 +773,7 @@ SDL_GPUSampler* tgg_gpu_get_sampler(TggGpu* gpu, uint32_t key)
             }
             si.min_lod = (float) min_lod;
             si.max_lod = (float) max_lod;
+            si.mip_lod_bias = ((float) lod_bias_q5) / 32.0f;
             if (aniso == 1u) {
                 si.enable_anisotropy = true;
                 si.max_anisotropy = 2.0f;

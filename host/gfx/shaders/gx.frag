@@ -33,7 +33,7 @@ layout(set = 3, binding = 0, std140) uniform FsTev {
     vec4 fog_params;        // x=A, y=B, z=C, w=adj_center_px
     vec4 fog_color;         // rgb in 0..255
     vec4 fog_range_k[3];    // 11 entries packed (k[0]=1.0, k[1..10]=table.r[0..9]/256.0, [11]=k[10])
-    uvec4 ind_meta;         // x=num_ind_stages, y=ztex_op|(ztex_fmt<<4), z=ztex_bias, w=unused
+    uvec4 ind_meta;         // x=num_ind_stages, y=ztex_op|(ztex_fmt<<4), z=ztex_bias, w=manual_tc_mask
     uvec4 ind_order[4];     // x=tex_coord, y=tex_map, z=scale_s, w=scale_t
     vec4 ind_mtx_r0[3];     // xyz=row0, w=exp2(scale_exp)
     vec4 ind_mtx_r1[3];     // xyz=row1, w=0
@@ -55,6 +55,22 @@ vec2 get_tc(uint idx) {
     else if (idx == 6u) t = in_tc6;
     else if (idx == 7u) t = in_tc7;
     return (t.z != 0.0) ? (t.xy / t.z) : t.xy;
+}
+
+vec2 get_tc_norm(uint tc_id, uint map_id) {
+    vec2 tc = get_tc(tc_id);
+    if (((f.ind_meta.w >> tc_id) & 1u) != 0u) {
+        tc *= f.tex_size[map_id].xy;
+    }
+    return tc;
+}
+
+vec2 get_tc_texel(uint tc_id, uint map_id) {
+    vec2 tc = get_tc(tc_id);
+    if (((f.ind_meta.w >> tc_id) & 1u) == 0u) {
+        tc *= f.tex_size[map_id].zw;
+    }
+    return tc;
 }
 
 vec4 sample_tex(uint map_id, vec2 uv) {
@@ -96,19 +112,14 @@ ivec4 get_ras_color(uint chan, int bump_alpha) {
         int bn = (bump_alpha & 0xF8) | ((bump_alpha >> 5) & 0x07);
         return ivec4(0, 0, 0, bn);
     }
+    // Matches Dolphin GXTev.c c2r[] = { 0, 1, 0, 1, 0, 1, 7, 5, 6 }:
+    // GX_COLOR0(0), GX_ALPHA0(2), GX_COLOR0A0(4) all select full in_clr0;
+    // GX_COLOR1(1), GX_ALPHA1(3), GX_COLOR1A1(5) all select full in_clr1.
     vec4 c = vec4(0.0);
-    if (chan == 4u) {
+    if (chan == 0u || chan == 2u || chan == 4u) {
         c = in_clr0;
-    } else if (chan == 5u) {
+    } else if (chan == 1u || chan == 3u || chan == 5u) {
         c = in_clr1;
-    } else if (chan == 0u) {
-        c = vec4(in_clr0.rgb, 0.0);
-    } else if (chan == 1u) {
-        c = vec4(in_clr1.rgb, 0.0);
-    } else if (chan == 2u) {
-        c = vec4(0.0, 0.0, 0.0, in_clr0.a);
-    } else if (chan == 3u) {
-        c = vec4(0.0, 0.0, 0.0, in_clr1.a);
     }
     return ivec4(round(clamp(c, vec4(0.0), vec4(1.0)) * 255.0));
 }
@@ -200,14 +211,23 @@ ivec3 eval_tev_vec3(ivec3 a, ivec3 b, ivec3 c, ivec3 d, uint op, uint bias, uint
             res = d + (pass ? c : ivec3(0));
         }
     } else {
+        // Flipper TEV masks A, B, C to 8-bit unsigned before the blend; D is signed 11-bit.
+        // Rounding (+128) applies for scale 1x/2x/4x and is omitted for divide-by-2 (scale == 3).
+        ivec3 a8 = a & 255;
+        ivec3 b8 = b & 255;
         ivec3 c8 = c & 255;
         ivec3 ce = c8 + (c8 >> 7);
-        ivec3 blend = (a * (256 - ce) + b * ce + ((op == 1u) ? 127 : 128)) >> 8;
+        ivec3 prod = a8 * (256 - ce) + b8 * ce;
         int bias_v = (bias == 1u) ? 128 : ((bias == 2u) ? -128 : 0);
-        res = (op == 1u) ? (d - blend + bias_v) : (d + blend + bias_v);
-        if (scale == 1u) res = res * 2;
-        else if (scale == 2u) res = res * 4;
-        else if (scale == 3u) res = res >> 1;
+        int round_v = (scale == 3u) ? 0 : 128;
+        ivec3 acc = ((d + bias_v) << 8) + ((op == 1u) ? -prod : prod) + round_v;
+        if (scale == 3u) {
+            res = acc >> 9;
+        } else {
+            res = acc >> 8;
+            if (scale == 1u) res = res * 2;
+            else if (scale == 2u) res = res * 4;
+        }
     }
     if (do_clamp) {
         return clamp(res, ivec3(0), ivec3(255));
@@ -224,14 +244,21 @@ int eval_tev_i32(int a, int b, int c, int d, uint op, uint bias, uint scale, boo
         bool pass = is_eq ? (a8 == b8) : (a8 > b8);
         res = d + (pass ? c : 0);
     } else {
+        int a8 = a & 255;
+        int b8 = b & 255;
         int c8 = c & 255;
         int ce = c8 + (c8 >> 7);
-        int blend = (a * (256 - ce) + b * ce + ((op == 1u) ? 127 : 128)) >> 8;
+        int prod = a8 * (256 - ce) + b8 * ce;
         int bias_v = (bias == 1u) ? 128 : ((bias == 2u) ? -128 : 0);
-        res = (op == 1u) ? (d - blend + bias_v) : (d + blend + bias_v);
-        if (scale == 1u) res = res * 2;
-        else if (scale == 2u) res = res * 4;
-        else if (scale == 3u) res = res >> 1;
+        int round_v = (scale == 3u) ? 0 : 128;
+        int acc = ((d + bias_v) << 8) + ((op == 1u) ? -prod : prod) + round_v;
+        if (scale == 3u) {
+            res = acc >> 9;
+        } else {
+            res = acc >> 8;
+            if (scale == 1u) res = res * 2;
+            else if (scale == 2u) res = res * 4;
+        }
     }
     if (do_clamp) {
         return clamp(res, 0, 255);
@@ -282,7 +309,7 @@ void main() {
         uvec4 io = f.ind_order[i];
         if (io.x < 8u && io.y < 8u) {
             vec2 scale = vec2(exp2(-float(io.z)), exp2(-float(io.w)));
-            vec2 iuv = get_tc(io.x) * scale;
+            vec2 iuv = get_tc_norm(io.x, io.y) * scale;
             vec4 s = sample_tex(io.y, iuv);
             // Flipper indirect lookup reads (A, B, G) as (S, T, U) in 0..255
             ind_sample[i] = round(clamp(s.abg, vec3(0.0), vec3(1.0)) * 255.0);
@@ -299,6 +326,8 @@ void main() {
     ivec4 last_raw_tex = ivec4(0);
 
     uint nstages = clamp(f.meta.x, 1u, 16u);
+    uint last_c_out = 0u;
+    uint last_a_out = 0u;
     for (uint s = 0u; s < nstages; s++) {
         uvec4 sa = f.stage_a[s];
         uvec4 sb = f.stage_b[s];
@@ -333,11 +362,10 @@ void main() {
         if (map_id < 8u && (tc_id < 8u || has_ind)) {
             vec2 uv;
             if (!has_ind) {
-                uv = get_tc(tc_id);
+                uv = get_tc_norm(tc_id, map_id);
             } else {
-                vec2 tex_dims = f.tex_size[map_id].zw;
                 vec2 inv_dims = f.tex_size[map_id].xy;
-                vec2 base_texel = (tc_id < 8u) ? (get_tc(tc_id) * tex_dims) : vec2(0.0);
+                vec2 base_texel = (tc_id < 8u) ? get_tc_texel(tc_id, map_id) : vec2(0.0);
                 vec2 wrapped = vec2(
                     wrap_ind_coord(base_texel.x, ind_wrap_s),
                     wrap_ind_coord(base_texel.y, ind_wrap_t)
@@ -419,10 +447,13 @@ void main() {
 
         regs[c_out].rgb = cout;
         regs[a_out].a = aout;
+        last_c_out = c_out;
+        last_a_out = a_out;
     }
 
-    // Final TEVPREV output wraps to 8-bit unsigned on GX hardware
-    ivec4 prev = regs[0] & 255;
+    // Final TEV output comes from the last active stage's destination registers,
+    // wrapped to 8-bit unsigned on GX hardware.
+    ivec4 prev = ivec4(regs[last_c_out].rgb, regs[last_a_out].a) & 255;
 
     // Alpha compare
     uint acmp = f.meta.y;

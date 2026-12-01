@@ -626,6 +626,56 @@ int main(int argc, char* argv[])
     GXLoadTexObj(&kept_copy_tex, GX_TEXMAP0);
     draw_tex_quad(340.0f, 100.0f, 540.0f, 300.0f, -0.5f, 0.0f, 0.0f, 1.0f, 1.0f);
 
+    /* Pass 5 Dolphin fidelity probes along the bottom strip (y = 330..450):
+     * 1) Last TEV stage writes GX_TEVREG1 (not GX_TEVPREV): must output GX_TEVREG1. */
+    reset_common_state();
+    GXSetNumTevStages(1);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+    GXSetTevColor(GX_TEVPREV, (GXColor){ 0, 0, 0, 255 });
+    GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
+    GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GXSetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+    GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+    GXColor c_yel = { 250, 230, 30, 255 };
+    draw_vtx_quad_clr(20.0f, 330.0f, 140.0f, 450.0f, -0.5f, c_yel, c_yel, c_yel, c_yel);
+
+    /* 2) GX_COLOR0 (not GX_COLOR0A0) still exposes full in_clr0.a via RASA (Dolphin c2r[]). */
+    reset_common_state();
+    GXSetNumTevStages(1);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0);
+    GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASA);
+    GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
+    GXSetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+    GXColor c_a200 = { 10, 20, 30, 200 };
+    draw_vtx_quad_clr(160.0f, 330.0f, 280.0f, 450.0f, -0.5f, c_a200, c_a200, c_a200, c_a200);
+
+    /* 3) GXSetTexCoordScaleManually(ss=1, ts=1) treats UV as texel coords on 4x4 split_tex:
+     *    UV (1.0, 1.0) -> (1/4, 1/4) = (0.25, 0.25) -> left half = RED (240, 20, 20).
+     *    (Without manual scaling or with wrong 1/ss direction, UV 1.0 samples right half GREEN.) */
+    reset_common_state();
+    GXSetNumTexGens(1);
+    GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, GX_FALSE, GX_PTIDENTITY);
+    GXSetTexCoordScaleManually(GX_TEXCOORD0, GX_TRUE, 1, 1);
+    GXSetNumTevStages(1);
+    GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
+    GXSetTevOp(GX_TEVSTAGE0, GX_REPLACE);
+    GXLoadTexObj(&split_tex, GX_TEXMAP0);
+    draw_tex_quad(300.0f, 330.0f, 420.0f, 450.0f, -0.5f, 1.0f, 1.0f, 1.0f, 1.0f);
+    GXSetTexCoordScaleManually(GX_TEXCOORD0, GX_FALSE, 0, 0);
+
+    /* 4) GXSetDstAlpha(GX_TRUE, 0) + SRC_ALPHA/INVSRCALPHA blend must blend RGB using
+     *    fragment alpha (~128/255) while writing constant 0 to EFB alpha. */
+    reset_common_state();
+    GXSetAlphaUpdate(GX_TRUE);
+    GXColor c_grn = { 0, 200, 0, 255 };
+    draw_vtx_quad_clr(440.0f, 330.0f, 560.0f, 450.0f, -0.5f, c_grn, c_grn, c_grn, c_grn);
+    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, 0);
+    GXSetDstAlpha(GX_TRUE, 0);
+    GXColor c_red_half = { 200, 0, 0, 128 };
+    draw_vtx_quad_clr(440.0f, 330.0f, 560.0f, 450.0f, -0.5f, c_red_half, c_red_half, c_red_half, c_red_half);
+    GXSetDstAlpha(GX_FALSE, 0);
+
     GXSetDispCopySrc(0, 0, W, H);
     GXCopyDisp(NULL, GX_FALSE);
 
@@ -638,6 +688,16 @@ int main(int argc, char* argv[])
         ok &= check_rgb("f2_reused_ptr_evicted_mag", rgba, 200, 200, 230, 20, 210, 8);
         /* Left quarter of copy_buf_b holds split_tex's red half from Frame 1 (not Frame 2a lime) */
         ok &= check_rgb("f2_unshown_copy_dropped", rgba, 360, 150, 240, 20, 20, 12);
+        ok &= check_rgb("f2_tev_last_reg_out", rgba, 80, 390, 250, 230, 30, 6);
+        ok &= check_rgb("f2_ras_color0_has_alpha", rgba, 220, 390, 200, 200, 200, 6);
+        ok &= check_rgb("f2_manual_tc_scale", rgba, 360, 390, 240, 20, 20, 6);
+        ok &= check_rgb("f2_dst_alpha_blend_rgb", rgba, 500, 390, 100, 100, 0, 8);
+        uint8_t dst_a = rgba[(390u * W + 500u) * 4u + 3u];
+        printf("  probe %-26s @(%3u,%3u): A=%3u (exp 0)\n", "f2_dst_alpha_wrote_zero", 500u, 390u, dst_a);
+        if (dst_a != 0) {
+            fprintf(stderr, "  FAIL f2_dst_alpha_wrote_zero: expected A=0, got %u\n", dst_a);
+            ok = false;
+        }
     }
 
     free(rgba);
