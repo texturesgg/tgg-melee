@@ -35,11 +35,11 @@
 # installs them with the game. Without it the release has no default mods.
 #
 # Linux: the executable runs on glibc 2.34 and later and needs nothing else of
-# the system but libgcc_s and what SDL and Dawn open at runtime (X11 or Wayland,
+# the system but libgcc_s and what SDL3 opens at runtime (X11 or Wayland,
 # a Vulkan driver, PulseAudio or ALSA, udev); zlib and zstd are in lib/. The
 # script fails if anything needs a newer glibc or names the Nix store.
 # Windows: the DLLs the game loads are beside it. Every DLL they import is a
-# system DLL, one of them, or the Visual C++ runtime (Dawn and dxcompiler are
+# system DLL, one of them, or the Visual C++ runtime (SDL3 and nod are
 # built with MSVC), which is bundled beside the game from $TGG_VC_RUNTIME.
 # macOS: the libraries are in lib/, named through @executable_path, and nothing
 # names the Nix store or Homebrew; everything is ad-hoc signed again after.
@@ -235,11 +235,11 @@ windows_system_dlls=" advapi32.dll bcrypt.dll cfgmgr32.dll comctl32.dll comdlg32
  rpcrt4.dll secur32.dll setupapi.dll shell32.dll shlwapi.dll ucrtbase.dll user32.dll userenv.dll
  uxtheme.dll version.dll winmm.dll ws2_32.dll xinput1_4.dll iphlpapi.dll winhttp.dll mf.dll
  mfplat.dll mfreadwrite.dll propsys.dll dxcore.dll dinput8.dll "
-# The Visual C++ runtime, which Dawn and dxcompiler need
+# The Visual C++ runtime, which SDL3.dll and nod.dll need
 windows_vc_dlls=" msvcp140.dll msvcp140_1.dll msvcp140_2.dll msvcp140_atomic_wait.dll vcruntime140.dll vcruntime140_1.dll concrt140.dll "
 
 package_windows() {
-    # The DLLs the build put beside the game: Dawn, dxcompiler, SDL3, nod and
+    # The DLLs the build put beside the game: SDL3, nod and
     # the compiler's thread runtime
     local dll file import vc=
     for dll in "$build"/*.dll; do

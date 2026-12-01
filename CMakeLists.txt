@@ -16,8 +16,7 @@ endforeach()
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Objective-C++ too (aurora's Metal binding on macOS): Dawn's webgpu_cpp.h needs
-# C++20, and CMake gives Objective-C++ no -std of its own
+# Objective-C++ too (CMake gives Objective-C++ no -std of its own)
 set(CMAKE_OBJCXX_STANDARD 20)
 set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -144,7 +143,9 @@ add_custom_command(
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py" ${TGG_GFX_SHADERS}
     COMMENT "Compiling host/gfx shaders (SPIR-V, MSL, DXIL)")
 add_library(tgg_gpu_sdl STATIC
-    host/gfx/gpu.c
+    host/gfx/gpu_device.c
+    host/gfx/gpu_frame.c
+    host/gfx/gpu_smoke.c
     "${TGG_GFX_SHADERS_H}")
 target_include_directories(tgg_gpu_sdl PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx"
@@ -451,7 +452,7 @@ target_link_libraries(tgg-melee PRIVATE
 # std meet in the link and both define the unmangled rust_eh_personality
 # (and the allocator shims, which both forward to malloc). Keep the first.
 if(WIN32)
-    # nod, Dawn and SDL3 are DLLs here, so there is one Rust std (the converter's).
+    # nod and SDL3 are DLLs here, so there is one Rust std (host/gfx + host/convert).
     # The GNU runtime is linked in; winpthreads is the static archive.
     include("${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake")
     target_link_options(tgg-melee PRIVATE -static-libgcc -static-libstdc++)

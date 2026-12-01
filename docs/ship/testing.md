@@ -27,7 +27,7 @@ TGG_SCRIPT="$(tgg sdk path)/tools/tgg-script"
 
 ## Headless runs
 
-Set `TGG_HEADLESS=1` to run tgg-melee with no window, no display server, and no GPU. Drawing still executes through Dawn's null backend so camera and on-screen checks match a visible run, and audio is muted unless `SDL_AUDIODRIVER` picks a device.
+Set `TGG_HEADLESS=1` to run tgg-melee with no window, no display server, and no GPU. Drawing runs with no GPU submission while GX state updates keep camera and on-screen checks matching a visible run, and audio is muted unless `SDL_AUDIODRIVER` picks a device.
 
 Combine with `TGG_UNPACED=1` and `TGG_EXIT_FRAME=<n>` to run matches flat out and exit cleanly after `n` displayed frames:
 

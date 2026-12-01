@@ -16,7 +16,7 @@
       # whose sysroot has std for x86_64-pc-windows-gnu
       mingw = pkgs.pkgsCross.mingwW64;
       mingwRustc = rustPkgs.pkgsCross.mingwW64.buildPackages.rustc;
-      # Libraries aurora's SDL3 and Dawn open at runtime.
+      # Libraries SDL3 opens at runtime.
       runtimeLibs = with pkgs; [
         libx11
         libxcb
@@ -92,7 +92,7 @@
             pkg-config
             # scripts/release.sh
             patchelf
-            # aurora builds SDL3 and fetches prebuilt Dawn
+            # aurora builds SDL3 and fetches prebuilt nod
             wayland-scanner
             wayland-protocols
             vulkan-headers
@@ -136,7 +136,7 @@
           darwinRust = import nixpkgs-rust { system = "aarch64-darwin"; };
         in
         darwinPkgs.mkShell {
-          # The prebuilt Dawn uses Metal from the macOS 15 SDK
+          # macOS 15 SDK for SDL3 / Metal
           buildInputs = [ darwinPkgs.apple-sdk_15 ];
           packages = with darwinPkgs; [
             gcc15

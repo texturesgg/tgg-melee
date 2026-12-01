@@ -36,7 +36,7 @@ to the terminal.
 ## Windows (cross-compiled)
 
 `nix develop .#windows` has MinGW-w64 GCC (the game needs GCC, so one MinGW toolchain builds
-everything), a Rust toolchain with the `x86_64-pc-windows-gnu` target, and Wine. Dawn, SDL3
+everything), a Rust toolchain with the `x86_64-pc-windows-gnu` target, and Wine. SDL3
 and nod are prebuilt DLLs, used through their C interfaces.
 
 ```sh
@@ -59,8 +59,8 @@ as the Linux harness's seed card has, or the new-save prompts shift the menu inp
 ## macOS (Apple silicon)
 
 `nix develop` on an Apple silicon Mac has the tools: GCC for the game (it needs GCC), the
-shell's clang for C++ and Objective-C (aurora and its Metal binding), the macOS 15 SDK, SDL3
-and Rust. Dawn and nod come prebuilt. The converter's types come from the decomp's DWARF
+shell's clang for C++ and Objective-C, the macOS 15 SDK, SDL3
+and Rust. nod comes prebuilt. The converter's types come from the decomp's DWARF
 build, which only builds on Linux: copy `game/build/melee-dwarf/melee.elf` from a Linux build
 and point at it, or pass a `types.bin` with `-DTGG_TYPES_FILE`.
 
@@ -138,7 +138,7 @@ What each platform needs:
   `/lib64/ld-linux-x86-64.so.2` and its own `lib/`. It refuses a build that needs a newer
   glibc or names the Nix store. Mods are held to the same glibc by the SDK.
 - Windows 10 or 11. Every DLL is beside `tgg-melee.exe`, including the Microsoft Visual C++
-  runtime that Dawn and its shader compiler need (the release workflow takes it from a
+  runtime that SDL3 and nod need (the release workflow takes it from a
   Windows runner and passes it as `TGG_VC_RUNTIME`). The script refuses a DLL import that is
   neither bundled nor part of Windows.
 - macOS 13 or later on Apple silicon. The libraries are in `lib/`, named through

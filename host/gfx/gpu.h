@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Low-level GPU backend interface for host/gfx.
- * Only gpu.c includes <SDL3/SDL_gpu.h> so the graphics API stays isolated.
+ * Only host/gfx/gpu_*.c include <SDL3/SDL_gpu.h> so the graphics API stays isolated.
  */
 #ifndef TGG_GFX_GPU_H
 #define TGG_GFX_GPU_H

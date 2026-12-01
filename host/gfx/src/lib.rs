@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! In-tree Rust GX frontend + SDL3 GPU renderer for `tgg-melee`.
 
+pub mod gpu_ffi;
 pub mod gx_api;
+pub mod pack;
 pub mod render;
 pub mod state;
 pub mod tex;
