@@ -823,7 +823,15 @@ TggGpu* tgg_gpu_create(const TggGpuConfig* cfg)
         SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN, true);
     }
     if (cfg != NULL && cfg->preferred_driver != NULL && cfg->preferred_driver[0] != '\0') {
-        SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, cfg->preferred_driver);
+        const char* drv = cfg->preferred_driver;
+        if (SDL_strcasecmp(drv, "d3d12") == 0 || SDL_strcasecmp(drv, "direct3d12") == 0) {
+            drv = "direct3d12";
+        } else if (SDL_strcasecmp(drv, "vulkan") == 0) {
+            drv = "vulkan";
+        } else if (SDL_strcasecmp(drv, "metal") == 0) {
+            drv = "metal";
+        }
+        SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, drv);
     }
 
     SDL_GPUDevice* dev = SDL_CreateGPUDeviceWithProperties(props);
