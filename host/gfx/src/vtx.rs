@@ -6,7 +6,9 @@
 //! ready for GPU submission.
 
 use crate::gpu_ffi::GpuVertex;
-use crate::state::{DecodedVertex, GxState, VtxArray, VtxAttrFmt};
+#[cfg(test)]
+use crate::state::DecodedVertex;
+use crate::state::{GxState, VtxArray, VtxAttrFmt};
 use crate::types::*;
 
 /// Precomputed `2^-frac` scale table so vertex decode avoids float division per component.
@@ -132,6 +134,7 @@ fn read_scalar_scaled(bytes: &[u8], off: usize, ty: u32, scale: f32, le: bool) -
     }
 }
 
+#[cfg(test)]
 #[inline(always)]
 fn read_scalar(bytes: &[u8], off: usize, ty: u32, frac: u8, le: bool) -> f32 {
     let scale = INV_POW2[(frac & 31) as usize];
@@ -223,6 +226,7 @@ fn attr_direct_bytes(attr: u32, fmt: VtxAttrFmt) -> usize {
 /// and `state.arrays`, appending decoded vertices to `state.decoded_scratch`.
 ///
 /// Returns `true` if all vertices were decoded cleanly.
+#[cfg(test)]
 pub unsafe fn decode_vertices(
     state: &mut GxState,
     vtx_fmt: u8,
@@ -943,12 +947,9 @@ pub fn stream_vertex_bytes(state: &GxState, vtx_fmt: u8) -> usize {
     total
 }
 
-/// Parse and execute a GameCube GX display list (`GXCallDisplayList`).
-///
-/// In M1 (`decode_draws == false` when headless), skips vertex decode cleanly
-/// while still validating command framing. In M2, `decode_draws == true` decodes
-/// vertices and emits draw commands to the GPU queue.
-pub unsafe fn call_display_list(state: &mut GxState, list: &[u8], decode_draws: bool) {
+/// Parse a GameCube GX display list into `state.decoded_scratch` (used by unit tests).
+#[cfg(test)]
+pub unsafe fn call_display_list(state: &mut GxState, list: &[u8]) {
     state.dl_calls_this_frame += 1;
     let mut pos = 0usize;
 
@@ -999,23 +1000,12 @@ pub unsafe fn call_display_list(state: &mut GxState, list: &[u8], decode_draws: 
                 if pos + 2 > list.len() {
                     break;
                 }
-                let prim = cmd & 0xF8;
                 let vtx_fmt = cmd & 0x07;
                 let nverts = u16::from_be_bytes([list[pos], list[pos + 1]]);
                 pos += 2;
                 state.draws_this_frame += 1;
-                if decode_draws {
-                    if !unsafe { decode_vertices(state, vtx_fmt, nverts, list, &mut pos) } {
-                        break;
-                    }
-                    unsafe { crate::render::record_draw(state, prim, &state.decoded_scratch) };
-                } else {
-                    let stride = stream_vertex_bytes(state, vtx_fmt);
-                    let skip = (nverts as usize).saturating_mul(stride);
-                    if pos + skip > list.len() {
-                        break;
-                    }
-                    pos += skip;
+                if !unsafe { decode_vertices(state, vtx_fmt, nverts, list, &mut pos) } {
+                    break;
                 }
             }
             _ => {
@@ -1034,13 +1024,13 @@ pub fn begin_immediate(state: &mut GxState, prim: u8, vtx_fmt: u8, nverts: u16) 
     state.imm_stream.clear();
 }
 
-pub fn end_immediate(state: &mut GxState, decode_draws: bool) {
+pub fn end_immediate(state: &mut GxState) {
     if !state.in_begin {
         return;
     }
     state.in_begin = false;
     state.draws_this_frame += 1;
-    if decode_draws && !state.imm_stream.is_empty() {
+    if !state.imm_stream.is_empty() {
         let stream = std::mem::take(&mut state.imm_stream);
         unsafe {
             crate::render::record_draw_stream(

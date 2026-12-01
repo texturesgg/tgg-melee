@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Pure GX state-to-GPU uniform, pipeline key, sampler key, and vertex packing.
 
-use crate::gpu_ffi::{FsTev, GpuLight, GpuVertex, VsGlobals, VsLights};
-use crate::state::{DecodedVertex, GxState};
+use crate::gpu_ffi::{FsTev, GpuLight, VsGlobals, VsLights};
+use crate::state::GxState;
 use crate::types::*;
 
 pub fn build_projection_col_major(st: &GxState, widescreen_scale_x: f32) -> [[f32; 4]; 4] {
@@ -385,58 +385,6 @@ pub fn pack_pipeline_key(st: &GxState, force_no_cull: bool) -> u32 {
         | ((st.alpha_update as u32) << 16)
         | (use_ztex << 19)
         | (dst_alpha_zero << 20)
-}
-
-pub fn make_gpu_vertex(v: &DecodedVertex, mtx_flags: u32, screen_off: [f32; 2]) -> GpuVertex {
-    let tm0 = (v.tex_mtx_idx[0] as u32)
-        | ((v.tex_mtx_idx[1] as u32) << 8)
-        | ((v.tex_mtx_idx[2] as u32) << 16)
-        | ((v.tex_mtx_idx[3] as u32) << 24);
-    let tm1 = (v.tex_mtx_idx[4] as u32)
-        | ((v.tex_mtx_idx[5] as u32) << 8)
-        | ((v.tex_mtx_idx[6] as u32) << 16)
-        | ((v.tex_mtx_idx[7] as u32) << 24);
-    GpuVertex {
-        pos: v.pos,
-        nrm: v.nrm,
-        clr0: v.clr[0],
-        clr1: v.clr[1],
-        uv01: [v.tex[0][0], v.tex[0][1], v.tex[1][0], v.tex[1][1]],
-        uv23: [v.tex[2][0], v.tex[2][1], v.tex[3][0], v.tex[3][1]],
-        uv45: [v.tex[4][0], v.tex[4][1], v.tex[5][0], v.tex[5][1]],
-        uv67: [v.tex[6][0], v.tex[6][1], v.tex[7][0], v.tex[7][1]],
-        mtx: [v.pn_mtx_idx as u32, tm0, tm1, mtx_flags],
-        binrm: v.binrm,
-        tangent: v.tangent,
-        screen_off,
-    }
-}
-
-pub fn transform_to_ndc(
-    st: &GxState,
-    proj: &[[f32; 4]; 4],
-    v: &DecodedVertex,
-    has_pn: bool,
-) -> [f32; 2] {
-    let slot = if has_pn {
-        ((v.pn_mtx_idx as usize) / 3).min(9)
-    } else {
-        ((st.current_mtx as usize) / 3).min(9)
-    };
-    let m = &st.pos_mtx[slot];
-    let p = v.pos;
-    let mx = m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3];
-    let my = m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3];
-    let mz = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3];
-    // proj is column-major
-    let cx = proj[0][0] * mx + proj[1][0] * my + proj[2][0] * mz + proj[3][0];
-    let cy = proj[0][1] * mx + proj[1][1] * my + proj[2][1] * mz + proj[3][1];
-    let cw = proj[0][3] * mx + proj[1][3] * my + proj[2][3] * mz + proj[3][3];
-    if cw.abs() > 1e-6 {
-        [cx / cw, cy / cw]
-    } else {
-        [cx, cy]
-    }
 }
 
 #[cfg(test)]

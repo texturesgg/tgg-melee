@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* M0 smoke binary: verify SDL3 GPU device + offline shaders + readback. */
+/* Smoke binary: verify SDL3 GPU device + offline shaders + readback. */
 #include "gpu.h"
 
 #include <SDL3/SDL_hints.h>
@@ -26,13 +26,17 @@ int main(int argc, char* argv[])
     }
 
     const char* cpu_env = getenv("TGG_CPU_GPU");
+    const char* drv = getenv("TGG_BACKEND");
+    if (drv == NULL || drv[0] == '\0') {
+        drv = getenv("TGG_GPU_DRIVER");
+    }
     const TggGpuConfig cfg = {
-        .debug = getenv("TGG_GPU_DEBUG") != NULL,
+        .debug = getenv("TGG_GFX_DEBUG") != NULL || getenv("TGG_GPU_DEBUG") != NULL,
         /* Smoke test runs on headless CI runners too; SDL3 still prefers a
          * hardware GPU when one is present, and falls back to lavapipe/WARP
          * otherwise unless TGG_CPU_GPU=0 explicitly forbids software GPUs. */
         .allow_cpu_adapter = cpu_env == NULL || cpu_env[0] != '0',
-        .preferred_driver = getenv("TGG_GPU_DRIVER"),
+        .preferred_driver = (drv != NULL && drv[0] != '\0') ? drv : NULL,
     };
     TggGpu* gpu = tgg_gpu_create(&cfg);
     if (gpu == NULL) {

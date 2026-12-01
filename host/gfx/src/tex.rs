@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::render::{tgg_gpu_tex_create, tgg_gpu_tex_destroy, tgg_gpu_tex_upload, TggGpu};
+use crate::gpu_ffi::{tgg_gpu_tex_create, tgg_gpu_tex_destroy, tgg_gpu_tex_upload, TggGpu};
 use crate::state::gx_get_tex_buffer_size;
 use crate::types::*;
 

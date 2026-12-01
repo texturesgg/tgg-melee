@@ -8,7 +8,7 @@
 
 use std::ffi::c_void;
 
-use crate::render::{tgg_gpu_tex_create, tgg_gpu_tex_destroy, tgg_gpu_tex_upload, TggGpu};
+use crate::gpu_ffi::{tgg_gpu_tex_create, tgg_gpu_tex_destroy, tgg_gpu_tex_upload, TggGpu};
 use crate::tex::{decode_level, TexCache};
 use crate::types::{TexObjRepr, TlutObjRepr, GX_TF_I4};
 

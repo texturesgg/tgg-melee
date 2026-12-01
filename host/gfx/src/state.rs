@@ -253,7 +253,7 @@ pub struct RectU32 {
 }
 
 /// Decoded vertex produced by `vtx.rs` from either immediate-mode calls or
-/// display lists. Ready for M2 GPU upload without changing layout.
+/// display lists (used by unit tests).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DecodedVertex {

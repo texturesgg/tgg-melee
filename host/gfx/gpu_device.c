@@ -454,7 +454,6 @@ SDL_GPUGraphicsPipeline* tgg_gpu_get_gx_pipeline(TggGpu* gpu, uint32_t key)
             uint32_t blend_dst = (key >> 12u) & 7u;
             bool clr_upd = ((key >> 15u) & 1u) != 0;
             bool alp_upd = ((key >> 16u) & 1u) != 0;
-            uint32_t prim = (key >> 17u) & 3u;
             bool use_ztex = ((key >> 19u) & 1u) != 0;
             bool dst_alpha_zero = ((key >> 20u) & 1u) != 0;
 
@@ -515,9 +514,8 @@ SDL_GPUGraphicsPipeline* tgg_gpu_get_gx_pipeline(TggGpu* gpu, uint32_t key)
             pi.vertex_input_state.num_vertex_buffers = 1;
             pi.vertex_input_state.vertex_attributes = attrs;
             pi.vertex_input_state.num_vertex_attributes = 12;
-            pi.primitive_type = prim == 1u   ? SDL_GPU_PRIMITIVETYPE_LINELIST
-                                : prim == 2u ? SDL_GPU_PRIMITIVETYPE_POINTLIST
-                                             : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            /* Lines and points are expanded into screen-space quads in render.rs. */
+            pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
             pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
             pi.rasterizer_state.front_face = SDL_GPU_FRONTFACE_CLOCKWISE;
             pi.rasterizer_state.cull_mode = cull == 1u   ? SDL_GPU_CULLMODE_FRONT

@@ -8,18 +8,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-pub use crate::gpu_ffi::{tgg_gpu_tex_create, tgg_gpu_tex_destroy, tgg_gpu_tex_upload, TggGpu};
 use crate::gpu_ffi::{
     tgg_gpu_claim_window, tgg_gpu_create, tgg_gpu_destroy, tgg_gpu_driver_name,
     tgg_gpu_get_window_pixel_size, tgg_gpu_init_resources, tgg_gpu_release_window,
     tgg_gpu_show_fatal_error, tgg_gpu_submit_frame, FsTev, GpuVertex, TggFrameOp, TggFrameSubmit,
-    TggGpuConfig, VsGlobals, VsLights, TGG_OP_COPY_DISP, TGG_OP_COPY_TEX, TGG_OP_DRAW,
+    TggGpu, TggGpuConfig, VsGlobals, VsLights, TGG_OP_COPY_DISP, TGG_OP_COPY_TEX, TGG_OP_DRAW,
 };
 use crate::pack::{
-    build_projection_col_major, make_gpu_vertex, pack_fs_tev, pack_pipeline_key, pack_sampler_key,
-    pack_vs_globals, pack_vs_lights, transform_to_ndc,
+    build_projection_col_major, pack_fs_tev, pack_pipeline_key, pack_sampler_key, pack_vs_globals,
+    pack_vs_lights,
 };
-use crate::state::{DecodedVertex, GxState};
+use crate::state::GxState;
 use crate::tex::TexCache;
 use crate::types::*;
 use crate::ui2d::{Ui2dBatch, Ui2dVertex};
@@ -443,70 +442,6 @@ impl Renderer {
         }
     }
 
-    fn expand_line_or_point(&mut self, st: &GxState, prim: u8, verts: &[DecodedVertex]) {
-        let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
-        let mut mtx_flags = if has_pn { 1u32 } else { 0u32 };
-        for i in 0..8 {
-            if st.vcd[GX_VA_TEX0MTXIDX as usize + i] != GX_NONE {
-                mtx_flags |= 1 << (1 + i);
-            }
-        }
-        if prim == GX_POINTS {
-            let vp_w = st.vp_wd.abs().max(1.0);
-            let vp_h = st.vp_ht.abs().max(1.0);
-            let size_px = (st.point_size.max(1) as f32) / 6.0;
-            let hx = size_px / vp_w;
-            let hy = size_px / vp_h;
-            self.verts.reserve(verts.len() * 4);
-            self.indices.reserve(verts.len() * 6);
-            for v in verts {
-                let b = self.verts.len() as u32;
-                self.verts.push(make_gpu_vertex(v, mtx_flags, [-hx, hy]));
-                self.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9), [hx, hy]));
-                self.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9) | (1 << 10), [hx, -hy]));
-                self.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 10), [-hx, -hy]));
-                self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
-            }
-        } else {
-            let vp_w = st.vp_wd.abs().max(1.0);
-            let vp_h = st.vp_ht.abs().max(1.0);
-            let hw_px = (st.line_width.max(1) as f32) / 12.0;
-            let proj = build_projection_col_major(st, self.widescreen_scale_x);
-            let segs = if prim == GX_LINES {
-                verts.len() / 2
-            } else {
-                verts.len().saturating_sub(1)
-            };
-            self.verts.reserve(segs * 4);
-            self.indices.reserve(segs * 6);
-            let mut emit_seg = |v0: &DecodedVertex, v1: &DecodedVertex| {
-                let p0 = transform_to_ndc(st, &proj, v0, has_pn);
-                let p1 = transform_to_ndc(st, &proj, v1, has_pn);
-                let dx = (p1[0] - p0[0]) * vp_w * 0.5;
-                let dy = (p1[1] - p0[1]) * vp_h * 0.5;
-                let len = (dx * dx + dy * dy).sqrt();
-                let (nx, ny) = if len > 1e-5 { (-dy / len, dx / len) } else { (0.0, 1.0) };
-                let ox = nx * hw_px * (2.0 / vp_w);
-                let oy = ny * hw_px * (2.0 / vp_h);
-                let b = self.verts.len() as u32;
-                self.verts.push(make_gpu_vertex(v0, mtx_flags, [-ox, -oy]));
-                self.verts.push(make_gpu_vertex(v0, mtx_flags | (1 << 10), [ox, oy]));
-                self.verts.push(make_gpu_vertex(v1, mtx_flags | (1 << 10), [ox, oy]));
-                self.verts.push(make_gpu_vertex(v1, mtx_flags, [-ox, -oy]));
-                self.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
-            };
-            if prim == GX_LINES {
-                for i in 0..segs {
-                    emit_seg(&verts[i * 2], &verts[i * 2 + 1]);
-                }
-            } else {
-                for i in 0..segs {
-                    emit_seg(&verts[i], &verts[i + 1]);
-                }
-            }
-        }
-    }
-
     unsafe fn emit_draw_op(&mut self, st: &GxState, prim: u8, first_idx: u32, index_count: u32) {
         if index_count == 0 {
             return;
@@ -656,41 +591,6 @@ impl Renderer {
         };
         self.ops.push(op);
     }
-}
-
-/// Record a decoded primitive draw into the current frame command list.
-pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
-    let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
-    if verts.is_empty() || (!is_line_or_point && st.cull_mode == 3 /* GX_CULL_ALL */) {
-        return;
-    }
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(r) = guard.as_mut() else {
-        return;
-    };
-    if !r.active {
-        return;
-    }
-    let first_idx = r.indices.len() as u32;
-    if is_line_or_point {
-        r.expand_line_or_point(st, prim, verts);
-    } else {
-        let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
-        let mut mtx_flags = if has_pn { 1u32 } else { 0u32 };
-        for i in 0..8 {
-            if st.vcd[GX_VA_TEX0MTXIDX as usize + i] != GX_NONE {
-                mtx_flags |= 1 << (1 + i);
-            }
-        }
-        let base_v = r.verts.len() as u32;
-        r.verts.reserve(verts.len());
-        for v in verts {
-            r.verts.push(make_gpu_vertex(v, mtx_flags, [0.0, 0.0]));
-        }
-        emit_prim_indices(prim, base_v, verts.len() as u32, &mut r.indices);
-    }
-    let index_count = (r.indices.len() as u32) - first_idx;
-    unsafe { r.emit_draw_op(st, prim, first_idx, index_count) };
 }
 
 /// Record a single immediate-mode vertex stream directly into `r.verts` when possible.

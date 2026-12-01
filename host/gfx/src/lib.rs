@@ -120,7 +120,7 @@ mod tests {
         // padding
         dl.extend_from_slice(&[0x00, 0x00, 0x00]);
 
-        unsafe { vtx::call_display_list(&mut st, &dl, true) };
+        unsafe { vtx::call_display_list(&mut st, &dl) };
         assert_eq!(st.draws_this_frame, 1);
         assert_eq!(st.decoded_scratch.len(), 2);
         assert_eq!(st.decoded_scratch[0].pos, [1.0, 2.0, 3.0]);
@@ -185,7 +185,7 @@ mod tests {
             dl.extend_from_slice(&f.to_be_bytes());
         }
         dl.push(0); // nbt index 0
-        unsafe { vtx::call_display_list(&mut st, &dl, true) };
+        unsafe { vtx::call_display_list(&mut st, &dl) };
         assert_eq!(st.decoded_scratch.len(), 1);
         assert_eq!(st.decoded_scratch[0].nrm, [0.0, 0.0, 1.0]);
         assert_eq!(st.decoded_scratch[0].binrm, [0.0, 1.0, 0.0]);
@@ -199,7 +199,7 @@ mod tests {
             dl3.extend_from_slice(&f.to_be_bytes());
         }
         dl3.extend_from_slice(&[2, 0, 1]); // N=vec[2], B=vec[0], T=vec[1]
-        unsafe { vtx::call_display_list(&mut st, &dl3, true) };
+        unsafe { vtx::call_display_list(&mut st, &dl3) };
         assert_eq!(st.decoded_scratch.len(), 1);
         assert_eq!(st.decoded_scratch[0].nrm, [1.0, 0.0, 0.0]);
         assert_eq!(st.decoded_scratch[0].binrm, [0.0, 0.0, 1.0]);

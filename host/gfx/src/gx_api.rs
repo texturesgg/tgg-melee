@@ -121,7 +121,7 @@ pub unsafe extern "C" fn GXDrawDone() {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXWaitDrawDone() {
-    // M1 executes synchronously on the calling thread; M2 will drain GPU queue here.
+    // GX draws execute synchronously on the game thread and submit at VIWaitForRetrace.
 }
 
 #[unsafe(no_mangle)]
@@ -437,11 +437,10 @@ pub unsafe extern "C" fn GXBegin(prim: u32, vtx_fmt: u32, nverts: u16) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXEnd() {
-    let active = crate::render::is_active();
-    if !active {
+    if !crate::render::is_active() {
         return;
     }
-    with_state(|st| vtx::end_immediate(st, active));
+    with_state(vtx::end_immediate);
 }
 
 #[unsafe(no_mangle)]
