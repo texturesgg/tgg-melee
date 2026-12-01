@@ -572,7 +572,14 @@ void tgg_sound_menu(int sound)
 
 /* ---- The Mods page ------------------------------------------------------------ */
 
-typedef enum { ROW_SCREEN, ROW_MOD, ROW_SETTING } RowKind;
+typedef enum {
+    ROW_SCREEN,
+    ROW_MOD,
+    ROW_SETTING,
+    ROW_PORT_HEADER,
+    ROW_PORT_FULLSCREEN,
+    ROW_PORT_VOLUME,
+} RowKind;
 
 enum {
     MOD_FILTER_ALL = 0,
@@ -598,6 +605,7 @@ static struct {
     int confirm_reset;
     int confirm_yes;
     int confirm_mod;
+    int last_nonzero_volume;
     char message[160];
     int message_frames;
 } page;
@@ -632,6 +640,11 @@ static void page_build(void)
     page.n = 0;
     for (int f = 0; f < MOD_FILTER_COUNT; f++) {
         page.counts[f] = 0;
+    }
+    if (page.filter == MOD_FILTER_ALL) {
+        page.rows[page.n++] = (Row) { ROW_PORT_HEADER, 0, -1 };
+        page.rows[page.n++] = (Row) { ROW_PORT_FULLSCREEN, 0, -1 };
+        page.rows[page.n++] = (Row) { ROW_PORT_VOLUME, 0, -1 };
     }
     const int* order;
     const int n_mods = tgg_mods_order(&order);
@@ -679,9 +692,14 @@ static void page_build(void)
     }
 }
 
+static int is_header(RowKind kind)
+{
+    return kind == ROW_MOD || kind == ROW_PORT_HEADER;
+}
+
 static int selectable(int i)
 {
-    return i >= 0 && i < page.n && page.rows[i].kind != ROW_MOD;
+    return i >= 0 && i < page.n && !is_header(page.rows[i].kind);
 }
 
 static void page_clamp_sel(void)
@@ -708,6 +726,10 @@ static void page_enter(int from_match)
     page.confirm_reset = 0;
     page.confirm_yes = 0;
     page.message_frames = 0;
+    if (page.last_nonzero_volume <= 0) {
+        const int vol = host_prefs_volume();
+        page.last_nonzero_volume = vol > 0 ? vol : 100;
+    }
     page_build();
     page_clamp_sel();
 }
@@ -903,11 +925,28 @@ static void page_frame(void)
             tgg_sound_menu(0);
         } else if (in & (TGG_MENU_ACCEPT | TGG_MENU_START)) {
             if (page.confirm_yes) {
-                const int n = mod_reset_all(page.confirm_mod);
-                char msg[160];
-                snprintf(msg, sizeof msg, "Reset %s (%d %s).", tgg_mods_name(page.confirm_mod), n,
-                         n == 1 ? "setting" : "settings");
-                page_say(msg);
+                if (page.confirm_mod < 0) {
+                    int n = 0;
+                    if (VIGetWindowFullscreen() || host_prefs_fullscreen()) {
+                        host_prefs_set_fullscreen(0);
+                        n++;
+                    }
+                    if (host_prefs_volume() != 100) {
+                        host_prefs_set_volume(100);
+                        page.last_nonzero_volume = 100;
+                        n++;
+                    }
+                    char msg[160];
+                    snprintf(msg, sizeof msg, "Reset Display & Audio (%d %s).", n,
+                             n == 1 ? "setting" : "settings");
+                    page_say(msg);
+                } else {
+                    const int n = mod_reset_all(page.confirm_mod);
+                    char msg[160];
+                    snprintf(msg, sizeof msg, "Reset %s (%d %s).", tgg_mods_name(page.confirm_mod),
+                             n, n == 1 ? "setting" : "settings");
+                    page_say(msg);
+                }
                 tgg_sound_menu(1);
             } else {
                 tgg_sound_menu(0);
@@ -948,7 +987,61 @@ static void page_frame(void)
         page_jump(LIST_ROWS);
     }
     const Row* r = &page.rows[page.sel];
-    if (r->kind == ROW_SETTING && (in & (TGG_MENU_LEFT | TGG_MENU_RIGHT | TGG_MENU_ACCEPT))) {
+    if (r->kind == ROW_PORT_FULLSCREEN) {
+        if (in & (TGG_MENU_LEFT | TGG_MENU_RIGHT | TGG_MENU_ACCEPT)) {
+            host_prefs_set_fullscreen(!VIGetWindowFullscreen());
+            tgg_sound_menu(2);
+        } else if (in & TGG_MENU_X) {
+            if (VIGetWindowFullscreen() || host_prefs_fullscreen()) {
+                host_prefs_set_fullscreen(0);
+                page_say("Reset Fullscreen to default.");
+                tgg_sound_menu(2);
+            } else {
+                page_say("Already at default.");
+                tgg_sound_menu(3);
+            }
+        }
+    } else if (r->kind == ROW_PORT_VOLUME) {
+        if (in & (TGG_MENU_LEFT | TGG_MENU_RIGHT)) {
+            const int cur = host_prefs_volume();
+            const int delta = (in & TGG_MENU_LEFT) ? -5 : 5;
+            int next = cur + delta;
+            if (next < 0) {
+                next = 0;
+            } else if (next > 100) {
+                next = 100;
+            }
+            if (next != cur) {
+                if (next > 0) {
+                    page.last_nonzero_volume = next;
+                }
+                host_prefs_set_volume(next);
+                tgg_sound_menu(2);
+            } else {
+                tgg_sound_menu(3);
+            }
+        } else if (in & TGG_MENU_ACCEPT) {
+            const int cur = host_prefs_volume();
+            if (cur > 0) {
+                page.last_nonzero_volume = cur;
+                host_prefs_set_volume(0);
+            } else {
+                host_prefs_set_volume(page.last_nonzero_volume > 0 ? page.last_nonzero_volume
+                                                                   : 100);
+            }
+            tgg_sound_menu(2);
+        } else if (in & TGG_MENU_X) {
+            if (host_prefs_volume() != 100) {
+                host_prefs_set_volume(100);
+                page.last_nonzero_volume = 100;
+                page_say("Reset Master volume to 100%.");
+                tgg_sound_menu(2);
+            } else {
+                page_say("Already at default.");
+                tgg_sound_menu(3);
+            }
+        }
+    } else if (r->kind == ROW_SETTING && (in & (TGG_MENU_LEFT | TGG_MENU_RIGHT | TGG_MENU_ACCEPT))) {
         setting_step(r->index, in & TGG_MENU_LEFT ? -1 : 1);
     } else if (r->kind == ROW_SCREEN && (in & TGG_MENU_ACCEPT)) {
         tgg_sound_menu(1);
@@ -967,22 +1060,38 @@ static void page_frame(void)
             page_say("Already at default.");
             tgg_sound_menu(3);
         }
-    } else if (in & TGG_MENU_Y) {
-        int modified = 0;
-        const int total = mod_settings_counts(r->mod, &modified);
-        if (total == 0) {
-            page_say("This mod has no settings to reset.");
-            tgg_sound_menu(3);
-        } else if (modified == 0) {
-            char msg[160];
-            snprintf(msg, sizeof msg, "%s is already at defaults.", tgg_mods_name(r->mod));
-            page_say(msg);
-            tgg_sound_menu(3);
+    }
+    if (in & TGG_MENU_Y) {
+        if (r->mod < 0) {
+            const int modified =
+                (VIGetWindowFullscreen() || host_prefs_fullscreen() ? 1 : 0) +
+                (host_prefs_volume() != 100 ? 1 : 0);
+            if (modified == 0) {
+                page_say("Display & Audio is already at defaults.");
+                tgg_sound_menu(3);
+            } else {
+                page.confirm_reset = 1;
+                page.confirm_yes = 0;
+                page.confirm_mod = -1;
+                tgg_sound_menu(1);
+            }
         } else {
-            page.confirm_reset = 1;
-            page.confirm_yes = 0;
-            page.confirm_mod = r->mod;
-            tgg_sound_menu(1);
+            int modified = 0;
+            const int total = mod_settings_counts(r->mod, &modified);
+            if (total == 0) {
+                page_say("This mod has no settings to reset.");
+                tgg_sound_menu(3);
+            } else if (modified == 0) {
+                char msg[160];
+                snprintf(msg, sizeof msg, "%s is already at defaults.", tgg_mods_name(r->mod));
+                page_say(msg);
+                tgg_sound_menu(3);
+            } else {
+                page.confirm_reset = 1;
+                page.confirm_yes = 0;
+                page.confirm_mod = r->mod;
+                tgg_sound_menu(1);
+            }
         }
     }
 }
@@ -1044,12 +1153,18 @@ static void draw_reset_modal(void)
     tgg_ui_modal(x, y, w, h);
 
     char title[120], fit[120];
-    snprintf(title, sizeof title, "Reset %s?", tgg_mods_name(page.confirm_mod));
+    snprintf(title, sizeof title, "Reset %s?",
+             page.confirm_mod < 0 ? "Display & Audio" : tgg_mods_name(page.confirm_mod));
     tgg_draw_text_fit(fit, sizeof fit, 22.0f, w - 32.0f, title);
     tgg_draw_text(x + w * 0.5f, y + 20.0f, 22.0f, TGG_UI_TEXT_PRIMARY, TGG_ALIGN_CENTER, fit);
 
     int modified = 0;
-    mod_settings_counts(page.confirm_mod, &modified);
+    if (page.confirm_mod < 0) {
+        modified = (VIGetWindowFullscreen() || host_prefs_fullscreen() ? 1 : 0) +
+                   (host_prefs_volume() != 100 ? 1 : 0);
+    } else {
+        mod_settings_counts(page.confirm_mod, &modified);
+    }
     char sub[120];
     snprintf(sub, sizeof sub, "Restore %d modified %s to default.", modified,
              modified == 1 ? "setting" : "settings");
@@ -1112,7 +1227,9 @@ static void page_draw(void)
     if (page.sel >= page.top + LIST_ROWS) {
         page.top = page.sel - LIST_ROWS + 1;
     }
-    if (page.top > 0 && page.rows[page.top - 1].kind == ROW_MOD && page.sel - (page.top - 1) < LIST_ROWS) {
+    if (page.top > 0 && is_header(page.rows[page.top - 1].kind) &&
+        page.sel - (page.top - 1) < LIST_ROWS)
+    {
         page.top--;
     }
 
@@ -1121,6 +1238,17 @@ static void page_draw(void)
         const float y = LIST_Y + ROW_H * (float) (i - page.top);
         const int on = i == page.sel;
         char text[160];
+        if (r->kind == ROW_PORT_HEADER) {
+            tgg_draw_text(list_x + 4.0f, y + 11.0f, 18.5f, TGG_UI_TEXT_MUTED, TGG_ALIGN_LEFT,
+                          "Display & Audio");
+            const char* badge = "Port";
+            const float bw = tgg_draw_text_width(13.0f, badge) + 14.0f;
+            tgg_ui_chip(list_x + list_w - 4.0f - bw, y + 11.0f, bw, 19.0f,
+                        TGG_RGBA(120, 210, 165, 34), TGG_RGBA(132, 222, 176, 160));
+            tgg_draw_text(list_x + list_w - 4.0f - bw * 0.5f, y + 14.0f, 13.0f,
+                          TGG_RGBA(175, 240, 205, 255), TGG_ALIGN_CENTER, badge);
+            continue;
+        }
         if (r->kind == ROW_MOD) {
             const int cls = tgg_mods_class(r->mod);
             const char* ver = tgg_mods_version(r->mod);
@@ -1141,7 +1269,57 @@ static void page_draw(void)
         }
         tgg_ui_row(list_x, y + 2.0f, list_w, ROW_H - 4.0f, on);
         const tgg_color fg = on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_PRIMARY;
-        if (r->kind == ROW_SCREEN) {
+        if (r->kind == ROW_PORT_FULLSCREEN) {
+            const int fs = VIGetWindowFullscreen() ? 1 : 0;
+            const char* val = fs ? "On" : "Off";
+            char shown[32];
+            snprintf(shown, sizeof shown, on ? "< %s >" : "%s", val);
+            const float val_w = tgg_draw_text_width(19.5f, shown);
+            const float lw = tgg_draw_text(list_x + 16.0f, y + 8.0f, 19.5f, fg, TGG_ALIGN_LEFT,
+                                           "Fullscreen");
+            tgg_draw_text(list_x + 16.0f + lw + 10.0f, y + 11.5f, 13.5f,
+                          on ? TGG_RGBA(24, 34, 60, 175) : TGG_UI_TEXT_MUTED, TGG_ALIGN_LEFT,
+                          "F11 / Alt+Enter");
+            if (fs) {
+                tgg_draw_circle(list_x + list_w - 16.0f - val_w - 12.0f, y + ROW_H * 0.5f, 3.0f,
+                                on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_GOLD);
+            }
+            tgg_draw_text(list_x + list_w - 16.0f, y + 8.0f, 19.5f,
+                          on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_GOLD, TGG_ALIGN_RIGHT, shown);
+        } else if (r->kind == ROW_PORT_VOLUME) {
+            const int vol = host_prefs_volume();
+            char shown[24];
+            if (vol == 0) {
+                snprintf(shown, sizeof shown, "Muted");
+            } else {
+                snprintf(shown, sizeof shown, "%d%%", vol);
+            }
+            tgg_draw_text(list_x + 16.0f, y + 8.0f, 19.5f, fg, TGG_ALIGN_LEFT, "Master volume");
+            const float val_right = list_x + list_w - 16.0f;
+            tgg_draw_text(val_right, y + 8.0f, 19.5f, on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_GOLD,
+                          TGG_ALIGN_RIGHT, shown);
+            const float bar_w = 132.0f;
+            const float bar_h = 6.0f;
+            const float bar_x = val_right - 74.0f - bar_w;
+            const float bar_y = y + (ROW_H - bar_h) * 0.5f;
+            const tgg_color track_col =
+                on ? TGG_RGBA(18, 28, 52, 95) : TGG_RGBA(145, 165, 210, 55);
+            const tgg_color fill_col = on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_GOLD;
+            tgg_ui_rounded_rect(bar_x, bar_y, bar_w, bar_h, 3.0f, track_col, TGG_RGBA(0, 0, 0, 0),
+                                0.0f);
+            const float frac = (float) vol / 100.0f;
+            const float fill_w = bar_w * frac;
+            if (fill_w >= 4.0f) {
+                tgg_ui_rounded_rect(bar_x, bar_y, fill_w, bar_h, 3.0f, fill_col,
+                                    TGG_RGBA(0, 0, 0, 0), 0.0f);
+            }
+            const float knob_x = bar_x + fill_w;
+            tgg_draw_circle(knob_x, bar_y + bar_h * 0.5f, on ? 6.0f : 5.0f, fill_col);
+            if (vol != 100) {
+                tgg_draw_circle(bar_x - 14.0f, y + ROW_H * 0.5f, 3.0f,
+                                on ? TGG_UI_TEXT_INK : TGG_UI_TEXT_GOLD);
+            }
+        } else if (r->kind == ROW_SCREEN) {
             tgg_draw_text_fit(text, sizeof text, 20.5f, list_w - 56.0f,
                               g_screens[r->index].screen->title);
             tgg_draw_text(list_x + 16.0f, y + 8.0f, 20.5f, fg, TGG_ALIGN_LEFT, text);
@@ -1199,6 +1377,23 @@ static void page_draw(void)
         };
         tgg_ui_footer_band();
         tgg_ui_hint_bar(hints, 5, 320.0f, TGG_UI_FOOTER_Y + TGG_UI_FOOTER_H * 0.5f, 16.0f);
+    } else if (page.n > 0 && page.rows[page.sel].kind == ROW_PORT_VOLUME) {
+        const tgg_ui_hint hints[] = {
+            { TGG_UI_BTN_LR, "Volume" },
+            { TGG_UI_BTN_A, "Mute" },
+            { TGG_UI_BTN_X, "Reset" },
+            { TGG_UI_BTN_B, "Back" },
+        };
+        tgg_ui_footer_band();
+        tgg_ui_hint_bar(hints, 4, 320.0f, TGG_UI_FOOTER_Y + TGG_UI_FOOTER_H * 0.5f, 16.0f);
+    } else if (page.n > 0 && page.rows[page.sel].kind == ROW_PORT_FULLSCREEN) {
+        const tgg_ui_hint hints[] = {
+            { TGG_UI_BTN_A, "Toggle" },
+            { TGG_UI_BTN_X, "Reset" },
+            { TGG_UI_BTN_B, "Back" },
+        };
+        tgg_ui_footer_band();
+        tgg_ui_hint_bar(hints, 3, 320.0f, TGG_UI_FOOTER_Y + TGG_UI_FOOTER_H * 0.5f, 16.0f);
     } else if (page.n > 0 && page.rows[page.sel].kind == ROW_SETTING) {
         const tgg_ui_hint hints[] = {
             { TGG_UI_BTN_LR, "Change" },

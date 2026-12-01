@@ -141,6 +141,10 @@ void host_audio_pump(void);
 /* Plays one of the game's sound effects for a view (tgg_sound_play), outside
  * the simulation: 0, or -1 for a sound that isn't there */
 int host_audio_play(int sound, float volume, float pan);
+/* Master output volume, 0.0 to 1.0 (applied at the SDL audio stream, after the
+ * mix, so the simulation and WAV dumps never see it) */
+void host_audio_set_volume(float volume);
+float host_audio_volume(void);
 /* Calls fn for each piece of the voices' state, which the game's sound
  * code keeps in step with its own, so rollback saves and restores them
  * with the game. */
@@ -174,6 +178,14 @@ const char* host_data_dir(void);
 /* Mods' settings (tgg/settings.h): TGG_SETTINGS, else settings.json in the data
  * directory */
 const char* host_settings_path(void);
+/* Port preferences (fullscreen, volume): TGG_PREFS, else prefs.json in the data
+ * directory */
+const char* host_prefs_path(void);
+void host_prefs_load(void);
+int host_prefs_fullscreen(void);
+void host_prefs_set_fullscreen(int on);
+int host_prefs_volume(void);
+void host_prefs_set_volume(int percent);
 /* The game's arguments, which a restart (restart.c, tgg/restart.h) starts the
  * next game with */
 void host_restart_args(int argc, char** argv);

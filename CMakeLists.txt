@@ -297,6 +297,7 @@ add_executable(tgg-melee
     host/parallel.c
     host/pads.c
     host/paths.c
+    host/prefs.c
     host/replay.c
     host/restart.c
     host/tgg_cli.c

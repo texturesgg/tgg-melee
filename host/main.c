@@ -206,6 +206,11 @@ int main(int argc, char* argv[])
      * disc's costume, changes only looks, and exit. */
     bool build_only = false;
     bool rebuild = false;
+    bool start_fullscreen = false;
+    const char* fs_env = getenv("TGG_FULLSCREEN");
+    if (fs_env != NULL && fs_env[0] == '1') {
+        start_fullscreen = true;
+    }
     const char* check_name = NULL;
     const char* check_file = NULL;
     const char* iso = getenv("TGG_MELEE_ISO");
@@ -222,6 +227,8 @@ int main(int argc, char* argv[])
             build_only = rebuild = true;
         } else if (strcmp(argv[i], "--ensure-pack") == 0) {
             build_only = true;
+        } else if (strcmp(argv[i], "--fullscreen") == 0) {
+            start_fullscreen = true;
         } else if (strcmp(argv[i], "--check-costume") == 0 && i + 2 < argc) {
             check_name = argv[++i];
             check_file = argv[++i];
@@ -232,7 +239,7 @@ int main(int argc, char* argv[])
     }
     if (iso == NULL) {
         fprintf(stderr,
-                "usage: tgg-melee [--build-pack | --ensure-pack] <Melee NTSC 1.02 disc image>\n"
+                "usage: tgg-melee [--fullscreen] [--build-pack | --ensure-pack] <Melee NTSC 1.02 disc image>\n"
                 "       tgg-melee --check-costume <disc file> <file> <disc image>\n"
                 "       tgg-melee --version\n");
         return 1;
@@ -250,6 +257,8 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    host_prefs_load();
+
     const AuroraConfig config = {
         .appName = "tgg-melee",
         .logCallback = log_message,
@@ -257,6 +266,7 @@ int main(int argc, char* argv[])
         .desiredBackend = host_headless() ? BACKEND_NULL : backend_from_env(),
         .surface = { .type = host_headless() ? AURORA_SURFACE_HEADLESS
                                              : AURORA_SURFACE_SDL_MANAGED },
+        .startFullscreen = !host_headless() && (start_fullscreen || host_prefs_fullscreen()),
         /* Headless, the GX commands are processed on this thread when the
          * FIFO is drained, not on a worker of their own: the Null backend
          * draws nothing, so a second thread per game only costs CPU (9%

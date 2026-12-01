@@ -10,9 +10,11 @@
  * pumps every frame. Neither touches the game's memory.
  */
 #include <dolphin/pad.h>
+#include <dolphin/vi.h>
 #include <sysdolphin/baselib/controller.h>
 
 #include <SDL3/SDL_keyboard.h>
+#include <SDL3/SDL_scancode.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -117,6 +119,15 @@ void host_viewer_input_update(void)
         in.key[k] = keys != NULL && k < n && keys[k];
     }
 
+    const bool alt_held = in.key[SDL_SCANCODE_LALT] || in.key[SDL_SCANCODE_RALT];
+    const bool f11_pressed = in.key[SDL_SCANCODE_F11] && !in.key_before[SDL_SCANCODE_F11];
+    const bool return_pressed = in.key[TGG_KEY_RETURN] && !in.key_before[TGG_KEY_RETURN];
+    const bool kp_enter_pressed =
+        in.key[SDL_SCANCODE_KP_ENTER] && !in.key_before[SDL_SCANCODE_KP_ENTER];
+    if (!host_headless() && (f11_pressed || (alt_held && (return_pressed || kp_enter_pressed)))) {
+        host_prefs_set_fullscreen(!VIGetWindowFullscreen());
+    }
+
     /* Buttons on the frame they go down; directions then repeat at the
      * game's menu pace (HSD_PadLibData's repeat start and interval) */
     uint32_t menu = 0;
@@ -135,7 +146,7 @@ void host_viewer_input_update(void)
             }
         }
     }
-    menu |= tgg_key_pressed(TGG_KEY_RETURN) ? TGG_MENU_ACCEPT : 0;
+    menu |= (!alt_held && tgg_key_pressed(TGG_KEY_RETURN)) ? TGG_MENU_ACCEPT : 0;
     menu |= tgg_key_pressed(TGG_KEY_ESCAPE) || tgg_key_pressed(TGG_KEY_BACKSPACE) ? TGG_MENU_BACK
                                                                                    : 0;
     menu |= tgg_key_pressed(TGG_KEY_SPACE) ? TGG_MENU_START : 0;

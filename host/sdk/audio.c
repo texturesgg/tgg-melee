@@ -90,6 +90,7 @@ static bool ax_ready;
 static FILE* wav;
 static u32 wav_bytes;
 static SDL_AudioStream* stream;
+static float master_volume = 1.0f;
 static s16 ring[RING_FRAMES][AX_FRAME * 2];
 static u64 frames_made;
 static u64 t0_ns;
@@ -152,7 +153,26 @@ static void output_open(void)
         fprintf(stderr, "tgg-melee: no audio: %s\n", SDL_GetError());
         return;
     }
+    SDL_SetAudioStreamGain(stream, master_volume);
     SDL_ResumeAudioStreamDevice(stream);
+}
+
+void host_audio_set_volume(float volume)
+{
+    if (volume < 0.0f) {
+        volume = 0.0f;
+    } else if (volume > 1.0f) {
+        volume = 1.0f;
+    }
+    master_volume = volume;
+    if (stream != NULL) {
+        SDL_SetAudioStreamGain(stream, master_volume);
+    }
+}
+
+float host_audio_volume(void)
+{
+    return master_volume;
 }
 
 static void plays_mix(s16* out);

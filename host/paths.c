@@ -280,3 +280,17 @@ const char* host_settings_path(void)
 {
     return from_env("TGG_SETTINGS", make_settings);
 }
+
+static char* make_prefs(void)
+{
+    static char* path;
+    if (path == NULL) {
+        path = data_path("prefs.json");
+    }
+    return path;
+}
+
+const char* host_prefs_path(void)
+{
+    return from_env("TGG_PREFS", make_prefs);
+}
