@@ -6,6 +6,7 @@ pub mod render;
 pub mod state;
 pub mod tex;
 pub mod types;
+pub mod ui2d;
 pub mod vtx;
 
 // When bundled with tgg-convert into a single staticlib, keep every exported
@@ -216,5 +217,23 @@ mod tests {
         assert_eq!(&rgba[0..4], &[0x34, 0x56, 0x78, 0x12]);
         let z24 = ((rgba[3] as u32) << 16) | ((rgba[0] as u32) << 8) | (rgba[1] as u32);
         assert_eq!(z24, 0x123456);
+    }
+
+    #[test]
+    fn ui2d_batch_merges_and_splits_on_clip() {
+        let mut b = crate::ui2d::Ui2dBatch::new();
+        b.push_tri(0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 255, 0, 0, 255);
+        b.push_circle(50.0, 50.0, 20.0, 0, 255, 0, 255);
+        // Same tex_id (0) and clip (disabled) -> merged into 1 draw op (3 + 6 = 9 verts)
+        assert_eq!(b.ops.len(), 1);
+        assert_eq!(b.ops[0].vert_count, 9);
+        assert_eq!(b.verts.len(), 9);
+        // Enable clip -> splits into a second draw op
+        b.set_clip(true, 10.0, 20.0, 100.0, 50.0);
+        b.push_circle_outline(50.0, 50.0, 20.0, 4.0, 0, 0, 255, 255);
+        assert_eq!(b.ops.len(), 2);
+        assert_eq!(b.ops[1].clip_enabled, 1);
+        assert_eq!(b.ops[1].first_vert, 9);
+        assert_eq!(b.ops[1].vert_count, 6);
     }
 }

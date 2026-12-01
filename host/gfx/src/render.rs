@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use crate::state::{DecodedVertex, GxState};
 use crate::tex::TexCache;
 use crate::types::*;
+use crate::ui2d::{TggUi2dOp, Ui2dBatch, Ui2dVertex};
 
 // ---------------------------------------------------------------------------
 // FFI to host/gfx/gpu.c (the only TU that touches SDL3 GPU)
@@ -95,6 +96,14 @@ struct TggFrameSubmit {
     vs_lights_stride: u32,
     fs_tev: *const u8,
     fs_tev_stride: u32,
+
+    ui2d_verts: *const c_void,
+    ui2d_vert_count: u32,
+    ui2d_vert_stride: u32,
+    ui2d_ops: *const TggUi2dOp,
+    ui2d_op_count: u32,
+    ui2d_left: f32,
+    ui2d_right: f32,
 
     efb_w: u32,
     efb_h: u32,
@@ -263,6 +272,7 @@ pub struct Renderer {
     vs_globals: Vec<VsGlobals>,
     vs_lights: Vec<VsLights>,
     fs_tev: Vec<FsTev>,
+    ui2d: Ui2dBatch,
 
     // Optional automated screenshot capture (TGG_OWN_SHOT_DIR + TGG_OWN_SHOT_FRAMES)
     shot_dir: Option<PathBuf>,
@@ -332,6 +342,7 @@ impl Renderer {
             vs_globals: Vec::with_capacity(1024),
             vs_lights: Vec::with_capacity(64),
             fs_tev: Vec::with_capacity(1024),
+            ui2d: Ui2dBatch::new(),
             shot_dir,
             shot_frames,
             readback_buf: Vec::new(),
@@ -387,6 +398,23 @@ impl Renderer {
         };
     }
 
+    fn compute_ui2d_bounds(&self) -> (f32, f32) {
+        let mut aspect = 4.0f32 / 3.0f32;
+        if self.shot_dir.is_some() && self.cur_efb_h > 0 {
+            aspect = (self.cur_efb_w as f32 / self.cur_efb_h as f32).max(4.0 / 3.0);
+        } else if self.has_window && !self.gpu.is_null() {
+            let mut win_w = 0u32;
+            let mut win_h = 0u32;
+            if unsafe { tgg_gpu_get_window_pixel_size(self.gpu, &mut win_w, &mut win_h) }
+                && win_h > 0
+            {
+                aspect = (win_w as f32 / win_h as f32).max(4.0 / 3.0);
+            }
+        }
+        let half = 240.0 * aspect;
+        (320.0 - half, 320.0 + half)
+    }
+
     fn reset_frame(&mut self) {
         self.verts.clear();
         self.indices.clear();
@@ -394,6 +422,7 @@ impl Renderer {
         self.vs_globals.clear();
         self.vs_lights.clear();
         self.fs_tev.clear();
+        self.ui2d.reset_frame();
     }
 
     fn push_vs_globals(&mut self, v: VsGlobals) -> u32 {
@@ -1261,6 +1290,13 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
         vs_lights_stride: std::mem::size_of::<VsLights>() as u32,
         fs_tev: r.fs_tev.as_ptr().cast(),
         fs_tev_stride: std::mem::size_of::<FsTev>() as u32,
+        ui2d_verts: r.ui2d.verts.as_ptr().cast(),
+        ui2d_vert_count: r.ui2d.verts.len() as u32,
+        ui2d_vert_stride: std::mem::size_of::<Ui2dVertex>() as u32,
+        ui2d_ops: r.ui2d.ops.as_ptr(),
+        ui2d_op_count: r.ui2d.ops.len() as u32,
+        ui2d_left: r.ui2d.left,
+        ui2d_right: r.ui2d.right,
         efb_w,
         efb_h,
         present: shown && r.has_window,
@@ -1288,12 +1324,208 @@ pub unsafe extern "C" fn tgg_gfx_shutdown() {
     RENDERER_UNSHOWN.store(false, Ordering::Release);
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(mut r) = guard.take() {
+        r.ui2d.destroy(r.gpu);
         r.tex_cache.clear(r.gpu);
         if !r.gpu.is_null() {
             unsafe {
                 tgg_gpu_release_window(r.gpu);
                 tgg_gpu_destroy(r.gpu);
             }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// M5 Native-res 2D UI C FFI (called by host/draw.c under TGG_GFX_OWN)
+// ---------------------------------------------------------------------------
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_bounds(out_left: *mut f32, out_right: *mut f32) {
+    let guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    let (left, right) = guard
+        .as_ref()
+        .map(|r| r.compute_ui2d_bounds())
+        .unwrap_or((0.0, 640.0));
+    if !out_left.is_null() {
+        unsafe { *out_left = left };
+    }
+    if !out_right.is_null() {
+        unsafe { *out_right = right };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_begin(out_left: *mut f32, out_right: *mut f32) {
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    let (left, right) = if let Some(r) = guard.as_mut() {
+        let b = r.compute_ui2d_bounds();
+        r.ui2d.reset_frame();
+        r.ui2d.set_bounds(b.0, b.1);
+        b
+    } else {
+        (0.0, 640.0)
+    };
+    if !out_left.is_null() {
+        unsafe { *out_left = left };
+    }
+    if !out_right.is_null() {
+        unsafe { *out_right = right };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_end() {
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(r) = guard.as_mut() {
+        r.ui2d.set_clip(false, 0.0, 0.0, 0.0, 0.0);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_clip(enabled: bool, x: f32, y: f32, w: f32, h: f32) {
+    if !is_active() {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(r) = guard.as_mut() {
+        r.ui2d.set_clip(enabled, x, y, w, h);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_tri(
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    x2: f32,
+    y2: f32,
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+) {
+    if !is_active() {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ren) = guard.as_mut() {
+        ren.ui2d.push_tri(x0, y0, x1, y1, x2, y2, r, g, b, a);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_circle(
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+) {
+    if !is_active() {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ren) = guard.as_mut() {
+        ren.ui2d.push_circle(cx, cy, radius, r, g, b, a);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_circle_outline(
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    width: f32,
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+) {
+    if !is_active() {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ren) = guard.as_mut() {
+        ren.ui2d.push_circle_outline(cx, cy, radius, width, r, g, b, a);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_glyph(
+    glyph_idx: i32,
+    atlas_base: *const c_void,
+    glyph_count: i32,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+) {
+    if !is_active() {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ren) = guard.as_mut() {
+        let gpu = ren.gpu;
+        unsafe {
+            ren.ui2d
+                .push_glyph(gpu, glyph_idx, atlas_base, glyph_count, x, y, w, h, r, g, b, a);
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_ui2d_image(
+    data: *const c_void,
+    tex_w: u16,
+    tex_h: u16,
+    gx_fmt: u32,
+    tlut_data: *const c_void,
+    tlut_fmt: u32,
+    tlut_entries: u16,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    r: u8,
+    g: u8,
+    b: u8,
+    a: u8,
+) {
+    if !is_active() {
+        return;
+    }
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ren) = guard.as_mut() {
+        let gpu = ren.gpu;
+        let frame = ren.submit_index;
+        unsafe {
+            ren.ui2d.push_image(
+                gpu,
+                &mut ren.tex_cache,
+                frame,
+                data,
+                tex_w,
+                tex_h,
+                gx_fmt,
+                tlut_data,
+                tlut_fmt,
+                tlut_entries,
+                x,
+                y,
+                w,
+                h,
+                r,
+                g,
+                b,
+                a,
+            );
         }
     }
 }

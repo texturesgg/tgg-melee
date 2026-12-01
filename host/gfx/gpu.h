@@ -50,6 +50,14 @@ typedef struct {
 } TggFrameOp;
 
 typedef struct {
+    uint32_t first_vert;
+    uint32_t vert_count;
+    uint32_t tex_id;
+    uint32_t clip_enabled;
+    float clip_x, clip_y, clip_w, clip_h;
+} TggUi2dOp;
+
+typedef struct {
     const void* verts;
     uint32_t vert_count;
     uint32_t vert_stride;
@@ -66,6 +74,14 @@ typedef struct {
     uint32_t vs_lights_stride;
     const uint8_t* fs_tev;
     uint32_t fs_tev_stride;
+
+    const void* ui2d_verts;
+    uint32_t ui2d_vert_count;
+    uint32_t ui2d_vert_stride;
+    const TggUi2dOp* ui2d_ops;
+    uint32_t ui2d_op_count;
+    float ui2d_left;
+    float ui2d_right;
 
     uint32_t efb_w;
     uint32_t efb_h;

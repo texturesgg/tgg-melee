@@ -761,6 +761,25 @@ void tgg_gfx_begin_frame(void);
 void tgg_gfx_set_unshown(bool unshown);
 void tgg_gfx_end_frame(bool shown);
 void tgg_gfx_shutdown(void);
+
+/* Native-resolution 2D UI batcher backing tgg/draw.h (host/gfx/src/ui2d.rs) */
+void tgg_gfx_ui2d_bounds(float* out_left, float* out_right);
+void tgg_gfx_ui2d_begin(float* out_left, float* out_right);
+void tgg_gfx_ui2d_end(void);
+void tgg_gfx_ui2d_clip(bool enabled, float x, float y, float w, float h);
+void tgg_gfx_ui2d_tri(float x0, float y0, float x1, float y1, float x2, float y2,
+                      uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void tgg_gfx_ui2d_circle(float cx, float cy, float radius,
+                         uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void tgg_gfx_ui2d_circle_outline(float cx, float cy, float radius, float width,
+                                 uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void tgg_gfx_ui2d_glyph(int glyph_idx, const void* atlas_base, int glyph_count,
+                        float x, float y, float w, float h,
+                        uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+void tgg_gfx_ui2d_image(const void* data, uint16_t tex_w, uint16_t tex_h, uint32_t gx_fmt,
+                        const void* tlut_data, uint32_t tlut_fmt, uint16_t tlut_entries,
+                        float x, float y, float w, float h,
+                        uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 #endif
 
 /* sdk/vi.c */

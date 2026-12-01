@@ -191,10 +191,12 @@ void tgg_draw_text_fit_end(char* out, int cap, float size, float width, const ch
     }
     snprintf(out, (size_t) cap, "...%s", start);
 }
+#ifndef TGG_GFX_OWN
 /* ---- GX state --------------------------------------------------------------- */
 
 enum { MODE_NONE, MODE_COLOR, MODE_GLYPH, MODE_IMAGE };
 static int g_mode;
+#endif
 
 /* TGG_DRAW_TRACE=<file>: every draw call in hud_draw, a line each, floats exact
  * (%a), each shown frame's after a "--": for checking that two versions of a mod
@@ -229,6 +231,7 @@ static int outside(const char* what)
     return 1;
 }
 
+#ifndef TGG_GFX_OWN
 /* Rectangles and shapes: triangles with a color at each corner, kept here and
  * drawn together, so a run of shapes is one draw. Anything else that draws
  * (text, an image, a clip, the frame's end) draws them first, so what's on
@@ -317,10 +320,16 @@ static void quad(float x0, float y0, float x1, float y1, float u0, float v0, flo
     }
     GXEnd();
 }
+#endif /* !TGG_GFX_OWN */
 
 tgg_rect tgg_draw_bounds(void)
 {
     if (!hud.active) {
+#ifdef TGG_GFX_OWN
+        float left = 0.0f, right = 640.0f;
+        tgg_gfx_ui2d_bounds(&left, &right);
+        return (tgg_rect) { left, 0, right - left, 480 };
+#else
         /* Outside hud_draw: the window as it is now */
         const AuroraWindowSize size = aurora_get_window_size();
         float aspect = size.fb_height != 0 ? (float) size.fb_width / (float) size.fb_height : 0;
@@ -329,6 +338,7 @@ tgg_rect tgg_draw_bounds(void)
         }
         const float half = 240.0f * aspect;
         return (tgg_rect) { 320.0f - half, 0, 2 * half, 480 };
+#endif
     }
     return (tgg_rect) { hud.left, 0, hud.right - hud.left, 480 };
 }
@@ -338,6 +348,14 @@ void tgg_draw_clip(const tgg_rect* r)
     if (outside("tgg_draw_clip")) {
         return;
     }
+#ifdef TGG_GFX_OWN
+    if (r == NULL) {
+        tgg_gfx_ui2d_clip(false, 0, 0, 0, 0);
+    } else {
+        tgg_gfx_ui2d_clip(true, r->x, r->y, r->w, r->h);
+    }
+    return;
+#else
     flush();
     const float width = hud.right - hud.left;
     if (r == NULL) {
@@ -357,6 +375,7 @@ void tgg_draw_clip(const tgg_rect* r)
         x1 = y1 = 1;
     }
     GXSetScissor((u32) x0, (u32) y0, (u32) (x1 - x0 + 0.5f), (u32) (y1 - y0 + 0.5f));
+#endif
 }
 
 /* A stage point on the screen, in drawing's coordinates (see
@@ -384,11 +403,17 @@ static int project(float x, float y, float* sx, float* sy, int* in_view)
     if (in_view != NULL) {
         *in_view = screen.x >= 0 && screen.x < 640 && screen.y >= 0 && screen.y < 480;
     }
+#ifdef TGG_GFX_OWN
+    /* Both 4:3 pillarboxed and true widescreen keep 4:3 world units centered on [0, 640]. */
+    *sx = host_clamp(screen.x, 100000.0f);
+    *sy = host_clamp(screen.y, 100000.0f);
+#else
     /* The game's 640 columns fill the window, which drawing widens past 640
      * when it's wider than 4:3 */
     const tgg_rect b = tgg_draw_bounds();
     *sx = host_clamp(b.x + screen.x * b.w / 640.0f, 100000.0f);
     *sy = host_clamp(screen.y, 100000.0f);
+#endif
     return 1;
 }
 
@@ -478,12 +503,17 @@ static float coord(float v)
 
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, tgg_color c)
 {
+#ifdef TGG_GFX_OWN
+    tgg_gfx_ui2d_tri(coord(x0), coord(y0), coord(x1), coord(y1), coord(x2), coord(y2),
+                     c.r, c.g, c.b, c.a);
+#else
     if (n_batch + 3 > BATCH_VERTICES) {
         flush();
     }
     batch[n_batch++] = (batch_vertex) { coord(x0), coord(y0), c };
     batch[n_batch++] = (batch_vertex) { coord(x1), coord(y1), c };
     batch[n_batch++] = (batch_vertex) { coord(x2), coord(y2), c };
+#endif
 }
 
 static void fill_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3,
@@ -527,7 +557,9 @@ static int shape(const char* what, const char* name, const float* v, int n, tgg_
     if (!all_finite(v, n)) {
         return 0;
     }
+#ifndef TGG_GFX_OWN
     set_mode(MODE_COLOR);
+#endif
     return 1;
 }
 
@@ -687,6 +719,7 @@ void tgg_draw_polygon_outline(const float* points, int count, float width, tgg_c
     outline(points, count, width, color);
 }
 
+#ifndef TGG_GFX_OWN
 /* Enough sides for a circle to look round at its size */
 static int circle_sides(float radius)
 {
@@ -707,6 +740,7 @@ static void circle_corners(int n, float* c, float* s)
     }
     c[n] = 1, s[n] = 0;
 }
+#endif
 
 void tgg_draw_circle(float x, float y, float radius, tgg_color color)
 {
@@ -715,6 +749,9 @@ void tgg_draw_circle(float x, float y, float radius, tgg_color color)
         return;
     }
     x = coord(x), y = coord(y), radius = coord(radius);
+#ifdef TGG_GFX_OWN
+    tgg_gfx_ui2d_circle(x, y, radius, color.r, color.g, color.b, color.a);
+#else
     const int n = circle_sides(radius);
     float c[97], s[97];
     circle_corners(n, c, s);
@@ -722,6 +759,7 @@ void tgg_draw_circle(float x, float y, float radius, tgg_color color)
         tri(x, y, x + radius * c[i], y + radius * s[i], x + radius * c[i + 1],
             y + radius * s[i + 1], color);
     }
+#endif
 }
 
 void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_color color)
@@ -733,6 +771,9 @@ void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_co
         return;
     }
     x = coord(x), y = coord(y), radius = coord(radius), width = coord(width);
+#ifdef TGG_GFX_OWN
+    tgg_gfx_ui2d_circle_outline(x, y, radius, width, color.r, color.g, color.b, color.a);
+#else
     /* Centered on the circle */
     const float r0 = radius > width / 2 ? radius - width / 2 : 0, r1 = radius + width / 2;
     const int n = circle_sides(r1);
@@ -742,6 +783,7 @@ void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_co
         fill_quad(x + r1 * c[i], y + r1 * s[i], x + r1 * c[i + 1], y + r1 * s[i + 1],
                   x + r0 * c[i + 1], y + r0 * s[i + 1], x + r0 * c[i], y + r0 * s[i], color);
     }
+#endif
 }
 
 void tgg_draw_world_line(float x0, float y0, float x1, float y1, float width, tgg_color color)
@@ -791,6 +833,18 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
     } else if (align == TGG_ALIGN_RIGHT) {
         pen -= width;
     }
+#ifdef TGG_GFX_OWN
+    for (const u8* p = (const u8*) text; *p != '\0'; p++) {
+        float left, advance;
+        const int g = glyph_metrics(*p, &left, &advance);
+        if (g >= 0 && *p != ' ') {
+            const float gx = pen - left * s;
+            tgg_gfx_ui2d_glyph(g, HSD_SisLib_FontAtlas, 287, gx, y, 32.0f * s, 32.0f * s,
+                               color.r, color.g, color.b, color.a);
+        }
+        pen += advance * s;
+    }
+#else
     set_mode(MODE_GLYPH);
     GXSetTevColor(GX_TEVREG0, (GXColor) { color.r, color.g, color.b, color.a });
     for (const u8* p = (const u8*) text; *p != '\0'; p++) {
@@ -808,6 +862,7 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
         }
         pen += advance * s;
     }
+#endif
     return width;
 }
 
@@ -1274,6 +1329,17 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
         fputc('\n', trace);
     }
     const HSD_ImageDesc* d = image->image;
+#ifdef TGG_GFX_OWN
+    const int paletted = d->format == GX_TF_C4 || d->format == GX_TF_C8 || d->format == GX_TF_C14X2;
+    if (paletted && image->tlut == NULL) {
+        return;
+    }
+    tgg_gfx_ui2d_image(d->image_ptr, d->width, d->height, d->format,
+                       paletted ? image->tlut->lut : NULL,
+                       paletted ? image->tlut->fmt : 0,
+                       paletted ? image->tlut->n_entries : 0,
+                       x, y, w, h, tint.r, tint.g, tint.b, tint.a);
+#else
     GXTexObj tex;
     switch (d->format) {
     case GX_TF_C4:
@@ -1299,12 +1365,18 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
     set_mode(MODE_IMAGE);
     GXSetTevColor(GX_TEVREG0, (GXColor) { tint.r, tint.g, tint.b, tint.a });
     quad(x, y, x + w, y + h, 0, 0, 1, 1, 1);
+#endif
 }
 
 /* ---- The event --------------------------------------------------------------- */
 
 static void begin(void)
 {
+#ifdef TGG_GFX_OWN
+    tgg_gfx_ui2d_begin(&hud.left, &hud.right);
+    shape_frame++;
+    hud.active = 1;
+#else
     const AuroraWindowSize size = aurora_get_window_size();
     float aspect = size.fb_height != 0 ? (float) size.fb_width / (float) size.fb_height : 0;
     if (!(aspect > 4.0f / 3.0f)) {
@@ -1342,14 +1414,20 @@ static void begin(void)
     g_mode = MODE_NONE;
     shape_frame++;
     hud.active = 1;
+#endif
 }
 
 static void end(void)
 {
+#ifdef TGG_GFX_OWN
+    tgg_gfx_ui2d_end();
+    hud.active = 0;
+#else
     flush();
     hud.active = 0;
     GXSetScissor(0, 0, 640, 480);
     HSD_StateInvalidate(-1);
+#endif
 }
 
 /* The stage select's pages (mnstagesel.c): its page line, under the bottom

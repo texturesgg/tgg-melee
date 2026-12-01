@@ -57,6 +57,8 @@ struct TggGpu {
     SDL_GPUShader* clear_vs;
     SDL_GPUShader* clear_fs;
     SDL_GPUShader* copy_tex_fs;
+    SDL_GPUShader* ui2d_vs;
+    SDL_GPUShader* ui2d_fs;
 
     /* EFB & XFB textures (dynamic N*x internal resolution + widescreen) */
     uint32_t efb_w;
@@ -74,6 +76,9 @@ struct TggGpu {
     SDL_GPUGraphicsPipeline* copy_tex_pipe;
     SDL_GPUGraphicsPipeline* present_pipe;
     SDL_GPUTextureFormat present_pipe_fmt;
+    SDL_GPUGraphicsPipeline* ui2d_pipe_xfb;
+    SDL_GPUGraphicsPipeline* ui2d_pipe_swap;
+    SDL_GPUTextureFormat ui2d_pipe_swap_fmt;
 
     /* Samplers */
     SampEntry samplers[SAMP_HASH_SIZE];
@@ -86,6 +91,8 @@ struct TggGpu {
     uint32_t vbuf_cap;
     SDL_GPUBuffer* ibuf;
     uint32_t ibuf_cap;
+    SDL_GPUBuffer* ui2d_vbuf;
+    uint32_t ui2d_vbuf_cap;
     SDL_GPUTransferBuffer* xfer_up;
     uint32_t xfer_up_cap;
     SDL_GPUTransferBuffer* xfer_down;
@@ -287,8 +294,10 @@ static bool ensure_renderer_resources(TggGpu* gpu)
     gpu->clear_vs = create_shader_from_blob(gpu, &tgg_shader_clear_vert);
     gpu->clear_fs = create_shader_from_blob(gpu, &tgg_shader_clear_frag);
     gpu->copy_tex_fs = create_shader_from_blob(gpu, &tgg_shader_copy_tex_frag);
+    gpu->ui2d_vs = create_shader_from_blob(gpu, &tgg_shader_ui2d_vert);
+    gpu->ui2d_fs = create_shader_from_blob(gpu, &tgg_shader_ui2d_frag);
     if (!gpu->gx_vs || !gpu->gx_fs || !gpu->gx_ztex_fs || !gpu->present_vs || !gpu->present_fs ||
-        !gpu->clear_vs || !gpu->clear_fs || !gpu->copy_tex_fs)
+        !gpu->clear_vs || !gpu->clear_fs || !gpu->copy_tex_fs || !gpu->ui2d_vs || !gpu->ui2d_fs)
     {
         return false;
     }
@@ -577,6 +586,91 @@ static SDL_GPUGraphicsPipeline* get_present_pipeline(TggGpu* gpu, SDL_GPUTexture
     return gpu->present_pipe;
 }
 
+static bool ensure_ui2d_vbuf(TggGpu* gpu, uint32_t bytes)
+{
+    if (bytes <= gpu->ui2d_vbuf_cap && gpu->ui2d_vbuf != NULL) {
+        return true;
+    }
+    uint32_t new_cap = gpu->ui2d_vbuf_cap ? gpu->ui2d_vbuf_cap : (256u * 1024u);
+    while (new_cap < bytes) {
+        new_cap *= 2u;
+    }
+    if (gpu->ui2d_vbuf != NULL) {
+        SDL_ReleaseGPUBuffer(gpu->device, gpu->ui2d_vbuf);
+    }
+    SDL_GPUBufferCreateInfo bi = { 0 };
+    bi.usage = SDL_GPU_BUFFERUSAGE_VERTEX;
+    bi.size = new_cap;
+    gpu->ui2d_vbuf = SDL_CreateGPUBuffer(gpu->device, &bi);
+    if (gpu->ui2d_vbuf == NULL) {
+        gpu->ui2d_vbuf_cap = 0;
+        return false;
+    }
+    gpu->ui2d_vbuf_cap = new_cap;
+    return true;
+}
+
+static SDL_GPUGraphicsPipeline* create_ui2d_pipeline(TggGpu* gpu, SDL_GPUTextureFormat fmt)
+{
+    SDL_GPUVertexBufferDescription vb = { 0 };
+    vb.slot = 0;
+    vb.pitch = 48; /* pos(8) + uv(8) + color(16) + params(16) */
+    vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
+
+    SDL_GPUVertexAttribute attrs[4] = { 0 };
+    attrs[0].location = 0; attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; attrs[0].offset = 0;
+    attrs[1].location = 1; attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; attrs[1].offset = 8;
+    attrs[2].location = 2; attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; attrs[2].offset = 16;
+    attrs[3].location = 3; attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; attrs[3].offset = 32;
+
+    SDL_GPUColorTargetDescription ct = { 0 };
+    ct.format = fmt;
+    ct.blend_state.enable_blend = true;
+    ct.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+    ct.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    ct.blend_state.color_blend_op = SDL_GPU_BLENDOP_ADD;
+    ct.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+    ct.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    ct.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    ct.blend_state.color_write_mask =
+        SDL_GPU_COLORCOMPONENT_R | SDL_GPU_COLORCOMPONENT_G |
+        SDL_GPU_COLORCOMPONENT_B | SDL_GPU_COLORCOMPONENT_A;
+
+    SDL_GPUGraphicsPipelineCreateInfo pi = { 0 };
+    pi.vertex_shader = gpu->ui2d_vs;
+    pi.fragment_shader = gpu->ui2d_fs;
+    pi.vertex_input_state.vertex_buffer_descriptions = &vb;
+    pi.vertex_input_state.num_vertex_buffers = 1;
+    pi.vertex_input_state.vertex_attributes = attrs;
+    pi.vertex_input_state.num_vertex_attributes = 4;
+    pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+    pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+    pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+    pi.target_info.color_target_descriptions = &ct;
+    pi.target_info.num_color_targets = 1;
+    return SDL_CreateGPUGraphicsPipeline(gpu->device, &pi);
+}
+
+static SDL_GPUGraphicsPipeline* get_ui2d_pipeline(TggGpu* gpu, SDL_GPUTextureFormat fmt,
+                                                  bool is_swapchain)
+{
+    if (!is_swapchain) {
+        if (gpu->ui2d_pipe_xfb == NULL) {
+            gpu->ui2d_pipe_xfb = create_ui2d_pipeline(gpu, fmt);
+        }
+        return gpu->ui2d_pipe_xfb;
+    }
+    if (gpu->ui2d_pipe_swap != NULL && gpu->ui2d_pipe_swap_fmt == fmt) {
+        return gpu->ui2d_pipe_swap;
+    }
+    if (gpu->ui2d_pipe_swap != NULL) {
+        SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->ui2d_pipe_swap);
+    }
+    gpu->ui2d_pipe_swap = create_ui2d_pipeline(gpu, fmt);
+    gpu->ui2d_pipe_swap_fmt = fmt;
+    return gpu->ui2d_pipe_swap;
+}
+
 static SDL_GPUSamplerAddressMode map_wrap(uint32_t w)
 {
     switch (w & 3u) {
@@ -796,6 +890,12 @@ void tgg_gpu_destroy(TggGpu* gpu)
         if (gpu->present_pipe != NULL) {
             SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->present_pipe);
         }
+        if (gpu->ui2d_pipe_xfb != NULL) {
+            SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->ui2d_pipe_xfb);
+        }
+        if (gpu->ui2d_pipe_swap != NULL) {
+            SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->ui2d_pipe_swap);
+        }
         for (uint32_t i = 0; i < SAMP_HASH_SIZE; i++) {
             if (gpu->samplers[i].used && gpu->samplers[i].sampler != NULL) {
                 SDL_ReleaseGPUSampler(gpu->device, gpu->samplers[i].sampler);
@@ -813,6 +913,7 @@ void tgg_gpu_destroy(TggGpu* gpu)
         if (gpu->efb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color);
         if (gpu->vbuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->vbuf);
         if (gpu->ibuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->ibuf);
+        if (gpu->ui2d_vbuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->ui2d_vbuf);
         if (gpu->xfer_up) SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->xfer_up);
         if (gpu->xfer_down) SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->xfer_down);
         if (gpu->gx_vs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_vs);
@@ -823,6 +924,8 @@ void tgg_gpu_destroy(TggGpu* gpu)
         if (gpu->clear_vs) SDL_ReleaseGPUShader(gpu->device, gpu->clear_vs);
         if (gpu->clear_fs) SDL_ReleaseGPUShader(gpu->device, gpu->clear_fs);
         if (gpu->copy_tex_fs) SDL_ReleaseGPUShader(gpu->device, gpu->copy_tex_fs);
+        if (gpu->ui2d_vs) SDL_ReleaseGPUShader(gpu->device, gpu->ui2d_vs);
+        if (gpu->ui2d_fs) SDL_ReleaseGPUShader(gpu->device, gpu->ui2d_fs);
         SDL_DestroyGPUDevice(gpu->device);
     }
     free(gpu);
@@ -1015,6 +1118,104 @@ static void clear_efb_region(TggGpu* gpu, SDL_GPUCommandBuffer* cmd,
     SDL_EndGPURenderPass(rp);
 }
 
+static void draw_ui2d_into_pass(TggGpu* gpu, SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* rp,
+                                const TggFrameSubmit* frame, SDL_GPUGraphicsPipeline* pipe,
+                                uint32_t target_w, uint32_t target_h)
+{
+    if (pipe == NULL || frame->ui2d_op_count == 0 || frame->ui2d_vert_count == 0 ||
+        gpu->ui2d_vbuf == NULL || target_w == 0 || target_h == 0)
+    {
+        return;
+    }
+
+    float left = frame->ui2d_left;
+    float right = frame->ui2d_right;
+    if (!(right > left)) {
+        left = 0.0f;
+        right = 640.0f;
+    }
+    float hud_w = right - left;
+    float hud_aspect = hud_w / 480.0f;
+    float target_aspect = (float) target_w / (float) target_h;
+
+    float vx = 0.0f, vy = 0.0f, vw = (float) target_w, vh = (float) target_h;
+    if (target_aspect > hud_aspect + 1e-4f) {
+        vw = vh * hud_aspect;
+        vx = ((float) target_w - vw) * 0.5f;
+    } else if (target_aspect < hud_aspect - 1e-4f) {
+        vh = vw / hud_aspect;
+        vy = ((float) target_h - vh) * 0.5f;
+    }
+
+    SDL_GPUViewport vp = { vx, vy, vw, vh, 0.0f, 1.0f };
+    SDL_BindGPUGraphicsPipeline(rp, pipe);
+    SDL_SetGPUViewport(rp, &vp);
+
+    SDL_GPUBufferBinding vbind = { .buffer = gpu->ui2d_vbuf, .offset = 0 };
+    SDL_BindGPUVertexBuffers(rp, 0, &vbind, 1);
+
+    float bounds[4] = { left, right, 0.0f, 480.0f };
+    SDL_PushGPUVertexUniformData(cmd, 0, bounds, sizeof(bounds));
+
+    uint32_t last_tex = UINT32_MAX;
+    for (uint32_t i = 0; i < frame->ui2d_op_count; i++) {
+        const TggUi2dOp* op = &frame->ui2d_ops[i];
+        if (op->vert_count == 0) {
+            continue;
+        }
+        SDL_Rect sc;
+        if (op->clip_enabled) {
+            float fx0 = vx + ((op->clip_x - left) / hud_w) * vw;
+            float fx1 = vx + ((op->clip_x + op->clip_w - left) / hud_w) * vw;
+            float fy0 = vy + (op->clip_y / 480.0f) * vh;
+            float fy1 = vy + ((op->clip_y + op->clip_h) / 480.0f) * vh;
+            int ix0 = (int) (fx0 + 0.5f);
+            int iy0 = (int) (fy0 + 0.5f);
+            int ix1 = (int) (fx1 + 0.5f);
+            int iy1 = (int) (fy1 + 0.5f);
+            if (ix0 < 0) ix0 = 0;
+            if (iy0 < 0) iy0 = 0;
+            if (ix1 > (int) target_w) ix1 = (int) target_w;
+            if (iy1 > (int) target_h) iy1 = (int) target_h;
+            if (ix1 <= ix0 || iy1 <= iy0) {
+                continue;
+            }
+            sc.x = ix0;
+            sc.y = iy0;
+            sc.w = ix1 - ix0;
+            sc.h = iy1 - iy0;
+        } else {
+            sc.x = (int) vx;
+            sc.y = (int) vy;
+            sc.w = (int) (vw + 0.5f);
+            sc.h = (int) (vh + 0.5f);
+            if (sc.x < 0) { sc.w += sc.x; sc.x = 0; }
+            if (sc.y < 0) { sc.h += sc.y; sc.y = 0; }
+            if (sc.x + sc.w > (int) target_w) sc.w = (int) target_w - sc.x;
+            if (sc.y + sc.h > (int) target_h) sc.h = (int) target_h - sc.y;
+            if (sc.w <= 0 || sc.h <= 0) {
+                continue;
+            }
+        }
+        SDL_SetGPUScissor(rp, &sc);
+
+        if (op->tex_id != last_tex) {
+            SDL_GPUTexture* tex = gpu->white_tex;
+            if (op->tex_id > 0 && op->tex_id < MAX_TEXTURES && gpu->textures[op->tex_id].tex != NULL) {
+                tex = gpu->textures[op->tex_id].tex;
+            }
+            SDL_GPUTextureSamplerBinding tb = {
+                .texture = tex,
+                .sampler = gpu->linear_sampler,
+            };
+            SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+            last_tex = op->tex_id;
+        }
+
+        SDL_DrawGPUPrimitives(rp, op->vert_count, 1, op->first_vert, 0);
+    }
+}
+
 bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
 {
     if (gpu == NULL || gpu->device == NULL || frame == NULL) {
@@ -1035,10 +1236,18 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
 
     uint32_t vbytes = frame->vert_count * frame->vert_stride;
     uint32_t ibytes = frame->index_count * (uint32_t) sizeof(uint32_t);
-    uint32_t total_up = vbytes + ibytes;
+    uint32_t uibytes = frame->ui2d_vert_count * frame->ui2d_vert_stride;
+    uint32_t total_up = vbytes + ibytes + uibytes;
     if (total_up > 0) {
-        if (!ensure_geom_buffers(gpu, vbytes ? vbytes : 256, ibytes ? ibytes : 256)) {
-            return false;
+        if (vbytes > 0 || ibytes > 0) {
+            if (!ensure_geom_buffers(gpu, vbytes ? vbytes : 256, ibytes ? ibytes : 256)) {
+                return false;
+            }
+        }
+        if (uibytes > 0) {
+            if (!ensure_ui2d_vbuf(gpu, uibytes)) {
+                return false;
+            }
         }
         if (!ensure_xfer_up(gpu, total_up)) {
             return false;
@@ -1053,6 +1262,9 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         if (ibytes > 0) {
             memcpy(mapped + vbytes, frame->indices, ibytes);
         }
+        if (uibytes > 0) {
+            memcpy(mapped + vbytes + ibytes, frame->ui2d_verts, uibytes);
+        }
         SDL_UnmapGPUTransferBuffer(gpu->device, gpu->xfer_up);
     }
 
@@ -1061,7 +1273,7 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         return false;
     }
 
-    /* 1. Upload frame vertex & index buffers */
+    /* 1. Upload frame vertex, index, and ui2d buffers */
     if (total_up > 0) {
         SDL_GPUCopyPass* cp = SDL_BeginGPUCopyPass(cmd);
         if (vbytes > 0) {
@@ -1072,6 +1284,11 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         if (ibytes > 0) {
             SDL_GPUTransferBufferLocation src = { .transfer_buffer = gpu->xfer_up, .offset = vbytes };
             SDL_GPUBufferRegion dst = { .buffer = gpu->ibuf, .offset = 0, .size = ibytes };
+            SDL_UploadToGPUBuffer(cp, &src, &dst, true);
+        }
+        if (uibytes > 0) {
+            SDL_GPUTransferBufferLocation src = { .transfer_buffer = gpu->xfer_up, .offset = vbytes + ibytes };
+            SDL_GPUBufferRegion dst = { .buffer = gpu->ui2d_vbuf, .offset = 0, .size = uibytes };
             SDL_UploadToGPUBuffer(cp, &src, &dst, true);
         }
         SDL_EndGPUCopyPass(cp);
@@ -1291,7 +1508,26 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         rp = NULL;
     }
 
-    /* 3. Present XFB to claimed window swapchain */
+    /* 2b. When capturing readback, composite ui2d onto XFB so screenshots include mod HUDs */
+    bool ui2d_drawn_on_xfb = false;
+    if (frame->readback_rgba != NULL && frame->ui2d_op_count > 0 && frame->ui2d_vert_count > 0) {
+        SDL_GPUGraphicsPipeline* uipipe =
+            get_ui2d_pipeline(gpu, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, false);
+        if (uipipe != NULL) {
+            SDL_GPUColorTargetInfo ct = { 0 };
+            ct.texture = gpu->xfb_color;
+            ct.load_op = SDL_GPU_LOADOP_LOAD;
+            ct.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass* urp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
+            if (urp != NULL) {
+                draw_ui2d_into_pass(gpu, cmd, urp, frame, uipipe, ew, eh);
+                SDL_EndGPURenderPass(urp);
+                ui2d_drawn_on_xfb = true;
+            }
+        }
+    }
+
+    /* 3. Present XFB to claimed window swapchain (+ native-res ui2d overlay) */
     if (frame->present && gpu->window != NULL) {
         SDL_GPUTexture* swapchain = NULL;
         uint32_t sw = 0, sh = 0;
@@ -1330,6 +1566,15 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                     };
                     SDL_BindGPUFragmentSamplers(prp, 0, &tb, 1);
                     SDL_DrawGPUPrimitives(prp, 3, 1, 0, 0);
+
+                    /* Composite native-res ui2d directly on swapchain (full window width!) */
+                    if (!ui2d_drawn_on_xfb && frame->ui2d_op_count > 0 &&
+                        frame->ui2d_vert_count > 0)
+                    {
+                        SDL_GPUGraphicsPipeline* uipipe = get_ui2d_pipeline(gpu, sfmt, true);
+                        draw_ui2d_into_pass(gpu, cmd, prp, frame, uipipe, sw, sh);
+                    }
+
                     SDL_EndGPURenderPass(prp);
                 }
             }
