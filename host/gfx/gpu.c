@@ -51,6 +51,7 @@ struct TggGpu {
     bool shaders_ready;
     SDL_GPUShader* gx_vs;
     SDL_GPUShader* gx_fs;
+    SDL_GPUShader* gx_ztex_fs;
     SDL_GPUShader* present_vs;
     SDL_GPUShader* present_fs;
     SDL_GPUShader* clear_vs;
@@ -221,12 +222,13 @@ static bool ensure_renderer_resources(TggGpu* gpu)
     }
     gpu->gx_vs = create_shader_from_blob(gpu, &tgg_shader_gx_vert);
     gpu->gx_fs = create_shader_from_blob(gpu, &tgg_shader_gx_frag);
+    gpu->gx_ztex_fs = create_shader_from_blob(gpu, &tgg_shader_gx_ztex_frag);
     gpu->present_vs = create_shader_from_blob(gpu, &tgg_shader_present_vert);
     gpu->present_fs = create_shader_from_blob(gpu, &tgg_shader_present_frag);
     gpu->clear_vs = create_shader_from_blob(gpu, &tgg_shader_clear_vert);
     gpu->clear_fs = create_shader_from_blob(gpu, &tgg_shader_clear_frag);
     gpu->copy_tex_fs = create_shader_from_blob(gpu, &tgg_shader_copy_tex_frag);
-    if (!gpu->gx_vs || !gpu->gx_fs || !gpu->present_vs || !gpu->present_fs ||
+    if (!gpu->gx_vs || !gpu->gx_fs || !gpu->gx_ztex_fs || !gpu->present_vs || !gpu->present_fs ||
         !gpu->clear_vs || !gpu->clear_fs || !gpu->copy_tex_fs)
     {
         return false;
@@ -380,20 +382,25 @@ static SDL_GPUGraphicsPipeline* get_gx_pipeline(TggGpu* gpu, uint32_t key)
 
             SDL_GPUVertexBufferDescription vb = { 0 };
             vb.slot = 0;
-            vb.pitch = 136; /* sizeof(GpuVertex) */
+            vb.pitch = 168; /* sizeof(GpuVertex) */
             vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
 
-            SDL_GPUVertexAttribute attrs[9] = {
-                { .location = 0, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 0 },
-                { .location = 1, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 12 },
-                { .location = 2, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 24 },
-                { .location = 3, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 40 },
-                { .location = 4, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 56 },
-                { .location = 5, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 72 },
-                { .location = 6, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 88 },
-                { .location = 7, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 104 },
-                { .location = 8, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_UINT4,  .offset = 120 },
+            SDL_GPUVertexAttribute attrs[12] = {
+                { .location = 0,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 0 },
+                { .location = 1,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 12 },
+                { .location = 2,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 24 },
+                { .location = 3,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 40 },
+                { .location = 4,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 56 },
+                { .location = 5,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 72 },
+                { .location = 6,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 88 },
+                { .location = 7,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, .offset = 104 },
+                { .location = 8,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_UINT4,  .offset = 120 },
+                { .location = 9,  .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 136 },
+                { .location = 10, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, .offset = 148 },
+                { .location = 11, .buffer_slot = 0, .format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, .offset = 160 },
             };
+
+            bool use_ztex = ((key >> 19u) & 1u) != 0;
 
             SDL_GPUColorTargetDescription ct = { 0 };
             ct.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
@@ -426,11 +433,11 @@ static SDL_GPUGraphicsPipeline* get_gx_pipeline(TggGpu* gpu, uint32_t key)
 
             SDL_GPUGraphicsPipelineCreateInfo pi = { 0 };
             pi.vertex_shader = gpu->gx_vs;
-            pi.fragment_shader = gpu->gx_fs;
+            pi.fragment_shader = use_ztex ? gpu->gx_ztex_fs : gpu->gx_fs;
             pi.vertex_input_state.vertex_buffer_descriptions = &vb;
             pi.vertex_input_state.num_vertex_buffers = 1;
             pi.vertex_input_state.vertex_attributes = attrs;
-            pi.vertex_input_state.num_vertex_attributes = 9;
+            pi.vertex_input_state.num_vertex_attributes = 12;
             pi.primitive_type = prim == 1u   ? SDL_GPU_PRIMITIVETYPE_LINELIST
                                 : prim == 2u ? SDL_GPU_PRIMITIVETYPE_POINTLIST
                                              : SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
@@ -729,6 +736,7 @@ void tgg_gpu_destroy(TggGpu* gpu)
         if (gpu->xfer_down) SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->xfer_down);
         if (gpu->gx_vs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_vs);
         if (gpu->gx_fs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_fs);
+        if (gpu->gx_ztex_fs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_ztex_fs);
         if (gpu->present_vs) SDL_ReleaseGPUShader(gpu->device, gpu->present_vs);
         if (gpu->present_fs) SDL_ReleaseGPUShader(gpu->device, gpu->present_fs);
         if (gpu->clear_vs) SDL_ReleaseGPUShader(gpu->device, gpu->clear_vs);

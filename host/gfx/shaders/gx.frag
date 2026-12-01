@@ -1,6 +1,9 @@
 #version 450
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Canonical GameCube GX integer-TEV fragment ubershader for host/gfx.
+// Compiled twice:
+//   - gx_frag      (default: no gl_FragDepth -> preserves hardware early-Z)
+//   - gx_ztex_frag (-DGX_ZTEX=1: writes gl_FragDepth for GXSetZTexture draws)
 
 layout(location = 0) in vec4 in_clr0;
 layout(location = 1) in vec4 in_clr1;
@@ -23,14 +26,19 @@ layout(set = 2, binding = 6) uniform sampler2D u_tex6;
 layout(set = 2, binding = 7) uniform sampler2D u_tex7;
 
 layout(set = 3, binding = 0, std140) uniform FsTev {
-    uvec4 meta;             // x=num_stages, y=alpha_cmp_packed, z=fog_type|(adj<<8), w=flags
+    uvec4 meta;             // x=num_stages, y=alpha_cmp_packed, z=fog_type|(adj<<8), w=dst_alpha_en|(dst_alpha_val<<8)
     ivec4 tev_reg[4];       // initial PREV, REG0, REG1, REG2 (S10: -1024..1023)
     ivec4 tev_kcolor[4];    // K0..K3 (0..255)
     uvec4 swap_table[4];    // each uvec4: (r_ch, g_ch, b_ch, a_ch) in 0..3
-    vec4 fog_params;        // x=A, y=B, z=C, w=unused
+    vec4 fog_params;        // x=A, y=B, z=C, w=adj_center_px
     vec4 fog_color;         // rgb in 0..255
+    vec4 fog_range_k[3];    // 11 entries packed (k[0]=1.0, k[1..10]=table.r[0..9]/256.0, [11]=k[10])
+    uvec4 ind_meta;         // x=num_ind_stages, y=ztex_op|(ztex_fmt<<4), z=ztex_bias, w=unused
+    uvec4 ind_order[4];     // x=tex_coord, y=tex_map, z=scale_s, w=scale_t
+    vec4 ind_mtx_r0[3];     // xyz=row0, w=exp2(scale_exp)
+    vec4 ind_mtx_r1[3];     // xyz=row1, w=0
     uvec4 stage_a[16];      // x=color_in(4x8), y=alpha_in(4x8), z=ops_packed, w=order_swap_packed
-    uvec4 stage_b[16];      // x=kcolor_sel | (kalpha_sel<<8)
+    uvec4 stage_b[16];      // x=kcolor_sel|(kalpha_sel<<8), y=ind_packed
     vec4 tex_size[8];       // xy = (1/w, 1/h), zw = (w, h)
 } f;
 
@@ -78,7 +86,16 @@ ivec4 apply_swap(ivec4 v, uint swap_id) {
     );
 }
 
-ivec4 get_ras_color(uint chan) {
+ivec4 get_ras_color(uint chan, int bump_alpha) {
+    if (chan == 7u) {
+        // GX_ALPHA_BUMP
+        return ivec4(0, 0, 0, bump_alpha);
+    }
+    if (chan == 8u) {
+        // GX_ALPHA_BUMPN (normalized: top 5 bits replicated to 8 bits)
+        int bn = (bump_alpha & 0xF8) | ((bump_alpha >> 5) & 0x07);
+        return ivec4(0, 0, 0, bn);
+    }
     vec4 c = vec4(0.0);
     if (chan == 4u) {
         c = in_clr0;
@@ -157,14 +174,41 @@ int get_alpha_arg(uint arg, ivec4 regs[4], ivec4 tex, ivec4 ras, int ka) {
 }
 
 ivec3 eval_tev_vec3(ivec3 a, ivec3 b, ivec3 c, ivec3 d, uint op, uint bias, uint scale, bool do_clamp) {
-    ivec3 c8 = c & 255;
-    ivec3 ce = c8 + (c8 >> 7);
-    ivec3 blend = (a * (256 - ce) + b * ce + ((op == 1u) ? 127 : 128)) >> 8;
-    int bias_v = (bias == 1u) ? 128 : ((bias == 2u) ? -128 : 0);
-    ivec3 res = (op == 1u) ? (d - blend + bias_v) : (d + blend + bias_v);
-    if (scale == 1u) res = res * 2;
-    else if (scale == 2u) res = res * 4;
-    else if (scale == 3u) res = res >> 1;
+    ivec3 res;
+    if (op >= 8u) {
+        // GX_TEV_COMP_* compare ops
+        ivec3 a8 = a & 255;
+        ivec3 b8 = b & 255;
+        bool is_eq = (op & 1u) != 0u;
+        uint mode = (op >> 1u) & 3u;
+        if (mode == 3u) {
+            // RGB8 component-wise compare
+            bvec3 cmp = is_eq ? equal(a8, b8) : greaterThan(a8, b8);
+            res = d + ivec3(cmp.x ? c.x : 0, cmp.y ? c.y : 0, cmp.z ? c.z : 0);
+        } else {
+            int va = a8.r;
+            int vb = b8.r;
+            if (mode >= 1u) {
+                va |= (a8.g << 8);
+                vb |= (b8.g << 8);
+            }
+            if (mode >= 2u) {
+                va |= (a8.b << 16);
+                vb |= (b8.b << 16);
+            }
+            bool pass = is_eq ? (va == vb) : (va > vb);
+            res = d + (pass ? c : ivec3(0));
+        }
+    } else {
+        ivec3 c8 = c & 255;
+        ivec3 ce = c8 + (c8 >> 7);
+        ivec3 blend = (a * (256 - ce) + b * ce + ((op == 1u) ? 127 : 128)) >> 8;
+        int bias_v = (bias == 1u) ? 128 : ((bias == 2u) ? -128 : 0);
+        res = (op == 1u) ? (d - blend + bias_v) : (d + blend + bias_v);
+        if (scale == 1u) res = res * 2;
+        else if (scale == 2u) res = res * 4;
+        else if (scale == 3u) res = res >> 1;
+    }
     if (do_clamp) {
         return clamp(res, ivec3(0), ivec3(255));
     }
@@ -172,14 +216,23 @@ ivec3 eval_tev_vec3(ivec3 a, ivec3 b, ivec3 c, ivec3 d, uint op, uint bias, uint
 }
 
 int eval_tev_i32(int a, int b, int c, int d, uint op, uint bias, uint scale, bool do_clamp) {
-    int c8 = c & 255;
-    int ce = c8 + (c8 >> 7);
-    int blend = (a * (256 - ce) + b * ce + ((op == 1u) ? 127 : 128)) >> 8;
-    int bias_v = (bias == 1u) ? 128 : ((bias == 2u) ? -128 : 0);
-    int res = (op == 1u) ? (d - blend + bias_v) : (d + blend + bias_v);
-    if (scale == 1u) res = res * 2;
-    else if (scale == 2u) res = res * 4;
-    else if (scale == 3u) res = res >> 1;
+    int res;
+    if (op >= 8u) {
+        int a8 = a & 255;
+        int b8 = b & 255;
+        bool is_eq = (op & 1u) != 0u;
+        bool pass = is_eq ? (a8 == b8) : (a8 > b8);
+        res = d + (pass ? c : 0);
+    } else {
+        int c8 = c & 255;
+        int ce = c8 + (c8 >> 7);
+        int blend = (a * (256 - ce) + b * ce + ((op == 1u) ? 127 : 128)) >> 8;
+        int bias_v = (bias == 1u) ? 128 : ((bias == 2u) ? -128 : 0);
+        res = (op == 1u) ? (d - blend + bias_v) : (d + blend + bias_v);
+        if (scale == 1u) res = res * 2;
+        else if (scale == 2u) res = res * 4;
+        else if (scale == 3u) res = res >> 1;
+    }
     if (do_clamp) {
         return clamp(res, 0, 255);
     }
@@ -197,12 +250,53 @@ bool eval_alpha_cmp(uint comp, int a, int refv) {
     return true;                        // GX_ALWAYS
 }
 
+float wrap_ind_coord(float v, uint wrap_mode) {
+    if (wrap_mode == 1u) return mod(v, 256.0);
+    if (wrap_mode == 2u) return mod(v, 128.0);
+    if (wrap_mode == 3u) return mod(v, 64.0);
+    if (wrap_mode == 4u) return mod(v, 32.0);
+    if (wrap_mode == 5u) return mod(v, 16.0);
+    if (wrap_mode == 6u) return 0.0;
+    return v;
+}
+
+float get_fog_range_k(uint idx) {
+    uint i = min(idx, 10u);
+    vec4 v = f.fog_range_k[i >> 2u];
+    uint c = i & 3u;
+    if (c == 0u) return v.x;
+    if (c == 1u) return v.y;
+    if (c == 2u) return v.z;
+    return v.w;
+}
+
 void main() {
+    // Sample active indirect stages once before TEV loop
+    vec3 ind_sample[4];
+    ind_sample[0] = vec3(0.0);
+    ind_sample[1] = vec3(0.0);
+    ind_sample[2] = vec3(0.0);
+    ind_sample[3] = vec3(0.0);
+    uint num_ind = min(f.ind_meta.x, 4u);
+    for (uint i = 0u; i < num_ind; i++) {
+        uvec4 io = f.ind_order[i];
+        if (io.x < 8u && io.y < 8u) {
+            vec2 scale = vec2(exp2(-float(io.z)), exp2(-float(io.w)));
+            vec2 iuv = get_tc(io.x) * scale;
+            vec4 s = sample_tex(io.y, iuv);
+            // Flipper indirect lookup reads (A, B, G) as (S, T, U) in 0..255
+            ind_sample[i] = round(clamp(s.abg, vec3(0.0), vec3(1.0)) * 255.0);
+        }
+    }
+
     ivec4 regs[4];
     regs[0] = f.tev_reg[0];
     regs[1] = f.tev_reg[1];
     regs[2] = f.tev_reg[2];
     regs[3] = f.tev_reg[3];
+
+    vec2 ind_prev_texel = vec2(0.0);
+    ivec4 last_raw_tex = ivec4(0);
 
     uint nstages = clamp(f.meta.x, 1u, 16u);
     for (uint s = 0u; s < nstages; s++) {
@@ -215,14 +309,83 @@ void main() {
         uint ras_sw = (sa.w >> 24u) & 3u;
         uint tex_sw = (sa.w >> 26u) & 3u;
 
-        ivec4 tex = ivec4(0);
-        if (map_id < 8u && tc_id < 8u) {
-            vec2 uv = get_tc(tc_id);
-            vec4 ts = sample_tex(map_id, uv);
-            tex = apply_swap(ivec4(round(clamp(ts, vec4(0.0), vec4(1.0)) * 255.0)), tex_sw);
+        // Decode indirect texture parameters for this stage
+        uint ind_p = sb.y;
+        uint ind_stage = ind_p & 3u;
+        uint ind_fmt = (ind_p >> 2u) & 3u;
+        uint ind_bias = (ind_p >> 4u) & 7u;
+        uint ind_alpha_sel = (ind_p >> 7u) & 3u;
+        uint ind_mtx_id = (ind_p >> 9u) & 15u;
+        uint ind_wrap_s = (ind_p >> 13u) & 7u;
+        uint ind_wrap_t = (ind_p >> 16u) & 7u;
+        bool ind_add_prev = ((ind_p >> 19u) & 1u) != 0u;
+
+        int bump_alpha = 0;
+        if (ind_alpha_sel != 0u && ind_stage < num_ind) {
+            vec3 isamp = ind_sample[ind_stage];
+            float comp = (ind_alpha_sel == 1u) ? isamp.x : ((ind_alpha_sel == 2u) ? isamp.y : isamp.z);
+            int mask = (ind_fmt == 0u) ? 0xF8 : ((ind_fmt == 1u) ? 0xE0 : ((ind_fmt == 2u) ? 0xF0 : 0xF8));
+            bump_alpha = int(comp) & mask;
         }
 
-        ivec4 ras = apply_swap(get_ras_color(chan_id), ras_sw);
+        ivec4 tex = ivec4(0);
+        bool has_ind = (ind_mtx_id != 0u) || (ind_wrap_s != 0u) || (ind_wrap_t != 0u) || ind_add_prev;
+        if (map_id < 8u && (tc_id < 8u || has_ind)) {
+            vec2 uv;
+            if (!has_ind) {
+                uv = get_tc(tc_id);
+            } else {
+                vec2 tex_dims = f.tex_size[map_id].zw;
+                vec2 inv_dims = f.tex_size[map_id].xy;
+                vec2 base_texel = (tc_id < 8u) ? (get_tc(tc_id) * tex_dims) : vec2(0.0);
+                vec2 wrapped = vec2(
+                    wrap_ind_coord(base_texel.x, ind_wrap_s),
+                    wrap_ind_coord(base_texel.y, ind_wrap_t)
+                );
+
+                vec2 ind_off = vec2(0.0);
+                if (ind_mtx_id != 0u && ind_stage < num_ind) {
+                    vec3 ic = ind_sample[ind_stage];
+                    if (ind_fmt == 1u) ic = floor(ic / 8.0);
+                    else if (ind_fmt == 2u) ic = floor(ic / 16.0);
+                    else if (ind_fmt == 3u) ic = floor(ic / 32.0);
+
+                    if (ind_bias != 0u) {
+                        float bv = (ind_fmt == 0u) ? -128.0 : 1.0;
+                        if (ind_bias == 1u || ind_bias == 3u || ind_bias == 5u || ind_bias == 7u) ic.x += bv;
+                        if (ind_bias == 2u || ind_bias == 3u || ind_bias == 6u || ind_bias == 7u) ic.y += bv;
+                        if (ind_bias == 4u || ind_bias == 5u || ind_bias == 6u || ind_bias == 7u) ic.z += bv;
+                    }
+
+                    if (ind_mtx_id >= 1u && ind_mtx_id <= 3u) {
+                        uint mi = ind_mtx_id - 1u;
+                        vec4 r0 = f.ind_mtx_r0[mi];
+                        vec4 r1 = f.ind_mtx_r1[mi];
+                        ind_off = vec2(dot(r0.xyz, ic), dot(r1.xyz, ic)) * r0.w;
+                    } else if (ind_mtx_id >= 5u && ind_mtx_id <= 7u) {
+                        uint mi = ind_mtx_id - 5u;
+                        ind_off = base_texel * ic.x * f.ind_mtx_r0[mi].w / 256.0;
+                    } else if (ind_mtx_id >= 9u && ind_mtx_id <= 11u) {
+                        uint mi = ind_mtx_id - 9u;
+                        ind_off = base_texel * ic.y * f.ind_mtx_r0[mi].w / 256.0;
+                    }
+                }
+
+                vec2 cur_texel = wrapped + ind_off;
+                if (ind_add_prev) {
+                    ind_prev_texel += cur_texel;
+                } else {
+                    ind_prev_texel = cur_texel;
+                }
+                uv = ind_prev_texel * inv_dims;
+            }
+            vec4 ts = sample_tex(map_id, uv);
+            ivec4 raw_tex = ivec4(round(clamp(ts, vec4(0.0), vec4(1.0)) * 255.0));
+            last_raw_tex = raw_tex;
+            tex = apply_swap(raw_tex, tex_sw);
+        }
+
+        ivec4 ras = apply_swap(get_ras_color(chan_id, bump_alpha), ras_sw);
         ivec3 kc = get_kcolor(sb.x & 0xFFu);
         int ka = get_kalpha((sb.x >> 8u) & 0xFFu);
 
@@ -281,13 +444,52 @@ void main() {
         discard;
     }
 
+    float frag_z = gl_FragCoord.z;
+#ifdef GX_ZTEX
+    uint zt_op = f.ind_meta.y & 0xFu;
+    uint zt_fmt = (f.ind_meta.y >> 4u) & 0xFFu;
+    int zt_bias = int(f.ind_meta.z);
+    if (zt_op != 0u) {
+        int z_tex = 0;
+        if (zt_fmt == 0x11u) {
+            // GX_TF_Z8: replicate 8-bit depth across 24 bits (255 -> 0xFFFFFF = 1.0)
+            z_tex = (last_raw_tex.a << 16) | (last_raw_tex.a << 8) | last_raw_tex.a;
+        } else if (zt_fmt == 0x13u) {
+            // GX_TF_Z16: high byte in A, low byte in R
+            z_tex = (last_raw_tex.a << 16) | (last_raw_tex.r << 8) | last_raw_tex.a;
+        } else {
+            // GX_TF_Z24X8: A=Z23..16, R=Z15..8, G=Z7..0
+            z_tex = (last_raw_tex.a << 16) | (last_raw_tex.r << 8) | last_raw_tex.g;
+        }
+        int z_out = z_tex + zt_bias;
+        if (zt_op == 1u) {
+            // GX_ZT_ADD
+            int z_orig = int(round(clamp(gl_FragCoord.z, 0.0, 1.0) * 16777215.0));
+            z_out += z_orig;
+        }
+        z_out = z_out & 0xFFFFFF;
+        frag_z = float(z_out) / 16777215.0;
+        gl_FragDepth = frag_z;
+    } else {
+        gl_FragDepth = gl_FragCoord.z;
+    }
+#endif
+
     vec3 rgb = vec3(prev.rgb);
     uint fog_type = f.meta.z & 0xFFu;
     if (fog_type != 0u) {
-        float z = gl_FragCoord.z;
         float fog_base = ((fog_type & 0x08u) != 0u)
-            ? (f.fog_params.x * z)
-            : (f.fog_params.x / max(f.fog_params.y - z, 1e-6));
+            ? (f.fog_params.x * frag_z)
+            : (f.fog_params.x / max(f.fog_params.y - frag_z, 1e-6));
+        if (((f.meta.z >> 8u) & 1u) != 0u) {
+            float dx = abs(gl_FragCoord.x - f.fog_params.w);
+            float bin = clamp(dx / 32.0, 0.0, 10.0);
+            uint lo = uint(floor(bin));
+            uint hi = min(lo + 1u, 10u);
+            float frac = bin - float(lo);
+            float adj = mix(get_fog_range_k(lo), get_fog_range_k(hi), frac);
+            fog_base *= adj;
+        }
         float fog_f = clamp(fog_base - f.fog_params.z, 0.0, 1.0);
         uint func = fog_type & 0x07u;
         float fog_z = fog_f;
@@ -304,5 +506,8 @@ void main() {
         rgb = mix(rgb, f.fog_color.rgb, clamp(fog_z, 0.0, 1.0));
     }
 
-    out_color = vec4(rgb / 255.0, float(prev.a) / 255.0);
+    float out_a = ((f.meta.w & 1u) != 0u)
+        ? (float((f.meta.w >> 8u) & 0xFFu) / 255.0)
+        : (float(prev.a) / 255.0);
+    out_color = vec4(rgb / 255.0, out_a);
 }

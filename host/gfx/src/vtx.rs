@@ -206,6 +206,8 @@ pub unsafe fn decode_vertices(
         let mut v = DecodedVertex {
             pos: [0.0; 3],
             nrm: [0.0, 0.0, 1.0],
+            binrm: [0.0, 1.0, 0.0],
+            tangent: [1.0, 0.0, 0.0],
             clr: [[1.0; 4]; 2],
             tex: [[0.0; 2]; 8],
             pn_mtx_idx: default_mtx,
@@ -293,6 +295,14 @@ pub unsafe fn decode_vertices(
                     v.nrm[0] = read_scalar(raw, 0, f.ty, frac, false);
                     v.nrm[1] = read_scalar(raw, csz, f.ty, frac, false);
                     v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, false);
+                    if has_binrms {
+                        v.binrm[0] = read_scalar(raw, 3 * csz, f.ty, frac, false);
+                        v.binrm[1] = read_scalar(raw, 4 * csz, f.ty, frac, false);
+                        v.binrm[2] = read_scalar(raw, 5 * csz, f.ty, frac, false);
+                        v.tangent[0] = read_scalar(raw, 6 * csz, f.ty, frac, false);
+                        v.tangent[1] = read_scalar(raw, 7 * csz, f.ty, frac, false);
+                        v.tangent[2] = read_scalar(raw, 8 * csz, f.ty, frac, false);
+                    }
                 }
                 mode @ (GX_INDEX8 | GX_INDEX16) => {
                     let read_idx = |r: &mut Reader<'_>| -> Option<usize> {
@@ -305,14 +315,44 @@ pub unsafe fn decode_vertices(
                     let Some(idx_n) = read_idx(&mut r) else {
                         return false;
                     };
+                    let arr = &arrays[GX_VA_NRM as usize];
                     if is_nbt3 {
                         // NBT3 carries three separate indices (N, B, T)
-                        if read_idx(&mut r).is_none() || read_idx(&mut r).is_none() {
+                        let Some(idx_b) = read_idx(&mut r) else {
                             return false;
+                        };
+                        let Some(idx_t) = read_idx(&mut r) else {
+                            return false;
+                        };
+                        if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 3 * csz) } {
+                            v.nrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
+                            v.nrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
+                            v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
                         }
-                    }
-                    let arr = &arrays[GX_VA_NRM as usize];
-                    if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 3 * csz) } {
+                        if let Some(raw) = unsafe { indexed_slice(arr, idx_b, 3 * csz) } {
+                            v.binrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
+                            v.binrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
+                            v.binrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
+                        }
+                        if let Some(raw) = unsafe { indexed_slice(arr, idx_t, 3 * csz) } {
+                            v.tangent[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
+                            v.tangent[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
+                            v.tangent[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
+                        }
+                    } else if has_binrms {
+                        // GX_NRM_NBT: single index into 9-component (N, B, T) element
+                        if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 9 * csz) } {
+                            v.nrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
+                            v.nrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
+                            v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
+                            v.binrm[0] = read_scalar(raw, 3 * csz, f.ty, frac, arr.le);
+                            v.binrm[1] = read_scalar(raw, 4 * csz, f.ty, frac, arr.le);
+                            v.binrm[2] = read_scalar(raw, 5 * csz, f.ty, frac, arr.le);
+                            v.tangent[0] = read_scalar(raw, 6 * csz, f.ty, frac, arr.le);
+                            v.tangent[1] = read_scalar(raw, 7 * csz, f.ty, frac, arr.le);
+                            v.tangent[2] = read_scalar(raw, 8 * csz, f.ty, frac, arr.le);
+                        }
+                    } else if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 3 * csz) } {
                         v.nrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
                         v.nrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
                         v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);

@@ -160,9 +160,12 @@ pub struct GpuVertex {
     pub uv45: [f32; 4],
     pub uv67: [f32; 4],
     pub mtx: [u32; 4],
+    pub binrm: [f32; 3],
+    pub tangent: [f32; 3],
+    pub screen_off: [f32; 2],
 }
 
-const _: () = assert!(std::mem::size_of::<GpuVertex>() == 136);
+const _: () = assert!(std::mem::size_of::<GpuVertex>() == 168);
 
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq)]
@@ -178,6 +181,7 @@ struct VsGlobals {
     chan_ctrl: [[u32; 4]; 4],
     tex_gen: [[u32; 4]; 8],
     tex_scale: [[f32; 4]; 8],
+    line_point: [f32; 4],
 }
 
 #[repr(C)]
@@ -205,6 +209,11 @@ struct FsTev {
     swap_table: [[u32; 4]; 4],
     fog_params: [f32; 4],
     fog_color: [f32; 4],
+    fog_range_k: [[f32; 4]; 3],
+    ind_meta: [u32; 4],
+    ind_order: [[u32; 4]; 4],
+    ind_mtx_r0: [[f32; 4]; 3],
+    ind_mtx_r1: [[f32; 4]; 3],
     stage_a: [[u32; 4]; 16],
     stage_b: [[u32; 4]; 16],
     tex_size: [[f32; 4]; 8],
@@ -347,7 +356,18 @@ fn build_projection_col_major(st: &GxState) -> [[f32; 4]; 4] {
     ]
 }
 
-fn pack_vs_globals(st: &GxState) -> VsGlobals {
+fn gx_tex_offset_val(sel: u32) -> f32 {
+    match sel {
+        1 => 1.0 / 16.0, // GX_TO_SIXTEENTH
+        2 => 1.0 / 8.0,  // GX_TO_EIGHTH
+        3 => 1.0 / 4.0,  // GX_TO_FOURTH
+        4 => 1.0 / 2.0,  // GX_TO_HALF
+        5 => 1.0,        // GX_TO_ONE
+        _ => 0.0,        // GX_TO_ZERO
+    }
+}
+
+fn pack_vs_globals(st: &GxState, prim: u8) -> VsGlobals {
     let mut pos_mtx = [[0.0f32; 4]; 30];
     let mut nrm_mtx = [[0.0f32; 4]; 30];
     let mut tex_mtx = [[0.0f32; 4]; 30];
@@ -374,6 +394,18 @@ fn pack_vs_globals(st: &GxState) -> VsGlobals {
     } else {
         0u32
     };
+    let (lp_mask, lp_off_u, lp_off_v) = match prim {
+        GX_POINTS => {
+            let off = gx_tex_offset_val(st.point_tex_offsets);
+            (st.tex_offsets_point as u32, off, off)
+        }
+        GX_LINES | GX_LINESTRIP => {
+            let off = gx_tex_offset_val(st.line_tex_offsets);
+            (st.tex_offsets_line as u32, 0.0, off)
+        }
+        _ => (0u32, 0.0, 0.0),
+    };
+    let meta_w = has_nrms | ((st.has_binrms as u32) << 1) | ((lp_mask & 0xFF) << 8);
 
     let color_to_f4 = |c: GXColor| -> [f32; 4] {
         [
@@ -403,7 +435,6 @@ fn pack_vs_globals(st: &GxState) -> VsGlobals {
         tex_gen[i] = [tg.func, tg.src_param, tg.mtx, w];
         let ts = st.tex_scale[i];
         if ts.manual {
-            // Manual scale sets texture-coordinate dimensions; normalized UV uses 1/dim
             let sx = if ts.ss > 0 { 1.0 / (ts.ss as f32) } else { 1.0 };
             let sy = if ts.ts > 0 { 1.0 / (ts.ts as f32) } else { 1.0 };
             tex_scale[i] = [sx, sy, 0.0, 0.0];
@@ -416,12 +447,13 @@ fn pack_vs_globals(st: &GxState) -> VsGlobals {
         nrm_mtx,
         tex_mtx,
         pt_tex_mtx,
-        meta: [cur_pn_slot, st.num_chans as u32, st.num_tex_gens as u32, has_nrms],
+        meta: [cur_pn_slot, st.num_chans as u32, st.num_tex_gens as u32, meta_w],
         chan_amb: [color_to_f4(st.chan_amb[0]), color_to_f4(st.chan_amb[1])],
         chan_mat: [color_to_f4(st.chan_mat[0]), color_to_f4(st.chan_mat[1])],
         chan_ctrl,
         tex_gen,
         tex_scale,
+        line_point: [lp_off_u, lp_off_v, 0.0, 0.0],
     }
 }
 
@@ -472,7 +504,7 @@ fn pack_fs_tev(st: &GxState) -> FsTev {
         | ((ac.ref1 as u32) << 20);
 
     let fog_meta = (st.fog.ty & 0xFF) | ((st.fog.adj_enable as u32) << 8);
-    let mut fog_params = [0.0f32; 4];
+    let mut fog_params = [0.0f32, 0.0, 0.0, st.fog.adj_center as f32];
     if st.fog.ty != 0 {
         let near = st.fog.near_z;
         let far = st.fog.far_z;
@@ -491,6 +523,37 @@ fn pack_fs_tev(st: &GxState) -> FsTev {
             }
         }
     }
+
+    let mut fog_range_k = [[1.0f32; 4]; 3];
+    if st.fog.adj_enable {
+        let mut ks = [1.0f32; 12];
+        ks[0] = 1.0;
+        for i in 0..10 {
+            ks[i + 1] = (st.fog.adj_table.r[i] as f32) / 256.0;
+        }
+        ks[11] = ks[10];
+        fog_range_k[0] = [ks[0], ks[1], ks[2], ks[3]];
+        fog_range_k[1] = [ks[4], ks[5], ks[6], ks[7]];
+        fog_range_k[2] = [ks[8], ks[9], ks[10], ks[11]];
+    }
+
+    let mut ind_order = [[0xFFu32, 0xFF, 0, 0]; 4];
+    for i in 0..4 {
+        let io = st.ind_order[i];
+        let isc = st.ind_scale[i];
+        ind_order[i] = [io.tex_coord, io.tex_map, isc.scale_s, isc.scale_t];
+    }
+    let mut ind_mtx_r0 = [[0.0f32; 4]; 3];
+    let mut ind_mtx_r1 = [[0.0f32; 4]; 3];
+    for i in 0..3 {
+        let m = st.ind_mtx[i];
+        let scale = (m.scale_exp as f32).exp2();
+        ind_mtx_r0[i] = [m.offset[0][0], m.offset[0][1], m.offset[0][2], scale];
+        ind_mtx_r1[i] = [m.offset[1][0], m.offset[1][1], m.offset[1][2], 0.0];
+    }
+
+    let ztex_packed = (st.z_tex_op & 0xF) | ((st.z_tex_fmt & 0xFF) << 4);
+    let ind_meta = [st.num_ind_stages as u32, ztex_packed, st.z_tex_bias, 0];
 
     let mut tev_reg = [[0i32; 4]; 4];
     for i in 0..4 {
@@ -538,8 +601,16 @@ fn pack_fs_tev(st: &GxState) -> FsTev {
             | ((ts.channel & 0xFF) << 16)
             | ((ts.ras_swap & 3) << 24)
             | ((ts.tex_swap & 3) << 26);
+        let ind_p = (ts.ind_stage & 3)
+            | ((ts.ind_format & 3) << 2)
+            | ((ts.ind_bias & 7) << 4)
+            | ((ts.ind_alpha_sel & 3) << 7)
+            | ((ts.ind_mtx & 15) << 9)
+            | ((ts.ind_wrap_s & 7) << 13)
+            | ((ts.ind_wrap_t & 7) << 16)
+            | ((ts.ind_add_prev as u32) << 19);
         stage_a[s] = [ci, ai, ops, order];
-        stage_b[s] = [(ts.kcolor_sel & 0xFF) | ((ts.kalpha_sel & 0xFF) << 8), 0, 0, 0];
+        stage_b[s] = [(ts.kcolor_sel & 0xFF) | ((ts.kalpha_sel & 0xFF) << 8), ind_p, 0, 0];
     }
 
     let mut tex_size = [[1.0f32, 1.0, 1.0, 1.0]; 8];
@@ -551,8 +622,10 @@ fn pack_fs_tev(st: &GxState) -> FsTev {
         }
     }
 
+    let dst_alpha_meta = (st.dst_alpha_enable as u32) | ((st.dst_alpha_val as u32) << 8);
+
     FsTev {
-        meta: [nstages as u32, acmp_packed, fog_meta, 0],
+        meta: [nstages as u32, acmp_packed, fog_meta, dst_alpha_meta],
         tev_reg,
         tev_kcolor,
         swap_table,
@@ -563,6 +636,11 @@ fn pack_fs_tev(st: &GxState) -> FsTev {
             st.fog.color.b as f32,
             st.fog.color.a as f32,
         ],
+        fog_range_k,
+        ind_meta,
+        ind_order,
+        ind_mtx_r0,
+        ind_mtx_r1,
         stage_a,
         stage_b,
         tex_size,
@@ -589,8 +667,10 @@ fn pack_sampler_key(t: &TexObjRepr) -> u32 {
         | (max_lod << 14)
 }
 
-fn pack_pipeline_key(st: &GxState, prim_topology: u32) -> u32 {
-    (st.cull_mode & 3)
+fn pack_pipeline_key(st: &GxState, force_no_cull: bool) -> u32 {
+    let cull = if force_no_cull { 0 } else { st.cull_mode & 3 };
+    let use_ztex = (st.z_tex_op != 0) as u32;
+    cull
         | ((st.z_mode.compare_enable as u32) << 2)
         | ((st.z_mode.func & 7) << 3)
         | ((st.z_mode.update_enable as u32) << 6)
@@ -599,12 +679,60 @@ fn pack_pipeline_key(st: &GxState, prim_topology: u32) -> u32 {
         | ((st.blend.dst_factor & 7) << 12)
         | ((st.color_update as u32) << 15)
         | ((st.alpha_update as u32) << 16)
-        | ((prim_topology & 3) << 17)
+        | (use_ztex << 19)
+}
+
+fn make_gpu_vertex(v: &DecodedVertex, mtx_flags: u32, screen_off: [f32; 2]) -> GpuVertex {
+    let tm0 = (v.tex_mtx_idx[0] as u32)
+        | ((v.tex_mtx_idx[1] as u32) << 8)
+        | ((v.tex_mtx_idx[2] as u32) << 16)
+        | ((v.tex_mtx_idx[3] as u32) << 24);
+    let tm1 = (v.tex_mtx_idx[4] as u32)
+        | ((v.tex_mtx_idx[5] as u32) << 8)
+        | ((v.tex_mtx_idx[6] as u32) << 16)
+        | ((v.tex_mtx_idx[7] as u32) << 24);
+    GpuVertex {
+        pos: v.pos,
+        nrm: v.nrm,
+        clr0: v.clr[0],
+        clr1: v.clr[1],
+        uv01: [v.tex[0][0], v.tex[0][1], v.tex[1][0], v.tex[1][1]],
+        uv23: [v.tex[2][0], v.tex[2][1], v.tex[3][0], v.tex[3][1]],
+        uv45: [v.tex[4][0], v.tex[4][1], v.tex[5][0], v.tex[5][1]],
+        uv67: [v.tex[6][0], v.tex[6][1], v.tex[7][0], v.tex[7][1]],
+        mtx: [v.pn_mtx_idx as u32, tm0, tm1, mtx_flags],
+        binrm: v.binrm,
+        tangent: v.tangent,
+        screen_off,
+    }
+}
+
+fn transform_to_ndc(st: &GxState, proj: &[[f32; 4]; 4], v: &DecodedVertex, has_pn: bool) -> [f32; 2] {
+    let slot = if has_pn {
+        ((v.pn_mtx_idx as usize) / 3).min(9)
+    } else {
+        ((st.current_mtx as usize) / 3).min(9)
+    };
+    let m = &st.pos_mtx[slot];
+    let p = v.pos;
+    let mx = m[0][0] * p[0] + m[0][1] * p[1] + m[0][2] * p[2] + m[0][3];
+    let my = m[1][0] * p[0] + m[1][1] * p[1] + m[1][2] * p[2] + m[1][3];
+    let mz = m[2][0] * p[0] + m[2][1] * p[1] + m[2][2] * p[2] + m[2][3];
+    // proj is column-major
+    let cx = proj[0][0] * mx + proj[1][0] * my + proj[2][0] * mz + proj[3][0];
+    let cy = proj[0][1] * mx + proj[1][1] * my + proj[2][1] * mz + proj[3][1];
+    let cw = proj[0][3] * mx + proj[1][3] * my + proj[2][3] * mz + proj[3][3];
+    if cw.abs() > 1e-6 {
+        [cx / cw, cy / cw]
+    } else {
+        [cx, cy]
+    }
 }
 
 /// Record a decoded primitive draw into the current frame command list.
 pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
-    if verts.is_empty() || st.cull_mode == 3 /* GX_CULL_ALL */ {
+    let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
+    if verts.is_empty() || (!is_line_or_point && st.cull_mode == 3 /* GX_CULL_ALL */) {
         return;
     }
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
@@ -615,18 +743,12 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
         return;
     }
 
-    let prim_topology = match prim {
-        GX_LINES | GX_LINESTRIP => 1u32,
-        GX_POINTS => 2u32,
-        _ => 0u32,
-    };
-
-    let base_v = r.verts.len() as u32;
     let first_idx = r.indices.len() as u32;
 
     // Build mtx flags mask from current VCD
+    let has_pn = st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE;
     let mut mtx_flags = 0u32;
-    if st.vcd[GX_VA_PNMTXIDX as usize] != GX_NONE {
+    if has_pn {
         mtx_flags |= 1;
     }
     for i in 0..8 {
@@ -635,91 +757,107 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
         }
     }
 
-    r.verts.reserve(verts.len());
-    for v in verts {
-        let tm0 = (v.tex_mtx_idx[0] as u32)
-            | ((v.tex_mtx_idx[1] as u32) << 8)
-            | ((v.tex_mtx_idx[2] as u32) << 16)
-            | ((v.tex_mtx_idx[3] as u32) << 24);
-        let tm1 = (v.tex_mtx_idx[4] as u32)
-            | ((v.tex_mtx_idx[5] as u32) << 8)
-            | ((v.tex_mtx_idx[6] as u32) << 16)
-            | ((v.tex_mtx_idx[7] as u32) << 24);
-        r.verts.push(GpuVertex {
-            pos: v.pos,
-            nrm: v.nrm,
-            clr0: v.clr[0],
-            clr1: v.clr[1],
-            uv01: [v.tex[0][0], v.tex[0][1], v.tex[1][0], v.tex[1][1]],
-            uv23: [v.tex[2][0], v.tex[2][1], v.tex[3][0], v.tex[3][1]],
-            uv45: [v.tex[4][0], v.tex[4][1], v.tex[5][0], v.tex[5][1]],
-            uv67: [v.tex[6][0], v.tex[6][1], v.tex[7][0], v.tex[7][1]],
-            mtx: [v.pn_mtx_idx as u32, tm0, tm1, mtx_flags],
-        });
-    }
+    if prim == GX_POINTS {
+        let vp_w = st.vp_wd.abs().max(1.0);
+        let vp_h = st.vp_ht.abs().max(1.0);
+        let size_px = (st.point_size.max(1) as f32) / 6.0;
+        let hx = size_px / vp_w;
+        let hy = size_px / vp_h;
+        r.verts.reserve(verts.len() * 4);
+        r.indices.reserve(verts.len() * 6);
+        for v in verts {
+            let b = r.verts.len() as u32;
+            r.verts.push(make_gpu_vertex(v, mtx_flags, [-hx, hy]));
+            r.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9), [hx, hy]));
+            r.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 9) | (1 << 10), [hx, -hy]));
+            r.verts.push(make_gpu_vertex(v, mtx_flags | (1 << 10), [-hx, -hy]));
+            r.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+        }
+    } else if prim == GX_LINES || prim == GX_LINESTRIP {
+        let vp_w = st.vp_wd.abs().max(1.0);
+        let vp_h = st.vp_ht.abs().max(1.0);
+        let hw_px = (st.line_width.max(1) as f32) / 12.0;
+        let proj = build_projection_col_major(st);
+        let segs = if prim == GX_LINES {
+            verts.len() / 2
+        } else {
+            verts.len().saturating_sub(1)
+        };
+        r.verts.reserve(segs * 4);
+        r.indices.reserve(segs * 6);
+        let mut emit_seg = |v0: &DecodedVertex, v1: &DecodedVertex| {
+            let p0 = transform_to_ndc(st, &proj, v0, has_pn);
+            let p1 = transform_to_ndc(st, &proj, v1, has_pn);
+            let dx = (p1[0] - p0[0]) * vp_w * 0.5;
+            let dy = (p1[1] - p0[1]) * vp_h * 0.5;
+            let len = (dx * dx + dy * dy).sqrt();
+            let (nx, ny) = if len > 1e-5 { (-dy / len, dx / len) } else { (0.0, 1.0) };
+            let ox = nx * hw_px * (2.0 / vp_w);
+            let oy = ny * hw_px * (2.0 / vp_h);
+            let b = r.verts.len() as u32;
+            r.verts.push(make_gpu_vertex(v0, mtx_flags, [-ox, -oy]));
+            r.verts.push(make_gpu_vertex(v0, mtx_flags | (1 << 10), [ox, oy]));
+            r.verts.push(make_gpu_vertex(v1, mtx_flags | (1 << 10), [ox, oy]));
+            r.verts.push(make_gpu_vertex(v1, mtx_flags, [-ox, -oy]));
+            r.indices.extend_from_slice(&[b, b + 1, b + 2, b, b + 2, b + 3]);
+        };
+        if prim == GX_LINES {
+            for i in 0..segs {
+                emit_seg(&verts[i * 2], &verts[i * 2 + 1]);
+            }
+        } else {
+            for i in 0..segs {
+                emit_seg(&verts[i], &verts[i + 1]);
+            }
+        }
+    } else {
+        let base_v = r.verts.len() as u32;
+        r.verts.reserve(verts.len());
+        for v in verts {
+            r.verts.push(make_gpu_vertex(v, mtx_flags, [0.0, 0.0]));
+        }
 
-    let n = verts.len() as u32;
-    match prim {
-        GX_TRIANGLES => {
-            let tri_n = n - (n % 3);
-            r.indices.reserve(tri_n as usize);
-            for i in 0..tri_n {
-                r.indices.push(base_v + i);
+        let n = verts.len() as u32;
+        match prim {
+            GX_TRIANGLES => {
+                let tri_n = n - (n % 3);
+                r.indices.reserve(tri_n as usize);
+                for i in 0..tri_n {
+                    r.indices.push(base_v + i);
+                }
             }
-        }
-        GX_QUADS => {
-            let quads = n / 4;
-            r.indices.reserve((quads * 6) as usize);
-            for q in 0..quads {
-                let b = base_v + q * 4;
-                r.indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 3, b]);
+            GX_QUADS => {
+                let quads = n / 4;
+                r.indices.reserve((quads * 6) as usize);
+                for q in 0..quads {
+                    let b = base_v + q * 4;
+                    r.indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 3, b]);
+                }
             }
-        }
-        GX_TRIANGLESTRIP => {
-            if n >= 3 {
-                r.indices.reserve(((n - 2) * 3) as usize);
-                r.indices.extend_from_slice(&[base_v, base_v + 1, base_v + 2]);
-                for i in 3..n {
-                    let idx = base_v + i;
-                    if (i & 1) == 0 {
-                        r.indices.extend_from_slice(&[idx - 2, idx - 1, idx]);
-                    } else {
-                        r.indices.extend_from_slice(&[idx - 1, idx - 2, idx]);
+            GX_TRIANGLESTRIP => {
+                if n >= 3 {
+                    r.indices.reserve(((n - 2) * 3) as usize);
+                    r.indices.extend_from_slice(&[base_v, base_v + 1, base_v + 2]);
+                    for i in 3..n {
+                        let idx = base_v + i;
+                        if (i & 1) == 0 {
+                            r.indices.extend_from_slice(&[idx - 2, idx - 1, idx]);
+                        } else {
+                            r.indices.extend_from_slice(&[idx - 1, idx - 2, idx]);
+                        }
                     }
                 }
             }
-        }
-        GX_TRIANGLEFAN => {
-            if n >= 3 {
-                r.indices.reserve(((n - 2) * 3) as usize);
-                for i in 2..n {
-                    r.indices.extend_from_slice(&[base_v, base_v + i - 1, base_v + i]);
+            GX_TRIANGLEFAN => {
+                if n >= 3 {
+                    r.indices.reserve(((n - 2) * 3) as usize);
+                    for i in 2..n {
+                        r.indices.extend_from_slice(&[base_v, base_v + i - 1, base_v + i]);
+                    }
                 }
             }
+            _ => {}
         }
-        GX_LINES => {
-            let pairs = n - (n % 2);
-            r.indices.reserve(pairs as usize);
-            for i in 0..pairs {
-                r.indices.push(base_v + i);
-            }
-        }
-        GX_LINESTRIP => {
-            if n >= 2 {
-                r.indices.reserve(((n - 1) * 2) as usize);
-                for i in 0..(n - 1) {
-                    r.indices.push(base_v + i);
-                    r.indices.push(base_v + i + 1);
-                }
-            }
-        }
-        GX_POINTS => {
-            r.indices.reserve(n as usize);
-            for i in 0..n {
-                r.indices.push(base_v + i);
-            }
-        }
-        _ => {}
     }
 
     let index_count = (r.indices.len() as u32) - first_idx;
@@ -727,11 +865,18 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
         return;
     }
 
-    // Resolve only textures actually referenced by active TEV stages
+    // Resolve textures referenced by active TEV stages and indirect stages
     let mut used_maps = 0u8;
     let nstages = (st.num_tev_stages as usize).clamp(1, 16);
     for s in 0..nstages {
         let m = st.tev_stages[s].tex_map;
+        if m < 8 {
+            used_maps |= 1 << m;
+        }
+    }
+    let nind = (st.num_ind_stages as usize).min(4);
+    for i in 0..nind {
+        let m = st.ind_order[i].tex_map;
         if m < 8 {
             used_maps |= 1 << m;
         }
@@ -754,13 +899,13 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
         }
     }
 
-    let vsg_idx = r.push_vs_globals(pack_vs_globals(st));
+    let vsg_idx = r.push_vs_globals(pack_vs_globals(st, prim));
     let vsl_idx = r.push_vs_lights(pack_vs_lights(st));
     let fst_idx = r.push_fs_tev(pack_fs_tev(st));
 
     let op = TggFrameOp {
         kind: TGG_OP_DRAW,
-        pipeline_key: pack_pipeline_key(st, prim_topology),
+        pipeline_key: pack_pipeline_key(st, is_line_or_point),
         first_index: first_idx,
         index_count,
         vp_x: st.vp_left,

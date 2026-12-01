@@ -153,4 +153,68 @@ mod tests {
         assert!(tbl.r[0] >= 256);
         assert!(tbl.r[9] > tbl.r[0]);
     }
+
+    #[test]
+    fn display_list_decodes_nbt_and_nbt3() {
+        // Test indexed GX_NRM_NBT (single index -> 9 f32s)
+        let mut st = GxState::default();
+        st.clear_vtx_desc();
+        st.set_vtx_desc(GX_VA_POS, GX_DIRECT);
+        st.set_vtx_desc(GX_VA_NBT, GX_INDEX8);
+        st.vat[0][GX_VA_POS as usize] = VtxAttrFmt {
+            cnt: GX_POS_XYZ,
+            ty: GX_F32,
+            frac: 0,
+        };
+        st.vat[0][GX_VA_NRM as usize] = VtxAttrFmt {
+            cnt: GX_NRM_NBT,
+            ty: GX_F32,
+            frac: 0,
+        };
+        let mut nbt_arr = Vec::new();
+        for f in [0.0f32, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0] {
+            nbt_arr.extend_from_slice(&f.to_be_bytes());
+        }
+        st.set_array(GX_VA_NRM, nbt_arr.as_ptr().cast(), nbt_arr.len() as u32, 36, false);
+
+        let mut dl = vec![0x90, 0x00, 0x01];
+        for f in [1.0f32, 2.0, 3.0] {
+            dl.extend_from_slice(&f.to_be_bytes());
+        }
+        dl.push(0); // nbt index 0
+        unsafe { vtx::call_display_list(&mut st, &dl, true) };
+        assert_eq!(st.decoded_scratch.len(), 1);
+        assert_eq!(st.decoded_scratch[0].nrm, [0.0, 0.0, 1.0]);
+        assert_eq!(st.decoded_scratch[0].binrm, [0.0, 1.0, 0.0]);
+        assert_eq!(st.decoded_scratch[0].tangent, [1.0, 0.0, 0.0]);
+
+        // Test indexed GX_NRM_NBT3 (three separate indices into 3-f32 array)
+        st.vat[0][GX_VA_NRM as usize].cnt = GX_NRM_NBT3;
+        st.set_array(GX_VA_NRM, nbt_arr.as_ptr().cast(), nbt_arr.len() as u32, 12, false);
+        let mut dl3 = vec![0x90, 0x00, 0x01];
+        for f in [4.0f32, 5.0, 6.0] {
+            dl3.extend_from_slice(&f.to_be_bytes());
+        }
+        dl3.extend_from_slice(&[2, 0, 1]); // N=vec[2], B=vec[0], T=vec[1]
+        unsafe { vtx::call_display_list(&mut st, &dl3, true) };
+        assert_eq!(st.decoded_scratch.len(), 1);
+        assert_eq!(st.decoded_scratch[0].nrm, [1.0, 0.0, 0.0]);
+        assert_eq!(st.decoded_scratch[0].binrm, [0.0, 0.0, 1.0]);
+        assert_eq!(st.decoded_scratch[0].tangent, [0.0, 1.0, 0.0]);
+    }
+
+    #[test]
+    fn tex_decode_z24x8_layout() {
+        // 4x4 RGBA8/Z24X8 tile: 32 bytes AR, 32 bytes GB
+        // Pixel (0,0): A=0x12 (Z23..16), R=0x34 (Z15..8), G=0x56 (Z7..0), B=0x78 (X)
+        let mut tile = vec![0u8; 64];
+        tile[0] = 0x12; // A
+        tile[1] = 0x34; // R
+        tile[32] = 0x56; // G
+        tile[33] = 0x78; // B
+        let rgba = crate::tex::decode_level(&tile, 4, 4, GX_TF_Z24X8, None);
+        assert_eq!(&rgba[0..4], &[0x34, 0x56, 0x78, 0x12]);
+        let z24 = ((rgba[3] as u32) << 16) | ((rgba[0] as u32) << 8) | (rgba[1] as u32);
+        assert_eq!(z24, 0x123456);
+    }
 }

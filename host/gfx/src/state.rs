@@ -259,6 +259,8 @@ pub struct RectU32 {
 pub struct DecodedVertex {
     pub pos: [f32; 3],
     pub nrm: [f32; 3],
+    pub binrm: [f32; 3],
+    pub tangent: [f32; 3],
     pub clr: [[f32; 4]; 2],
     pub tex: [[f32; 2]; 8],
     pub pn_mtx_idx: u8,

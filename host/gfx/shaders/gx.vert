@@ -11,10 +11,17 @@ layout(location = 5) in vec4 in_uv23;
 layout(location = 6) in vec4 in_uv45;
 layout(location = 7) in vec4 in_uv67;
 layout(location = 8) in uvec4 in_mtx;
+layout(location = 9) in vec3 in_binrm;
+layout(location = 10) in vec3 in_tangent;
+layout(location = 11) in vec2 in_screen_off;
 // in_mtx.x = pn_mtx_idx (raw GX id: 0,3..27)
 // in_mtx.y = tex_mtx_idx[0..3] packed (8 bits each)
 // in_mtx.z = tex_mtx_idx[4..7] packed (8 bits each)
-// in_mtx.w = flags (bit 0 = has per-vertex pn_mtx, bits 1..8 = has per-vertex tex_mtx[0..7])
+// in_mtx.w = flags:
+//   bit 0     = has per-vertex pn_mtx
+//   bits 1..8 = has per-vertex tex_mtx[0..7]
+//   bit 9     = point/line corner U offset
+//   bit 10    = point/line corner V offset
 
 layout(set = 1, binding = 0, std140) uniform VsGlobals {
     mat4 proj;
@@ -22,7 +29,7 @@ layout(set = 1, binding = 0, std140) uniform VsGlobals {
     vec4 nrm_mtx[30];      // 10 * 3 rows (.xyz used)
     vec4 tex_mtx[30];      // 10 * 3 rows (GX_TEXMTX0..9)
     vec4 pt_tex_mtx[60];   // 20 * 3 rows (GX_PTTEXMTX0..19)
-    uvec4 meta;            // x=cur_pn_slot, y=num_chans, z=num_tex_gens, w=has_nrms
+    uvec4 meta;            // x=cur_pn_slot, y=num_chans, z=num_tex_gens, w=has_nrms|(has_binrms<<1)|(line_pt_tc_mask<<8)
     vec4 chan_amb[2];
     vec4 chan_mat[2];
     uvec4 chan_ctrl[4];    // 0=CLR0, 1=CLR1, 2=ALP0, 3=ALP1
@@ -30,6 +37,7 @@ layout(set = 1, binding = 0, std140) uniform VsGlobals {
                            // y: light_mask
     uvec4 tex_gen[8];      // x=func, y=src_param, z=mtx, w=(post_mtx & 0xFF) | (norm ? 0x100 : 0)
     vec4 tex_scale[8];     // xy = manual scale (1.0 when automatic)
+    vec4 line_point;       // x=tex_off_u, y=tex_off_v, zw=unused
 } g;
 
 struct GxLight {
@@ -189,13 +197,15 @@ void main() {
     uint pn_slot = ((in_mtx.w & 1u) != 0u) ? min(in_mtx.x / 3u, 9u) : g.meta.x;
     vec3 mv_pos = mul_pos_mtx(pn_slot, vec4(in_pos, 1.0));
     vec3 mv_nrm = vec3(0.0, 0.0, 1.0);
-    if (g.meta.w != 0u) {
+    if ((g.meta.w & 1u) != 0u) {
         vec3 tn = mul_nrm_mtx(pn_slot, in_nrm);
         float len = length(tn);
         mv_nrm = (len > 0.0) ? (tn / len) : vec3(0.0, 0.0, 1.0);
     }
 
-    gl_Position = g.proj * vec4(mv_pos, 1.0);
+    vec4 clip_pos = g.proj * vec4(mv_pos, 1.0);
+    clip_pos.xy += in_screen_off * clip_pos.w;
+    gl_Position = clip_pos;
 
     // Color channels 0 & 1
     vec4 c0 = vec4(0.0);
@@ -217,6 +227,7 @@ void main() {
         tc[i] = vec3(0.0, 0.0, 1.0);
     }
     uint num_tg = min(g.meta.z, 8u);
+    uint lp_tc_mask = (g.meta.w >> 8u) & 0xFFu;
     for (uint i = 0u; i < num_tg; i++) {
         uvec4 tg = g.tex_gen[i];
         uint func = tg.x;
@@ -236,6 +247,10 @@ void main() {
             src = vec4(in_pos, 1.0);
         } else if (src_param == 1u) {
             src = vec4(in_nrm, 1.0);
+        } else if (src_param == 2u) {
+            src = vec4(in_binrm, 1.0);
+        } else if (src_param == 3u) {
+            src = vec4(in_tangent, 1.0);
         } else if (src_param >= 4u && src_param <= 11u) {
             src = vec4(get_vtx_uv(src_param - 4u), 1.0, 1.0);
         } else if (src_param >= 12u && src_param <= 18u) {
@@ -247,34 +262,59 @@ void main() {
             src = c1;
         }
 
-        vec3 tmp = vec3(0.0, 0.0, 1.0);
-        if (func == 0u) {
-            // GX_TG_MTX3x4
-            tmp = mul_tex_mtx_id(mtx_id, src);
-        } else if (func == 1u) {
-            // GX_TG_MTX2x4
-            tmp = mul_tex_mtx_id(mtx_id, src);
-            tmp.z = 1.0;
-        } else if (func == 10u) {
-            // GX_TG_SRTG (uses R,G of color channel)
-            tmp = vec3(src.xy, 1.0);
-        } else if (func >= 2u && func <= 9u) {
-            // GX_TG_BUMP0..7 (M2 passthrough of source texcoord; full NBT in M3)
-            tmp = src.xyz;
+        vec3 proj_tc = vec3(0.0, 0.0, 1.0);
+        if (func >= 2u && func <= 9u) {
+            // GX_TG_BUMP0..7: emboss bump offset along tangent/binormal
+            uint light_idx = func - 2u;
+            vec3 to_l = lbuf.lights[light_idx].pos.xyz - mv_pos;
+            float ldist = length(to_l);
+            vec3 bump_ldir = (ldist > 0.0) ? (to_l / ldist) : vec3(0.0);
+            vec3 bump_tan = mul_nrm_mtx(pn_slot, in_tangent);
+            vec3 bump_bin = mul_nrm_mtx(pn_slot, in_binrm);
+            vec2 base_uv = (src.z != 0.0) ? (src.xy / src.z) : src.xy;
+            proj_tc = vec3(
+                base_uv.x + dot(bump_ldir, bump_tan),
+                base_uv.y + dot(bump_ldir, bump_bin),
+                1.0
+            );
+        } else {
+            vec3 tmp = vec3(0.0, 0.0, 1.0);
+            if (func == 0u) {
+                // GX_TG_MTX3x4
+                tmp = mul_tex_mtx_id(mtx_id, src);
+            } else if (func == 1u) {
+                // GX_TG_MTX2x4
+                tmp = mul_tex_mtx_id(mtx_id, src);
+                tmp.z = 1.0;
+            } else if (func == 10u) {
+                // GX_TG_SRTG (uses R,G of color channel)
+                tmp = vec3(src.xy, 1.0);
+            }
+
+            if (do_norm) {
+                float l = length(tmp);
+                if (l > 0.0) {
+                    tmp /= l;
+                }
+            }
+
+            proj_tc = mul_pt_mtx(post_mtx, tmp);
+            if (func != 0u) {
+                proj_tc.z = 1.0;
+            }
+            proj_tc.xy *= g.tex_scale[i].xy;
         }
 
-        if (do_norm) {
-            float l = length(tmp);
-            if (l > 0.0) {
-                tmp /= l;
+        // Line / point texcoord offset (GXEnableTexOffsets)
+        if ((lp_tc_mask & (1u << i)) != 0u) {
+            if ((in_mtx.w & (1u << 9u)) != 0u) {
+                proj_tc.x += g.line_point.x * proj_tc.z;
+            }
+            if ((in_mtx.w & (1u << 10u)) != 0u) {
+                proj_tc.y += g.line_point.y * proj_tc.z;
             }
         }
 
-        vec3 proj_tc = mul_pt_mtx(post_mtx, tmp);
-        if (func != 0u) {
-            proj_tc.z = 1.0;
-        }
-        proj_tc.xy *= g.tex_scale[i].xy;
         tc[i] = proj_tc;
     }
 

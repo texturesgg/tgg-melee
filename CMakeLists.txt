@@ -120,6 +120,7 @@ if(TGG_GFX STREQUAL "own")
             --glslang "${TGG_GLSLANG}"
             --spirv-cross "${TGG_SPIRV_CROSS}"
             --dxc "${TGG_DXC}"
+            --variant "gx_ztex_frag=${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.frag:GX_ZTEX=1"
             ${TGG_GFX_SHADERS}
         DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py" ${TGG_GFX_SHADERS}
         COMMENT "Compiling host/gfx shaders (SPIR-V, MSL, DXIL)")
