@@ -566,6 +566,7 @@ static int roll_back(int from, void (*frame_fn)(void), void (*draw_fn)(void), in
          * instead of Z-fighting against the re-run's geometry. */
         static Live live;
         live_save(&live);
+        host_vi_begin_unshown();
         draw_fn();
         live_load(&live);
         host_vi_flush_unshown();
@@ -664,6 +665,7 @@ static void draw_unshown(void (*draw_fn)(void))
     host_hold_interrupts(true);
     static Live live;
     live_save(&live);
+    host_vi_begin_unshown();
     draw_fn();
     live_load(&live);
     host_hold_interrupts(false);

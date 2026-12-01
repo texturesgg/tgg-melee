@@ -482,7 +482,7 @@ void main() {
             ? (f.fog_params.x * frag_z)
             : (f.fog_params.x / max(f.fog_params.y - frag_z, 1e-6));
         if (((f.meta.z >> 8u) & 1u) != 0u) {
-            float dx = abs(gl_FragCoord.x - f.fog_params.w);
+            float dx = abs(gl_FragCoord.x * f.fog_color.w - f.fog_params.w);
             float bin = clamp(dx / 32.0, 0.0, 10.0);
             uint lo = uint(floor(bin));
             uint hi = min(lo + 1u, 10u);

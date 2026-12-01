@@ -758,6 +758,7 @@ void host_gx_set_draws_blocking(int blocking);
 #ifdef TGG_GFX_OWN
 void tgg_gfx_init(void* sdl_window, bool headless, bool allow_cpu);
 void tgg_gfx_begin_frame(void);
+void tgg_gfx_set_unshown(bool unshown);
 void tgg_gfx_end_frame(bool shown);
 void tgg_gfx_shutdown(void);
 #endif
@@ -766,6 +767,9 @@ void tgg_gfx_shutdown(void);
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
 void host_vi_begin(void);
+/* Marks the upcoming draw_fn() as an unshown rollback / fast-forward frame so
+ * the own GX renderer can skip vertex decode, texture uploads, and GPU work. */
+void host_vi_begin_unshown(void);
 /* Submits the drawing so far as a frame that isn't shown and starts the next:
  * between frames drawn and not shown, so they don't all fill one frame's
  * buffers (fast forward). */

@@ -5,6 +5,7 @@ use std::ffi::{c_char, c_void, CStr};
 use std::fs::File;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use crate::state::{DecodedVertex, GxState};
@@ -95,6 +96,8 @@ struct TggFrameSubmit {
     fs_tev: *const u8,
     fs_tev_stride: u32,
 
+    efb_w: u32,
+    efb_h: u32,
     present: bool,
     readback_rgba: *mut u8,
 }
@@ -106,6 +109,11 @@ unsafe extern "C" {
     fn tgg_gpu_driver_name(gpu: *const TggGpu) -> *const c_char;
     fn tgg_gpu_claim_window(gpu: *mut TggGpu, sdl_window: *mut c_void) -> bool;
     fn tgg_gpu_release_window(gpu: *mut TggGpu);
+    fn tgg_gpu_get_window_pixel_size(
+        gpu: *const TggGpu,
+        out_w: *mut u32,
+        out_h: *mut u32,
+    ) -> bool;
     pub fn tgg_gpu_tex_create(
         gpu: *mut TggGpu,
         w: u32,
@@ -135,6 +143,14 @@ unsafe fn tgg_gpu_driver_name(_gpu: *const TggGpu) -> *const c_char { c"test".as
 unsafe fn tgg_gpu_claim_window(_gpu: *mut TggGpu, _sdl_window: *mut c_void) -> bool { false }
 #[cfg(test)]
 unsafe fn tgg_gpu_release_window(_gpu: *mut TggGpu) {}
+#[cfg(test)]
+unsafe fn tgg_gpu_get_window_pixel_size(
+    _gpu: *const TggGpu,
+    _out_w: *mut u32,
+    _out_h: *mut u32,
+) -> bool {
+    false
+}
 #[cfg(test)]
 pub unsafe fn tgg_gpu_tex_create(_gpu: *mut TggGpu, _w: u32, _h: u32, _mips: u32, _rt: bool) -> u32 { 0 }
 #[cfg(test)]
@@ -227,7 +243,17 @@ pub struct Renderer {
     gpu: *mut TggGpu,
     active: bool,
     has_window: bool,
-    frame_index: u64,
+    submit_index: u64,
+    shown_frame_index: u64,
+
+    // Internal resolution & widescreen state
+    res_scale_override: Option<u32>,
+    widescreen: bool,
+    aspect_override: Option<f32>,
+    cur_efb_scale: u32,
+    cur_efb_w: u32,
+    cur_efb_h: u32,
+    widescreen_scale_x: f32,
 
     tex_cache: TexCache,
 
@@ -261,11 +287,44 @@ impl Renderer {
             shot_frames.sort_unstable();
             shot_frames.dedup();
         }
-        Self {
+        let res_scale_override = std::env::var("TGG_RES_SCALE")
+            .ok()
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .map(|v| v.clamp(1, 6));
+        let widescreen = std::env::var("TGG_WIDESCREEN")
+            .ok()
+            .is_some_and(|s| s.trim() == "1" || s.trim().eq_ignore_ascii_case("true"));
+        let aspect_override = std::env::var("TGG_ASPECT")
+            .ok()
+            .and_then(|s| {
+                let s = s.trim();
+                if let Some((a, b)) = s.split_once(':') {
+                    let num = a.trim().parse::<f32>().ok()?;
+                    let den = b.trim().parse::<f32>().ok()?;
+                    if den > 0.0 {
+                        Some(num / den)
+                    } else {
+                        None
+                    }
+                } else {
+                    s.parse::<f32>().ok()
+                }
+            })
+            .filter(|a| a.is_finite() && *a >= 1.0 && *a <= 4.0);
+
+        let mut r = Self {
             gpu,
             active: !gpu.is_null(),
             has_window,
-            frame_index: 0,
+            submit_index: 0,
+            shown_frame_index: 0,
+            res_scale_override,
+            widescreen,
+            aspect_override,
+            cur_efb_scale: 1,
+            cur_efb_w: 640,
+            cur_efb_h: 480,
+            widescreen_scale_x: 1.0,
             tex_cache: TexCache::new(),
             verts: Vec::with_capacity(65536),
             indices: Vec::with_capacity(131072),
@@ -276,7 +335,56 @@ impl Renderer {
             shot_dir,
             shot_frames,
             readback_buf: Vec::new(),
+        };
+        r.refresh_efb_size();
+        r
+    }
+
+    fn refresh_efb_size(&mut self) {
+        let mut win_w = 0u32;
+        let mut win_h = 0u32;
+        let got_win = if self.has_window && !self.gpu.is_null() {
+            unsafe { tgg_gpu_get_window_pixel_size(self.gpu, &mut win_w, &mut win_h) }
+        } else {
+            false
+        };
+
+        let scale = if let Some(ov) = self.res_scale_override {
+            ov
+        } else if got_win && win_h > 0 {
+            ((win_h + 239) / 480).clamp(1, 4)
+        } else {
+            1
+        };
+
+        let mut aspect = 4.0f32 / 3.0f32;
+        if self.widescreen {
+            if let Some(a) = self.aspect_override {
+                aspect = a.max(4.0 / 3.0);
+            } else if got_win && win_h > 0 {
+                aspect = ((win_w as f32) / (win_h as f32)).max(4.0 / 3.0).min(3.5);
+            } else {
+                aspect = 16.0 / 9.0;
+            }
         }
+
+        let efb_h = (480 * scale).clamp(480, 3072);
+        let efb_w = if self.widescreen && aspect > (4.0 / 3.0) + 1e-3 {
+            let raw_w = ((efb_h as f32) * aspect).round() as u32;
+            ((raw_w + 1) & !1).clamp(640, 4096)
+        } else {
+            (640 * scale).clamp(640, 4096)
+        };
+
+        self.cur_efb_scale = scale;
+        self.cur_efb_w = efb_w;
+        self.cur_efb_h = efb_h;
+        let actual_aspect = (efb_w as f32) / (efb_h as f32);
+        self.widescreen_scale_x = if self.widescreen && actual_aspect > (4.0 / 3.0) + 1e-3 {
+            (4.0 / 3.0) / actual_aspect
+        } else {
+            1.0
+        };
     }
 
     fn reset_frame(&mut self) {
@@ -322,12 +430,15 @@ impl Renderer {
     }
 }
 
+static RENDERER_ACTIVE: AtomicBool = AtomicBool::new(false);
+static RENDERER_UNSHOWN: AtomicBool = AtomicBool::new(false);
+
+#[inline]
 pub fn is_active() -> bool {
-    let guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    guard.as_ref().is_some_and(|r| r.active)
+    RENDERER_ACTIVE.load(Ordering::Relaxed) && !RENDERER_UNSHOWN.load(Ordering::Relaxed)
 }
 
-fn build_projection_col_major(st: &GxState) -> [[f32; 4]; 4] {
+fn build_projection_col_major(st: &GxState, widescreen_scale_x: f32) -> [[f32; 4]; 4] {
     let p = st.proj_mtx;
     let is_ortho = st.proj_type == GX_ORTHOGRAPHIC;
     let (r0, r1, r2, r3) = if is_ortho {
@@ -340,7 +451,7 @@ fn build_projection_col_major(st: &GxState) -> [[f32; 4]; 4] {
         )
     } else {
         (
-            [p[0], 0.0, p[1], 0.0],
+            [p[0] * widescreen_scale_x, 0.0, p[1] * widescreen_scale_x, 0.0],
             [0.0, p[2], p[3], 0.0],
             // row2' = row2 + row3 (where row3 = [0, 0, -1, 0])
             [0.0, 0.0, p[4] - 1.0, p[5]],
@@ -367,7 +478,7 @@ fn gx_tex_offset_val(sel: u32) -> f32 {
     }
 }
 
-fn pack_vs_globals(st: &GxState, prim: u8) -> VsGlobals {
+fn pack_vs_globals(st: &GxState, prim: u8, widescreen_scale_x: f32) -> VsGlobals {
     let mut pos_mtx = [[0.0f32; 4]; 30];
     let mut nrm_mtx = [[0.0f32; 4]; 30];
     let mut tex_mtx = [[0.0f32; 4]; 30];
@@ -442,7 +553,7 @@ fn pack_vs_globals(st: &GxState, prim: u8) -> VsGlobals {
     }
 
     VsGlobals {
-        proj: build_projection_col_major(st),
+        proj: build_projection_col_major(st, widescreen_scale_x),
         pos_mtx,
         nrm_mtx,
         tex_mtx,
@@ -495,7 +606,7 @@ fn pack_vs_lights(st: &GxState) -> VsLights {
     VsLights { lights }
 }
 
-fn pack_fs_tev(st: &GxState) -> FsTev {
+fn pack_fs_tev(st: &GxState, efb_w: u32) -> FsTev {
     let ac = st.alpha_compare;
     let acmp_packed = (ac.comp0 & 7)
         | ((ac.ref0 as u32) << 4)
@@ -634,7 +745,7 @@ fn pack_fs_tev(st: &GxState) -> FsTev {
             st.fog.color.r as f32,
             st.fog.color.g as f32,
             st.fog.color.b as f32,
-            st.fog.color.a as f32,
+            640.0 / (efb_w.max(1) as f32),
         ],
         fog_range_k,
         ind_meta,
@@ -777,7 +888,7 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
         let vp_w = st.vp_wd.abs().max(1.0);
         let vp_h = st.vp_ht.abs().max(1.0);
         let hw_px = (st.line_width.max(1) as f32) / 12.0;
-        let proj = build_projection_col_major(st);
+        let proj = build_projection_col_major(st, r.widescreen_scale_x);
         let segs = if prim == GX_LINES {
             verts.len() / 2
         } else {
@@ -885,7 +996,7 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
     let mut tex_ids = [0u32; 8];
     let mut sampler_keys = [0u32; 8];
     let gpu = r.gpu;
-    let frame = r.frame_index;
+    let frame = r.submit_index;
     for i in 0..8 {
         if (used_maps & (1 << i)) == 0 {
             continue;
@@ -899,9 +1010,11 @@ pub unsafe fn record_draw(st: &GxState, prim: u8, verts: &[DecodedVertex]) {
         }
     }
 
-    let vsg_idx = r.push_vs_globals(pack_vs_globals(st, prim));
+    let ws_x = r.widescreen_scale_x;
+    let efb_w = r.cur_efb_w;
+    let vsg_idx = r.push_vs_globals(pack_vs_globals(st, prim, ws_x));
     let vsl_idx = r.push_vs_lights(pack_vs_lights(st));
-    let fst_idx = r.push_fs_tev(pack_fs_tev(st));
+    let fst_idx = r.push_fs_tev(pack_fs_tev(st, efb_w));
 
     let op = TggFrameOp {
         kind: TGG_OP_DRAW,
@@ -968,18 +1081,22 @@ pub fn record_copy_tex(st: &GxState, dest: *mut c_void, clear: bool) {
     if !r.active {
         return;
     }
-    let dst_w = if st.tex_copy_dst.0 > 0 {
+    let logical_w = if st.tex_copy_dst.0 > 0 {
         st.tex_copy_dst.0 as u32
     } else {
         st.tex_copy_src.wd as u32
     };
-    let dst_h = if st.tex_copy_dst.1 > 0 {
+    let logical_h = if st.tex_copy_dst.1 > 0 {
         st.tex_copy_dst.1 as u32
     } else {
         st.tex_copy_src.ht as u32
     };
+    // Scale EFB copies (FoD mirror, Pokemon Stadium jumbotron, HSD shadows) with internal res
+    let copy_scale = r.cur_efb_scale.max(1);
+    let dst_w = (logical_w.saturating_mul(copy_scale)).min(2048);
+    let dst_h = (logical_h.saturating_mul(copy_scale)).min(2048);
     let gpu = r.gpu;
-    let frame = r.frame_index;
+    let frame = r.submit_index;
     let dst_tex_id = if !dest.is_null() && dst_w > 0 && dst_h > 0 {
         r.tex_cache
             .get_or_create_efb_copy(gpu, dest as usize, dst_w, dst_h, frame)
@@ -1071,13 +1188,22 @@ pub unsafe extern "C" fn tgg_gfx_init(
 
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
     *guard = Some(Renderer::new(gpu, has_window));
+    RENDERER_ACTIVE.store(true, Ordering::Release);
+    RENDERER_UNSHOWN.store(false, Ordering::Release);
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_gfx_set_unshown(unshown: bool) {
+    RENDERER_UNSHOWN.store(unshown, Ordering::Release);
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_gfx_begin_frame() {
+    RENDERER_UNSHOWN.store(false, Ordering::Release);
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(r) = guard.as_mut() {
         r.reset_frame();
+        r.refresh_efb_size();
     }
 }
 
@@ -1091,21 +1217,31 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
         return;
     }
 
-    r.frame_index += 1;
-    let frame_idx = r.frame_index;
-
-    // Unshown rollback re-run frame: skip GPU submission unless it had a GXCopyTex!
-    let has_copy_tex = r.ops.iter().any(|o| o.kind == TGG_OP_COPY_TEX);
-    if !shown && !has_copy_tex {
-        r.reset_frame();
-        return;
+    // Unshown rollback re-run frame: skip GPU submission completely unless it
+    // contains a GXCopyTex; when it does, truncate ops right after the last
+    // GXCopyTex so one-shot EFB grabs survive fast-forward with minimal work.
+    if !shown {
+        if let Some(last_copy) = r.ops.iter().rposition(|o| o.kind == TGG_OP_COPY_TEX) {
+            r.ops.truncate(last_copy + 1);
+        } else {
+            r.reset_frame();
+            return;
+        }
+    } else {
+        r.shown_frame_index += 1;
     }
+
+    r.submit_index += 1;
+    let submit_idx = r.submit_index;
+    let shown_idx = r.shown_frame_index;
+    let efb_w = r.cur_efb_w;
+    let efb_h = r.cur_efb_h;
 
     let want_shot = shown
         && r.shot_dir.is_some()
-        && r.shot_frames.binary_search(&frame_idx).is_ok();
+        && r.shot_frames.binary_search(&shown_idx).is_ok();
     let readback_ptr = if want_shot {
-        r.readback_buf.resize(640 * 480 * 4, 0);
+        r.readback_buf.resize((efb_w * efb_h * 4) as usize, 0);
         r.readback_buf.as_mut_ptr()
     } else {
         std::ptr::null_mut()
@@ -1125,6 +1261,8 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
         vs_lights_stride: std::mem::size_of::<VsLights>() as u32,
         fs_tev: r.fs_tev.as_ptr().cast(),
         fs_tev_stride: std::mem::size_of::<FsTev>() as u32,
+        efb_w,
+        efb_h,
         present: shown && r.has_window,
         readback_rgba: readback_ptr,
     };
@@ -1133,19 +1271,21 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
 
     if want_shot {
         if let Some(dir) = &r.shot_dir {
-            let p = dir.join(format!("frame_{:05}.ppm", frame_idx));
-            write_ppm(&p, 640, 480, &r.readback_buf);
-            eprintln!("tgg-gfx: captured {}", p.display());
+            let p = dir.join(format!("frame_{:05}.ppm", shown_idx));
+            write_ppm(&p, efb_w, efb_h, &r.readback_buf);
+            eprintln!("tgg-gfx: captured {} ({}x{})", p.display(), efb_w, efb_h);
         }
     }
 
     let gpu = r.gpu;
-    r.tex_cache.sweep_stale(gpu, frame_idx);
+    r.tex_cache.sweep_stale(gpu, submit_idx);
     r.reset_frame();
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_gfx_shutdown() {
+    RENDERER_ACTIVE.store(false, Ordering::Release);
+    RENDERER_UNSHOWN.store(false, Ordering::Release);
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(mut r) = guard.take() {
         r.tex_cache.clear(r.gpu);

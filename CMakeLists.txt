@@ -84,6 +84,33 @@ if(NOT TARGET PNG::PNG)
     find_package(PNG QUIET)
     if(NOT TARGET PNG::PNG)
         include(FetchContent)
+        if(NOT TARGET ZLIB::ZLIB)
+            find_package(ZLIB QUIET)
+            if(NOT TARGET ZLIB::ZLIB)
+                set(ZLIB_BUILD_SHARED OFF CACHE BOOL "" FORCE)
+                set(ZLIB_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+                set(ZLIB_INSTALL OFF CACHE BOOL "" FORCE)
+                set(ZLIB_COMPAT ON CACHE BOOL "" FORCE)
+                FetchContent_Declare(tgg_zlib
+                    URL https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.3.3.tar.gz
+                    URL_HASH SHA256=f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1
+                    PATCH_COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/PatchZlib.cmake"
+                    DOWNLOAD_EXTRACT_TIMESTAMP FALSE
+                    EXCLUDE_FROM_ALL)
+                FetchContent_MakeAvailable(tgg_zlib)
+                if(TARGET zlib-ng-static)
+                    add_library(ZLIB::ZLIB ALIAS zlib-ng-static)
+                else()
+                    add_library(ZLIB::ZLIB ALIAS zlib-ng)
+                endif()
+                file(WRITE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/ZLIBConfig.cmake"
+                    "set(ZLIB_FOUND TRUE)\n"
+                    "set(ZLIB_INCLUDE_DIR \"${tgg_zlib_SOURCE_DIR}\")\n"
+                    "set(ZLIB_INCLUDE_DIRS \"${tgg_zlib_BINARY_DIR};${tgg_zlib_SOURCE_DIR}\")\n"
+                    "set(ZLIB_LIBRARIES ZLIB::ZLIB)\n"
+                )
+            endif()
+        endif()
         set(PNG_SHARED OFF CACHE BOOL "" FORCE)
         set(PNG_TESTS OFF CACHE BOOL "" FORCE)
         set(PNG_TOOLS OFF CACHE BOOL "" FORCE)

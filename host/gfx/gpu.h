@@ -67,8 +67,10 @@ typedef struct {
     const uint8_t* fs_tev;
     uint32_t fs_tev_stride;
 
+    uint32_t efb_w;
+    uint32_t efb_h;
     bool present;
-    uint8_t* readback_rgba; /* optional: 640 * 480 * 4 bytes for XFB readback */
+    uint8_t* readback_rgba; /* optional: efb_w * efb_h * 4 bytes for XFB readback */
 } TggFrameSubmit;
 
 TggGpu* tgg_gpu_create(const TggGpuConfig* cfg);
@@ -77,6 +79,7 @@ const char* tgg_gpu_driver_name(const TggGpu* gpu);
 
 bool tgg_gpu_claim_window(TggGpu* gpu, void* sdl_window);
 void tgg_gpu_release_window(TggGpu* gpu);
+bool tgg_gpu_get_window_pixel_size(const TggGpu* gpu, uint32_t* out_w, uint32_t* out_h);
 
 /* Texture management (1-based IDs; 0 = invalid / white fallback). */
 uint32_t tgg_gpu_tex_create(TggGpu* gpu, uint32_t w, uint32_t h, uint32_t mips, bool render_target);

@@ -195,6 +195,13 @@ void host_vi_begin(void)
     stats_frame_begin();
 }
 
+void host_vi_begin_unshown(void)
+{
+#ifdef TGG_GFX_OWN
+    tgg_gfx_set_unshown(true);
+#endif
+}
+
 void host_vi_flush_unshown(void)
 {
     if (in_frame) {

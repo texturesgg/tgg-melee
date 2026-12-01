@@ -6,5 +6,6 @@
 /build-win/
 /build-asan/
 /build-own/
+/build-win-own/
 build-release-*/
 /local-mirror/
