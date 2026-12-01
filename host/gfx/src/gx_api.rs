@@ -613,12 +613,16 @@ pub unsafe extern "C" fn GXSetChanCtrl(
     diff_fn: u32,
     attn_fn: u32,
 ) {
+    // Real GX hardware (GXLight.c:GXSetChanCtrl) forces GX_DF_NONE (0) whenever
+    // attn_fn == GX_AF_SPEC (0). Preserving a non-zero diff_fn would trigger
+    // dist_attn normalization and diffuse multiplication on specular channels.
+    let eff_diff_fn = if attn_fn == 0 { 0 } else { diff_fn };
     let ctrl = crate::state::ChanCtrl {
         enable: enable != 0,
         amb_src,
         mat_src,
         light_mask,
-        diff_fn,
+        diff_fn: eff_diff_fn,
         attn_fn,
     };
     with_vs_state(|st| match chan {
@@ -1509,4 +1513,26 @@ pub unsafe extern "C" fn GXCopyTex(dest: *mut c_void, clear: GXBool) {
     with_state(|st| {
         crate::render::record_copy_tex(st, dest, clear != 0);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chan_ctrl_forces_df_none_for_specular() {
+        unsafe {
+            // Specular channel (attn_fn = GX_AF_SPEC = 0) must force diff_fn = GX_DF_NONE (0)
+            GXSetChanCtrl(GX_COLOR1A1, GX_TRUE, 0, 0, 0x2, 2, 0);
+            // Diffuse spotlight channel (attn_fn = GX_AF_SPOT = 1) keeps diff_fn = GX_DF_CLAMP (2)
+            GXSetChanCtrl(GX_COLOR0A0, GX_TRUE, 0, 0, 0x1, 2, 1);
+        }
+        with_state(|st| {
+            assert_eq!(st.chan_ctrl[GX_COLOR1 as usize].attn_fn, 0);
+            assert_eq!(st.chan_ctrl[GX_COLOR1 as usize].diff_fn, 0);
+            assert_eq!(st.chan_ctrl[GX_ALPHA1 as usize].diff_fn, 0);
+            assert_eq!(st.chan_ctrl[GX_COLOR0 as usize].attn_fn, 1);
+            assert_eq!(st.chan_ctrl[GX_COLOR0 as usize].diff_fn, 2);
+        });
+    }
 }
