@@ -370,7 +370,6 @@ pub struct GxState {
 
     // Callbacks & host control
     pub draw_done_cb: GXDrawDoneCallback,
-    pub draws_blocking: bool,
 
     // Active immediate-mode GXBegin..GXEnd accumulator
     pub in_begin: bool,
@@ -504,7 +503,6 @@ impl Default for GxState {
             tex_copy_src: RectU16::default(),
             tex_copy_dst: (0, 0, 0, false),
             draw_done_cb: None,
-            draws_blocking: false,
             in_begin: false,
             imm_prim: 0,
             imm_fmt: 0,
@@ -520,11 +518,9 @@ impl Default for GxState {
 impl GxState {
     pub fn reset(&mut self) {
         let cb = self.draw_done_cb;
-        let blocking = self.draws_blocking;
         *self = Self::default();
         self.initialized = true;
         self.draw_done_cb = cb;
-        self.draws_blocking = blocking;
     }
 
     pub fn set_projection(&mut self, mtx: &[[f32; 4]; 4], ty: u32) {

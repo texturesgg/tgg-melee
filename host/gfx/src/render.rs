@@ -1336,7 +1336,7 @@ pub unsafe extern "C" fn tgg_gfx_shutdown() {
 }
 
 // ---------------------------------------------------------------------------
-// M5 Native-res 2D UI C FFI (called by host/draw.c under TGG_GFX_OWN)
+// M5 Native-res 2D UI C FFI (called by host/draw.c)
 // ---------------------------------------------------------------------------
 
 #[unsafe(no_mangle)]

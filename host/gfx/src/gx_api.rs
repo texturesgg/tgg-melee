@@ -95,13 +95,6 @@ pub unsafe extern "C" fn GXTexModeSync() {}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXSetMisc(_token: u32, _val: u32) {}
 
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn host_gx_set_draws_blocking(blocking: i32) {
-    with_state(|st| {
-        st.draws_blocking = blocking != 0;
-    });
-}
-
 // ---------------------------------------------------------------------------
 // Transform / Projection / Viewport / Scissor / Cull
 // ---------------------------------------------------------------------------

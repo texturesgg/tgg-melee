@@ -27,19 +27,20 @@ enable_testing()
 # Windows, x86-64 so far)
 option(TGG_MODS "Build the mod runtime and the built-in modules (unlocks)" ON)
 
-# Graphics backend: aurora (Dawn/WebGPU via extern/aurora) or own (SDL3 GPU in host/gfx)
-set(TGG_GFX "aurora" CACHE STRING "Graphics backend: aurora or own")
-set_property(CACHE TGG_GFX PROPERTY STRINGS aurora own)
-if(NOT TGG_GFX STREQUAL "aurora" AND NOT TGG_GFX STREQUAL "own")
-    message(FATAL_ERROR "TGG_GFX must be 'aurora' or 'own' (got '${TGG_GFX}')")
+# Graphics backend: in-tree Rust GX frontend + SDL3 GPU renderer (host/gfx)
+set(AURORA_ENABLE_GX OFF CACHE BOOL "" FORCE)
+# aurora_core.cmake still lists sqlite3 even though sqlite3 is only used by
+# gpu_cache.cpp / pipeline_cache.cpp (both off when AURORA_ENABLE_GX=OFF).
+if(NOT TARGET sqlite3)
+    add_library(sqlite3 INTERFACE)
 endif()
 
 if(WIN32)
-    # Dawn, nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them
-    # and builds everything else. Their Windows packages ship MSVC import
-    # libraries, which GNU ld reads. Leave AURORA_SDL3_PACKAGE_URL unset so
-    # aurora uses encounter/sdl3-build's package, which is built with libusb
-    # enabled (required by SDL's GameCube WUP-028 HIDAPI driver; upstream
+    # nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them and
+    # builds everything else. Their Windows packages ship MSVC import libraries,
+    # which GNU ld reads. Leave AURORA_SDL3_PACKAGE_URL unset so aurora uses
+    # encounter/sdl3-build's package, which is built with libusb enabled
+    # (required by SDL's GameCube WUP-028 HIDAPI driver; upstream
     # SDL3-devel-*-mingw.tar.gz is built without libusb).
     set(AURORA_SDL3_PROVIDER package CACHE STRING "" FORCE)
 
@@ -64,16 +65,6 @@ if(APPLE)
     # would meet in the link, which Apple's linker refuses. The shared nod
     # keeps its own.
     set(AURORA_NOD_LINKAGE shared CACHE STRING "" FORCE)
-endif()
-if(TGG_GFX STREQUAL "own")
-    set(AURORA_ENABLE_GX OFF CACHE BOOL "" FORCE)
-    # aurora_core.cmake still lists sqlite3 even though sqlite3 is only used by
-    # gpu_cache.cpp / pipeline_cache.cpp (both off when AURORA_ENABLE_GX=OFF).
-    if(NOT TARGET sqlite3)
-        add_library(sqlite3 INTERFACE)
-    endif()
-else()
-    set(AURORA_ENABLE_GX ON CACHE BOOL "" FORCE)
 endif()
 set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
 set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
@@ -124,47 +115,45 @@ if(NOT TARGET PNG::PNG)
     endif()
 endif()
 
-if(TGG_GFX STREQUAL "own")
-    find_program(TGG_PYTHON3 python3 REQUIRED)
-    find_program(TGG_GLSLANG glslangValidator REQUIRED)
-    find_program(TGG_SPIRV_CROSS spirv-cross REQUIRED)
-    find_program(TGG_DXC dxc REQUIRED)
-    set(TGG_GFX_SHADERS
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.vert"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.frag"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.vert"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.frag"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/present.vert"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/present.frag"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/clear.vert"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/clear.frag"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/copy_tex.frag"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/ui2d.vert"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/ui2d.frag")
-    set(TGG_GFX_SHADERS_H "${CMAKE_BINARY_DIR}/generated/tgg_shaders.h")
-    add_custom_command(
-        OUTPUT "${TGG_GFX_SHADERS_H}"
-        COMMAND "${TGG_PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py"
-            --out "${TGG_GFX_SHADERS_H}"
-            --glslang "${TGG_GLSLANG}"
-            --spirv-cross "${TGG_SPIRV_CROSS}"
-            --dxc "${TGG_DXC}"
-            --variant "gx_ztex_frag=${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.frag:GX_ZTEX=1"
-            ${TGG_GFX_SHADERS}
-        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py" ${TGG_GFX_SHADERS}
-        COMMENT "Compiling host/gfx shaders (SPIR-V, MSL, DXIL)")
-    add_library(tgg_gpu_sdl STATIC
-        host/gfx/gpu.c
-        "${TGG_GFX_SHADERS_H}")
-    target_include_directories(tgg_gpu_sdl PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx"
-        "${CMAKE_BINARY_DIR}/generated")
-    target_link_libraries(tgg_gpu_sdl PUBLIC ${AURORA_SDL3_TARGET})
+find_program(TGG_PYTHON3 python3 REQUIRED)
+find_program(TGG_GLSLANG glslangValidator REQUIRED)
+find_program(TGG_SPIRV_CROSS spirv-cross REQUIRED)
+find_program(TGG_DXC dxc REQUIRED)
+set(TGG_GFX_SHADERS
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.vert"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.frag"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.vert"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.frag"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/present.vert"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/present.frag"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/clear.vert"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/clear.frag"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/copy_tex.frag"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/ui2d.vert"
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/ui2d.frag")
+set(TGG_GFX_SHADERS_H "${CMAKE_BINARY_DIR}/generated/tgg_shaders.h")
+add_custom_command(
+    OUTPUT "${TGG_GFX_SHADERS_H}"
+    COMMAND "${TGG_PYTHON3}" "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py"
+        --out "${TGG_GFX_SHADERS_H}"
+        --glslang "${TGG_GLSLANG}"
+        --spirv-cross "${TGG_SPIRV_CROSS}"
+        --dxc "${TGG_DXC}"
+        --variant "gx_ztex_frag=${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.frag:GX_ZTEX=1"
+        ${TGG_GFX_SHADERS}
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/compile.py" ${TGG_GFX_SHADERS}
+    COMMENT "Compiling host/gfx shaders (SPIR-V, MSL, DXIL)")
+add_library(tgg_gpu_sdl STATIC
+    host/gfx/gpu.c
+    "${TGG_GFX_SHADERS_H}")
+target_include_directories(tgg_gpu_sdl PUBLIC
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx"
+    "${CMAKE_BINARY_DIR}/generated")
+target_link_libraries(tgg_gpu_sdl PUBLIC ${AURORA_SDL3_TARGET})
 
-    add_executable(tgg-gfx-smoke host/gfx/smoke_main.c)
-    target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${AURORA_SDL3_TARGET})
-    add_test(NAME gfx-smoke COMMAND tgg-gfx-smoke)
-endif()
+add_executable(tgg-gfx-smoke host/gfx/smoke_main.c)
+target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${AURORA_SDL3_TARGET})
+add_test(NAME gfx-smoke COMMAND tgg-gfx-smoke)
 if(APPLE AND AURORA_NOD_PROVIDER STREQUAL "package")
     # The prebuilt nod names itself by the path it was built at. It loads from
     # beside the executable instead (@rpath, below); renaming it drops its
@@ -263,22 +252,14 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/compat/melee_sqrt.c")
 
-# Host Rust staticlib: host/convert alone when TGG_GFX=aurora, or host/gfx
-# bundling host/convert when TGG_GFX=own so tgg-melee links a single Rust std
-# on Linux, macOS, and Windows MinGW.
+# Host Rust staticlib: host/gfx bundling host/convert so tgg-melee links a
+# single Rust std on Linux, macOS, and Windows MinGW.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
-if(TGG_GFX STREQUAL "own")
-    set(TGG_RUST_PACKAGE tgg-gfx)
-    set(TGG_RUST_LIB_NAME libtgg_gfx.a)
-    set(TGG_RUST_EXTRA_ARGS --features bundle-convert)
-    set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert)")
-else()
-    set(TGG_RUST_PACKAGE tgg-convert)
-    set(TGG_RUST_LIB_NAME libtgg_convert.a)
-    set(TGG_RUST_EXTRA_ARGS "")
-    set(TGG_RUST_COMMENT "Building the converter library")
-endif()
+set(TGG_RUST_PACKAGE tgg-gfx)
+set(TGG_RUST_LIB_NAME libtgg_gfx.a)
+set(TGG_RUST_EXTRA_ARGS --features bundle-convert)
+set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert)")
 if(WIN32)
     # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
     set(TGG_RUST_TARGET x86_64-pc-windows-gnu)
@@ -432,15 +413,9 @@ add_executable(tgg-melee
     host/sdk/pad.c
     host/sdk/thp.c
     host/sdk/vi.c
-    host/sdk/vtxarray.c
     host/state.c
     host/track.c
     host/synctest.c)
-if(TGG_GFX STREQUAL "aurora")
-    target_sources(tgg-melee PRIVATE host/sdk/gx.cpp)
-else()
-    target_compile_definitions(tgg-melee PRIVATE TGG_GFX_OWN=1)
-endif()
 target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 if(WIN32)
     target_sources(tgg-melee PRIVATE host/platform_win32.c)
@@ -462,20 +437,13 @@ else()
     set(TGG_GAME_ARCHIVES
         -Wl,--whole-archive tgg_game_begin melee tgg_game_end -Wl,--no-whole-archive)
 endif()
-if(TGG_GFX STREQUAL "aurora")
-    set(TGG_GFX_LIBS aurora::gx aurora::gd)
-    set(TGG_POST_RUST_LIBS "")
-else()
-    set(TGG_GFX_LIBS "")
-    set(TGG_POST_RUST_LIBS tgg_gpu_sdl)
-endif()
 target_link_libraries(tgg-melee PRIVATE
     ${TGG_GAME_ARCHIVES}
     melee_game_headers
-    aurora::main aurora::core ${TGG_GFX_LIBS} aurora::vi aurora::pad
+    aurora::main aurora::core aurora::vi aurora::pad
     aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
     tgg_convert
-    ${TGG_POST_RUST_LIBS}
+    tgg_gpu_sdl
     PNG::PNG
     ${AURORA_SDL3_TARGET}
     m)

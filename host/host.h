@@ -749,13 +749,7 @@ void host_sss_pages(int page, int pages);
 /* Closes every socket mods opened (tgg/net.h). */
 void host_net_close_all(void);
 
-/* sdk/gx.cpp */
-/* Compile missing GX pipelines synchronously (1) or asynchronously (0).
- * Synchronous during menus and initial match load avoids missing geometry
- * popping in; async during active gameplay keeps frame pacing smooth. */
-void host_gx_set_draws_blocking(int blocking);
-
-#ifdef TGG_GFX_OWN
+/* host/gfx (in-tree Rust GX frontend + SDL3 GPU renderer) */
 void tgg_gfx_init(void* sdl_window, bool headless, bool allow_cpu);
 void tgg_gfx_begin_frame(void);
 void tgg_gfx_set_unshown(bool unshown);
@@ -780,7 +774,6 @@ void tgg_gfx_ui2d_image(const void* data, uint16_t tex_w, uint16_t tex_h, uint32
                         const void* tlut_data, uint32_t tlut_fmt, uint16_t tlut_entries,
                         float x, float y, float w, float h,
                         uint8_t r, uint8_t g, uint8_t b, uint8_t a);
-#endif
 
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the

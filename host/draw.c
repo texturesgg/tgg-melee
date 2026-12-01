@@ -18,7 +18,6 @@
  * game picks them.
  */
 #include <dolphin/gx.h>
-#include <dolphin/mtx.h>
 
 #include <melee/cm/camera.h>
 #include <melee/ft/forward.h>
@@ -32,10 +31,7 @@
 #include <sysdolphin/baselib/fobj.h>
 #include <sysdolphin/baselib/mobj.h>
 #include <sysdolphin/baselib/sislib_font.h>
-#include <sysdolphin/baselib/state.h>
 #include <sysdolphin/baselib/tobj.h>
-
-#include <aurora/aurora.h>
 
 #include <math.h>
 #include <stdio.h>
@@ -191,12 +187,6 @@ void tgg_draw_text_fit_end(char* out, int cap, float size, float width, const ch
     }
     snprintf(out, (size_t) cap, "...%s", start);
 }
-#ifndef TGG_GFX_OWN
-/* ---- GX state --------------------------------------------------------------- */
-
-enum { MODE_NONE, MODE_COLOR, MODE_GLYPH, MODE_IMAGE };
-static int g_mode;
-#endif
 
 /* TGG_DRAW_TRACE=<file>: every draw call in hud_draw, a line each, floats exact
  * (%a), each shown frame's after a "--": for checking that two versions of a mod
@@ -231,114 +221,12 @@ static int outside(const char* what)
     return 1;
 }
 
-#ifndef TGG_GFX_OWN
-/* Rectangles and shapes: triangles with a color at each corner, kept here and
- * drawn together, so a run of shapes is one draw. Anything else that draws
- * (text, an image, a clip, the frame's end) draws them first, so what's on
- * screen keeps the order of the calls. */
-typedef struct {
-    float x, y;
-    tgg_color color;
-} batch_vertex;
-#define BATCH_VERTICES 65532 /* the most one GXBegin takes, in whole triangles */
-static batch_vertex batch[BATCH_VERTICES];
-static int n_batch;
-
-static void flush(void)
-{
-    if (n_batch == 0) {
-        return;
-    }
-    GXBegin(GX_TRIANGLES, GX_VTXFMT0, (u16) n_batch);
-    for (int i = 0; i < n_batch; i++) {
-        GXPosition3f32(batch[i].x, batch[i].y, 0.0f);
-        GXColor4u8(batch[i].color.r, batch[i].color.g, batch[i].color.b, batch[i].color.a);
-    }
-    GXEnd();
-    n_batch = 0;
-}
-
-static void set_mode(int mode)
-{
-    if (g_mode == mode) {
-        return;
-    }
-    flush();
-    g_mode = mode;
-    GXClearVtxDesc();
-    GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
-    GXSetVtxDesc(GX_VA_POS, GX_DIRECT);
-    if (mode == MODE_COLOR) {
-        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-        GXSetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-        GXSetNumChans(1);
-        GXSetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHT_NULL, GX_DF_NONE,
-                      GX_AF_NONE);
-        GXSetNumTexGens(0);
-        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD_NULL, GX_TEXMAP_NULL, GX_COLOR0A0);
-        GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
-        GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_RASA);
-    } else {
-        GXSetNumChans(0);
-        GXSetVtxAttrFmt(GX_VTXFMT0, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
-        GXSetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-        GXSetNumTexGens(1);
-        GXSetTexCoordGen2(GX_TEXCOORD0, GX_TG_MTX2x4, GX_TG_TEX0, GX_IDENTITY, GX_DISABLE,
-                          GX_PTIDENTITY);
-        GXSetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR_NULL);
-        if (mode == MODE_GLYPH) {
-            /* The glyph's intensity is its coverage, as SIS draws it */
-            GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
-        } else {
-            GXSetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_TEXC, GX_CC_C0, GX_CC_ZERO);
-        }
-        GXSetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_TEXA, GX_CA_A0, GX_CA_ZERO);
-    }
-    GXSetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-    GXSetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-}
-
-static void quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1,
-                 int textured)
-{
-    GXBegin(GX_QUADS, GX_VTXFMT0, 4);
-    GXPosition3f32(x0, y0, 0.0f);
-    if (textured) {
-        GXTexCoord2f32(u0, v0);
-    }
-    GXPosition3f32(x1, y0, 0.0f);
-    if (textured) {
-        GXTexCoord2f32(u1, v0);
-    }
-    GXPosition3f32(x1, y1, 0.0f);
-    if (textured) {
-        GXTexCoord2f32(u1, v1);
-    }
-    GXPosition3f32(x0, y1, 0.0f);
-    if (textured) {
-        GXTexCoord2f32(u0, v1);
-    }
-    GXEnd();
-}
-#endif /* !TGG_GFX_OWN */
-
 tgg_rect tgg_draw_bounds(void)
 {
     if (!hud.active) {
-#ifdef TGG_GFX_OWN
         float left = 0.0f, right = 640.0f;
         tgg_gfx_ui2d_bounds(&left, &right);
         return (tgg_rect) { left, 0, right - left, 480 };
-#else
-        /* Outside hud_draw: the window as it is now */
-        const AuroraWindowSize size = aurora_get_window_size();
-        float aspect = size.fb_height != 0 ? (float) size.fb_width / (float) size.fb_height : 0;
-        if (!(aspect > 4.0f / 3.0f)) {
-            aspect = 4.0f / 3.0f;
-        }
-        const float half = 240.0f * aspect;
-        return (tgg_rect) { 320.0f - half, 0, 2 * half, 480 };
-#endif
     }
     return (tgg_rect) { hud.left, 0, hud.right - hud.left, 480 };
 }
@@ -348,34 +236,11 @@ void tgg_draw_clip(const tgg_rect* r)
     if (outside("tgg_draw_clip")) {
         return;
     }
-#ifdef TGG_GFX_OWN
     if (r == NULL) {
         tgg_gfx_ui2d_clip(false, 0, 0, 0, 0);
     } else {
         tgg_gfx_ui2d_clip(true, r->x, r->y, r->w, r->h);
     }
-    return;
-#else
-    flush();
-    const float width = hud.right - hud.left;
-    if (r == NULL) {
-        GXSetScissor(0, 0, 640, 480);
-        return;
-    }
-    /* The scissor is in the 640x480 viewport the projection fills */
-    float x0 = (r->x - hud.left) * 640.0f / width;
-    float x1 = (r->x + r->w - hud.left) * 640.0f / width;
-    float y0 = r->y, y1 = r->y + r->h;
-    x0 = x0 < 0 ? 0 : x0;
-    y0 = y0 < 0 ? 0 : y0;
-    x1 = x1 > 640 ? 640 : x1;
-    y1 = y1 > 480 ? 480 : y1;
-    if (x1 <= x0 || y1 <= y0) {
-        x0 = y0 = 0;
-        x1 = y1 = 1;
-    }
-    GXSetScissor((u32) x0, (u32) y0, (u32) (x1 - x0 + 0.5f), (u32) (y1 - y0 + 0.5f));
-#endif
 }
 
 /* A stage point on the screen, in drawing's coordinates (see
@@ -403,17 +268,9 @@ static int project(float x, float y, float* sx, float* sy, int* in_view)
     if (in_view != NULL) {
         *in_view = screen.x >= 0 && screen.x < 640 && screen.y >= 0 && screen.y < 480;
     }
-#ifdef TGG_GFX_OWN
     /* Both 4:3 pillarboxed and true widescreen keep 4:3 world units centered on [0, 640]. */
     *sx = host_clamp(screen.x, 100000.0f);
     *sy = host_clamp(screen.y, 100000.0f);
-#else
-    /* The game's 640 columns fill the window, which drawing widens past 640
-     * when it's wider than 4:3 */
-    const tgg_rect b = tgg_draw_bounds();
-    *sx = host_clamp(b.x + screen.x * b.w / 640.0f, 100000.0f);
-    *sy = host_clamp(screen.y, 100000.0f);
-#endif
     return 1;
 }
 
@@ -503,17 +360,8 @@ static float coord(float v)
 
 static void tri(float x0, float y0, float x1, float y1, float x2, float y2, tgg_color c)
 {
-#ifdef TGG_GFX_OWN
     tgg_gfx_ui2d_tri(coord(x0), coord(y0), coord(x1), coord(y1), coord(x2), coord(y2),
                      c.r, c.g, c.b, c.a);
-#else
-    if (n_batch + 3 > BATCH_VERTICES) {
-        flush();
-    }
-    batch[n_batch++] = (batch_vertex) { coord(x0), coord(y0), c };
-    batch[n_batch++] = (batch_vertex) { coord(x1), coord(y1), c };
-    batch[n_batch++] = (batch_vertex) { coord(x2), coord(y2), c };
-#endif
 }
 
 static void fill_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3,
@@ -557,9 +405,6 @@ static int shape(const char* what, const char* name, const float* v, int n, tgg_
     if (!all_finite(v, n)) {
         return 0;
     }
-#ifndef TGG_GFX_OWN
-    set_mode(MODE_COLOR);
-#endif
     return 1;
 }
 
@@ -719,29 +564,6 @@ void tgg_draw_polygon_outline(const float* points, int count, float width, tgg_c
     outline(points, count, width, color);
 }
 
-#ifndef TGG_GFX_OWN
-/* Enough sides for a circle to look round at its size */
-static int circle_sides(float radius)
-{
-    const int n = (int) (radius / 2) + 16;
-    return n < 96 ? n : 96;
-}
-
-/* The corners of a circle with n sides around (0, 0), radius 1, the last
- * equal to the first: turned one step at a time, without a sine each */
-static void circle_corners(int n, float* c, float* s)
-{
-    const double step = 6.283185307179586 / n, cd = cos(step), sd = sin(step);
-    double x = 1, y = 0;
-    for (int i = 0; i < n; i++) {
-        c[i] = (float) x, s[i] = (float) y;
-        const double nx = x * cd - y * sd;
-        y = y * cd + x * sd, x = nx;
-    }
-    c[n] = 1, s[n] = 0;
-}
-#endif
-
 void tgg_draw_circle(float x, float y, float radius, tgg_color color)
 {
     const float v[] = { x, y, radius };
@@ -749,17 +571,7 @@ void tgg_draw_circle(float x, float y, float radius, tgg_color color)
         return;
     }
     x = coord(x), y = coord(y), radius = coord(radius);
-#ifdef TGG_GFX_OWN
     tgg_gfx_ui2d_circle(x, y, radius, color.r, color.g, color.b, color.a);
-#else
-    const int n = circle_sides(radius);
-    float c[97], s[97];
-    circle_corners(n, c, s);
-    for (int i = 0; i < n; i++) {
-        tri(x, y, x + radius * c[i], y + radius * s[i], x + radius * c[i + 1],
-            y + radius * s[i + 1], color);
-    }
-#endif
 }
 
 void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_color color)
@@ -771,19 +583,7 @@ void tgg_draw_circle_outline(float x, float y, float radius, float width, tgg_co
         return;
     }
     x = coord(x), y = coord(y), radius = coord(radius), width = coord(width);
-#ifdef TGG_GFX_OWN
     tgg_gfx_ui2d_circle_outline(x, y, radius, width, color.r, color.g, color.b, color.a);
-#else
-    /* Centered on the circle */
-    const float r0 = radius > width / 2 ? radius - width / 2 : 0, r1 = radius + width / 2;
-    const int n = circle_sides(r1);
-    float c[97], s[97];
-    circle_corners(n, c, s);
-    for (int i = 0; i < n; i++) {
-        fill_quad(x + r1 * c[i], y + r1 * s[i], x + r1 * c[i + 1], y + r1 * s[i + 1],
-                  x + r0 * c[i + 1], y + r0 * s[i + 1], x + r0 * c[i], y + r0 * s[i], color);
-    }
-#endif
 }
 
 void tgg_draw_world_line(float x0, float y0, float x1, float y1, float width, tgg_color color)
@@ -833,7 +633,6 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
     } else if (align == TGG_ALIGN_RIGHT) {
         pen -= width;
     }
-#ifdef TGG_GFX_OWN
     for (const u8* p = (const u8*) text; *p != '\0'; p++) {
         float left, advance;
         const int g = glyph_metrics(*p, &left, &advance);
@@ -844,25 +643,6 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
         }
         pen += advance * s;
     }
-#else
-    set_mode(MODE_GLYPH);
-    GXSetTevColor(GX_TEVREG0, (GXColor) { color.r, color.g, color.b, color.a });
-    for (const u8* p = (const u8*) text; *p != '\0'; p++) {
-        float left, advance;
-        const int g = glyph_metrics(*p, &left, &advance);
-        if (g >= 0 && *p != ' ') {
-            GXTexObj tex;
-            GXInitTexObj(&tex, HSD_SisLib_FontAtlas[g].data, 32, 32, GX_TF_I4, GX_CLAMP,
-                         GX_CLAMP, GX_FALSE);
-            GXInitTexObjLOD(&tex, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE,
-                            GX_ANISO_1);
-            GXLoadTexObj(&tex, GX_TEXMAP0);
-            const float gx = pen - left * s;
-            quad(gx, y, gx + 32 * s, y + 32 * s, 0, 0, 1, 1, 1);
-        }
-        pen += advance * s;
-    }
-#endif
     return width;
 }
 
@@ -1329,7 +1109,6 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
         fputc('\n', trace);
     }
     const HSD_ImageDesc* d = image->image;
-#ifdef TGG_GFX_OWN
     const int paletted = d->format == GX_TF_C4 || d->format == GX_TF_C8 || d->format == GX_TF_C14X2;
     if (paletted && image->tlut == NULL) {
         return;
@@ -1339,95 +1118,21 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
                        paletted ? image->tlut->fmt : 0,
                        paletted ? image->tlut->n_entries : 0,
                        x, y, w, h, tint.r, tint.g, tint.b, tint.a);
-#else
-    GXTexObj tex;
-    switch (d->format) {
-    case GX_TF_C4:
-    case GX_TF_C8:
-    case GX_TF_C14X2: {
-        if (image->tlut == NULL) {
-            return;
-        }
-        GXTlutObj tlut;
-        GXInitTlutObj(&tlut, image->tlut->lut, image->tlut->fmt, image->tlut->n_entries);
-        GXLoadTlut(&tlut, GX_TLUT0);
-        GXInitTexObjCI(&tex, d->image_ptr, d->width, d->height, (GXCITexFmt) d->format,
-                       GX_CLAMP, GX_CLAMP, GX_FALSE, GX_TLUT0);
-        break;
-    }
-    default:
-        GXInitTexObj(&tex, d->image_ptr, d->width, d->height, d->format, GX_CLAMP, GX_CLAMP,
-                     GX_FALSE);
-        break;
-    }
-    GXInitTexObjLOD(&tex, GX_LINEAR, GX_LINEAR, 0, 0, 0, GX_FALSE, GX_FALSE, GX_ANISO_1);
-    GXLoadTexObj(&tex, GX_TEXMAP0);
-    set_mode(MODE_IMAGE);
-    GXSetTevColor(GX_TEVREG0, (GXColor) { tint.r, tint.g, tint.b, tint.a });
-    quad(x, y, x + w, y + h, 0, 0, 1, 1, 1);
-#endif
 }
 
 /* ---- The event --------------------------------------------------------------- */
 
 static void begin(void)
 {
-#ifdef TGG_GFX_OWN
     tgg_gfx_ui2d_begin(&hud.left, &hud.right);
     shape_frame++;
     hud.active = 1;
-#else
-    const AuroraWindowSize size = aurora_get_window_size();
-    float aspect = size.fb_height != 0 ? (float) size.fb_width / (float) size.fb_height : 0;
-    if (!(aspect > 4.0f / 3.0f)) {
-        aspect = 4.0f / 3.0f;
-    }
-    hud.left = 320.0f - 240.0f * aspect;
-    hud.right = 320.0f + 240.0f * aspect;
-
-    Mtx44 proj;
-    MTXOrtho(proj, 0.0f, 480.0f, hud.left, hud.right, 0.0f, 2.0f);
-    GXSetProjection(proj, GX_ORTHOGRAPHIC);
-    GXSetViewport(0.0f, 0.0f, 640.0f, 480.0f, 0.0f, 1.0f);
-    GXSetScissor(0, 0, 640, 480);
-    Mtx m;
-    MTXIdentity(m);
-    m[2][3] = -1.0f;
-    GXLoadPosMtxImm(m, GX_PNMTX0);
-    GXSetCurrentMtx(GX_PNMTX0);
-    GXSetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
-    GXSetCullMode(GX_CULL_NONE);
-    GXSetNumChans(0);
-    GXSetNumTevStages(1);
-    GXSetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-    GXSetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
-    GXSetColorUpdate(GX_ENABLE);
-    GXSetAlphaUpdate(GX_DISABLE);
-    GXSetNumIndStages(0);
-    GXSetTevDirect(GX_TEVSTAGE0);
-    GXSetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
-    GXSetTevSwapModeTable(GX_TEV_SWAP0, GX_CH_RED, GX_CH_GREEN, GX_CH_BLUE, GX_CH_ALPHA);
-    GXEnableTexOffsets(GX_TEXCOORD0, GX_FALSE, GX_FALSE);
-    GXSetTexCoordScaleManually(GX_TEXCOORD0, GX_FALSE, 0, 0);
-    GXSetZTexture(GX_ZT_DISABLE, GX_TF_Z8, 0);
-    GXSetFog(GX_FOG_NONE, 0, 0, 0, 0, (GXColor) { 0, 0, 0, 0 });
-    g_mode = MODE_NONE;
-    shape_frame++;
-    hud.active = 1;
-#endif
 }
 
 static void end(void)
 {
-#ifdef TGG_GFX_OWN
     tgg_gfx_ui2d_end();
     hud.active = 0;
-#else
-    flush();
-    hud.active = 0;
-    GXSetScissor(0, 0, 640, 480);
-    HSD_StateInvalidate(-1);
-#endif
 }
 
 /* The stage select's pages (mnstagesel.c): its page line, under the bottom

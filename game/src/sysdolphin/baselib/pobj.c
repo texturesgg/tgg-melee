@@ -288,11 +288,6 @@ static s32 PObjLoad(HSD_PObj* pobj, HSD_PObjDesc* desc)
     pobj->flags = desc->flags;
     pobj->n_display = desc->n_display;
     pobj->display = desc->display;
-#ifdef TARGET_PC
-    /* aurora's GXSetArray needs each array's byte size; record it while the
-     * display list is in hand */
-    pc_vtx_array_scan(desc);
-#endif
     switch (pobj_type(pobj)) {
     case POBJ_SHAPEANIM:
         pobj->u.shape_set = loadShapeSetDesc(desc->u.shape_set);
@@ -449,9 +444,7 @@ static void setupArrayDesc(HSD_VtxDescList* desc_list)
     if (prev_vtxdesclist_array != desc_list) {
         for (desc = desc_list; desc->attr != GX_VA_NULL; desc++) {
             if (desc->attr_type != GX_DIRECT) {
-                GXSETARRAY(desc->attr, desc->vertex,
-                           pc_vtx_array_size(desc->vertex), desc->stride,
-                           false);
+                GXSETARRAY(desc->attr, desc->vertex, 0, desc->stride, false);
             }
         }
         prev_vtxdesclist_array = desc_list;
@@ -498,9 +491,7 @@ static void setupShapeAnimArrayDesc(HSD_VtxDescList* desc_list)
             case GX_VA_NBT:
                 break;
             default:
-                GXSETARRAY(desc->attr, desc->vertex,
-                           pc_vtx_array_size(desc->vertex), desc->stride,
-                           false);
+                GXSETARRAY(desc->attr, desc->vertex, 0, desc->stride, false);
             }
         }
     }

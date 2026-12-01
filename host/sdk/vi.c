@@ -37,7 +37,7 @@ static u64 next_field_ns;
 
 /* TGG_FRAME_STATS=<first>-<last>: how much the game thread works on each
  * frame, from the start of the frame to the game waiting for the retrace
- * (so neither the pacing wait nor aurora_end_frame): wall time, the
+ * (so neither the pacing wait nor `tgg_gfx_end_frame`): wall time, the
  * thread's CPU time, and, where the kernel lets a process count its own,
  * the instructions and cycles it ran in user space. Instructions barely
  * depend on what else the machine is doing, so they show small changes to
@@ -187,30 +187,22 @@ static void stats_frame_begin(void)
 
 void host_vi_begin(void)
 {
-    in_frame = aurora_begin_frame();
-#ifdef TGG_GFX_OWN
+    in_frame = true;
     tgg_gfx_begin_frame();
-#endif
     next_field_ns = SDL_GetTicksNS() + FIELD_NS;
     stats_frame_begin();
 }
 
 void host_vi_begin_unshown(void)
 {
-#ifdef TGG_GFX_OWN
     tgg_gfx_set_unshown(true);
-#endif
 }
 
 void host_vi_flush_unshown(void)
 {
     if (in_frame) {
-#ifdef TGG_GFX_OWN
         tgg_gfx_end_frame(false);
         tgg_gfx_begin_frame();
-#endif
-        aurora_end_frame_unshown();
-        in_frame = aurora_begin_frame();
     }
 }
 
@@ -218,9 +210,7 @@ static void handle_events(void)
 {
     if (host_exit_requested() || host_companion_quit_requested()) {
         host_quit();
-#ifdef TGG_GFX_OWN
         tgg_gfx_shutdown();
-#endif
         aurora_shutdown();
         exit(0);
     }
@@ -229,9 +219,7 @@ static void handle_events(void)
     {
         if (event->type == AURORA_EXIT) {
             host_quit();
-#ifdef TGG_GFX_OWN
             tgg_gfx_shutdown();
-#endif
             aurora_shutdown();
             exit(0);
         }
@@ -264,10 +252,7 @@ void VIWaitForRetrace(void)
     host_companion_frame();
     host_in_logic_frame = in_logic;
     if (in_frame) {
-#ifdef TGG_GFX_OWN
         tgg_gfx_end_frame(true);
-#endif
-        aurora_end_frame();
         in_frame = false;
     }
     handle_events();
@@ -308,10 +293,8 @@ void VIWaitForRetrace(void)
     if (post_retrace != NULL) {
         post_retrace(retrace_count);
     }
-    in_frame = aurora_begin_frame();
-#ifdef TGG_GFX_OWN
+    in_frame = true;
     tgg_gfx_begin_frame();
-#endif
     stats_frame_begin();
 }
 
