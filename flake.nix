@@ -63,6 +63,10 @@
             xdotool
             imagemagick
             mesa
+            # offline shader compilation (host/gfx/shaders)
+            glslang
+            spirv-cross
+            directx-shader-compiler
           ];
         TGG_MINGW_RUSTC = "${mingwRustc}/bin/rustc";
         TGG_MINGW_PTHREADS = "${mingw.windows.pthreads}";
@@ -103,6 +107,12 @@
             rustPkgs.rustc
             # Checks scripts against the editor's type file (mods/api/tgg.luau)
             luau-lsp
+            # offline shader compilation (host/gfx/shaders)
+            glslang
+            spirv-cross
+            directx-shader-compiler
+            libpng
+            zlib
           ]
           ++ runtimeLibs;
 
@@ -142,6 +152,12 @@
             # The converter (host/convert) and the melee-dat tool
             darwinRust.cargo
             darwinRust.rustc
+            # offline shader compilation (host/gfx/shaders)
+            glslang
+            spirv-cross
+            directx-shader-compiler
+            libpng
+            zlib
           ];
           # cmake/toolchains/macos.cmake picks these up
           TGG_MACOS_GCC = "${darwinPkgs.gcc15}/bin/gcc";
