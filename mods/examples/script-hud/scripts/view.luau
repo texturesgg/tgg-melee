@@ -12,7 +12,7 @@ tgg.on.hud_draw(function()
 	end
 	for p, landed in state.landings do
 		local player = tgg.player.at(p - 1)
-		if player ~= nil and player.kind ~= tgg.player.NONE and player.hud_x >= 0 then
+		if player ~= nil and player.kind ~= tgg.player.NONE and player.hud_y >= 0 then
 			tgg.draw.text(player.hud_x, player.hud_y - 100, 18, WHITE, tgg.align.CENTER, `landed {landed}`)
 		end
 	end

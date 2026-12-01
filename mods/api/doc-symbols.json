@@ -940,7 +940,7 @@
     "title": "player.hud_x",
     "cName": "tgg_player_hud_x",
     "signature": "player.hud_x: number",
-    "text": "The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD."
+    "text": "The center of the player's percent on screen, in the coordinates drawing uses; -1 when the player has no HUD (check hud_y < 0 on..."
   },
   {
     "page": "reference/player",

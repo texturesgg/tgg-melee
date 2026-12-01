@@ -38,6 +38,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/action.h"
 #include "tgg/content.h"
+#include "tgg/draw.h"
 #include "tgg/fighter.h"
 #include "tgg/internal/emit.h"
 #include "tgg/game/bridge.h"
@@ -514,7 +515,14 @@ static HSD_JObj* hud_of(int port)
 float tgg_player_hud_x(tgg_player port)
 {
     HSD_JObj* jobj = hud_of(port);
-    return jobj != NULL ? HUD_CENTER_X + HSD_JObjGetTranslationX(jobj) * HUD_SCALE_X : -1.0f;
+    if (jobj == NULL) {
+        return -1.0f;
+    }
+    /* The game's 640 columns fill the window, which drawing widens past 640
+     * when it's wider than 4:3 (same mapping as tgg_draw_world_to_screen). */
+    const float x = HUD_CENTER_X + HSD_JObjGetTranslationX(jobj) * HUD_SCALE_X;
+    const tgg_rect b = tgg_draw_bounds();
+    return b.x + x * b.w / 640.0f;
 }
 
 float tgg_player_hud_y(tgg_player port)

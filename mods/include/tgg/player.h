@@ -31,8 +31,9 @@ int tgg_player_team(tgg_player player);
 int tgg_player_stocks(tgg_player player);
 
 /**
- * The center of the player's percent on screen, in 640 by 480 screen units; -1
- * when the player has no HUD.
+ * The center of the player's percent on screen, in the coordinates drawing
+ * uses; -1 when the player has no HUD (check hud_y < 0 on ultrawide, where
+ * valid x values can be negative).
  * (read, present, since 1.0)
  */
 float tgg_player_hud_x(tgg_player player);

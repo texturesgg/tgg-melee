@@ -250,8 +250,9 @@ export type Player = {
 	team: number,
 	--- The player's stocks left. (read; sim; since 1.0)
 	stocks: number,
-	--- The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player
-	--- has no HUD. (read; present; view.luau only; since 1.0)
+	--- The center of the player's percent on screen, in the coordinates drawing uses; -1 when the
+	--- player has no HUD (check hud_y < 0 on ultrawide, where valid x values can be negative). (read;
+	--- present; view.luau only; since 1.0)
 	hud_x: number,
 	--- The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no
 	--- HUD. (read; present; view.luau only; since 1.0)

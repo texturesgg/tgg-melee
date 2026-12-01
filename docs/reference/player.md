@@ -17,7 +17,7 @@ C handle type: `tgg_player` (`TGG_NO_PLAYER` represents `nil`).
 | [`player.kind`](#kind) | property | `sim.luau` or `view.luau` | Who plays player `player` in the match now: `tgg.player.HUMAN`, `_CPU`, `_DEMO` or `_NONE` (`tgg/match.h`). |
 | [`player.team`](#team) | property | `sim.luau` or `view.luau` | The player's team in a team match: 0 red, 1 blue, 2 green. |
 | [`player.stocks`](#stocks) | property | `sim.luau` or `view.luau` | The player's stocks left. |
-| [`player.hud_x`](#hud_x) | property | `view.luau` | The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD. |
+| [`player.hud_x`](#hud_x) | property | `view.luau` | The center of the player's percent on screen, in the coordinates drawing uses; -1 when the player has no HUD (check hud_y < 0 on... |
 | [`player.hud_y`](#hud_y) | property | `view.luau` | The bottom of the player's HUD on screen, in 640 by 480 screen units; -1 when the player has no HUD. |
 
 ## Lookup
@@ -82,7 +82,7 @@ player.hud_x: number
 
 `view.luau` · `read` · `present` · since `1.0` · C: `float tgg_player_hud_x(tgg_player player)`
 
-The center of the player's percent on screen, in 640 by 480 screen units; -1 when the player has no HUD.
+The center of the player's percent on screen, in the coordinates drawing uses; -1 when the player has no HUD (check hud_y < 0 on ultrawide, where valid x values can be negative).
 
 ### hud_y
 
