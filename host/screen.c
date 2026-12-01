@@ -200,6 +200,7 @@ enum { STATE_SCREEN = 0, STATE_MATCH = 1, STATE_CSS = 2, STATE_SSS = 3 };
 static struct {
     int asked;                          /* the selects open next frame */
     int stage;                          /* the stage every match plays on, or -1 */
+    int shared;                         /* opened from a shared screen while online */
     VsModeData vs;                      /* what the selects start from and leave */
     void (*done)(const tgg_match*); /* waiting for the choice */
     int have;                           /* the choice is made: `done` gets it */
@@ -213,6 +214,11 @@ SSSData host_choose_sss;
 int host_screen_choosing(void)
 {
     return ch.done != NULL && !ch.have;
+}
+
+int host_screen_choosing_shared(void)
+{
+    return host_screen_choosing() && ch.shared;
 }
 
 void host_screen_leave_to_menu(void)
@@ -245,12 +251,14 @@ int tgg_match_choose(const tgg_match_choose_how* how, void (*done)(const tgg_mat
         return -1;
     }
     ch.vs = *gmVsMelee_GetVsData();
+    ch.shared = host_online() && sc.shown->shared != 0;
     if (how->start != NULL) {
         tgg_match_to_game(how->start, &ch.vs.start);
-    } else if (!host_online()) {
-        /* Offline character select without preset slots (e.g. solo pick before
-         * matchmaking): open only port 1 so doors 2-4 stay closed unless the
-         * player opens them, and clear Teams so a solo pick can start. */
+    } else if (!ch.shared) {
+        /* Solo character select without preset slots (e.g. picking before or
+         * between matchmaking games): open only port 1 so doors 2-4 stay
+         * closed unless the player opens them, and clear Teams so a solo pick
+         * can start. */
         ch.vs.start.players[0].slot_type = Gm_PKind_Human;
         for (int i = 1; i < 4; i++) {
             ch.vs.start.players[i].slot_type = Gm_PKind_NA;
@@ -337,7 +345,7 @@ static void chosen(const StartMeleeData* start)
     }
     ch.have = 1;
     gm_SetNextGameModeStateId(STATE_SCREEN);
-    if (host_online() && host_online_me() == 0) {
+    if (ch.shared && host_online() && host_online_me() == 0) {
         host_online_post_choice(start);
     }
 }
@@ -355,7 +363,7 @@ void host_choose_css_exit(GameModeState* state)
         return;
     }
     ch.vs = css->vs;
-    if (host_online() && host_online_me() != 0) {
+    if (ch.shared && host_online() && host_online_me() != 0) {
         /* Another game hosts: it chose the rules and stage, and this select
          * left when it said so */
         const int stage = host_online_choice(&ch.vs.start);

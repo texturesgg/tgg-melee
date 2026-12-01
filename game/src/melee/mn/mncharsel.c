@@ -4295,9 +4295,10 @@ void fn_80262F44(HSD_GObj* gobj)
         }
 
 #ifdef TARGET_PC
-        /* Offline tgg_match_choose (e.g. solo pick before matchmaking) lets a
-         * single player ready up and press Start without opening a CPU door. */
-        if (valid_count >= (host_screen_choosing() && !host_online() ? 1 : 2)) {
+        /* Solo tgg_match_choose (e.g. picking before or between matchmaking
+         * games) lets a single player ready up and press Start without opening
+         * a CPU door. */
+        if (valid_count >= (host_screen_choosing() && !host_screen_choosing_shared() ? 1 : 2)) {
             if (mnCharSel_804D6CB0->vs.start.rules.is_teams == 1 &&
                 valid_count >= 2)
             {
@@ -5923,8 +5924,9 @@ void mnCharSel_Scene_OnEnter(void* arg0)
 #ifdef TARGET_PC
     tgg_css_open = 1;
     /* Online, VS mode's character select drives one door per game, and so does
-     * the one a screen opens to choose a match (tgg_match_choose) */
-    if (gm_GetCurrentGameMode() == GM_VS || host_screen_choosing()) {
+     * a shared screen's tgg_match_choose. A non-shared screen's choose (like
+     * Find a match between games) stays a solo local pick. */
+    if (gm_GetCurrentGameMode() == GM_VS || host_screen_choosing_shared()) {
         host_online_css_enter();
     }
 #endif
