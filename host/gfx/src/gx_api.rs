@@ -295,6 +295,11 @@ pub unsafe extern "C" fn GXLoadTexMtxImm(mtx: *const c_void, id: u32, ty: u32) {
             if slot < st.tex_mtx.len() {
                 st.tex_mtx[slot] = m;
             }
+        } else if id <= GX_PNMTX9 && (id % 3) == 0 {
+            let slot = (id / 3) as usize;
+            if slot < st.pos_mtx.len() {
+                st.pos_mtx[slot] = m;
+            }
         }
     });
 }
@@ -395,7 +400,8 @@ pub unsafe extern "C" fn GXBegin(prim: u32, vtx_fmt: u32, nverts: u16) {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn GXEnd() {
-    with_state(|st| vtx::end_immediate(st, false));
+    let active = crate::render::is_active();
+    with_state(|st| vtx::end_immediate(st, active));
 }
 
 #[unsafe(no_mangle)]
@@ -404,7 +410,8 @@ pub unsafe extern "C" fn GXCallDisplayList(list: *const c_void, nbytes: u32) {
         return;
     }
     let slice = unsafe { std::slice::from_raw_parts(list.cast::<u8>(), nbytes as usize) };
-    with_state(|st| unsafe { vtx::call_display_list(st, slice, false) });
+    let active = crate::render::is_active();
+    with_state(|st| unsafe { vtx::call_display_list(st, slice, active) });
 }
 
 // Immediate-mode vertex writers
@@ -1403,8 +1410,9 @@ pub unsafe extern "C" fn GXSetCopyFilter(
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn GXCopyDisp(_dest: *mut c_void, _clear: GXBool) {
+pub unsafe extern "C" fn GXCopyDisp(_dest: *mut c_void, clear: GXBool) {
     with_state(|st| {
+        crate::render::record_copy_disp(st, clear != 0);
         st.draws_this_frame = 0;
         st.dl_calls_this_frame = 0;
     });
@@ -1421,4 +1429,8 @@ pub unsafe extern "C" fn GXSetTexCopyDst(wd: u16, ht: u16, fmt: u32, mipmap: GXB
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn GXCopyTex(_dest: *mut c_void, _clear: GXBool) {}
+pub unsafe extern "C" fn GXCopyTex(dest: *mut c_void, clear: GXBool) {
+    with_state(|st| {
+        crate::render::record_copy_tex(st, dest, clear != 0);
+    });
+}

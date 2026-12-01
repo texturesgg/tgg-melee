@@ -517,7 +517,7 @@ pub unsafe fn call_display_list(state: &mut GxState, list: &[u8], decode_draws: 
                 if pos + 2 > list.len() {
                     break;
                 }
-                let _prim = cmd & 0xF8;
+                let prim = cmd & 0xF8;
                 let vtx_fmt = cmd & 0x07;
                 let nverts = u16::from_be_bytes([list[pos], list[pos + 1]]);
                 pos += 2;
@@ -526,6 +526,7 @@ pub unsafe fn call_display_list(state: &mut GxState, list: &[u8], decode_draws: 
                     if !unsafe { decode_vertices(state, vtx_fmt, nverts, list, &mut pos) } {
                         break;
                     }
+                    unsafe { crate::render::record_draw(state, prim, &state.decoded_scratch) };
                 } else {
                     let stride = stream_vertex_bytes(state, vtx_fmt);
                     let skip = (nverts as usize).saturating_mul(stride);
@@ -560,10 +561,13 @@ pub fn end_immediate(state: &mut GxState, decode_draws: bool) {
     if decode_draws && !state.imm_stream.is_empty() {
         let mut off = 0usize;
         let stream = std::mem::take(&mut state.imm_stream);
-        let _ = unsafe {
+        let ok = unsafe {
             decode_vertices(state, state.imm_fmt, state.imm_nverts, &stream, &mut off)
         };
         state.imm_stream = stream;
+        if ok {
+            unsafe { crate::render::record_draw(state, state.imm_prim, &state.decoded_scratch) };
+        }
     }
     state.imm_stream.clear();
 }

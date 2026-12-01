@@ -2,7 +2,9 @@
 //! In-tree Rust GX frontend + renderer for `tgg-melee` (`-DTGG_GFX=own`).
 
 pub mod gx_api;
+pub mod render;
 pub mod state;
+pub mod tex;
 pub mod types;
 pub mod vtx;
 
@@ -122,6 +124,20 @@ mod tests {
         assert_eq!(st.decoded_scratch[1].pos, [-4.0, 5.5, 6.0]);
         assert!((st.decoded_scratch[0].clr[0][0] - 1.0).abs() < 1e-6);
         assert!((st.decoded_scratch[1].clr[0][1] - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn tex_decode_i4_i8_replicates_alpha() {
+        let mut raw_i4 = vec![0u8; 32];
+        raw_i4[0] = 0xF0;
+        let rgba = crate::tex::decode_level(&raw_i4, 8, 8, GX_TF_I4, None);
+        assert_eq!(&rgba[0..4], &[255, 255, 255, 255]);
+        assert_eq!(&rgba[4..8], &[0, 0, 0, 0]);
+
+        let mut raw_i8 = vec![0u8; 32];
+        raw_i8[0] = 0x80;
+        let rgba8 = crate::tex::decode_level(&raw_i8, 8, 4, GX_TF_I8, None);
+        assert_eq!(&rgba8[0..4], &[128, 128, 128, 128]);
     }
 
     #[test]

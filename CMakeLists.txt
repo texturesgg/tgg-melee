@@ -104,7 +104,14 @@ if(TGG_GFX STREQUAL "own")
     find_program(TGG_DXC dxc REQUIRED)
     set(TGG_GFX_SHADERS
         "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.vert"
-        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.frag")
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/smoke.frag"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.vert"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/gx.frag"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/present.vert"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/present.frag"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/clear.vert"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/clear.frag"
+        "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx/shaders/copy_tex.frag")
     set(TGG_GFX_SHADERS_H "${CMAKE_BINARY_DIR}/generated/tgg_shaders.h")
     add_custom_command(
         OUTPUT "${TGG_GFX_SHADERS_H}"

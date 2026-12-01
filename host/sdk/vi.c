@@ -188,6 +188,9 @@ static void stats_frame_begin(void)
 void host_vi_begin(void)
 {
     in_frame = aurora_begin_frame();
+#ifdef TGG_GFX_OWN
+    tgg_gfx_begin_frame();
+#endif
     next_field_ns = SDL_GetTicksNS() + FIELD_NS;
     stats_frame_begin();
 }
@@ -195,6 +198,10 @@ void host_vi_begin(void)
 void host_vi_flush_unshown(void)
 {
     if (in_frame) {
+#ifdef TGG_GFX_OWN
+        tgg_gfx_end_frame(false);
+        tgg_gfx_begin_frame();
+#endif
         aurora_end_frame_unshown();
         in_frame = aurora_begin_frame();
     }
@@ -204,6 +211,9 @@ static void handle_events(void)
 {
     if (host_exit_requested() || host_companion_quit_requested()) {
         host_quit();
+#ifdef TGG_GFX_OWN
+        tgg_gfx_shutdown();
+#endif
         aurora_shutdown();
         exit(0);
     }
@@ -212,6 +222,9 @@ static void handle_events(void)
     {
         if (event->type == AURORA_EXIT) {
             host_quit();
+#ifdef TGG_GFX_OWN
+            tgg_gfx_shutdown();
+#endif
             aurora_shutdown();
             exit(0);
         }
@@ -244,6 +257,9 @@ void VIWaitForRetrace(void)
     host_companion_frame();
     host_in_logic_frame = in_logic;
     if (in_frame) {
+#ifdef TGG_GFX_OWN
+        tgg_gfx_end_frame(true);
+#endif
         aurora_end_frame();
         in_frame = false;
     }
@@ -286,6 +302,9 @@ void VIWaitForRetrace(void)
         post_retrace(retrace_count);
     }
     in_frame = aurora_begin_frame();
+#ifdef TGG_GFX_OWN
+    tgg_gfx_begin_frame();
+#endif
     stats_frame_begin();
 }
 

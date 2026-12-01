@@ -117,6 +117,7 @@ def compile_one(
         "--msl",
         "--msl-version",
         "20100",
+        "--msl-decoration-binding",
         "--output",
         str(msl_path),
     ])

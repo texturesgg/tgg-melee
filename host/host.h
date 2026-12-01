@@ -755,6 +755,13 @@ void host_net_close_all(void);
  * popping in; async during active gameplay keeps frame pacing smooth. */
 void host_gx_set_draws_blocking(int blocking);
 
+#ifdef TGG_GFX_OWN
+void tgg_gfx_init(void* sdl_window, bool headless, bool allow_cpu);
+void tgg_gfx_begin_frame(void);
+void tgg_gfx_end_frame(bool shown);
+void tgg_gfx_shutdown(void);
+#endif
+
 /* sdk/vi.c */
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
