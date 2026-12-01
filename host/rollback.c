@@ -560,12 +560,15 @@ static int roll_back(int from, void (*frame_fn)(void), void (*draw_fn)(void), in
         rb.rerun_report = NULL;
         host_pads_queue_load(&queue);
         /* Every logic frame is drawn once, re-runs too: the drawing writes
-         * state the next frame reads (the camera, a fighter on screen). It
-         * isn't shown; the displayed frame's own drawing comes later */
+         * state the next frame reads (the camera, a fighter on screen). Each
+         * hidden re-run gets its own unshown aurora frame (as draw_unshown
+         * does) so the displayed frame starts on a fresh EFB/depth buffer
+         * instead of Z-fighting against the re-run's geometry. */
         static Live live;
         live_save(&live);
         draw_fn();
         live_load(&live);
+        host_vi_flush_unshown();
         rb.reruns++;
         if (rb.test != 0) {
             compare_test(f);
