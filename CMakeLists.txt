@@ -125,6 +125,9 @@ add_library(tgg_sdk_mtx STATIC
     host/sdk/mtx/vec.c)
 target_include_directories(tgg_sdk_mtx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
 target_compile_options(tgg_sdk_mtx PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
+# MTX_USE_PS matches the console SDK build so routines like C_MTXLookAt call
+# PSVECNormalize/PSVECCrossProduct rather than C_VECNormalize/C_VECCrossProduct.
+target_compile_definitions(tgg_sdk_mtx PRIVATE MTX_USE_PS)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     target_compile_options(tgg_sdk_mtx PRIVATE -mfma)
 endif()
