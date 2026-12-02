@@ -1,8 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* tgg-melee host: starts aurora, opens the disc and runs the game. */
-#include <aurora/aurora.h>
-#include <aurora/main.h>
-
+/* tgg-melee host: starts SDL/renderer, opens the disc and runs the game. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -47,27 +44,6 @@ void host_quit(void)
     host_net_close_all();
 }
 
-/* $TGG_BACKEND: vulkan, d3d12, d3d11, metal, opengles or null picks the graphics
- * backend instead of aurora's preferred order (for testing; "null" draws nothing) */
-static AuroraBackend backend_from_env(void)
-{
-    static const struct {
-        const char* name;
-        AuroraBackend backend;
-    } names[] = {
-        { "vulkan", BACKEND_VULKAN }, { "d3d12", BACKEND_D3D12 },
-        { "d3d11", BACKEND_D3D11 },   { "metal", BACKEND_METAL },
-        { "opengles", BACKEND_OPENGLES }, { "null", BACKEND_NULL },
-    };
-    const char* env = getenv("TGG_BACKEND");
-    for (size_t i = 0; env != NULL && i < sizeof(names) / sizeof(*names); i++) {
-        if (strcmp(env, names[i].name) == 0) {
-            return names[i].backend;
-        }
-    }
-    return BACKEND_AUTO;
-}
-
 /* $TGG_HEADLESS=1: no window, no display server and no GPU. The game still
  * draws every frame (its drawing writes state the simulation reads); host/gfx
  * skips GPU device creation and drops submitted draws. */
@@ -79,19 +55,6 @@ bool host_headless(void)
         headless = env != NULL && env[0] == '1';
     }
     return headless;
-}
-
-static void log_message(AuroraLogLevel level, const char* module,
-                        const char* message, unsigned int len)
-{
-    (void) len;
-    static const char* const names[] = { "debug", "info", "warning", "error",
-                                         "fatal" };
-    fprintf(level >= LOG_ERROR ? stderr : stdout, "[%s %s] %s\n",
-            names[level], module, message);
-    if (level == LOG_FATAL) {
-        abort();
-    }
 }
 
 /* --check-costume: whether `file` in place of the disc's costume `name`
@@ -259,36 +222,14 @@ int main(int argc, char* argv[])
 
     host_prefs_load();
 
-    const AuroraConfig config = {
-        .appName = "tgg-melee",
-        .logCallback = log_message,
-        .allowCpuAdapter = getenv("TGG_CPU_GPU") != NULL,
-        .desiredBackend = host_headless() ? BACKEND_NULL : backend_from_env(),
-        .surface = { .type = host_headless() ? AURORA_SURFACE_HEADLESS
-                                             : AURORA_SURFACE_SDL_MANAGED },
-        .startFullscreen = !host_headless() && (start_fullscreen || host_prefs_fullscreen()),
-        /* Headless, the GX commands are processed on this thread when the
-         * FIFO is drained, not on a worker of their own: the Null backend
-         * draws nothing, so a second thread per game only costs CPU (9%
-         * faster at 16 replay checks at once) */
-        .gxProcessingMode = host_headless() ? GX_PROCESSING_DRAIN : GX_PROCESSING_THREAD,
-        .mem1Size = MEM1_DEFAULT_SIZE,
-        .mem2Size = ARAM_DEFAULT_SIZE,
-#if defined(__APPLE__) || defined(_WIN32)
-        /* SDL asks macOS for the user's Application Support folder and
-         * Windows for the roaming AppData folder, which ignore $XDG_DATA_HOME
-         * and %LOCALAPPDATA%; the saves and the GPU cache go in the port's own
-         * data directory, as they do on Linux */
-        .userPath = host_data_dir(),
-        .cachePath = host_data_dir(),
-#endif
-    };
     if (!build_only) {
 #if defined(__APPLE__) || defined(_WIN32)
         host_mkdirs(host_data_dir());
 #endif
-        aurora_initialize(argc, argv, &config);
-        tgg_gfx_init(aurora_get_window(), host_headless(), getenv("TGG_CPU_GPU") != NULL);
+        const bool fullscreen =
+            !host_headless() && (start_fullscreen || host_prefs_fullscreen());
+        host_sdl_init(host_headless(), fullscreen);
+        tgg_gfx_init(host_window(), host_headless(), getenv("TGG_CPU_GPU") != NULL);
     }
     host_install_exit_handler();
 

@@ -442,8 +442,6 @@ endif()
 target_link_libraries(tgg-melee PRIVATE
     ${TGG_GAME_ARCHIVES}
     melee_game_headers
-    aurora::main aurora::core aurora::vi aurora::pad
-    aurora::si
     tgg_sdk_mtx
     tgg_convert
     tgg_gpu_sdl
@@ -455,9 +453,6 @@ if(WIN32)
     include("${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake")
     target_link_options(tgg-melee PRIVATE -static-libgcc -static-libstdc++)
     target_link_libraries(tgg-melee PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
-    # MinGW's startup calls WinMain, which SDL_main.h defines in aurora::main's
-    # object; nothing else asks for it before the archive is scanned.
-    target_link_options(tgg-melee PRIVATE -Wl,--undefined=WinMain)
     aurora_copy_runtime_dlls(tgg-melee)
     # The compiler's thread runtime (libstdc++ calls it for std::thread and mutexes)
     if(DEFINED ENV{TGG_MINGW_MCFGTHREAD})

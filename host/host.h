@@ -10,6 +10,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define HOST_MEM1_SIZE (24u * 1024u * 1024u)
+
 /* sdk/os.c */
 void host_os_init(void);
 void host_async_post(void);
@@ -781,6 +783,14 @@ void tgg_gfx_ui2d_image(const void* data, uint16_t tex_w, uint16_t tex_h, uint32
                         uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
 /* sdk/vi.c */
+struct SDL_Window;
+void host_sdl_init(bool headless, bool start_fullscreen);
+void host_sdl_shutdown(void);
+struct SDL_Window* host_window(void);
+/* sdk/pad.c */
+void host_pad_init(bool headless);
+void host_pad_event(const void* sdl_event);
+void host_pad_shutdown(void);
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
 void host_vi_begin(void);

@@ -27,7 +27,6 @@
 #include <unistd.h>
 #endif
 
-#include <aurora/aurora.h>
 #include <SDL3/SDL.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -540,7 +539,7 @@ static void handle_command(const char* line)
     int id = (int) jnum(root, "id");
 
     if (strcmp(cmd, "focus") == 0) {
-        SDL_Window* win = aurora_get_window();
+        SDL_Window* win = host_window();
         if (win != NULL) {
             SDL_RestoreWindow(win);
             SDL_RaiseWindow(win);

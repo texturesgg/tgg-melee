@@ -29,7 +29,6 @@
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/random.h>
 
-#include <aurora/aurora.h>
 #include <dolphin/ar.h>
 #include <dolphin/os.h>
 
@@ -151,7 +150,7 @@ void host_state_each_fixed(void (*fn)(uint8_t* ptr, size_t len, void* user), voi
     for (int i = 0; i < n_game; i++) {
         fn(game[i], game_len[i], user);
     }
-    fn((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, user);
+    fn((uint8_t*) OSPhysicalToCached(0), HOST_MEM1_SIZE, user);
     host_audio_each_state(fn, user);
     host_archives_each_state(fn, user);
     const tgg_state_region* state;
@@ -178,7 +177,7 @@ void host_state_save(HostState* s)
     for (int i = 0; i < n_game; i++) {
         add_region(game[i], game_len[i], fixed);
     }
-    add_region((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, fixed);
+    add_region((uint8_t*) OSPhysicalToCached(0), HOST_MEM1_SIZE, fixed);
     host_audio_each_state(add_region, fixed);
     host_archives_each_state(add_region, fixed);
     host_archives_each(add_region, archives);
@@ -347,7 +346,7 @@ HostSnapshot* host_snapshot_take(const HostSnapshot* like)
     for (int i = 0; i < n_game; i++) {
         snap_region(game[i], game_len[i], &fixed);
     }
-    snap_region((uint8_t*) OSPhysicalToCached(0), MEM1_DEFAULT_SIZE, &fixed);
+    snap_region((uint8_t*) OSPhysicalToCached(0), HOST_MEM1_SIZE, &fixed);
     uint8_t* aram = ARGetStorageAddress();
     if (aram != NULL) {
         snap_region(aram, ARGetSize(), &fixed);
@@ -453,7 +452,7 @@ static void mix_state(uint64_t* h, const void* data, size_t len)
     size_t game_len[4];
     int n = host_state_game_ranges(game, game_len);
     game[n] = (uint8_t*) OSPhysicalToCached(0);
-    game_len[n++] = MEM1_DEFAULT_SIZE;
+    game_len[n++] = HOST_MEM1_SIZE;
     const uint8_t* p = data;
     size_t i = 0;
     for (; ((uintptr_t) (p + i) & 7) != 0 && i < len; i++) {

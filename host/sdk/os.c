@@ -25,8 +25,6 @@
 #include "host.h"
 #include "dvd/tgg_dvd.h"
 #include "sdk/sdk.h"
-#include "sdk/sdk.h"
-#include <aurora/aurora.h>
 #include <dolphin/os.h>
 #include <dolphin/arq.h>
 #include <dolphin/card.h>
@@ -447,7 +445,7 @@ void OSSetSoundMode(u32 mode)
 
 u32 OSGetConsoleSimulatedMemSize(void)
 {
-    return MEM1_DEFAULT_SIZE;
+    return HOST_MEM1_SIZE;
 }
 
 s32 OSCheckActiveThreads(void)

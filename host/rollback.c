@@ -72,7 +72,6 @@
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/video.h>
 
-#include <aurora/aurora.h>
 #include <dolphin/os.h>
 #include <dolphin/vi.h>
 
