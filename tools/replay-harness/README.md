@@ -31,8 +31,8 @@ fighter, for `TGG_CLONE_SWAP`.
 
 ## The golden set
 
-There are 83 replays:
-- 81 from the corpus, chosen by `golden-pick.py`:
+There are 91 replays:
+- 89 from the corpus, chosen by `golden-pick.py` plus 8 console-recorded items matches (`_fixtures/items/items_i01..08`):
   - first, one replay for each regression the full corpus has caught (`golden-history.txt`)
   - then every character twice, every stage, and the special cases (Nana, turnips, Kirby,
     a Zelda/Sheik transformation, items, teams, four players, long matches)

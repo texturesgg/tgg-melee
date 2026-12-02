@@ -1,4 +1,4 @@
-benches_data_casual_doubles 5025 frames run, 1 differ
+benches_data_casual_doubles 17640 frames run, 1 differ
 benches_data_hbox_llod_timeout_g8 2385 frames run, 1 differ
 benches_data_ics_ditto 148 frames run, 1 differ
 benches_data_mango_zain_netplay 11405 frames run, 0 differ
@@ -80,6 +80,14 @@ Game_20260815T011035 7252 frames run, 0 differ
 Game_20260815T011250 7255 frames run, 0 differ
 Game_20260815T011505 9651 frames run, 0 differ
 Game_20260815T011823 9052 frames run, 0 differ
+items_i01 17888 frames run, 0 differ
+items_i02 17022 frames run, 0 differ
+items_i03 16486 frames run, 0 differ
+items_i04 12149 frames run, 0 differ
+items_i05 14482 frames run, 0 differ
+items_i06 14024 frames run, 0 differ
+items_i07 13888 frames run, 0 differ
+items_i08 12898 frames run, 0 differ
 master-master-b431fed22d4bd26e26bf3ce0 13982 frames run, 0 differ
 slp_actionEdgeCases 2902 frames run, 0 differ
 slp_air_dodge 15040 frames run, 0 differ
@@ -101,7 +109,7 @@ slp_displayNameAndConnectCodeInGameStart 107 frames run, 1 differ
 slp_doubles 1 frames run, 1 differ
 slp_edge-cancel-1 1148 frames run, 0 differ
 slp_edge-cancel-2 1849 frames run, 0 differ
-slp_facingDirection 3900 frames run, 1 differ
+slp_facingDirection 11930 frames run, 0 differ
 slp_finalizedFrame 220 frames run, 1 differ
 slp_FodPlatforms 10584 frames run, 0 differ
 slp_geckoCodes 301 frames run, 0 differ

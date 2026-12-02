@@ -1,4 +1,9 @@
 # Every regression the full corpus caught, from the sweeps run since 2026-10: the replays that caught it, one line each. golden-pick.py takes one replay from each line.
+items_i01
+items_i02 items_i05 items_i06
+items_i03 items_i08
+items_i05
+items_i07 items_i03
 Game_20260814T231439
 master-master-645ec226c4386222583756c1
 benches_data_ics_ditto

@@ -1,5 +1,5 @@
 # golden.sh's baseline: each golden replay's result on the no-mods port (frames run, frames that differ)
-benches_data_casual_doubles 5025 frames run, 1 differ
+benches_data_casual_doubles 17640 frames run, 1 differ
 benches_data_ics_ditto 148 frames run, 1 differ
 diamond-diamond-00107039b7b7582d5e50a3c7 14947 frames run, 0 differ
 diamond-diamond-007c804f3b545b5055a3e565 15390 frames run, 0 differ
@@ -48,6 +48,14 @@ Game_20260814T232149 11819 frames run, 0 differ
 Game_20260814T235902 15389 frames run, 0 differ
 Game_20260815T001731 9955 frames run, 0 differ
 Game_20260815T002853 11134 frames run, 0 differ
+items_i01 17888 frames run, 0 differ
+items_i02 17022 frames run, 0 differ
+items_i03 16486 frames run, 0 differ
+items_i04 12149 frames run, 0 differ
+items_i05 14482 frames run, 0 differ
+items_i06 14024 frames run, 0 differ
+items_i07 13888 frames run, 0 differ
+items_i08 12898 frames run, 0 differ
 master-master-003d6c777b600ec5f64e72e0 12511 frames run, 0 differ
 master-master-0351906f5d7e5b2a3f7c5abd 11699 frames run, 0 differ
 master-master-07b1863b43de55206fd6650d 10680 frames run, 0 differ
