@@ -49,6 +49,7 @@
 #include "tgg/internal/companion.h"
 
 int tgg_in_match(void);
+extern const char tgg_game_version[];
 
 #define COMP_MAX_HANDLERS 16
 #define COMP_MAX_CAPS 32
@@ -121,8 +122,8 @@ static struct {
     comp_match_snap latest_match;
     uint64_t last_match_ms;
     int was_in_match;
+    MeleeStatusServer* mep2;
     int mep2_in_match;
-    comp_match_snap mep2_sent_match;
     comp_match_snap mep2_latest_match;
 
     /* Command handlers registered by mods */
@@ -461,89 +462,56 @@ static int format_match_json(const comp_match_snap* snap, char* out, size_t cap)
 static const char* strip_melee_prefix(const char* s)
 {
     if (s == NULL) {
-        return "";
+        return NULL;
     }
     return strncmp(s, "melee/", 6) == 0 ? s + 6 : s;
 }
 
-static int format_mep2_match_json(const comp_match_snap* snap, char* out, size_t cap)
+static void fill_mep2_match(const comp_match_snap* snap, MeleeStatusMatch* out,
+                            MeleeStatusPlayer players[4])
 {
+    memset(out, 0, sizeof *out);
     const char* stage_id = snap->stkind >= 0 ? tgg_content_stage_id(snap->stkind) : NULL;
     const char* stage_name = stage_id != NULL ? tgg_content_stage_name(stage_id) : NULL;
-    const char* stage_slug = strip_melee_prefix(stage_id);
 
-    const char* match_kind = "time";
-    if (snap->match_kind == MatchKind_Stock) {
-        match_kind = "stock";
-    } else if (snap->match_kind == MatchKind_Coin) {
-        match_kind = "coin";
-    }
+    out->stage_id = snap->stkind >= 0 ? (uint16_t) snap->stkind : 0;
+    out->stage_slug = strip_melee_prefix(stage_id);
+    out->stage_name = stage_name;
+    out->match_kind = snap->match_kind == MatchKind_Stock ? "stock"
+                      : snap->match_kind == MatchKind_Coin ? "coin"
+                                                           : "time";
+    out->has_timer = snap->has_timer != 0;
+    out->timer_secs = snap->timer_secs > 0 ? (uint32_t) snap->timer_secs : 0;
+    out->has_time_limit = snap->time_limit > 0;
+    out->time_limit_secs = snap->time_limit > 0 ? (uint32_t) snap->time_limit : 0;
+    out->teams = snap->teams != 0;
+    out->paused = snap->paused != 0;
 
-    char slug_q[96], sname_q[160];
-    json_str(slug_q, sizeof slug_q, stage_slug);
-    if (stage_name != NULL && stage_name[0] != '\0') {
-        json_str(sname_q, sizeof sname_q, stage_name);
-    } else {
-        snprintf(sname_q, sizeof sname_q, "null");
-    }
-
-    char timer_field[32], limit_field[32];
-    if (snap->has_timer) {
-        snprintf(timer_field, sizeof timer_field, "%d", snap->timer_secs);
-    } else {
-        snprintf(timer_field, sizeof timer_field, "null");
-    }
-    if (snap->time_limit > 0) {
-        snprintf(limit_field, sizeof limit_field, "%d", snap->time_limit);
-    } else {
-        snprintf(limit_field, sizeof limit_field, "null");
-    }
-
-    char players[1600];
-    size_t plen = 0;
-    players[plen++] = '[';
-    players[plen] = '\0';
-
-    int count = 0;
+    size_t count = 0;
     for (int port = 0; port < 4; port++) {
         const comp_player_snap* p = &snap->players[port];
         if (p->kind == TGG_PLAYER_NONE) {
             continue;
         }
-        const char* kind_s = p->kind == TGG_PLAYER_HUMAN ? "human"
-                             : p->kind == TGG_PLAYER_CPU ? "cpu"
-                                                         : "demo";
-        const char* cid = tgg_content_character_id(p->ckind);
-        char cslug_q[96];
-        json_str(cslug_q, sizeof cslug_q, strip_melee_prefix(cid));
-
-        int written = snprintf(
-            players + plen, sizeof players - plen,
-            "%s{\"port\":%d,\"kind\":\"%s\",\"character\":{\"id\":%d,\"slug\":%s},"
-            "\"costume\":%u,\"stocks\":%d,\"percent\":%d,\"team\":%d}",
-            count > 0 ? "," : "", port + 1, kind_s, p->ckind, cslug_q, p->costume, p->stocks,
-            p->percent, p->team);
-        if (written > 0 && plen + (size_t) written < sizeof players) {
-            plen += (size_t) written;
-        }
-        count++;
+        MeleeStatusPlayer* dst = &players[count++];
+        memset(dst, 0, sizeof *dst);
+        dst->port = (uint8_t) (port + 1);
+        dst->kind = p->kind == TGG_PLAYER_HUMAN ? MELEE_STATUS_PLAYER_HUMAN
+                    : p->kind == TGG_PLAYER_CPU ? MELEE_STATUS_PLAYER_CPU
+                                                : MELEE_STATUS_PLAYER_DEMO;
+        dst->character_id = p->ckind >= 0 ? (uint16_t) p->ckind : 0;
+        dst->character_slug = strip_melee_prefix(tgg_content_character_id(p->ckind));
+        dst->costume = (uint8_t) p->costume;
+        dst->stocks = p->stocks > 0 ? (uint16_t) p->stocks : 0;
+        dst->percent = p->percent > 0 ? (uint16_t) p->percent : 0;
+        dst->team = p->team >= 0 ? (uint8_t) p->team : 0;
     }
-    if (plen + 1 < sizeof players) {
-        players[plen++] = ']';
-        players[plen] = '\0';
-    }
-
-    int n = snprintf(
-        out, cap,
-        "{\"stage\":{\"id\":%d,\"slug\":%s,\"name\":%s},\"match_kind\":\"%s\","
-        "\"timer_secs\":%s,\"time_limit_secs\":%s,\"teams\":%s,\"paused\":%s,\"players\":%s}",
-        snap->stkind >= 0 ? snap->stkind : 0, slug_q, sname_q, match_kind, timer_field,
-        limit_field, snap->teams ? "true" : "false", snap->paused ? "true" : "false", players);
-    return n > 0 && (size_t) n < cap;
+    out->players = players;
+    out->player_count = count;
 }
 
-static int compute_stock_winners(const comp_match_snap* snap, int winners[4],
-                                 const char** out_reason)
+static size_t compute_stock_winners(const comp_match_snap* snap, uint8_t winners[4],
+                                    const char** out_reason)
 {
     *out_reason = "unknown";
     if (!snap->valid) {
@@ -556,8 +524,8 @@ static int compute_stock_winners(const comp_match_snap* snap, int winners[4],
     if (snap->match_kind != MatchKind_Stock) {
         return 0;
     }
-    int alive_ports[4];
-    int n_alive = 0;
+    uint8_t alive_ports[4];
+    size_t n_alive = 0;
     int alive_team = -1;
     int single_team = 1;
     int total_players = 0;
@@ -568,7 +536,7 @@ static int compute_stock_winners(const comp_match_snap* snap, int winners[4],
         }
         total_players++;
         if (p->stocks > 0) {
-            alive_ports[n_alive++] = port + 1;
+            alive_ports[n_alive++] = (uint8_t) (port + 1);
             if (alive_team < 0) {
                 alive_team = p->team;
             } else if (alive_team != p->team) {
@@ -579,13 +547,76 @@ static int compute_stock_winners(const comp_match_snap* snap, int winners[4],
     if (total_players >= 2 && n_alive > 0 &&
         ((!snap->teams && n_alive == 1) || (snap->teams && single_team)))
     {
-        for (int i = 0; i < n_alive; i++) {
+        for (size_t i = 0; i < n_alive; i++) {
             winners[i] = alive_ports[i];
         }
         *out_reason = "stocks";
         return n_alive;
     }
     return 0;
+}
+
+static const char* map_mep2_online_state(const char* state)
+{
+    if (state == NULL || state[0] == '\0') {
+        return "idle";
+    }
+    if (strcmp(state, "room-waiting") == 0) {
+        return "lobby_waiting";
+    }
+    if (strcmp(state, "room-playing") == 0) {
+        return "lobby_playing";
+    }
+    if (strcmp(state, "signing-in") == 0) {
+        return "connecting";
+    }
+    return state;
+}
+
+static void init_mep2_server(void)
+{
+    if (g_comp.mep2 != NULL) {
+        return;
+    }
+    const char* disable = getenv("MELEE_STATUS_DISABLE");
+    if (disable != NULL && disable[0] == '1') {
+        return;
+    }
+    const char* dir_override = getenv("MELEE_STATUS_DIR");
+    if (host_headless() && (dir_override == NULL || dir_override[0] == '\0')) {
+        return;
+    }
+    g_comp.mep2 = melee_status_server_bind("tgg-melee", tgg_game_version, dir_override);
+    if (g_comp.mep2 != NULL) {
+        melee_status_server_set_session(g_comp.mep2, "menu", NULL, NULL);
+    }
+}
+
+static void push_mep2_online(const tgg_companion_online* s)
+{
+    if (g_comp.mep2 == NULL) {
+        return;
+    }
+    if (s == NULL || s->state == NULL || s->state[0] == '\0') {
+        melee_status_server_set_online(g_comp.mep2, NULL);
+        return;
+    }
+    MeleeStatusOnline online;
+    memset(&online, 0, sizeof online);
+    online.state = map_mep2_online_state(s->state);
+    online.queue = s->queue_label;
+    online.has_search_ms = s->search_ms > 0;
+    online.search_ms = s->search_ms;
+    online.players = s->players;
+    online.player_count = s->n_players > 0 ? (size_t) s->n_players : 0;
+    online.has_lobby = (s->room_host != NULL && s->room_host[0] != '\0') ||
+                       s->room_n_players > 0 || s->room_max > 0;
+    online.lobby_host = s->room_host;
+    online.lobby_players = s->room_players;
+    online.lobby_player_count = s->room_n_players > 0 ? (size_t) s->room_n_players : 0;
+    online.lobby_max = s->room_max > 0 ? (uint16_t) s->room_max : 0;
+    online.reason = s->why;
+    melee_status_server_set_online(g_comp.mep2, &online);
 }
 
 static void push_match_state(int force)
@@ -858,7 +889,7 @@ static void poll_rx(void)
 
 void host_companion_init(void)
 {
-    host_mep2_init();
+    init_mep2_server();
 
     const char* env = getenv("TGG_COMPANION");
     if (env == NULL || env[0] == '\0') {
@@ -919,52 +950,47 @@ void host_companion_init(void)
 
 static void update_mep2_frame(void)
 {
+    if (g_comp.mep2 == NULL) {
+        return;
+    }
     const uint64_t now = SDL_GetTicks();
     const char* activity = current_activity();
     const char* mod_set = tgg_mods_set_id();
     const char* rpath =
         (g_comp.replay_path[0] != '\0' && tgg_in_match()) ? g_comp.replay_path : NULL;
 
-    host_mep2_set_session(activity, (mod_set != NULL && mod_set[0] != '\0') ? mod_set : NULL,
-                          rpath);
+    melee_status_server_set_session(
+        g_comp.mep2, activity, (mod_set != NULL && mod_set[0] != '\0') ? mod_set : NULL, rpath);
 
     const int in_match = tgg_in_match() != 0;
     if (g_comp.mep2_in_match && !in_match) {
-        char data[2560];
-        const char* payload = (g_comp.mep2_latest_match.valid &&
-                               format_mep2_match_json(&g_comp.mep2_latest_match, data, sizeof data))
-                                  ? data
-                                  : NULL;
-        int winners[4];
+        MeleeStatusMatch final_match;
+        MeleeStatusPlayer players[4];
+        const MeleeStatusMatch* mp = NULL;
+        if (g_comp.mep2_latest_match.valid) {
+            fill_mep2_match(&g_comp.mep2_latest_match, &final_match, players);
+            mp = &final_match;
+        }
+        uint8_t winners[4];
         const char* reason = "unknown";
-        int n_winners = compute_stock_winners(&g_comp.mep2_latest_match, winners, &reason);
-        host_mep2_emit_match_ended(payload, winners, n_winners, reason);
+        size_t n_winners = compute_stock_winners(&g_comp.mep2_latest_match, winners, &reason);
+        melee_status_server_emit_match_ended(g_comp.mep2, mp, winners, n_winners, reason);
         g_comp.mep2_latest_match.valid = 0;
-        g_comp.mep2_sent_match.valid = 0;
-        host_mep2_set_match_json(NULL, 1, now);
+        melee_status_server_set_match(g_comp.mep2, NULL, now);
     } else if (in_match) {
         comp_match_snap snap;
         capture_match_snap(&snap);
         g_comp.mep2_latest_match = snap;
-        const int structural = !g_comp.mep2_sent_match.valid ||
-                               !match_snap_structural_eq(&snap, &g_comp.mep2_sent_match);
-        if (structural || !match_snap_eq(&snap, &g_comp.mep2_sent_match)) {
-            char data[2560];
-            if (format_mep2_match_json(&snap, data, sizeof data)) {
-                host_mep2_set_match_json(data, structural, now);
-                g_comp.mep2_sent_match = snap;
-            }
-        }
+        MeleeStatusMatch m;
+        MeleeStatusPlayer players[4];
+        fill_mep2_match(&snap, &m, players);
+        melee_status_server_set_match(g_comp.mep2, &m, now);
     }
     g_comp.mep2_in_match = in_match;
 
-    if (rpath != NULL) {
-        host_mep2_set_replay(rpath, 0, tgg_mode_pause_screen() != 0 ? 1 : 0, now);
-    } else {
-        host_mep2_set_replay(NULL, 0, 0, now);
-    }
-
-    host_mep2_poll(now);
+    melee_status_server_set_replay(g_comp.mep2, rpath, 0, 0, false,
+                                   tgg_mode_pause_screen() != 0, false, now);
+    melee_status_server_poll(g_comp.mep2, now);
 }
 
 void host_companion_frame(void)
@@ -1011,7 +1037,11 @@ bool host_companion_quit_requested(void)
 
 void host_companion_restarting(void)
 {
-    host_mep2_restarting();
+    if (g_comp.mep2 != NULL) {
+        melee_status_server_emit_restarting(g_comp.mep2);
+        melee_status_server_free(g_comp.mep2);
+        g_comp.mep2 = NULL;
+    }
 
     if (!g_comp.connected || !g_comp.hello_sent) {
         return;
@@ -1030,7 +1060,10 @@ void host_companion_restarting(void)
 
 void host_companion_close(void)
 {
-    host_mep2_close();
+    if (g_comp.mep2 != NULL) {
+        melee_status_server_free(g_comp.mep2);
+        g_comp.mep2 = NULL;
+    }
     comp_disconnect();
 }
 
@@ -1136,7 +1169,7 @@ static size_t pack_online_sig(const tgg_companion_online* s, char* buf, size_t c
 
 void tgg_companion_set_online(const tgg_companion_online* s)
 {
-    host_mep2_set_online(s);
+    push_mep2_online(s);
 
     if (!g_comp.enabled) {
         return;
@@ -1206,8 +1239,16 @@ void tgg_companion_set_replay(const char* path)
 
 void tgg_companion_emit_event(const char* name, const char* json_data)
 {
-    if (name != NULL && strcmp(name, "match_ended") != 0) {
-        host_mep2_emit_event(name, json_data);
+    if (g_comp.mep2 != NULL && name != NULL && strcmp(name, "replay_saved") == 0 &&
+        json_data != NULL)
+    {
+        const char* p = json_data;
+        jval* root = jparse(&p, 0);
+        const char* path = (root != NULL && root->type == J_OBJ) ? jstr(root, "path") : NULL;
+        if (path != NULL && path[0] != '\0') {
+            melee_status_server_emit_replay_saved(g_comp.mep2, path);
+        }
+        jfree(root);
     }
     if (!g_comp.connected || !g_comp.hello_sent || name == NULL || name[0] == '\0') {
         return;

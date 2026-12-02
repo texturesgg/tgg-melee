@@ -1,5 +1,7 @@
 //! The C interface to the converter (`tgg_convert.h`).
 
+pub mod mep2;
+
 use melee_dat::{
     pack::{self, Pack},
     project::{NativeArchive, Project},
