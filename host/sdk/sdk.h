@@ -27,6 +27,9 @@ void GXWaitDrawDone(void);
 /* aurora's lib/dolphin/card.cpp defines this, card.h just doesn't declare it */
 s32 CARDFormatAsync(s32 chan, CARDCallback callback);
 
+/* host/sdk/ar.c */
+int tgg_arq_deliver(void);
+
 /* host/sdk/vi.c on the host branch; undefined here until the branches meet */
 u16 VIPadFrameBufferWidth(u16 width);
 

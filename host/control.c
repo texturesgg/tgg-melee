@@ -26,8 +26,6 @@
 #include <melee/lb/lb_0195.h>
 #include <melee/lb/lbcardgame.h>
 
-#include <aurora/aurora.h>
-
 #include <stdio.h>
 
 #include "host.h"
@@ -72,7 +70,7 @@ void tgg_set_speed(float speed)
         speed = MAX_SPEED;
     }
     control.speed = speed;
-    aurora_set_timescale(speed);
+    host_clock_set_timescale(speed);
 }
 
 float tgg_speed(void)

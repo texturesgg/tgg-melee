@@ -12,13 +12,18 @@
 
 /* sdk/os.c */
 void host_os_init(void);
-/* sdk/clock.cpp: with TGG_SYNC_DISC=1 the OS clock follows the retrace count. */
+void host_async_post(void);
+uint32_t host_async_posts(void);
+/* sdk/clock.c: with TGG_SYNC_DISC=1 the OS clock follows the retrace count. */
 void host_clock_init(void);
+void host_clock_set_timescale(float scale);
 /* Whether it does (TGG_SYNC_DISC=1). */
 int host_clock_virtual(void);
 /* Under that clock, moves it on to the read that first reaches target (an
  * OSTime), as a loop reading it would. */
 void host_clock_advance_to(int64_t target);
+/* aram.c: called directly by sdk/ar.c on MRAM->ARAM writes */
+void host_aram_record_write(uint32_t dest, uint32_t length);
 /* Runs every due alarm; called at the frame boundary and whenever the game
  * thread re-enables interrupts. */
 void host_run_alarms(void);

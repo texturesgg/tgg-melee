@@ -17,11 +17,13 @@
 #define DECL_WEAK
 #include <pthread.h>
 #include <stdarg.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "host.h"
+#include "sdk/sdk.h"
 #include <aurora/aurora.h>
 #include <dolphin/os.h>
 #include <dolphin/arq.h>
@@ -37,6 +39,18 @@
 static pthread_mutex_t intr_mutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
 static __thread int intr_depth;
 static __thread int is_game_thread;
+
+static _Atomic uint32_t s_async_posts;
+
+void host_async_post(void)
+{
+    atomic_fetch_add_explicit(&s_async_posts, 1, memory_order_relaxed);
+}
+
+uint32_t host_async_posts(void)
+{
+    return atomic_load_explicit(&s_async_posts, memory_order_relaxed);
+}
 
 void host_os_init(void)
 {
@@ -116,7 +130,7 @@ static void deliver_alarms(void)
          * until it is (a fighter's animation; in synctest, a re-run may reach
          * one the first run didn't). Everything else waits for the frame
          * boundary or a wait point (host_io_wait). */
-        const unsigned delivered = (unsigned) aurora_arq_deliver();
+        const unsigned delivered = (unsigned) tgg_arq_deliver();
         resim_arq += delivered;
         activity += delivered;
         io_count[HOST_IO_ARAM] += delivered;
@@ -269,7 +283,7 @@ void host_run_alarms(void)
 {
     /* ARAM transfers, memory-card calls and disc reads finish here, as
      * their interrupts would */
-    const unsigned aram = (unsigned) aurora_arq_deliver();
+    const unsigned aram = (unsigned) tgg_arq_deliver();
     const unsigned card = (unsigned) aurora_card_deliver();
     /* A disc read finishes on the disc thread, whenever the disc is done.
      * Under TGG_SYNC_DISC its completion waits for the next retrace or wait
@@ -339,9 +353,9 @@ void host_io_drain(void)
     for (int i = 0; i < 100000; i++) {
         aurora_dvd_wait_idle();
         const unsigned before = activity;
-        const uint32_t posts = aurora_async_posts();
+        const uint32_t posts = host_async_posts() + aurora_async_posts();
         host_run_alarms();
-        if (activity == before && aurora_async_posts() == posts) {
+        if (activity == before && (host_async_posts() + aurora_async_posts()) == posts) {
             break;
         }
     }

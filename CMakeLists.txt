@@ -170,10 +170,21 @@ if(APPLE AND AURORA_NOD_PROVIDER STREQUAL "package")
             ERROR_QUIET COMMAND_ERROR_IS_FATAL ANY)
     endif()
 endif()
-# The SDK's matrix and vector routines fuse as the console does, with fmaf;
-# FMA instructions make each one a single instruction (see -mfma below)
+# Dolphin SDK matrix and vector routines (Gekko paired-single bit parity).
+# Built with -ffp-contract=off so every fused operation is an explicit fmaf;
+# FMA instructions make each one a single instruction (see -mfma below).
+add_library(tgg_sdk_mtx STATIC
+    host/sdk/mtx/mtx.c
+    host/sdk/mtx/mtx44.c
+    host/sdk/mtx/mtxstack.c
+    host/sdk/mtx/mtxvec.c
+    host/sdk/mtx/psmtx.c
+    host/sdk/mtx/quat.c
+    host/sdk/mtx/vec.c)
+target_include_directories(tgg_sdk_mtx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/include")
+target_compile_options(tgg_sdk_mtx PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-    target_compile_options(aurora_mtx PRIVATE -mfma)
+    target_compile_options(tgg_sdk_mtx PRIVATE -mfma)
 endif()
 
 # The game, from the decompilation: game/cmake/MeleeConfig.cmake defines the
@@ -407,8 +418,10 @@ add_executable(tgg-melee
     host/saves.c
     host/items.c
     host/session.c
+    host/sdk/ar.c
     host/sdk/audio.c
-    host/sdk/clock.cpp
+    host/sdk/clock.c
+    host/sdk/mem.c
     host/sdk/misc.c
     host/sdk/os.c
     host/sdk/pad.c
@@ -442,7 +455,8 @@ target_link_libraries(tgg-melee PRIVATE
     ${TGG_GAME_ARCHIVES}
     melee_game_headers
     aurora::main aurora::core aurora::vi aurora::pad
-    aurora::si aurora::thp aurora::mtx aurora::os aurora::dvd aurora::card
+    aurora::si aurora::dvd aurora::card
+    tgg_sdk_mtx
     tgg_convert
     tgg_gpu_sdl
     PNG::PNG
@@ -500,9 +514,8 @@ if(TGG_PORTABLE)
         -static-libstdc++)
 endif()
 
-# Rollback keeps what each copy into ARAM overwrites, and watches disc and
-# memory card reads into the game's memory (host/aram.c)
-set(TGG_WRAPPED ARQPostRequest DVDReadAsyncPrio DVDReadPrio CARDRead CARDReadAsync)
+# Rollback watches disc and memory card reads into the game's memory (host/aram.c)
+set(TGG_WRAPPED DVDReadAsyncPrio DVDReadPrio CARDRead CARDReadAsync)
 if(APPLE)
     # Apple's linker has no --wrap. The files that define these name their
     # definitions __real_<name> instead, so every other file's call reaches the
@@ -512,7 +525,6 @@ if(APPLE)
         list(APPEND TGG_REAL_NAMES "${name}=__real_${name}")
     endforeach()
     set_source_files_properties(
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/AR.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/card.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/dvd/dvd.cpp
         DIRECTORY extern/aurora
@@ -629,7 +641,7 @@ install(FILES ${TGG_DATA_FILES} DESTINATION bin)
 
 # The SDK's matrix and vector routines compute the console's bits
 add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
-target_link_libraries(sdk-mtx-test PRIVATE aurora::mtx)
+target_link_libraries(sdk-mtx-test PRIVATE tgg_sdk_mtx)
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
 add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 

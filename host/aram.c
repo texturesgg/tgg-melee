@@ -29,15 +29,11 @@
 #ifdef TGG_NO_LINK_WRAP
 /* A linker without --wrap (macOS): the definitions are named __real_<name>
  * instead (CMakeLists.txt), and the wrappers take the functions' own names */
-#define __wrap_ARQPostRequest ARQPostRequest
 #define __wrap_DVDReadAsyncPrio DVDReadAsyncPrio
 #define __wrap_DVDReadPrio DVDReadPrio
 #define __wrap_CARDReadAsync CARDReadAsync
 #define __wrap_CARDRead CARDRead
 #endif
-
-void __real_ARQPostRequest(ARQRequest* task, u32 owner, u32 type, u32 priority, uintptr_t source,
-                           uintptr_t dest, u32 length, ARQCallback callback);
 
 typedef struct Undo {
     uint64_t seq;
@@ -92,13 +88,10 @@ void host_aram_forget(uint64_t mark)
     }
 }
 
-void __wrap_ARQPostRequest(ARQRequest* task, u32 owner, u32 type, u32 priority, uintptr_t source,
-                           uintptr_t dest, u32 length, ARQCallback callback)
+void host_aram_record_write(uint32_t dest, uint32_t length)
 {
     uint8_t* base = ARGetStorageAddress();
-    if (aram.on && type == ARQ_TYPE_MRAM_TO_ARAM && base != NULL &&
-        dest + length <= ARGetSize())
-    {
+    if (aram.on && base != NULL && dest + length <= ARGetSize()) {
         if (aram.count == aram.cap) {
             aram.cap = aram.cap != 0 ? aram.cap * 2 : 64;
             aram.log = realloc(aram.log, (size_t) aram.cap * sizeof(*aram.log));
@@ -108,7 +101,7 @@ void __wrap_ARQPostRequest(ARQRequest* task, u32 owner, u32 type, u32 priority, 
         }
         Undo* u = &aram.log[aram.count++];
         u->seq = aram.seq;
-        u->addr = (u32) dest;
+        u->addr = dest;
         u->len = length;
         u->old = malloc(length);
         if (u->old == NULL) {
@@ -116,7 +109,6 @@ void __wrap_ARQPostRequest(ARQRequest* task, u32 owner, u32 type, u32 priority, 
         }
         memcpy(u->old, base + dest, length);
     }
-    __real_ARQPostRequest(task, owner, type, priority, source, dest, length, callback);
 }
 
 BOOL __real_DVDReadAsyncPrio(DVDFileInfo* fileInfo, void* addr, s32 length, s32 offset,
