@@ -311,14 +311,14 @@ fn start_worker() {
 
 fn stop_worker() {
     let sub = dvd();
-    let join = {
+    let join = sub.worker_thread.lock().unwrap().take();
+    {
         let mut ws = sub.worker_lock.lock().unwrap();
         ws.stop = true;
         ws.queue.clear();
         ws.canceled.clear();
         sub.worker_cv.notify_all();
-        sub.worker_thread.lock().unwrap().take()
-    };
+    }
     if let Some(j) = join {
         let _ = j.join();
     }
@@ -388,37 +388,40 @@ fn worker_loop() {
             _ => (DVD_RESULT_IGNORED, 0),
         };
 
-        let was_canceled = {
+        // Publish final block state and enqueue any completion callback BEFORE
+        // clearing in_flight / active_count and waking waiters. Otherwise a
+        // waiter in DVDReadPrio or tgg_dvd_wait_idle could observe the old
+        // DVD_STATE_BUSY or drop a stack-allocated DVDFileInfo before these
+        // stores complete.
+        {
             let mut ws = sub.worker_lock.lock().unwrap();
+            let was_canceled = ws.canceled.remove(&item.block_ptr);
+            if !was_canceled {
+                let final_state = if result == DVD_RESULT_CANCELED {
+                    DVD_STATE_CANCELED
+                } else if result == DVD_RESULT_IGNORED {
+                    DVD_STATE_IGNORED
+                } else if result >= 0 {
+                    DVD_STATE_END
+                } else {
+                    DVD_STATE_FATAL_ERROR
+                };
+                unsafe {
+                    (*block).transferred_size.store(transferred, Ordering::Relaxed);
+                    (*block).state.store(final_state, Ordering::Release);
+                }
+                if let Some(callback) = cb {
+                    sub.completed.lock().unwrap().push_back(CompletedItem {
+                        callback,
+                        result,
+                        block_ptr: item.block_ptr,
+                    });
+                    call_async_post();
+                }
+            }
             ws.in_flight = None;
             ws.active_count = ws.active_count.saturating_sub(1);
-            let c = ws.canceled.remove(&item.block_ptr);
             sub.worker_cv.notify_all();
-            c
-        };
-
-        if !was_canceled {
-            let final_state = if result == DVD_RESULT_CANCELED {
-                DVD_STATE_CANCELED
-            } else if result == DVD_RESULT_IGNORED {
-                DVD_STATE_IGNORED
-            } else if result >= 0 {
-                DVD_STATE_END
-            } else {
-                DVD_STATE_FATAL_ERROR
-            };
-            unsafe {
-                (*block).transferred_size.store(transferred, Ordering::Relaxed);
-                (*block).state.store(final_state, Ordering::Release);
-            }
-            if let Some(callback) = cb {
-                sub.completed.lock().unwrap().push_back(CompletedItem {
-                    callback,
-                    result,
-                    block_ptr: item.block_ptr,
-                });
-                call_async_post();
-            }
         }
     }
 }
@@ -1420,4 +1423,70 @@ pub unsafe extern "C" fn DVDStopMotorAsync(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDStopMotor(_block: *mut DVDCommandBlock) -> i32 {
     DVD_RESULT_GOOD
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn sync_read_publishes_state_before_waking_waiter() {
+        let mut path = std::env::temp_dir();
+        path.push(format!("tgg-dvd-sync-test-{}.bin", std::process::id()));
+        let payload: Vec<u8> = (0..1024u32).map(|i| (i.wrapping_mul(37) & 0xFF) as u8).collect();
+        {
+            let mut f = File::create(&path).unwrap();
+            f.write_all(&payload).unwrap();
+        }
+
+        start_worker();
+        let file = File::open(&path).unwrap();
+        let handle = Arc::new(OpenHandle {
+            source: Mutex::new(FileSource::Overlay(file)),
+        });
+        let mut buf = vec![0u8; payload.len()];
+
+        let mut fi = DVDFileInfo {
+            cb: DVDCommandBlock {
+                next: std::ptr::null_mut(),
+                prev: std::ptr::null_mut(),
+                command: 0,
+                state: AtomicI32::new(DVD_STATE_END),
+                offset: 0,
+                length: 0,
+                addr: std::ptr::null_mut(),
+                curr_transfer_size: 0,
+                transferred_size: AtomicU32::new(0),
+                id: std::ptr::null_mut(),
+                callback: None,
+                user_data: std::ptr::null_mut(),
+            },
+            start_addr: 0,
+            length: payload.len() as u32,
+            callback: None,
+            handle: Arc::into_raw(handle) as *mut c_void,
+        };
+
+        for _ in 0..2000 {
+            buf.fill(0);
+            let got = unsafe {
+                DVDReadPrio(
+                    &mut fi,
+                    buf.as_mut_ptr() as *mut c_void,
+                    payload.len() as i32,
+                    0,
+                    2,
+                )
+            };
+            assert_eq!(got, payload.len() as i32);
+            assert_eq!(buf, payload);
+        }
+
+        unsafe {
+            DVDClose(&mut fi);
+        }
+        stop_worker();
+        let _ = std::fs::remove_file(&path);
+    }
 }
