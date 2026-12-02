@@ -1218,6 +1218,9 @@ typedef struct itHouou_ItemVars {
 typedef struct itChicoritaAttr {
     f32 scale;
     s32 x4; // x60 in item vars gets set to this if -1; max timer/lifetime?
+    f32 x8;  // leaf spawn x offset
+    f32 xC;  // leaf spawn y offset
+    f32 x10; // leaf x velocity
 } itChicoritaAttr;
 
 typedef struct itMarilAttributes {
@@ -1917,8 +1920,7 @@ typedef struct ScopeBeamFloats {
 } ScopeBeamFloats;
 
 typedef struct ScopeBeamAttrs {
-    ScopeBeamFloats floats[9];
-    /* +6C */ u8 _pad[0x78 - 0x6C];
+    ScopeBeamFloats floats[10];
     /* +78 */ f32 x78;
     /* +7C */ f32 x7C;
 } ScopeBeamAttrs;
