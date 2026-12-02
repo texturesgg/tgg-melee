@@ -576,6 +576,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "gx-texture"
+version = "0.3.0"
+source = "git+https://github.com/texturesgg/gx-texture?rev=bb0758ece59d1f6deaab11b8f1b2e45c8b7c439b#bb0758ece59d1f6deaab11b8f1b2e45c8b7c439b"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "hash32"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1327,6 +1335,7 @@ dependencies = [
 name = "tgg-gfx"
 version = "0.1.0"
 dependencies = [
+ "gx-texture",
  "tgg-convert",
  "tgg-dvd",
 ]
