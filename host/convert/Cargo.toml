@@ -10,3 +10,4 @@ crate-type = ["rlib", "staticlib"]
 [dependencies]
 melee-dat = { path = "../../game/tools/dat-cli" }
 sha2 = "0.10"
+tgg-hsd = { git = "https://github.com/texturesgg/tgg-hsd", rev = "72d6c524cae0eb3285a20165590befd3222ad677", features = ["safety"] }

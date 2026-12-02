@@ -578,7 +578,7 @@ dependencies = [
 [[package]]
 name = "gx-texture"
 version = "0.3.0"
-source = "git+https://github.com/texturesgg/gx-texture?rev=bb0758ece59d1f6deaab11b8f1b2e45c8b7c439b#bb0758ece59d1f6deaab11b8f1b2e45c8b7c439b"
+source = "git+https://github.com/texturesgg/gx-texture?rev=8db9aff26e9585c0a083aad99198125855f68adc#8db9aff26e9585c0a083aad99198125855f68adc"
 dependencies = [
  "thiserror",
 ]
@@ -1322,6 +1322,7 @@ version = "0.1.0"
 dependencies = [
  "melee-dat",
  "sha2",
+ "tgg-hsd",
 ]
 
 [[package]]
@@ -1338,6 +1339,15 @@ dependencies = [
  "gx-texture",
  "tgg-convert",
  "tgg-dvd",
+]
+
+[[package]]
+name = "tgg-hsd"
+version = "0.1.0"
+source = "git+https://github.com/texturesgg/tgg-hsd?rev=72d6c524cae0eb3285a20165590befd3222ad677#72d6c524cae0eb3285a20165590befd3222ad677"
+dependencies = [
+ "gx-texture",
+ "thiserror",
 ]
 
 [[package]]

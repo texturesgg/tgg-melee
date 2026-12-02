@@ -1,12 +1,11 @@
 //! The C interface to the converter (`tgg_convert.h`).
 
 use melee_dat::{
-    costume::{self, Verdict},
-    looks,
     pack::{self, Pack},
     project::{NativeArchive, Project},
 };
 use sha2::{Digest, Sha256};
+use tgg_hsd::safety::{SafetyVerdict, check_archive, check_costume};
 use std::{
     ffi::{CStr, c_char, c_void},
     fs,
@@ -271,6 +270,13 @@ pub unsafe extern "C" fn tgg_pack_write(
     }
 }
 
+fn format_safety_reason(reason: &str, path: Option<&str>) -> String {
+    match path {
+        Some(path) => format!("{path} ({reason})"),
+        None => reason.to_owned(),
+    }
+}
+
 /// 1: the mod's costume differs from the disc's only in what cannot affect
 /// play. 0: it may affect play (`why` says what differs). -1: the disc's file
 /// isn't a costume.
@@ -285,15 +291,22 @@ pub unsafe extern "C" fn tgg_costume_check(
 ) -> i32 {
     let vanilla = unsafe { slice::from_raw_parts(vanilla, vanilla_len) };
     let modded = unsafe { slice::from_raw_parts(modded, modded_len) };
-    let verdict = catch_unwind(AssertUnwindSafe(|| costume::check(vanilla, modded)))
-        .unwrap_or_else(|_| Verdict::Counted("layout (unreadable)".to_owned()));
+    let verdict = catch_unwind(AssertUnwindSafe(|| check_costume(vanilla, modded)))
+        .unwrap_or_else(|_| SafetyVerdict::Gameplay {
+            reason: "layout (unreadable)".to_owned(),
+            path: None,
+        });
     match verdict {
-        Verdict::Free => 1,
-        Verdict::Counted(reason) => {
-            unsafe { report(why, why_len, &reason) };
+        SafetyVerdict::Cosmetic => 1,
+        SafetyVerdict::Gameplay { reason, path } => {
+            let msg = match path {
+                Some(path) => format!("{reason} ({path})"),
+                None => reason,
+            };
+            unsafe { report(why, why_len, &msg) };
             0
         }
-        Verdict::NotCostume => -1,
+        SafetyVerdict::NotApplicable => -1,
     }
 }
 
@@ -302,8 +315,8 @@ pub unsafe extern "C" fn tgg_costume_check(
 /// (`why` says what differs).
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_looks_check(
-    ctx: *const TggConvert,
-    name: *const c_char,
+    _ctx: *const TggConvert,
+    _name: *const c_char,
     vanilla: *const u8,
     vanilla_len: usize,
     modded: *const u8,
@@ -311,19 +324,22 @@ pub unsafe extern "C" fn tgg_looks_check(
     why: *mut c_char,
     why_len: usize,
 ) -> i32 {
-    let ctx = unsafe { &*ctx };
-    let name = unsafe { CStr::from_ptr(name) }.to_str().unwrap_or_default();
-    let name = name.trim_start_matches('/');
     let vanilla = unsafe { slice::from_raw_parts(vanilla, vanilla_len) };
     let modded = unsafe { slice::from_raw_parts(modded, modded_len) };
-    let verdict = catch_unwind(AssertUnwindSafe(|| {
-        looks::check(&ctx.project, name, vanilla, modded)
-    }))
-    .unwrap_or_else(|_| looks::Verdict::Counted("layout (unreadable)".to_owned()));
+    let verdict = catch_unwind(AssertUnwindSafe(|| check_archive(vanilla, modded)))
+        .unwrap_or_else(|_| SafetyVerdict::Gameplay {
+            reason: "layout (unreadable)".to_owned(),
+            path: None,
+        });
     match verdict {
-        looks::Verdict::Free => 1,
-        looks::Verdict::Counted(reason) => {
-            unsafe { report(why, why_len, &reason) };
+        SafetyVerdict::Cosmetic => 1,
+        SafetyVerdict::Gameplay { reason, path } => {
+            let msg = format_safety_reason(&reason, path.as_deref());
+            unsafe { report(why, why_len, &msg) };
+            0
+        }
+        SafetyVerdict::NotApplicable => {
+            unsafe { report(why, why_len, "layout (not applicable)") };
             0
         }
     }
