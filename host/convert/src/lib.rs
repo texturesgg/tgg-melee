@@ -1,6 +1,8 @@
 //! The C interface to the converter (`tgg_convert.h`).
 
-pub mod mep2;
+pub mod mep2 {
+    melee_status::export_c_api!();
+}
 
 use melee_dat::{
     pack::{self, Pack},

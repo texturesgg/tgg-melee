@@ -22,7 +22,7 @@ unsafe impl Sync for SyncPtr {}
 
 #[cfg(feature = "bundle-convert")]
 #[used]
-static KEEP_CONVERT_SYMBOLS: [SyncPtr; 25] = [
+static KEEP_CONVERT_SYMBOLS: [SyncPtr; 26] = [
     SyncPtr(tgg_convert::tgg_convert_open as *const ()),
     SyncPtr(tgg_convert::tgg_convert_close as *const ()),
     SyncPtr(tgg_convert::tgg_convert_version as *const ()),
@@ -40,6 +40,7 @@ static KEEP_CONVERT_SYMBOLS: [SyncPtr; 25] = [
     SyncPtr(tgg_convert::tgg_looks_check as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_bind as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_poll as *const ()),
+    SyncPtr(tgg_convert::mep2::melee_status_server_observer_count as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_set_session as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_set_online as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_set_match as *const ()),
