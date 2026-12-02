@@ -13,11 +13,11 @@ pub mod vtx;
 
 // When bundled with tgg-convert into a single staticlib, keep every exported
 // tgg_convert_* symbol reachable so rustc/LLVM retains the converter's CGU.
-#[cfg(feature = "bundle-convert")]
+#[cfg(any(feature = "bundle-convert", feature = "bundle-dvd"))]
 #[repr(transparent)]
 struct SyncPtr(*const ());
 
-#[cfg(feature = "bundle-convert")]
+#[cfg(any(feature = "bundle-convert", feature = "bundle-dvd"))]
 unsafe impl Sync for SyncPtr {}
 
 #[cfg(feature = "bundle-convert")]
@@ -38,6 +38,35 @@ static KEEP_CONVERT_SYMBOLS: [SyncPtr; 15] = [
     SyncPtr(tgg_convert::tgg_pack_write as *const ()),
     SyncPtr(tgg_convert::tgg_costume_check as *const ()),
     SyncPtr(tgg_convert::tgg_looks_check as *const ()),
+];
+
+#[cfg(feature = "bundle-dvd")]
+#[used]
+static KEEP_DVD_SYMBOLS: [SyncPtr; 24] = [
+    SyncPtr(tgg_dvd::tgg_dvd_set_hooks as *const ()),
+    SyncPtr(tgg_dvd::tgg_dvd_open as *const ()),
+    SyncPtr(tgg_dvd::tgg_dvd_close as *const ()),
+    SyncPtr(tgg_dvd::tgg_dvd_overlay_files as *const ()),
+    SyncPtr(tgg_dvd::tgg_dvd_wait_idle as *const ()),
+    SyncPtr(tgg_dvd::tgg_dvd_deliver as *const ()),
+    SyncPtr(tgg_dvd::DVDInit as *const ()),
+    SyncPtr(tgg_dvd::DVDOpen as *const ()),
+    SyncPtr(tgg_dvd::DVDFastOpen as *const ()),
+    SyncPtr(tgg_dvd::DVDClose as *const ()),
+    SyncPtr(tgg_dvd::DVDConvertPathToEntrynum as *const ()),
+    SyncPtr(tgg_dvd::DVDConvertEntrynumToPath as *const ()),
+    SyncPtr(tgg_dvd::DVDReadPrio as *const ()),
+    SyncPtr(tgg_dvd::DVDReadAsyncPrio as *const ()),
+    SyncPtr(tgg_dvd::DVDOpenDir as *const ()),
+    SyncPtr(tgg_dvd::DVDReadDir as *const ()),
+    SyncPtr(tgg_dvd::DVDCloseDir as *const ()),
+    SyncPtr(tgg_dvd::DVDGetCurrentDiskID as *const ()),
+    SyncPtr(tgg_dvd::DVDGetDOLLocation as *const ()),
+    SyncPtr(tgg_dvd::DVDCheckDisk as *const ()),
+    SyncPtr(tgg_dvd::DVDGetDriveStatus as *const ()),
+    SyncPtr(tgg_dvd::DVDCancel as *const ()),
+    SyncPtr(tgg_dvd::DVDCancelAsync as *const ()),
+    SyncPtr(tgg_dvd::DVDGetCommandBlockStatus as *const ()),
 ];
 
 #[cfg(test)]

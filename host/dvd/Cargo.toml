@@ -1,0 +1,14 @@
+[package]
+name = "tgg-dvd"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+nod = { git = "https://github.com/encounter/nod", tag = "v2.0.0-alpha.12", default-features = false, features = [
+    "compress-bzip2-static",
+    "compress-lzma-static",
+    "compress-zlib-static",
+    "compress-zstd-static",
+    "threading",
+] }

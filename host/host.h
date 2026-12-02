@@ -220,8 +220,8 @@ uint8_t* host_disc_read(const char* path, size_t* size);
  * Call after the disc opens, before anything reads it. */
 void host_disc_clean(const char* iso);
 /* Register the disc overlay: the clean copies, with `files` on top. */
-struct AuroraOverlayFile;
-void host_disc_overlay(const struct AuroraOverlayFile* files, size_t count);
+struct TggOverlayFile;
+void host_disc_overlay(const struct TggOverlayFile* files, size_t count);
 /* Add the edited disc files that count to the mod-set id. */
 void host_disc_add_counted(void);
 /* Whether a disc path is a menu or trophy file, which never reaches a match. */

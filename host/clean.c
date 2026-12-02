@@ -22,7 +22,6 @@
  * top (host_disc_overlay).
  */
 #define _GNU_SOURCE
-#include <aurora/dvd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,6 +30,7 @@
 
 #include "host.h"
 #include "convert/tgg_convert.h"
+#include "dvd/tgg_dvd.h"
 #include "tgg_mods.h"
 
 typedef struct CleanFile {
@@ -48,32 +48,8 @@ enum { CLEAN_COUNT = sizeof(clean_files) / sizeof(clean_files[0]) };
 
 /* The overlay */
 
-static void* overlay_open(void* userdata)
-{
-    return fopen(userdata, "rb");
-}
-
-static void overlay_close(void* handle)
-{
-    fclose(handle);
-}
-
-static int64_t overlay_read(void* handle, uint8_t* buf, size_t len)
-{
-    size_t n = fread(buf, 1, len, handle);
-    return n < len && ferror(handle) ? -1 : (int64_t) n;
-}
-
-static int64_t overlay_seek(void* handle, int64_t offset, int32_t whence)
-{
-    if (fseeko(handle, offset, whence) != 0) {
-        return -1;
-    }
-    return ftello(handle);
-}
-
 /* The clean copies served in place of edited files */
-static AuroraOverlayFile* clean_overlay;
+static TggOverlayFile* clean_overlay;
 static size_t clean_overlay_count;
 
 /* Edited files played as they are that count: path and SHA-256 */
@@ -84,25 +60,14 @@ typedef struct Counted {
 static Counted* counted;
 static size_t counted_count;
 
-void host_disc_overlay(const AuroraOverlayFile* files, size_t count)
+void host_disc_overlay(const TggOverlayFile* files, size_t count)
 {
-    static bool callbacks_set;
-    if (!callbacks_set) {
-        const AuroraOverlayCallbacks callbacks = {
-            .open = overlay_open,
-            .close = overlay_close,
-            .read = overlay_read,
-            .seek = overlay_seek,
-        };
-        aurora_dvd_overlay_callbacks(&callbacks);
-        callbacks_set = true;
-    }
-    AuroraOverlayFile* all = malloc((clean_overlay_count + count + 1) * sizeof(*all));
+    TggOverlayFile* all = malloc((clean_overlay_count + count + 1) * sizeof(*all));
     size_t n = 0;
     for (size_t i = 0; i < clean_overlay_count; i++) {
         bool replaced = false; /* a mod's file wins over the clean copy */
         for (size_t j = 0; j < count && !replaced; j++) {
-            replaced = strcasecmp(files[j].fileName, clean_overlay[i].fileName) == 0;
+            replaced = strcasecmp(files[j].disc_path, clean_overlay[i].disc_path) == 0;
         }
         if (!replaced) {
             all[n++] = clean_overlay[i];
@@ -111,7 +76,7 @@ void host_disc_overlay(const AuroraOverlayFile* files, size_t count)
     if (count != 0) {
         memcpy(all + n, files, count * sizeof(*files));
     }
-    aurora_dvd_overlay_files(all, n + count, NULL);
+    tgg_dvd_overlay_files(all, n + count);
     free(all);
 }
 
@@ -277,9 +242,9 @@ void host_disc_clean(const char* iso)
         char* copy = clean_copy_path(c->sha256);
         struct stat have;
         if (stat(copy, &have) == 0 && (uint64_t) have.st_size == c->size) {
-            clean_overlay[clean_overlay_count++] = (AuroraOverlayFile) {
-                .fileName = c->path,
-                .userData = copy, /* kept for the overlay's opens */
+            clean_overlay[clean_overlay_count++] = (TggOverlayFile) {
+                .disc_path = c->path,
+                .host_path = copy, /* kept for the overlay's opens */
                 .size = c->size,
             };
             served++;

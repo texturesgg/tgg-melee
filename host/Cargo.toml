@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["convert", "gfx"]
+members = ["convert", "dvd", "gfx"]
 
 [profile.release]
 # A panic while converting a mod's file is caught and reported, not fatal

@@ -23,6 +23,8 @@
 #include <string.h>
 
 #include "host.h"
+#include "dvd/tgg_dvd.h"
+#include "sdk/sdk.h"
 #include "sdk/sdk.h"
 #include <aurora/aurora.h>
 #include <dolphin/os.h>
@@ -284,7 +286,7 @@ void host_run_alarms(void)
     /* ARAM transfers, memory-card calls and disc reads finish here, as
      * their interrupts would */
     const unsigned aram = (unsigned) tgg_arq_deliver();
-    const unsigned card = (unsigned) aurora_card_deliver();
+    const unsigned card = (unsigned) tgg_card_deliver();
     /* A disc read finishes on the disc thread, whenever the disc is done.
      * Under TGG_SYNC_DISC its completion waits for the next retrace or wait
      * point (host_io_retrace, host_io_wait), so it reaches the game in the
@@ -295,11 +297,11 @@ void host_run_alarms(void)
     const int sync = is_game_thread && host_clock_virtual();
     unsigned disc = 0;
     if (!sync) {
-        disc = (unsigned) aurora_dvd_deliver();
+        disc = (unsigned) tgg_dvd_deliver();
     } else if (io_waiting) {
         for (;;) {
-            aurora_dvd_wait_idle();
-            const unsigned n = (unsigned) aurora_dvd_deliver();
+            tgg_dvd_wait_idle();
+            const unsigned n = (unsigned) tgg_dvd_deliver();
             if (n == 0) {
                 break;
             }
@@ -351,11 +353,11 @@ void host_io_drain(void)
     /* A file the game streams in (HSD_DevCom) goes a piece at a time, each
      * piece's completion posting the next: it ends when nothing more happens */
     for (int i = 0; i < 100000; i++) {
-        aurora_dvd_wait_idle();
+        tgg_dvd_wait_idle();
         const unsigned before = activity;
-        const uint32_t posts = host_async_posts() + aurora_async_posts();
+        const uint32_t posts = host_async_posts();
         host_run_alarms();
-        if (activity == before && (host_async_posts() + aurora_async_posts()) == posts) {
+        if (activity == before && host_async_posts() == posts) {
             break;
         }
     }
@@ -365,7 +367,7 @@ void host_io_drain(void)
 void host_io_wait(void)
 {
     if (is_game_thread && (alarms_held || host_clock_virtual())) {
-        aurora_dvd_wait_idle();
+        tgg_dvd_wait_idle();
         io_waiting++;
         host_run_alarms();
         io_waiting--;

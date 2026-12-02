@@ -32,7 +32,6 @@
 #include <sysdolphin/baselib/gobj.h>
 #include <sysdolphin/baselib/random.h>
 
-#include <aurora/aurora.h>
 #include <dolphin/dvd.h>
 #include <dolphin/os.h>
 #include <dolphin/vi.h>
@@ -42,6 +41,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "dvd/tgg_dvd.h"
 #include "tgg/internal/emit.h"
 #include "tgg_mods.h"
 
@@ -118,7 +118,7 @@ void host_sim_step(void (*step)(void))
             fprintf(stderr,
                     "synctest: on; game data %zu bytes, bss %zu bytes, MEM1 "
                     "%u bytes\n",
-                    len[0], bss, MEM1_DEFAULT_SIZE);
+                    len[0], bss, OSGetPhysicalMemSize());
         }
     }
     if (st.enabled && tgg_in_match() && host_rollback_enabled()) {
@@ -145,13 +145,13 @@ void host_sim_step(void (*step)(void))
     uint64_t first[HOST_SUM_PARTS], again[HOST_SUM_PARTS];
     /* A disc read still running would write game memory while the frame is
      * rolled back */
-    aurora_dvd_wait_idle();
-    /* GX draw-done callbacks (aurora's FIFO thread) wait for the end of the
-     * hold, so nothing else changes game state inside the frame */
+    tgg_dvd_wait_idle();
+    /* GX draw-done callbacks wait for the end of the hold, so nothing else
+     * changes game state inside the frame */
     host_hold_interrupts(true);
     save();
     const u32 retrace = VIGetRetraceCount();
-    const u32 posts = aurora_async_posts();
+    const u32 posts = host_async_posts();
     const unsigned activity = host_async_activity();
     step();
     if (VIGetRetraceCount() != retrace) {
@@ -162,7 +162,7 @@ void host_sim_step(void (*step)(void))
         st.skipped_display++;
         return;
     }
-    if (aurora_async_posts() != posts || host_async_activity() != activity) {
+    if (host_async_posts() != posts || host_async_activity() != activity) {
         /* A disc, ARAM or card request was posted or completed, or an alarm
          * set, cancelled or fired: state the host keeps outside the saved
          * regions moved, and a second run wouldn't see the same events */
@@ -182,7 +182,7 @@ void host_sim_step(void (*step)(void))
         host_state_checksum(first_skip, skip_id);
     }
     unsigned moved = 0;
-    const u32 posts_rerun = aurora_async_posts();
+    const u32 posts_rerun = host_async_posts();
     host_resim_arq_delivered();
     restore();
     host_hold_alarms(true);
@@ -200,7 +200,7 @@ void host_sim_step(void (*step)(void))
     tgg_mods_set_resim(false);
     host_hold_alarms(false);
     host_hold_interrupts(false);
-    if (moved != 0 || aurora_async_posts() != posts_rerun) {
+    if (moved != 0 || host_async_posts() != posts_rerun) {
         /* A re-run reached an ARAM copy the first run didn't (a mod left out
          * changed what the game did): it was delivered at once, and what the
          * re-runs saw can't be compared */

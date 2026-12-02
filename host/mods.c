@@ -19,7 +19,7 @@
  * are never served.
  */
 #define _GNU_SOURCE
-#include <aurora/dvd.h>
+#include <dolphin/dvd.h>
 
 #include <ctype.h>
 #include <dirent.h>
@@ -33,6 +33,7 @@
 
 #include "host.h"
 #include "convert/tgg_convert.h"
+#include "dvd/tgg_dvd.h"
 #include "tgg_mods.h"
 #include "tgg/internal/emit.h"
 #include "tgg/content.h"
@@ -513,7 +514,7 @@ typedef struct Added {
     const TggConvert* ctx;
     char* cache_dir;
     char suffix[64];
-    AuroraOverlayFile* files; /* the whole overlay */
+    TggOverlayFile* files; /* the whole overlay */
     size_t count;
     size_t cap;
     Entry** entries; /* each file added, for tgg_file_looks_only */
@@ -592,7 +593,7 @@ static void overlay_put(const Entry* e)
 {
     size_t at = added.count;
     for (size_t i = 0; i < added.count; i++) {
-        if (strcasecmp(added.files[i].fileName, e->disc_path) == 0) {
+        if (strcasecmp(added.files[i].disc_path, e->disc_path) == 0) {
             at = i;
             break;
         }
@@ -604,9 +605,9 @@ static void overlay_put(const Entry* e)
         }
         added.count++;
     }
-    added.files[at] = (AuroraOverlayFile) {
-        .fileName = e->disc_path,
-        .userData = e->host_path,
+    added.files[at] = (TggOverlayFile) {
+        .disc_path = e->disc_path,
+        .host_path = e->host_path,
         .size = e->size,
     };
     host_disc_overlay(added.files, added.count);
@@ -798,7 +799,7 @@ int tgg_file_looks_only(const char* disc_path)
         }
     }
     for (size_t i = 0; i < added.count; i++) {
-        if (strcasecmp(added.files[i].fileName, path) == 0) {
+        if (strcasecmp(added.files[i].disc_path, path) == 0) {
             return host_free_path(path) ? 1 : 0; /* a mod's files/ */
         }
     }
@@ -1039,7 +1040,7 @@ void host_mods_load(const TggConvert* ctx)
     scan.count = kept;
 
     size_t converted = 0, failed = 0;
-    AuroraOverlayFile* files = calloc(scan.count + 1, sizeof(*files));
+    TggOverlayFile* files = calloc(scan.count + 1, sizeof(*files));
     size_t registered = 0;
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
@@ -1061,9 +1062,9 @@ void host_mods_load(const TggConvert* ctx)
             failed++;
             continue;
         }
-        files[registered++] = (AuroraOverlayFile) {
-            .fileName = e->disc_path,
-            .userData = e->host_path,
+        files[registered++] = (TggOverlayFile) {
+            .disc_path = e->disc_path,
+            .host_path = e->host_path,
             .size = e->size,
         };
         if (e->convertible) {

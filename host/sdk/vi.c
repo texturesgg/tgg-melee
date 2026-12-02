@@ -17,6 +17,7 @@
 
 #include "host.h"
 #include "platform.h"
+#include "dvd/tgg_dvd.h"
 #include <aurora/aurora.h>
 #include <tgg/internal/emit.h>
 #include <aurora/event.h>
@@ -285,7 +286,7 @@ void VIWaitForRetrace(void)
     /* TGG_SYNC_DISC: wait for disc reads here, so they finish on the same
      * frame however busy the machine is and input scripts stay in step */
     if (sync_disc) {
-        aurora_dvd_wait_idle();
+        tgg_dvd_wait_idle();
         host_io_retrace();
     } else {
         host_run_alarms();

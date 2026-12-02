@@ -155,21 +155,6 @@ target_link_libraries(tgg_gpu_sdl PUBLIC ${AURORA_SDL3_TARGET})
 add_executable(tgg-gfx-smoke host/gfx/smoke_main.c)
 target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${AURORA_SDL3_TARGET})
 add_test(NAME gfx-smoke COMMAND tgg-gfx-smoke)
-if(APPLE AND AURORA_NOD_PROVIDER STREQUAL "package")
-    # The prebuilt nod names itself by the path it was built at. It loads from
-    # beside the executable instead (@rpath, below); renaming it drops its
-    # signature, so it is signed again (ad hoc).
-    include(FetchContent)
-    FetchContent_GetProperties(nod_prebuilt)
-    set(TGG_NOD_DYLIB "${nod_prebuilt_SOURCE_DIR}/lib/libnod.dylib")
-    execute_process(COMMAND otool -D "${TGG_NOD_DYLIB}" OUTPUT_VARIABLE _tgg_nod_id)
-    if(NOT _tgg_nod_id MATCHES "@rpath/libnod.dylib")
-        execute_process(COMMAND install_name_tool -id @rpath/libnod.dylib "${TGG_NOD_DYLIB}"
-            ERROR_QUIET COMMAND_ERROR_IS_FATAL ANY)
-        execute_process(COMMAND codesign -f -s - "${TGG_NOD_DYLIB}"
-            ERROR_QUIET COMMAND_ERROR_IS_FATAL ANY)
-    endif()
-endif()
 # Dolphin SDK matrix and vector routines (Gekko paired-single bit parity).
 # Built with -ffp-contract=off so every fused operation is an explicit fmaf;
 # FMA instructions make each one a single instruction (see -mfma below).
@@ -264,21 +249,23 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/compat/melee_sqrt.c")
 
-# Host Rust staticlib: host/gfx bundling host/convert so tgg-melee links a
-# single Rust std on Linux, macOS, and Windows MinGW.
+# Host Rust staticlib: host/gfx bundling host/convert and host/dvd so tgg-melee
+# links a single Rust std on Linux, macOS, and Windows MinGW.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
 set(TGG_RUST_PACKAGE tgg-gfx)
 set(TGG_RUST_LIB_NAME libtgg_gfx.a)
-set(TGG_RUST_EXTRA_ARGS --features bundle-convert)
-set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert)")
+set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-dvd)
+set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert + tgg-dvd)")
 if(WIN32)
     # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
     set(TGG_RUST_TARGET x86_64-pc-windows-gnu)
     set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/${TGG_RUST_TARGET}/release/${TGG_RUST_LIB_NAME}")
     set(TGG_CONVERT_CARGO_ENV
         "RUSTC=$ENV{TGG_MINGW_RUSTC}"
-        "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CMAKE_C_COMPILER}")
+        "CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=${CMAKE_C_COMPILER}"
+        "CC_x86_64_pc_windows_gnu=${CMAKE_C_COMPILER}"
+        "AR_x86_64_pc_windows_gnu=${CMAKE_AR}")
     set(TGG_CONVERT_CARGO_ARGS --target ${TGG_RUST_TARGET})
 else()
     set(TGG_CONVERT_LIB "${TGG_CONVERT_TARGET_DIR}/release/${TGG_RUST_LIB_NAME}")
@@ -420,6 +407,7 @@ add_executable(tgg-melee
     host/session.c
     host/sdk/ar.c
     host/sdk/audio.c
+    host/sdk/card.c
     host/sdk/clock.c
     host/sdk/mem.c
     host/sdk/misc.c
@@ -455,18 +443,14 @@ target_link_libraries(tgg-melee PRIVATE
     ${TGG_GAME_ARCHIVES}
     melee_game_headers
     aurora::main aurora::core aurora::vi aurora::pad
-    aurora::si aurora::dvd aurora::card
+    aurora::si
     tgg_sdk_mtx
     tgg_convert
     tgg_gpu_sdl
     PNG::PNG
     ${AURORA_SDL3_TARGET}
     m)
-# On Linux aurora's prebuilt nod is a Rust staticlib too, so two copies of Rust's
-# std meet in the link and both define the unmangled rust_eh_personality
-# (and the allocator shims, which both forward to malloc). Keep the first.
 if(WIN32)
-    # nod and SDL3 are DLLs here, so there is one Rust std (host/gfx + host/convert).
     # The GNU runtime is linked in; winpthreads is the static archive.
     include("${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake")
     target_link_options(tgg-melee PRIVATE -static-libgcc -static-libstdc++)
@@ -481,15 +465,6 @@ if(WIN32)
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
                 "$ENV{TGG_MINGW_MCFGTHREAD}/bin/libmcfgthread-2.dll" $<TARGET_FILE_DIR:tgg-melee>)
     endif()
-elseif(NOT APPLE)
-    target_link_options(tgg-melee PRIVATE -Wl,--allow-multiple-definition)
-endif()
-if(APPLE AND TGG_NOD_DYLIB)
-    set_target_properties(tgg-melee PROPERTIES
-        BUILD_RPATH "@executable_path" INSTALL_RPATH "@executable_path")
-    add_custom_command(TARGET tgg-melee POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${TGG_NOD_DYLIB}" $<TARGET_FILE_DIR:tgg-melee>)
-    install(FILES "${TGG_NOD_DYLIB}" DESTINATION bin)
 endif()
 add_dependencies(tgg-melee tgg_data)
 
@@ -512,27 +487,6 @@ if(TGG_PORTABLE)
     list(TRANSFORM TGG_GLIBC_WRAPPED PREPEND "-Wl,--wrap=")
     target_link_options(tgg-melee PRIVATE ${TGG_GLIBC_WRAPPED}
         -static-libstdc++)
-endif()
-
-# Rollback watches disc and memory card reads into the game's memory (host/aram.c)
-set(TGG_WRAPPED DVDReadAsyncPrio DVDReadPrio CARDRead CARDReadAsync)
-if(APPLE)
-    # Apple's linker has no --wrap. The files that define these name their
-    # definitions __real_<name> instead, so every other file's call reaches the
-    # host's own <name> (host/aram.c), as --wrap does.
-    set(TGG_REAL_NAMES)
-    foreach(name ${TGG_WRAPPED})
-        list(APPEND TGG_REAL_NAMES "${name}=__real_${name}")
-    endforeach()
-    set_source_files_properties(
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/card.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/lib/dolphin/dvd/dvd.cpp
-        DIRECTORY extern/aurora
-        PROPERTIES COMPILE_DEFINITIONS "${TGG_REAL_NAMES}")
-    target_compile_definitions(tgg-melee PRIVATE TGG_NO_LINK_WRAP)
-else()
-    list(TRANSFORM TGG_WRAPPED PREPEND "-Wl,--wrap=")
-    target_link_options(tgg-melee PRIVATE ${TGG_WRAPPED})
 endif()
 
 # Mods (mods/): the game is compiled so mods can hook it, the executable
@@ -643,6 +597,19 @@ install(FILES ${TGG_DATA_FILES} DESTINATION bin)
 add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
 target_link_libraries(sdk-mtx-test PRIVATE tgg_sdk_mtx)
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
+
+# GCI memory-card folder implementation (host/sdk/card.c)
+add_executable(sdk-card-test host/tests/sdk_card.c host/sdk/card.c)
+target_compile_definitions(sdk-card-test PRIVATE TARGET_PC)
+target_include_directories(sdk-card-test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/host"
+    "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/include")
+target_link_libraries(sdk-card-test PRIVATE ${AURORA_SDL3_TARGET})
+if(WIN32)
+    target_link_libraries(sdk-card-test PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+endif()
+add_test(NAME sdk-card COMMAND sdk-card-test)
+
 add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 
 # tgg/net.h on this system's sockets
@@ -679,6 +646,6 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME gfx-rust-tests
         COMMAND ${CARGO} test --locked
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
-            -p tgg-gfx
+            -p tgg-gfx -p tgg-dvd
             --target-dir "${TGG_CONVERT_TARGET_DIR}")
 endif()

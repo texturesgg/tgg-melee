@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* tgg-melee host: starts aurora, opens the disc and runs the game. */
 #include <aurora/aurora.h>
-#include <aurora/dvd.h>
 #include <aurora/main.h>
 
 #include <stdio.h>
@@ -11,6 +10,7 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
+#include "dvd/tgg_dvd.h"
 #define TGG_RUNTIME 1
 #include "tgg/account.h"
 #include "tgg/internal/emit.h"
@@ -292,7 +292,8 @@ int main(int argc, char* argv[])
     }
     host_install_exit_handler();
 
-    if (!aurora_dvd_open(iso)) {
+    tgg_dvd_set_hooks(host_track_touch, host_async_post);
+    if (!tgg_dvd_open(iso)) {
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);
         return 1;
     }
