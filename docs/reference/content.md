@@ -12,6 +12,7 @@ Characters, costumes and stages by content id: the game's own ("melee/fox", "mel
 | --- | --- | --- |
 | [`tgg.content.stages`](#stages) | `sim.luau` or `view.luau` | Every stage there is, its own and the mods' added ones, as content ids ("melee/battlefield"). |
 | [`tgg.content.characters`](#characters) | `sim.luau` or `view.luau` | Every character there is, its own and the mods' added ones, as content ids ("melee/fox"). |
+| [`tgg.content.resolve_file`](#resolve_file) | `sim.luau` or `view.luau` | Resolves a disc filename ("PlFxOr.dat", "GrPs.dat") against the game's tables: returns ("costume", character_id, costume_slot), ("stage"... |
 | [`tgg.content.costume`](#costume) | `sim.luau` or `view.luau` |  |
 | [`tgg.content.stage_name`](#stage_name) | `sim.luau` or `view.luau` |  |
 
@@ -36,6 +37,16 @@ tgg.content.characters(): { string }
 `sim.luau` or `view.luau` · since `1.0`
 
 Every character there is, its own and the mods' added ones, as content ids ("melee/fox").
+
+### resolve_file
+
+```luau
+tgg.content.resolve_file(disc_path: string): (string?, string?, number?)
+```
+
+`sim.luau` or `view.luau` · since `1.0`
+
+Resolves a disc filename ("PlFxOr.dat", "GrPs.dat") against the game's tables: returns ("costume", character_id, costume_slot), ("stage", stage_id, nil), or nil for other files.
 
 ### costume
 

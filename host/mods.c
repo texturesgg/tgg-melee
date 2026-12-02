@@ -38,6 +38,7 @@
 #include "tgg/internal/emit.h"
 #include "tgg/content.h"
 #include "tgg/files.h"
+#include "tgg/session.h"
 #include <dolphin/dvd.h>
 
 typedef struct Entry {
@@ -510,6 +511,11 @@ static void prune_cache(const char* dir, const char* suffix)
  * stage, effect or HUD file through host_file_name, which keep them out of
  * netplay unless they change nothing but looks. */
 
+typedef struct Hotload {
+    char like_path[128];
+    Entry* entry;
+} Hotload;
+
 typedef struct Added {
     const TggConvert* ctx;
     char* cache_dir;
@@ -520,6 +526,9 @@ typedef struct Added {
     Entry** entries; /* each file added, for tgg_file_looks_only */
     size_t n_entries;
     size_t cap_entries;
+    Hotload* hotloads; /* offline-only runtime overrides (tgg.files.hotload) */
+    size_t n_hotloads;
+    size_t cap_hotloads;
     bool open; /* while the mods' TGG_INIT runs */
 } Added;
 
@@ -537,13 +546,16 @@ static Entry* added_entry(const char* disc_path)
 
 /* Convert, and for a costume check, the file at host_path as disc_path;
  * NULL with the log saying why */
-static Entry* add_file(const char* host_path, const char* disc_path,
-                       const char* convert_name, const char* like_path,
-                       bool asset)
+static Entry* add_file_err(const char* host_path, const char* disc_path,
+                           const char* convert_name, const char* like_path,
+                           bool asset, char* err, size_t err_cap)
 {
     struct stat st;
     if (stat(host_path, &st) != 0 || !S_ISREG(st.st_mode)) {
         printf("mods: %s: can't read the file\n", host_path);
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "can't read the file");
+        }
         return NULL;
     }
     Entry* e = calloc(1, sizeof *e);
@@ -568,6 +580,9 @@ static Entry* add_file(const char* host_path, const char* disc_path,
     }
     if (!e->ok) {
         printf("mods: %s: didn't convert: %s\n", host_path, e->error);
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "%s", e->error[0] != '\0' ? e->error : "conversion failed");
+        }
         return NULL; /* kept: it's small, and this is rare */
     }
     if (e->warning[0] != '\0') {
@@ -585,6 +600,13 @@ static Entry* add_file(const char* host_path, const char* disc_path,
     }
     added.entries[added.n_entries++] = e;
     return e;
+}
+
+static Entry* add_file(const char* host_path, const char* disc_path,
+                       const char* convert_name, const char* like_path,
+                       bool asset)
+{
+    return add_file_err(host_path, disc_path, convert_name, like_path, asset, NULL, 0);
 }
 
 /* Serve e at its disc path, in place of whatever had it, and register the
@@ -806,12 +828,290 @@ int tgg_file_looks_only(const char* disc_path)
     return DVDConvertPathToEntrynum(path) >= 0 ? 1 : -1;
 }
 
+static const Entry* find_hotload(const char* base)
+{
+    if (added.n_hotloads == 0 || host_rollback_enabled() || tgg_session_players() > 1) {
+        return NULL;
+    }
+    for (size_t i = added.n_hotloads; i > 0; i--) {
+        const Hotload* h = &added.hotloads[i - 1];
+        if (h->entry != NULL && strcasecmp(h->like_path + 1, base) == 0) {
+            return h->entry;
+        }
+    }
+    return NULL;
+}
+
+static bool write_cached_copy(const char* dst, const uint8_t* bytes, size_t size)
+{
+    struct stat st;
+    if (stat(dst, &st) == 0 && S_ISREG(st.st_mode) && (size_t) st.st_size == size) {
+        return true;
+    }
+    if (!host_mkdirs_for(dst)) {
+        return false;
+    }
+    char tmp[1088];
+    if (snprintf(tmp, sizeof tmp, "%s.~new", dst) >= (int) sizeof tmp) {
+        return false;
+    }
+    FILE* f = fopen(tmp, "wb");
+    bool ok = f != NULL && (size == 0 || fwrite(bytes, 1, size, f) == size);
+    ok = f != NULL && fclose(f) == 0 && ok;
+    if (ok) {
+        ok = rename(tmp, dst) == 0;
+    }
+    if (!ok) {
+        unlink(tmp);
+    }
+    return ok;
+}
+
+typedef struct LoadedCostume {
+    int kind;
+    int costume;
+    char disc_file[64];
+} LoadedCostume;
+
+static LoadedCostume loaded_costumes[64];
+static size_t n_loaded_costumes;
+
+static void record_costume_disc_file(int kind, int costume, const char* disc_file)
+{
+    if (disc_file == NULL || disc_file[0] == '\0') {
+        return;
+    }
+    const char* base = disc_file[0] == '/' ? disc_file + 1 : disc_file;
+    for (size_t i = 0; i < n_loaded_costumes; i++) {
+        if (loaded_costumes[i].kind == kind && loaded_costumes[i].costume == costume) {
+            snprintf(loaded_costumes[i].disc_file, sizeof loaded_costumes[i].disc_file, "%s", base);
+            return;
+        }
+    }
+    if (n_loaded_costumes < sizeof(loaded_costumes) / sizeof(loaded_costumes[0])) {
+        LoadedCostume* c = &loaded_costumes[n_loaded_costumes++];
+        c->kind = kind;
+        c->costume = costume;
+        snprintf(c->disc_file, sizeof c->disc_file, "%s", base);
+    }
+}
+
+const char* host_costume_disc_file(int kind, int costume)
+{
+    for (size_t i = 0; i < n_loaded_costumes; i++) {
+        if (loaded_costumes[i].kind == kind && loaded_costumes[i].costume == costume) {
+            return loaded_costumes[i].disc_file;
+        }
+    }
+    return NULL;
+}
+
+int host_files_hotload(const char* disc_path, const char* host_path,
+                       int* looks_only, int* live_swapped,
+                       char* why, size_t why_cap,
+                       char* err, size_t err_cap)
+{
+    if (looks_only != NULL) {
+        *looks_only = 0;
+    }
+    if (live_swapped != NULL) {
+        *live_swapped = 0;
+    }
+    if (why != NULL && why_cap > 0) {
+        why[0] = '\0';
+    }
+    if (err != NULL && err_cap > 0) {
+        err[0] = '\0';
+    }
+    if (host_rollback_enabled() || tgg_session_players() > 1) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "hotload is offline only");
+        }
+        return -1;
+    }
+    if (added.ctx == NULL || added.cache_dir == NULL) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "mod file loader not ready");
+        }
+        return -1;
+    }
+    if (disc_path == NULL || disc_path[0] == '\0' || host_path == NULL || host_path[0] == '\0') {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "missing disc_path or file");
+        }
+        return -1;
+    }
+    if (strstr(disc_path, "..") != NULL || strchr(disc_path, '\\') != NULL) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "invalid disc path");
+        }
+        return -1;
+    }
+    char path[128];
+    if (snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path) >=
+        (int) sizeof path)
+    {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "disc path is too long");
+        }
+        return -1;
+    }
+    if (DVDConvertPathToEntrynum(path) < 0) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "%s is not on the disc", path + 1);
+        }
+        return -1;
+    }
+    if (!is_costume_candidate(path) && !is_skin_candidate(path) && !host_free_path(path)) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "%s is not a reloadable asset", path + 1);
+        }
+        return -1;
+    }
+    struct stat st;
+    if (stat(host_path, &st) != 0 || !S_ISREG(st.st_mode)) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "file not found");
+        }
+        return -1;
+    }
+    if (st.st_size <= 0 || (uint64_t) st.st_size > (32u << 20)) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "file size must be between 1 B and 32 MB");
+        }
+        return -1;
+    }
+    const size_t size = (size_t) st.st_size;
+    uint8_t* bytes = read_host_file(host_path, size);
+    if (bytes == NULL) {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "can't read file");
+        }
+        return -1;
+    }
+    char sha[65];
+    tgg_sha256_hex(bytes, size, sha);
+
+    const char* dot = strrchr(path, '.');
+    char ext[16] = "";
+    for (size_t i = 0; dot != NULL && dot[i] != '\0' && i + 1 < sizeof ext; i++) {
+        ext[i] = (char) tolower((unsigned char) dot[i]);
+    }
+    char disc_alias[32];
+    if (snprintf(disc_alias, sizeof disc_alias, "/added/%.16s%s", sha, ext) >=
+        (int) sizeof disc_alias)
+    {
+        free(bytes);
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "extension is too long");
+        }
+        return -1;
+    }
+    char cached_copy[1024];
+    if (snprintf(cached_copy, sizeof cached_copy, "%s/hotload-%s%s", added.cache_dir, sha, ext) >=
+        (int) sizeof cached_copy)
+    {
+        free(bytes);
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "cache path is too long");
+        }
+        return -1;
+    }
+    if (!write_cached_copy(cached_copy, bytes, size)) {
+        free(bytes);
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "can't stage hotload copy");
+        }
+        return -1;
+    }
+    free(bytes);
+
+    Entry* e = NULL;
+    for (size_t i = added.n_entries; i > 0; i--) {
+        Entry* cand = added.entries[i - 1];
+        if (strcasecmp(cand->disc_path, disc_alias) == 0 && cand->like_path != NULL &&
+            strcasecmp(cand->like_path, path) == 0)
+        {
+            e = cand;
+            break;
+        }
+    }
+    if (e == NULL) {
+        e = add_file_err(cached_copy, disc_alias, path + 1, path, true, err, err_cap);
+        if (e == NULL) {
+            return -1;
+        }
+        overlay_put(e);
+    }
+
+    Hotload* slot = NULL;
+    for (size_t i = 0; i < added.n_hotloads; i++) {
+        if (strcasecmp(added.hotloads[i].like_path, path) == 0) {
+            slot = &added.hotloads[i];
+            break;
+        }
+    }
+    if (slot == NULL) {
+        if (added.n_hotloads == added.cap_hotloads) {
+            added.cap_hotloads = added.cap_hotloads != 0 ? added.cap_hotloads * 2 : 8;
+            added.hotloads =
+                realloc(added.hotloads, added.cap_hotloads * sizeof(*added.hotloads));
+        }
+        slot = &added.hotloads[added.n_hotloads++];
+        snprintf(slot->like_path, sizeof slot->like_path, "%s", path);
+    }
+    slot->entry = e;
+
+    const bool free_looks = host_free_path(path) || e->looks_free;
+    if (looks_only != NULL) {
+        *looks_only = free_looks ? 1 : 0;
+    }
+    if (!free_looks && why != NULL && why_cap > 0 && e->looks_why[0] != '\0') {
+        snprintf(why, why_cap, "%s", e->looks_why);
+    }
+    int swapped = 0;
+    if (is_costume_candidate(path)) {
+        swapped = host_hotload_apply_live_fighters(path + 1);
+    }
+    if (live_swapped != NULL) {
+        *live_swapped = swapped;
+    }
+    printf("mods: hotload %s -> %s (%s%s)\n", path + 1, e->disc_path,
+           free_looks ? "looks only" : (e->looks_why[0] != '\0' ? e->looks_why : "gameplay"),
+           swapped > 0 ? ", swapped live" : "");
+    return 0;
+}
+
+int host_files_hotload_clear(const char* disc_path)
+{
+    if (disc_path == NULL || disc_path[0] == '\0') {
+        added.n_hotloads = 0;
+        printf("mods: hotload cleared all overrides\n");
+        return host_hotload_apply_live_fighters(NULL);
+    }
+    char path[128];
+    snprintf(path, sizeof path, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path);
+    for (size_t i = 0; i < added.n_hotloads; i++) {
+        if (strcasecmp(added.hotloads[i].like_path, path) == 0) {
+            added.hotloads[i] = added.hotloads[--added.n_hotloads];
+            printf("mods: hotload cleared %s\n", path + 1);
+            return is_costume_candidate(path) ? host_hotload_apply_live_fighters(path + 1) : 0;
+        }
+    }
+    return 0;
+}
+
 void host_file_name(char* name, size_t cap)
 {
+    const char* base = name[0] == '/' ? name + 1 : name;
+    const Entry* hot = find_hotload(base);
+    if (hot != NULL) {
+        snprintf(name, cap, "%s", hot->disc_path);
+        return;
+    }
     if (added.n_entries == 0) {
         return;
     }
-    const char* base = name[0] == '/' ? name + 1 : name;
     for (size_t i = added.n_entries; i > 0; i--) {
         Entry* e = added.entries[i - 1];
         if (!e->skin || strcasecmp(e->like_path + 1, base) != 0) {
@@ -834,6 +1134,14 @@ void host_file_name(char* name, size_t cap)
 
 const char* host_costume_file(int kind, int costume, const char* disc_file)
 {
+    if (disc_file != NULL) {
+        record_costume_disc_file(kind, costume, disc_file);
+        const char* base = disc_file[0] == '/' ? disc_file + 1 : disc_file;
+        const Entry* hot = find_hotload(base);
+        if (hot != NULL) {
+            return hot->disc_path;
+        }
+    }
     /* An added costume's slot: its own file, checked as an answer would be */
     const char* added_file = host_costume_added_file(kind, costume);
     if (added_file != NULL) {

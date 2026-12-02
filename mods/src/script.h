@@ -97,6 +97,10 @@ enum { TGG_SCRIPT_IMAGE = 4 };
 int tgg_script_mod(lua_State* L);
 const char* tgg_script_id(lua_State* L);
 bool tgg_script_loading(lua_State* L);
+/* Extends a view script's wall-clock budget by `elapsed_ns` so host C I/O
+ * (first-time disc image loads, offline hotload conversion) isn't billed
+ * against the script's 2 ms Luau CPU budget. */
+void tgg_script_budget_extend(lua_State* L, int64_t elapsed_ns);
 void tgg_script_keep(lua_State* L, const char* key, int idx);
 enum { TGG_SCRIPT_ARG_NONE, TGG_SCRIPT_ARG_BOOL, TGG_SCRIPT_ARG_STRING };
 bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap);

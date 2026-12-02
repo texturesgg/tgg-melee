@@ -14,6 +14,8 @@ Files outside the game: folders on this machine, the mod's data folder, and addi
 | [`tgg.data.write`](#write) | `view.luau` | Writes a file to the mod's data folder, whole, replacing it: false when it can't. Up to 1 MB. |
 | [`tgg.data.list`](#list) | `view.luau` | The names of the files in the mod's data folder, sorted. |
 | [`tgg.data.remove`](#remove) | `view.luau` | Removes a file from the mod's data folder: false when there was none. |
+| [`tgg.files.hotload`](#fileshotload) | `view.luau` | Offline only: converts `data_file` from the mod's data folder as `disc_path` (for example "PlFxNr.dat" or "GrPs.dat"), maps its archives... |
+| [`tgg.files.hotload_clear`](#fileshotload_clear) | `view.luau` | Clears one offline hotload override for `disc_path`, or all of them when nil, refreshing matching live fighters in-place. |
 | [`tgg.files.has_suffix`](#fileshas_suffix) | `view.luau` | True when `name` ends with `suffix`, letter case aside (".slp"). |
 
 ## Mod data
@@ -59,6 +61,26 @@ tgg.data.remove(name: string): boolean
 Removes a file from the mod's data folder: false when there was none.
 
 ## Files
+
+### files.hotload
+
+```luau
+tgg.files.hotload(disc_path: string, data_file: string): (boolean, boolean, string?, boolean)
+```
+
+`view.luau` · since `1.0`
+
+Offline only: converts `data_file` from the mod's data folder as `disc_path` (for example "PlFxNr.dat" or "GrPs.dat"), maps its archives, routes future offline loads of `disc_path` to it, and swaps matching live fighters in-place without restarting the match. Returns ok, looks_only, any reason or error, and whether a live fighter was swapped in-place.
+
+### files.hotload_clear
+
+```luau
+tgg.files.hotload_clear(disc_path: string?): boolean
+```
+
+`view.luau` · since `1.0`
+
+Clears one offline hotload override for `disc_path`, or all of them when nil, refreshing matching live fighters in-place. Returns true if any live fighter was swapped.
 
 ### files.has_suffix
 

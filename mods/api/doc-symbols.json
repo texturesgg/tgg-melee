@@ -2311,6 +2311,14 @@
   },
   {
     "page": "reference/content",
+    "anchor": "resolve_file",
+    "kind": "function",
+    "title": "tgg.content.resolve_file",
+    "signature": "tgg.content.resolve_file(disc_path: string): (string?, string?, number?)",
+    "text": "Resolves a disc filename (\"PlFxOr.dat\", \"GrPs.dat\") against the game's tables: returns (\"costume\", character_id, costume_slot), (\"stage\"..."
+  },
+  {
+    "page": "reference/content",
     "anchor": "costume",
     "kind": "function",
     "title": "tgg.content.costume",
@@ -2430,6 +2438,22 @@
     "title": "tgg.data.remove",
     "signature": "tgg.data.remove(name: string): boolean",
     "text": "Removes a file from the mod's data folder: false when there was none."
+  },
+  {
+    "page": "reference/data",
+    "anchor": "fileshotload",
+    "kind": "function",
+    "title": "tgg.files.hotload",
+    "signature": "tgg.files.hotload(disc_path: string, data_file: string): (boolean, boolean, string?, boolean)",
+    "text": "Offline only: converts data_file from the mod's data folder as disc_path (for example \"PlFxNr.dat\" or \"GrPs.dat\"), maps its archives..."
+  },
+  {
+    "page": "reference/data",
+    "anchor": "fileshotload_clear",
+    "kind": "function",
+    "title": "tgg.files.hotload_clear",
+    "signature": "tgg.files.hotload_clear(disc_path: string?): boolean",
+    "text": "Clears one offline hotload override for disc_path, or all of them when nil, refreshing matching live fighters in-place."
   },
   {
     "page": "reference/data",

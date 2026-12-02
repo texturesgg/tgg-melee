@@ -1370,6 +1370,87 @@ const char* tgg_content_stage_name(const char* id)
     return i < 0 ? NULL : added_stages[i].rec->name[0] != '\0' ? added_stages[i].rec->name : added_stages[i].rec->id;
 }
 
+static int file_matches_stem(const char* a, const char* b)
+{
+    if (a == NULL || b == NULL) {
+        return 0;
+    }
+    if (a[0] == '/') {
+        a++;
+    }
+    if (b[0] == '/') {
+        b++;
+    }
+    if (strcasecmp(a, b) == 0) {
+        return 1;
+    }
+    /* Ground_KindFile omits the extension on some stages (e.g. "/GrPs" vs "GrPs.dat") */
+    const char* da = strrchr(a, '.');
+    const char* db = strrchr(b, '.');
+    const size_t la = da != NULL ? (size_t) (da - a) : strlen(a);
+    const size_t lb = db != NULL ? (size_t) (db - b) : strlen(b);
+    return la == lb && la > 0 && strncasecmp(a, b, la) == 0;
+}
+
+const char* host_content_resolve_file(const char* disc_path,
+                                      char* id_out, size_t id_cap,
+                                      int* costume_out)
+{
+    if (id_out != NULL && id_cap > 0) {
+        id_out[0] = '\0';
+    }
+    if (costume_out != NULL) {
+        *costume_out = 0;
+    }
+    if (disc_path == NULL || disc_path[0] == '\0') {
+        return NULL;
+    }
+    const char* target = disc_path[0] == '/' ? disc_path + 1 : disc_path;
+
+    int n = 0;
+    const ftMapping_row* map = Player_CharTables(&n)[0].vanilla;
+    for (int ck = 0; ck < ChKind_Max; ck++) {
+        const int kind = map[ck].internal_id;
+        if (kind < 0 || kind >= Ft_Kind_Max) {
+            continue;
+        }
+        const char* cid = tgg_content_character_id(ck);
+        if (cid == NULL) {
+            continue;
+        }
+        const int count = ftData_CostumeCount(kind);
+        for (int c = 0; c < count; c++) {
+            const char* f = ftData_CostumeFile(kind, c);
+            if (f != NULL && strcasecmp(f[0] == '/' ? f + 1 : f, target) == 0) {
+                if (id_out != NULL && id_cap > 0) {
+                    snprintf(id_out, id_cap, "%s", cid);
+                }
+                if (costume_out != NULL) {
+                    *costume_out = c;
+                }
+                return "costume";
+            }
+        }
+    }
+
+    for (int st = 0; st <= St_Kind_Last; st++) {
+        if (vanilla_stages[st].id == NULL) {
+            continue;
+        }
+        const char* gf = Ground_KindFile(Stage_8022519C(st));
+        if (gf != NULL && file_matches_stem(gf, target)) {
+            const char* sid = tgg_content_stage_id(st);
+            if (sid != NULL) {
+                if (id_out != NULL && id_cap > 0) {
+                    snprintf(id_out, id_cap, "%s", sid);
+                }
+                return "stage";
+            }
+        }
+    }
+    return NULL;
+}
+
 uint64_t tgg_content_hash(void)
 {
     uint64_t h = 0xcbf29ce484222325ull;

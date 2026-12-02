@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -46,9 +47,30 @@ void host_session_stop_mode(const char* name, const char* why);
 int host_session_stopping(void);
 const tgg_image* host_image_asset(int mod, const char* name);
 int host_draw_shapes_left(void);
+int host_files_hotload(const char* disc_path, const char* host_path,
+                       int* looks_only, int* live_swapped,
+                       char* why, size_t why_cap,
+                       char* err, size_t err_cap);
+int host_files_hotload_clear(const char* disc_path);
+const char* host_content_resolve_file(const char* disc_path,
+                                      char* id_out, size_t id_cap,
+                                      int* costume_out);
 }
 
 namespace {
+
+struct BudgetPause {
+    lua_State* L;
+    std::chrono::steady_clock::time_point start;
+    explicit BudgetPause(lua_State* state) : L(state), start(std::chrono::steady_clock::now()) {}
+    ~BudgetPause()
+    {
+        const auto dt = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                            std::chrono::steady_clock::now() - start)
+                            .count();
+        tgg_script_budget_extend(L, dt);
+    }
+};
 
 /* A number field of the table at idx, `def` when it's absent (NAN: required) */
 double field_number(lua_State* L, int idx, const char* what, const char* key, double def)
@@ -269,19 +291,37 @@ int draw_clip(lua_State* L)
 int image_stock_icon(lua_State* L)
 {
     const char* character = tgg_script_check_string(L, 1, "character");
-    push_image(L, tgg_image_stock_icon(character, tgg_script_check_int(L, 2, "costume")));
+    const int costume = tgg_script_check_int(L, 2, "costume");
+    const tgg_image* img = nullptr;
+    {
+        BudgetPause pause(L);
+        img = tgg_image_stock_icon(character, costume);
+    }
+    push_image(L, img);
     return 1;
 }
 
 int image_stage(lua_State* L)
 {
-    push_image(L, tgg_image_stage(tgg_script_check_string(L, 1, "stage")));
+    const char* stage = tgg_script_check_string(L, 1, "stage");
+    const tgg_image* img = nullptr;
+    {
+        BudgetPause pause(L);
+        img = tgg_image_stage(stage);
+    }
+    push_image(L, img);
     return 1;
 }
 
 int image_stage_name(lua_State* L)
 {
-    push_image(L, tgg_image_stage_name(tgg_script_check_string(L, 1, "stage")));
+    const char* stage = tgg_script_check_string(L, 1, "stage");
+    const tgg_image* img = nullptr;
+    {
+        BudgetPause pause(L);
+        img = tgg_image_stage_name(stage);
+    }
+    push_image(L, img);
     return 1;
 }
 
@@ -669,10 +709,10 @@ bool device_name(const char* name)
            name[3] >= '0' && name[3] <= '9';
 }
 
-std::filesystem::path data_file(lua_State* L)
+std::filesystem::path data_file_at(lua_State* L, int idx)
 {
     size_t n;
-    const char* name = luaL_checklstring(L, 1, &n);
+    const char* name = luaL_checklstring(L, idx, &n);
     /* Windows drops a trailing '.', so "a." would be "a" there */
     bool ok = n > 0 && n <= 64 && name[0] != '.' && name[n - 1] != '.' && !device_name(name);
     for (size_t i = 0; ok && i < n; i++) {
@@ -684,6 +724,11 @@ std::filesystem::path data_file(lua_State* L)
                       "and not a Windows device name", name);
     }
     return data_folder(L) / name;
+}
+
+std::filesystem::path data_file(lua_State* L)
+{
+    return data_file_at(L, 1);
 }
 
 /* Whether the folder has room for `len` bytes as `path`, which it replaces */
@@ -778,6 +823,72 @@ int data_remove(lua_State* L)
     std::error_code ec;
     lua_pushboolean(L, std::filesystem::remove(data_file(L), ec));
     return 1;
+}
+
+int files_hotload(lua_State* L)
+{
+    const char* disc_path = luaL_checkstring(L, 1);
+    const std::filesystem::path path = data_file_at(L, 2);
+    int looks_only = 0;
+    int live_swapped = 0;
+    char why[160] = "";
+    char err[512] = "";
+    int rc = -1;
+    {
+        BudgetPause pause(L);
+        rc = host_files_hotload(disc_path, path.string().c_str(), &looks_only, &live_swapped,
+                                why, sizeof why, err, sizeof err);
+    }
+    if (rc != 0) {
+        lua_pushboolean(L, 0);
+        lua_pushboolean(L, 0);
+        lua_pushstring(L, err[0] != '\0' ? err : "hotload failed");
+        lua_pushboolean(L, 0);
+        return 4;
+    }
+    lua_pushboolean(L, 1);
+    lua_pushboolean(L, looks_only != 0);
+    if (!looks_only && why[0] != '\0') {
+        lua_pushstring(L, why);
+    } else {
+        lua_pushnil(L);
+    }
+    lua_pushboolean(L, live_swapped > 0);
+    return 4;
+}
+
+int files_hotload_clear(lua_State* L)
+{
+    const char* disc_path = lua_isnoneornil(L, 1) ? nullptr : luaL_checkstring(L, 1);
+    int swapped = 0;
+    {
+        BudgetPause pause(L);
+        swapped = host_files_hotload_clear(disc_path);
+    }
+    lua_pushboolean(L, swapped > 0);
+    return 1;
+}
+
+int content_resolve_file(lua_State* L)
+{
+    const char* disc_path = luaL_checkstring(L, 1);
+    char id[128] = "";
+    int costume = 0;
+    const char* kind = host_content_resolve_file(disc_path, id, sizeof id, &costume);
+    if (kind == nullptr) {
+        lua_pushnil(L);
+        lua_pushnil(L);
+        lua_pushnil(L);
+        return 3;
+    }
+    lua_pushstring(L, kind);
+    lua_pushstring(L, id);
+    if (strcmp(kind, "costume") == 0) {
+        lua_pushnumber(L, costume);
+    } else {
+        lua_pushnil(L);
+    }
+    return 3;
 }
 
 /* A snapshot is a userdata of its own, so a script can't make one up: freed by tgg.snapshot.free,
@@ -1451,12 +1562,15 @@ void host_script_api_init(void)
     tgg_script_bind("data.write", data_write);
     tgg_script_bind("data.list", data_list);
     tgg_script_bind("data.remove", data_remove);
+    tgg_script_bind("files.hotload", files_hotload);
+    tgg_script_bind("files.hotload_clear", files_hotload_clear);
     tgg_script_bind("mod", mod);
     tgg_script_bind("match.new", match_new);
     tgg_script_bind("match.current", match_current);
     tgg_script_bind("match.missing", match_missing);
     tgg_script_bind("content.stages", content_ids<tgg_content_stage_count, tgg_content_stage_id>);
     tgg_script_bind("content.characters", content_ids<tgg_content_character_count, tgg_content_character_id>);
+    tgg_script_bind("content.resolve_file", content_resolve_file);
     tgg_script_bind("match.play", play_match);
     tgg_script_bind("control.boot_match", boot_match);
     tgg_script_bind("match.choose", choose_match);

@@ -1252,11 +1252,11 @@ def reference_docs(table, mods):
          "save", [("Functions", "save", [], False)], ["save"]),
         ("content", "Content", "content",
          "List installed characters and stages and look up costumes and stage display names.",
-         "content", [("Functions", "content", ["content.stages", "content.characters"], False)], ["content"]),
+         "content", [("Functions", "content", ["content.stages", "content.characters", "content.resolve_file"], False)], ["content"]),
         ("data", "Data and files", "data",
          "Read, write, list, and remove files in your mod's data folder, plus C file utilities.",
          "files", [("Mod data", "data", ["data.read", "data.write", "data.list", "data.remove"], False),
-                   ("Files", "files", [], True)], ["files"]),
+                   ("Files", "files", ["files.hotload", "files.hotload_clear"], True)], ["files"]),
     ]
 
     for slug, title, label, desc, intro_hdr, subgroups, c_hdrs in namespace_specs:
@@ -1600,6 +1600,14 @@ SCRIPT_ONLY = [
      "The names of the files in the mod's data folder, sorted."),
     ("data.remove", "view", "name: string", "boolean",
      "Removes a file from the mod's data folder: false when there was none."),
+    ("files.hotload", "view", "disc_path: string, data_file: string", "(boolean, boolean, string?, boolean)",
+     "Offline only: converts `data_file` from the mod's data folder as `disc_path` (for example "
+     "\"PlFxNr.dat\" or \"GrPs.dat\"), maps its archives, routes future offline loads of "
+     "`disc_path` to it, and swaps matching live fighters in-place without restarting the match. "
+     "Returns ok, looks_only, any reason or error, and whether a live fighter was swapped in-place."),
+    ("files.hotload_clear", "view", "disc_path: string?", "boolean",
+     "Clears one offline hotload override for `disc_path`, or all of them when nil, refreshing "
+     "matching live fighters in-place. Returns true if any live fighter was swapped."),
     ("match.missing", "both", "match: Match", "string?",
      "The first character or stage `match` names that isn't installed, as its content id, "
      "or nil when it has them all. For a match from somewhere else (another game, a file): "
@@ -1608,6 +1616,9 @@ SCRIPT_ONLY = [
      "Every stage there is, its own and the mods' added ones, as content ids (\"melee/battlefield\")."),
     ("content.characters", "both", "", "{ string }",
      "Every character there is, its own and the mods' added ones, as content ids (\"melee/fox\")."),
+    ("content.resolve_file", "both", "disc_path: string", "(string?, string?, number?)",
+     "Resolves a disc filename (\"PlFxOr.dat\", \"GrPs.dat\") against the game's tables: returns "
+     "(\"costume\", character_id, costume_slot), (\"stage\", stage_id, nil), or nil for other files."),
     ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
      "The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts "
      "(a native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions "
@@ -2058,8 +2069,7 @@ def luau_text(table, mods):
                 params, ret = e["only"]
                 where = "" if e["script"] == "both" else f" ({e['script']}.luau)"
                 out.append(luau_doc(f"{e['doc']}{where}"))
-                body = "" if ret == "()" else " return nil :: any"
-                out.append(f"function {ns}.{leaf}({params}): {ret}{body} end\n\n")
+                out.append(f"function {ns}.{leaf}({params}): {ret}{stub_body(ret)} end\n\n")
                 continue
             if e["name"] in ADAPTED:
                 params, ret = ADAPTED[e["name"]]

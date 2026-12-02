@@ -465,6 +465,30 @@ const char* host_costume_file(int kind, int costume, const char* disc_file);
  * buffer of `cap` bytes), changed in place: a stage, effect or HUD skin from
  * tgg_files_replace, unless rollback is on and it changes more than looks. */
 void host_file_name(char* name, size_t cap);
+/* Offline-only runtime asset override (Luau tgg.files.hotload): converts
+ * `host_path` as `disc_path`, maps its native archives, runs the looks check,
+ * routes future loads of `disc_path` to it while offline, and swaps any live
+ * matching fighters in-place when in a match (`*live_swapped` = count).
+ * Returns 0 on success, or -1 on failure (writing a reason to `err`). */
+int host_files_hotload(const char* disc_path, const char* host_path,
+                       int* looks_only, int* live_swapped,
+                       char* why, size_t why_cap,
+                       char* err, size_t err_cap);
+/* Clears one offline hotload override (`disc_path`), or all when NULL, and
+ * refreshes any matching live fighters in-place. Returns swapped count. */
+int host_files_hotload_clear(const char* disc_path);
+/* The disc costume filename last requested for `(kind, costume)` via
+ * host_costume_file, or NULL if not seen yet. */
+const char* host_costume_disc_file(int kind, int costume);
+/* Swaps live match fighters whose costume matches `disc_path` (or all live
+ * fighters when NULL) in-place without resetting the match or camera. */
+int host_hotload_apply_live_fighters(const char* disc_path);
+/* Resolves a disc filename ("PlFxOr.dat", "GrPs.dat") against Melee's own
+ * costume and stage tables: returns "costume" (writing content id + costume
+ * slot), "stage" (writing content id), or NULL for other files. */
+const char* host_content_resolve_file(const char* disc_path,
+                                      char* id_out, size_t id_cap,
+                                      int* costume_out);
 
 /* state.c */
 /* A saved copy of the simulation's state (state.c lists what it holds). */

@@ -2064,6 +2064,14 @@ bool tgg_script_loading(lua_State* L)
     return state_of(L)->loading;
 }
 
+void tgg_script_budget_extend(lua_State* L, int64_t elapsed_ns)
+{
+    State* s = state_of(L);
+    if (!s->sim && elapsed_ns > 0) {
+        s->deadline += std::chrono::nanoseconds(elapsed_ns);
+    }
+}
+
 void tgg_script_keep(lua_State* L, const char* key, int idx)
 {
     State* s = state_of(L);
