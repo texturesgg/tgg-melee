@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! C ABI types, enum constants, and packed Dolphin GX object layouts.
 //!
-//! All `#[repr(C)]` definitions match `extern/aurora/include/dolphin/gx/*.h`
+//! All `#[repr(C)]` definitions match `host/sdk/include/dolphin/gx/*.h`
 //! with `TARGET_PC` defined.
 
 use std::ffi::c_void;

@@ -93,7 +93,7 @@
             pkg-config
             # scripts/release.sh
             patchelf
-            # aurora builds SDL3 and fetches prebuilt nod
+            # SDL3 Wayland/Vulkan headers (cmake/Sdl3.cmake builds SDL3 statically)
             wayland-scanner
             wayland-protocols
             vulkan-headers

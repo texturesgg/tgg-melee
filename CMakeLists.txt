@@ -3,7 +3,7 @@ project(tgg-melee LANGUAGES C CXX)
 
 # Optimized with debug info unless asked otherwise, so the build type, not
 # the -O2 Nix's fortify hardening adds, decides how the game is compiled.
-# RelWithDebInfo keeps assertions (aurora's assert()s) on: no -DNDEBUG.
+# RelWithDebInfo keeps assertions on: no -DNDEBUG.
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING
         "Debug, Release, RelWithDebInfo or MinSizeRel" FORCE)
@@ -16,9 +16,6 @@ endforeach()
 set(CMAKE_C_STANDARD 17)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-# Objective-C++ too (CMake gives Objective-C++ no -std of its own)
-set(CMAKE_OBJCXX_STANDARD 20)
-set(CMAKE_OBJCXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_testing()
 
@@ -26,49 +23,8 @@ enable_testing()
 # Windows, x86-64 so far)
 option(TGG_MODS "Build the mod runtime and the built-in modules (unlocks)" ON)
 
-# Graphics backend: in-tree Rust GX frontend + SDL3 GPU renderer (host/gfx)
-set(AURORA_ENABLE_GX OFF CACHE BOOL "" FORCE)
-# aurora_core.cmake still lists sqlite3 even though sqlite3 is only used by
-# gpu_cache.cpp / pipeline_cache.cpp (both off when AURORA_ENABLE_GX=OFF).
-if(NOT TARGET sqlite3)
-    add_library(sqlite3 INTERFACE)
-endif()
-
-if(WIN32)
-    # nod and SDL3 are prebuilt DLLs (C ABI), so MinGW GCC links them and
-    # builds everything else. Their Windows packages ship MSVC import libraries,
-    # which GNU ld reads. Leave AURORA_SDL3_PACKAGE_URL unset so aurora uses
-    # encounter/sdl3-build's package, which is built with libusb enabled
-    # (required by SDL's GameCube WUP-028 HIDAPI driver; upstream
-    # SDL3-devel-*-mingw.tar.gz is built without libusb).
-    set(AURORA_SDL3_PROVIDER package CACHE STRING "" FORCE)
-
-    # nod's package config only knows MSVC, so define its import target here
-    # from the same package and tell aurora it is a system library
-    include(FetchContent)
-    FetchContent_Declare(tgg_nod_win
-        URL "https://github.com/encounter/nod/releases/download/v2.0.0-alpha.12/libnod-windows-x86_64.tar.gz"
-        DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
-    FetchContent_MakeAvailable(tgg_nod_win)
-    add_library(nod::nod SHARED IMPORTED GLOBAL)
-    set_target_properties(nod::nod PROPERTIES
-        IMPORTED_LOCATION "${tgg_nod_win_SOURCE_DIR}/bin/nod.dll"
-        IMPORTED_IMPLIB "${tgg_nod_win_SOURCE_DIR}/lib/nod.lib"
-        INTERFACE_INCLUDE_DIRECTORIES "${tgg_nod_win_SOURCE_DIR}/include")
-    set(AURORA_NOD_PROVIDER system CACHE STRING "" FORCE)
-    set(nod_FOUND TRUE)
-endif()
-
-if(APPLE)
-    # nod is a Rust staticlib, and so is the converter: two copies of Rust's std
-    # would meet in the link, which Apple's linker refuses. The shared nod
-    # keeps its own.
-    set(AURORA_NOD_LINKAGE shared CACHE STRING "" FORCE)
-endif()
-set(AURORA_ENABLE_DVD ON CACHE BOOL "" FORCE)
-set(AURORA_ENABLE_CARD ON CACHE BOOL "" FORCE)
-set(AURORA_ENABLE_TESTS OFF CACHE BOOL "" FORCE)
-add_subdirectory(extern/aurora EXCLUDE_FROM_ALL)
+# SDL3 (windowing, GPU, audio, gamepads, filesystem IO)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Sdl3.cmake")
 
 if(NOT TARGET PNG::PNG)
     find_package(PNG QUIET)
@@ -84,7 +40,7 @@ if(NOT TARGET PNG::PNG)
                 FetchContent_Declare(tgg_zlib
                     URL https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.3.3.tar.gz
                     URL_HASH SHA256=f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1
-                    PATCH_COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/PatchZlib.cmake"
+                    PATCH_COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/PatchZlib.cmake"
                     DOWNLOAD_EXTRACT_TIMESTAMP FALSE
                     EXCLUDE_FROM_ALL)
                 FetchContent_MakeAvailable(tgg_zlib)
@@ -150,10 +106,11 @@ add_library(tgg_gpu_sdl STATIC
 target_include_directories(tgg_gpu_sdl PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/host/gfx"
     "${CMAKE_BINARY_DIR}/generated")
-target_link_libraries(tgg_gpu_sdl PUBLIC ${AURORA_SDL3_TARGET})
+target_link_libraries(tgg_gpu_sdl PUBLIC ${TGG_SDL3_TARGET})
 
 add_executable(tgg-gfx-smoke host/gfx/smoke_main.c)
-target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${AURORA_SDL3_TARGET})
+target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${TGG_SDL3_TARGET})
+tgg_copy_runtime_dlls(tgg-gfx-smoke)
 add_test(NAME gfx-smoke COMMAND tgg-gfx-smoke)
 # Dolphin SDK matrix and vector routines (Gekko paired-single bit parity).
 # Built with -ffp-contract=off so every fused operation is an explicit fmaf;
@@ -166,15 +123,15 @@ add_library(tgg_sdk_mtx STATIC
     host/sdk/mtx/psmtx.c
     host/sdk/mtx/quat.c
     host/sdk/mtx/vec.c)
-target_include_directories(tgg_sdk_mtx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/include")
+target_include_directories(tgg_sdk_mtx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
 target_compile_options(tgg_sdk_mtx PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
     target_compile_options(tgg_sdk_mtx PRIVATE -mfma)
 endif()
 
-# The game, from the decompilation: game/cmake/MeleeConfig.cmake defines the
-# `melee` library against aurora's headers
-set(AURORA_SRC "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora" CACHE PATH "" FORCE)
+# The game, from the decompilation: game/cmake/MeleeConfig.cmake reads
+# ${AURORA_SRC}/include for the Dolphin C SDK headers (host/sdk/include).
+set(AURORA_SRC "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk" CACHE PATH "" FORCE)
 include(game/cmake/MeleeConfig.cmake)
 # Stage OnDemoInit callbacks are declared with bool and stored as int
 # (doldecomp/melee#3300 fixes the types); GCC 14+ makes that an error
@@ -446,14 +403,13 @@ target_link_libraries(tgg-melee PRIVATE
     tgg_convert
     tgg_gpu_sdl
     PNG::PNG
-    ${AURORA_SDL3_TARGET}
+    ${TGG_SDL3_TARGET}
     m)
 if(WIN32)
     # The GNU runtime is linked in; winpthreads is the static archive.
-    include("${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/cmake/AuroraCopyRuntimeDLLs.cmake")
     target_link_options(tgg-melee PRIVATE -static-libgcc -static-libstdc++)
     target_link_libraries(tgg-melee PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
-    aurora_copy_runtime_dlls(tgg-melee)
+    tgg_copy_runtime_dlls(tgg-melee)
     # The compiler's thread runtime (libstdc++ calls it for std::thread and mutexes)
     if(DEFINED ENV{TGG_MINGW_MCFGTHREAD})
         add_custom_command(TARGET tgg-melee POST_BUILD
@@ -598,10 +554,11 @@ add_executable(sdk-card-test host/tests/sdk_card.c host/sdk/card.c)
 target_compile_definitions(sdk-card-test PRIVATE TARGET_PC)
 target_include_directories(sdk-card-test PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/host"
-    "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/include")
-target_link_libraries(sdk-card-test PRIVATE ${AURORA_SDL3_TARGET})
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
+target_link_libraries(sdk-card-test PRIVATE ${TGG_SDL3_TARGET})
 if(WIN32)
     target_link_libraries(sdk-card-test PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+    tgg_copy_runtime_dlls(sdk-card-test)
 endif()
 add_test(NAME sdk-card COMMAND sdk-card-test)
 
@@ -626,15 +583,16 @@ add_test(NAME sizes COMMAND sizes-test)
 add_executable(tgg-gfx-conformance host/gfx/conformance_main.c)
 target_compile_definitions(tgg-gfx-conformance PRIVATE TARGET_PC)
 target_include_directories(tgg-gfx-conformance PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/extern/aurora/include")
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
 target_link_libraries(tgg-gfx-conformance PRIVATE
     tgg_convert
     tgg_gpu_sdl
-    ${AURORA_SDL3_TARGET}
+    ${TGG_SDL3_TARGET}
     m)
 if(WIN32)
     target_link_options(tgg-gfx-conformance PRIVATE -static-libgcc -static-libstdc++)
     target_link_libraries(tgg-gfx-conformance PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+    tgg_copy_runtime_dlls(tgg-gfx-conformance)
 endif()
 add_test(NAME gfx-conformance COMMAND tgg-gfx-conformance)
 if(NOT CMAKE_CROSSCOMPILING)

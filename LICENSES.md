@@ -34,27 +34,23 @@ the game includes AGPL-3.0-or-later code. The port's converter additions in `dat
 
 | Folder | What | License |
 |---|---|---|
-| `extern/aurora` | [aurora](https://github.com/texturesgg/aurora), the GameCube SDK on PC (submodule) | MIT |
 | `extern/luau` | [Luau](https://github.com/luau-lang/luau) 0.746, with our changes in `TGG-PATCHES.md` | MIT |
 | `extern/musl-math` | [musl](https://musl.libc.org) 1.2.5's math, with our changes in `TGG-PATCHES.md` | MIT |
 
+Dolphin SDK headers in `host/sdk/include/dolphin/` and paired-single matrix math in `host/sdk/mtx/` are derived from [aurora](https://github.com/texturesgg/aurora) (MIT, `licenses/aurora.txt`).
+
 ## Fetched when building
 
-aurora and the port fetch these when building and link them into the game, or bundle them beside it:
+The port fetches these when building and links them into the game, or bundles them beside it:
 
 - SDL 3 (Zlib)
-- Abseil (Apache-2.0)
 - nod (MIT or Apache-2.0), with bzip2, liblzma, zlib, zstd and its Rust crates inside it
-- {fmt} (MIT)
 - libpng (libpng)
 - zlib or zlib-ng (Zlib)
-- Zstandard (BSD-3-Clause)
-- xxHash (BSD-2-Clause)
-- Tracy (BSD-3-Clause)
 - winpthreads and MCF Gthread on Windows (MIT and BSD-3-Clause; LGPL-3.0-or-later with the GCC
   Runtime Library Exception)
-- the Microsoft Visual C++ runtime on Windows (for prebuilt SDL3 and nod DLLs)
-- the converter's Rust crates, and the Rust standard library (MIT or Apache-2.0)
+- the Microsoft Visual C++ runtime on Windows (for prebuilt SDL3.dll)
+- the host's Rust crates, and the Rust standard library (MIT or Apache-2.0)
 
 ## What a release ships
 

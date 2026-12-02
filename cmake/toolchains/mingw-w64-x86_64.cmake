@@ -1,8 +1,7 @@
 # Cross-compiling for Windows x86-64 with MinGW-w64 GCC, from Linux
 # (`nix develop .#windows`, README.md). The game needs GCC (its headers
 # use #pragma scalar_storage_order), so every C and C++ target is built with
-# one MinGW GCC toolchain; SDL3 and nod are prebuilt DLLs used through
-# their C ABIs.
+# one MinGW GCC toolchain; SDL3 is a prebuilt DLL used through its C ABI.
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR AMD64)
 set(_tgg_triple x86_64-w64-mingw32)
@@ -24,8 +23,8 @@ set(TGG_CROSS_WINDOWS ON CACHE INTERNAL "")
 
 # The host's Nix packages (zstd, SDL3, ...) are Linux libraries: find_package
 # and find_library look only under the target root, which is the build's own
-# (empty) one, so aurora fetches and builds what the target needs. Packages
-# that are Windows binaries (SDL3, nod) are found with an explicit path.
+# (empty) one, so the build fetches what the target needs. Prebuilt Windows
+# SDL3 is found with an explicit path in cmake/Sdl3.cmake.
 set(CMAKE_FIND_ROOT_PATH "${CMAKE_BINARY_DIR}/target-root")
 # Nor does pkg-config see the host's .pc files
 set(ENV{PKG_CONFIG_PATH} "")

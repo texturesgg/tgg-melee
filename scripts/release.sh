@@ -39,8 +39,8 @@
 # a Vulkan driver, PulseAudio or ALSA, udev); zlib and zstd are in lib/. The
 # script fails if anything needs a newer glibc or names the Nix store.
 # Windows: the DLLs the game loads are beside it. Every DLL they import is a
-# system DLL, one of them, or the Visual C++ runtime (SDL3 and nod are
-# built with MSVC), which is bundled beside the game from $TGG_VC_RUNTIME.
+# system DLL, one of them, or the Visual C++ runtime (prebuilt SDL3 is built
+# with MSVC), which is bundled beside the game from $TGG_VC_RUNTIME.
 # macOS: the libraries are in lib/, named through @executable_path, and nothing
 # names the Nix store or Homebrew; everything is ad-hoc signed again after.
 #
@@ -236,11 +236,11 @@ windows_system_dlls=" advapi32.dll bcrypt.dll cfgmgr32.dll comctl32.dll comdlg32
  rpcrt4.dll secur32.dll setupapi.dll shell32.dll shlwapi.dll ucrtbase.dll user32.dll userenv.dll
  uxtheme.dll version.dll winmm.dll ws2_32.dll xinput1_4.dll iphlpapi.dll winhttp.dll mf.dll
  mfplat.dll mfreadwrite.dll propsys.dll dxcore.dll dinput8.dll "
-# The Visual C++ runtime, which SDL3.dll and nod.dll need
+# The Visual C++ runtime, which prebuilt SDL3.dll needs
 windows_vc_dlls=" msvcp140.dll msvcp140_1.dll msvcp140_2.dll msvcp140_atomic_wait.dll vcruntime140.dll vcruntime140_1.dll concrt140.dll "
 
 package_windows() {
-    # The DLLs the build put beside the game: SDL3, nod and
+    # The DLLs the build put beside the game: SDL3 and
     # the compiler's thread runtime
     local dll file import vc=
     for dll in "$build"/*.dll; do
@@ -286,8 +286,8 @@ package_windows() {
 # macos_bundle <executable>: every library the executable loads but the
 # system's goes in lib/ beside it, named through @executable_path, followed
 # through the libraries' own dependencies. A library named through @rpath is
-# looked up in the build folder (nod) and the executable's rpaths. Then
-# everything is signed again and checked to load nothing from outside.
+# looked up in the executable's rpaths. Then everything is signed again and
+# checked to load nothing from outside.
 macos_bundle() {
     local exe=$1 lib
     lib=$(dirname "$exe")/lib

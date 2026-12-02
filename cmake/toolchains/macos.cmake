@@ -1,10 +1,9 @@
 # Building on macOS (Apple silicon), in the flake's shell or with Homebrew
 # (README.md, macOS). The game needs GCC (its headers use #pragma
-# scalar_storage_order, which clang doesn't have), so C is GCC. C++,
-# Objective-C and Objective-C++ (aurora, its Metal binding) are clang; both
-# compile for the same ABI and link with Apple's linker. The Nix shell names
-# its GCC and clang in TGG_MACOS_GCC and TGG_MACOS_CLANG_DIR; without them
-# these are Homebrew's GCC and Xcode's clang.
+# scalar_storage_order, which clang doesn't have), so C is GCC. C++ (Luau,
+# script API) is clang; both compile for the same ABI and link with Apple's
+# linker. The Nix shell names its GCC and clang in TGG_MACOS_GCC and
+# TGG_MACOS_CLANG_DIR; without them these are Homebrew's GCC and Xcode's clang.
 if(DEFINED ENV{TGG_MACOS_GCC})
     set(TGG_MACOS_GCC "$ENV{TGG_MACOS_GCC}" CACHE FILEPATH "")
 endif()
@@ -41,10 +40,4 @@ endif()
 # Homebrew's libraries (SDL3), outside the Nix shell, which has its own
 if(NOT DEFINED ENV{TGG_MACOS_GCC})
     list(APPEND CMAKE_PREFIX_PATH /opt/homebrew)
-endif()
-# aurora uses std::jthread and std::stop_token, which Xcode's libc++ keeps
-# behind its experimental library (the Nix shell's newer libc++ has them)
-if(_tgg_clang_dir STREQUAL "/usr/bin")
-    string(APPEND CMAKE_CXX_FLAGS_INIT " -fexperimental-library")
-    string(APPEND CMAKE_OBJCXX_FLAGS_INIT " -fexperimental-library")
 endif()
