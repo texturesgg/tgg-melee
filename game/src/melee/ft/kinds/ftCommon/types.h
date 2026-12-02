@@ -384,6 +384,18 @@ union ftCommon_MotionVars {
         /* fp+2340 */ HSD_GObjEvent x0;
         /* fp+2344 */ HSD_GObjEvent x4;
         /* fp+2348 */ int x8;
+        /* fp+234C */ float xC;
+        /* fp+2350 */ float x10;
+        /* fp+2354 */ float x14;
+        /* fp+2358 */ float x18;
+        /* fp+235C */ float x1C;
+        /* fp+2360 */ float x20;
+        /* fp+2364 */ float x24;
+        /* fp+2368 */ Vec3 x28;
+        /* fp+2374 */ Vec3 x34;
+        /* fp+2380 */ Vec3 x40;
+        /* fp+238C */ Vec3 x4C;
+        /* fp+2398 */ Vec3 x58;
     } mushroom;
     struct ftCommon_MotionVars_barrel {
         /* fp+2340 */ int x0;

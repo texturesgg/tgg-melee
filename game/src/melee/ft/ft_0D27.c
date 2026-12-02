@@ -71,19 +71,19 @@ void fn_800D2890(Fighter_GObj* gobj, int ms_id)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     if (FT_CODE(fp->kind) == Ft_Kind_Peach && ms_id == 0x172) {
-        fp->mv.co.unk_800D2890.x0 = ftCo_800968C8;
+        fp->mv.co.mushroom.x0 = ftCo_800968C8;
         return;
     }
     switch (ms_id) {
     case ftCo_MS_FallAerial:
-        fp->mv.co.unk_800D2890.x0 = ftCo_FallAerial_Enter;
+        fp->mv.co.mushroom.x0 = ftCo_FallAerial_Enter;
         return;
     case ftCo_MS_FallSpecial:
     case ftCo_MS_ItemParasolFallSpecial:
-        fp->mv.co.unk_800D2890.x0 = ftCo_800968C8;
+        fp->mv.co.mushroom.x0 = ftCo_800968C8;
         return;
     default:
-        fp->mv.co.unk_800D2890.x0 = ftCo_Fall_Enter;
+        fp->mv.co.mushroom.x0 = ftCo_Fall_Enter;
         return;
     }
 }
@@ -126,8 +126,8 @@ void fn_800D299C(Fighter_GObj* gobj, int idx, f32 arg8, f32 arg9)
     if (fp->x2184 == NULL) {
         fp->x2184 = HSD_JObjLoadJoint(&lbl_803C6FF0);
     }
-    fp->mv.co.walk.middle_anim_frame = arg8;
-    fp->mv.co.walk.fast_anim_frame = arg9;
+    fp->mv.co.mushroom.xC = arg8;
+    fp->mv.co.mushroom.x10 = arg9;
     HSD_JObjAddAnim(fp->x2184, it_80293660(idx), NULL, NULL);
     ftAnim_80070734(fp->x2184, 0.0F);
     HSD_JObjAnim(fp->x2184);
@@ -139,8 +139,8 @@ bool fn_800D2A3C(HSD_GObj* gobj)
     HSD_JObjAnim(fp->x2184);
     {
         f32 scale = HSD_JObjGetScaleX(fp->x2184);
-        f32 mid = fp->mv.co.walk.middle_anim_frame;
-        f32 fast = fp->mv.co.walk.fast_anim_frame;
+        f32 mid = fp->mv.co.mushroom.xC;
+        f32 fast = fp->mv.co.mushroom.x10;
         ftLib_SetScale(gobj, FMADD(fast - mid, scale, mid));
     }
     if (HSD_AObjGetFlags(fp->x2184->aobj) & 0x40000000) {
@@ -163,45 +163,45 @@ void fn_800D2B04(Fighter* fp)
 void fn_800D2B30(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    fp->mv.co.common.x14 = fp->xE4_ground_accel_1;
-    fp->mv.co.common.x18 = fp->xE8_ground_accel_2;
-    fp->mv.co.common.x28 = fp->x74_self_accel;
-    fp->mv.co.common.x1C = fp->gr_vel;
-    fp->mv.co.common.x34 = fp->self_vel;
-    fp->mv.co.common.x20 = fp->xF0_ground_kb_vel;
-    fp->mv.co.common.x40 = fp->x8c_kb_vel;
-    fp->mv.co.common.x24 = fp->xF4_ground_attacker_shield_kb_vel;
-    fp->mv.co.common.x4C = fp->x98_atk_shield_kb;
-    fp->mv.co.common.x58 = fp->xD4_unk_vel;
+    fp->mv.co.mushroom.x14 = fp->xE4_ground_accel_1;
+    fp->mv.co.mushroom.x18 = fp->xE8_ground_accel_2;
+    fp->mv.co.mushroom.x28 = fp->x74_self_accel;
+    fp->mv.co.mushroom.x1C = fp->gr_vel;
+    fp->mv.co.mushroom.x34 = fp->self_vel;
+    fp->mv.co.mushroom.x20 = fp->xF0_ground_kb_vel;
+    fp->mv.co.mushroom.x40 = fp->x8c_kb_vel;
+    fp->mv.co.mushroom.x24 = fp->xF4_ground_attacker_shield_kb_vel;
+    fp->mv.co.mushroom.x4C = fp->x98_atk_shield_kb;
+    fp->mv.co.mushroom.x58 = fp->xD4_unk_vel;
     ftCommon_8007E2FC(fp->gobj);
 }
 
 void fn_800D2BF8(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
-    fp->xE4_ground_accel_1 = fp->mv.co.common.x14;
-    fp->xE8_ground_accel_2 = fp->mv.co.common.x18;
-    fp->x74_self_accel = fp->mv.co.common.x28;
-    fp->gr_vel = fp->mv.co.common.x1C;
-    fp->self_vel = fp->mv.co.common.x34;
-    fp->xF0_ground_kb_vel = fp->mv.co.common.x20;
-    fp->x8c_kb_vel = fp->mv.co.common.x40;
-    fp->xF4_ground_attacker_shield_kb_vel = fp->mv.co.common.x24;
-    fp->x98_atk_shield_kb = fp->mv.co.common.x4C;
-    fp->xD4_unk_vel = fp->mv.co.common.x58;
+    fp->xE4_ground_accel_1 = fp->mv.co.mushroom.x14;
+    fp->xE8_ground_accel_2 = fp->mv.co.mushroom.x18;
+    fp->x74_self_accel = fp->mv.co.mushroom.x28;
+    fp->gr_vel = fp->mv.co.mushroom.x1C;
+    fp->self_vel = fp->mv.co.mushroom.x34;
+    fp->xF0_ground_kb_vel = fp->mv.co.mushroom.x20;
+    fp->x8c_kb_vel = fp->mv.co.mushroom.x40;
+    fp->xF4_ground_attacker_shield_kb_vel = fp->mv.co.mushroom.x24;
+    fp->x98_atk_shield_kb = fp->mv.co.mushroom.x4C;
+    fp->xD4_unk_vel = fp->mv.co.mushroom.x58;
 }
 
 void fn_800D2CA0(Fighter* fp)
 {
     ftCommon_8007D7FC(fp);
-    fp->mv.co.common.x1C = fp->mv.co.common.x34.x;
+    fp->mv.co.mushroom.x1C = fp->mv.co.mushroom.x34.x;
 }
 
 void fn_800D2CD4(Fighter* fp)
 {
     ftCommon_8007D5D4(fp);
-    fp->mv.co.common.x1C = 0.0F;
-    fp->mv.co.common.x28.y = 0.0F;
+    fp->mv.co.mushroom.x1C = 0.0F;
+    fp->mv.co.mushroom.x28.y = 0.0F;
 }
 
 bool ft_800D2D0C(Fighter_GObj* gobj)

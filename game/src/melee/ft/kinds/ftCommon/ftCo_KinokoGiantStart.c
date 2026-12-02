@@ -65,7 +65,7 @@ void ftCo_800D15D0(Fighter_GObj* gobj)
         }
         fp->x2008 += percent;
     }
-    ftCo_800D2770(gobj, fp->mv.co.walk.fast_anim_frame);
+    ftCo_800D2770(gobj, fp->mv.co.mushroom.x10);
     ftCommon_8007E2FC(gobj);
     if (fp->ground_or_air == GA_Ground) {
         ft_8008A324(gobj);
