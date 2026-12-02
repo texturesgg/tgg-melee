@@ -871,6 +871,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "melee-status"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c60957cf1cdf806df9c0b0cf4ba0d1dd438c544618729fd77813dd091782bd6a"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1322,6 +1333,7 @@ name = "tgg-convert"
 version = "0.1.0"
 dependencies = [
  "melee-dat",
+ "melee-status",
  "sha2",
  "tgg-hsd",
 ]

@@ -1,30 +1,110 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
-/*
- * MEP-2 (Melee Game Status Protocol) read-only local NDJSON publisher.
- *
- * Publishes `<registry_dir>/<pid>.json` and streams strictly read-only status
- * snapshots (`session`, `online`, `match`, `replay`) and one-shot events
- * (`match_ended`, `replay_saved`, `restarting`) over a Unix domain socket
- * (POSIX, mode 0600) or loopback TCP socket (Windows, 127.0.0.1) without ever
- * blocking the 60fps simulation thread.
- */
+/* SPDX-License-Identifier: MIT */
+/* C99 declarations matching melee-status 0.1 (`melee_status.h`), statically
+ * linked into tgg-melee via tgg-convert / tgg-gfx. */
 #ifndef TGG_HOST_MEP2_H
 #define TGG_HOST_MEP2_H
 
+#include <stddef.h>
 #include <stdint.h>
 
-struct tgg_companion_online;
+#ifdef __cplusplus
+extern "C" {
+#endif
 
-void host_mep2_init(void);
-void host_mep2_poll(uint64_t now_ms);
-void host_mep2_set_session(const char* activity, const char* profile, const char* replay_path);
-void host_mep2_set_online(const struct tgg_companion_online* status);
-void host_mep2_set_match_json(const char* match_json, int structural_changed, uint64_t now_ms);
-void host_mep2_set_replay(const char* path, int frame, int paused, uint64_t now_ms);
-void host_mep2_emit_match_ended(const char* match_json, const int* winners, int n_winners,
-                                const char* end_reason);
-void host_mep2_emit_event(const char* name, const char* json_data);
-void host_mep2_restarting(void);
-void host_mep2_close(void);
+typedef struct MeleeStatusServer MeleeStatusServer;
+
+typedef uint8_t MeleeStatusPlayerKind;
+enum {
+    MELEE_STATUS_PLAYER_HUMAN = 0,
+    MELEE_STATUS_PLAYER_CPU = 1,
+    MELEE_STATUS_PLAYER_DEMO = 2
+};
+
+typedef struct MeleeStatusPlayer {
+    uint8_t port;
+    MeleeStatusPlayerKind kind;
+    uint16_t character_id;
+    uint8_t costume;
+    uint16_t stocks;
+    uint16_t percent;
+    uint8_t team;
+    const char* character_slug;
+    const char* tag;
+    const char* connect_code;
+} MeleeStatusPlayer;
+
+typedef struct MeleeStatusMatch {
+    uint16_t stage_id;
+    const char* stage_slug;
+    const char* stage_name;
+    const char* match_kind;
+    uint32_t timer_secs;
+    uint32_t time_limit_secs;
+    uint8_t has_timer;
+    uint8_t has_time_limit;
+    uint8_t teams;
+    uint8_t paused;
+    uint8_t has_frame;
+    int32_t frame;
+    const MeleeStatusPlayer* players;
+    size_t player_count;
+} MeleeStatusMatch;
+
+typedef struct MeleeStatusOnline {
+    const char* state;
+    const char* queue;
+    uint64_t search_ms;
+    uint8_t has_search_ms;
+    const char* const* players;
+    size_t player_count;
+    uint8_t has_lobby;
+    const char* lobby_host;
+    const char* const* lobby_players;
+    size_t lobby_player_count;
+    uint16_t lobby_max;
+    const char* reason;
+} MeleeStatusOnline;
+
+MeleeStatusServer* melee_status_server_bind(
+    const char* host_name,
+    const char* host_version,
+    const char* dir_override);
+void melee_status_server_poll(MeleeStatusServer* server, uint64_t now_ms);
+void melee_status_server_set_session(
+    MeleeStatusServer* server,
+    const char* activity,
+    const char* profile,
+    const char* replay_path);
+void melee_status_server_set_online(
+    MeleeStatusServer* server,
+    const MeleeStatusOnline* online);
+void melee_status_server_set_match(
+    MeleeStatusServer* server,
+    const MeleeStatusMatch* match_state,
+    uint64_t now_ms);
+void melee_status_server_set_replay(
+    MeleeStatusServer* server,
+    const char* path,
+    int32_t frame,
+    uint32_t total_frames,
+    uint8_t has_total_frames,
+    uint8_t paused,
+    uint8_t takeover,
+    uint64_t now_ms);
+void melee_status_server_emit_match_ended(
+    MeleeStatusServer* server,
+    const MeleeStatusMatch* final_match,
+    const uint8_t* winners,
+    size_t winner_count,
+    const char* end_reason);
+void melee_status_server_emit_replay_saved(
+    MeleeStatusServer* server,
+    const char* path);
+void melee_status_server_emit_restarting(MeleeStatusServer* server);
+void melee_status_server_free(MeleeStatusServer* server);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

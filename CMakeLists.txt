@@ -349,7 +349,6 @@ add_executable(tgg-melee
     host/input_script.c
     host/main.c
     host/companion.c
-    host/mep2.c
     host/net.c
     host/parallel.c
     host/pads.c
