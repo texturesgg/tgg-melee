@@ -51,6 +51,7 @@
 #include <melee/it/forward.h>
 #include <melee/it/types.h>
 #include <melee/gm/gm_1601.h>
+#include <melee/gm/gm_16F1.h>
 #include <melee/gm/gmscene.h>
 #include <melee/gm/gmvs.h>
 #include <melee/mn/types.h>
@@ -588,9 +589,52 @@ bool host_replay_enabled(void)
     return rp.enabled;
 }
 
+/* True if the replay's gecko list contains a 32-bit write (04) at `target`. */
+static bool gecko_has_write(u32 target)
+{
+    size_t at = 0;
+    while (at + 8 <= rp.gecko_len) {
+        const u8 kind = rp.gecko[at];
+        const u32 addr = 0x80000000u | (be32(rp.gecko + at) & 0x01FFFFFF);
+        if (kind == 0xF0) {
+            break;
+        }
+        if (kind == 0xC2 || kind == 0xC3) {
+            const u32 lines = be32(rp.gecko + at + 4);
+            at += 8 + (size_t) lines * 8;
+        } else if (kind == 0x04 || kind == 0x05 || kind == 0x00 || kind == 0x01 ||
+                   kind == 0x02 || kind == 0x03)
+        {
+            if (kind == 0x04 && addr == target) {
+                return true;
+            }
+            at += 8;
+        } else if (kind == 0x06 || kind == 0x07) {
+            const u32 bytes = be32(rp.gecko + at + 4);
+            at += 8 + ((bytes + 7) & ~7u);
+        } else {
+            break;
+        }
+    }
+    return false;
+}
+
 void host_replay_match_setup(void)
 {
     if (rp.enabled && !rp.check_only) {
+        /* Slippi's built-in "Unlock Everything" gecko codes patch gm_80164ABC
+         * (all characters -> Mew), gm_80164600 (all stages), and
+         * gmMainLib_8015D94C (all bonuses/options -> Celebi) to return 1.
+         * Mirror those unlocks in save data so rare Pokemon spawns match. */
+        if (gecko_has_write(0x80164B14u)) {
+            gm_80164F18();
+        }
+        if (gecko_has_write(0x80164658u)) {
+            gm_8016468C();
+        }
+        if (gecko_has_write(0x8015D968u)) {
+            gm_8017297C();
+        }
         *HSD_RandSeedPtr = rp.start_seed;
     }
 }
