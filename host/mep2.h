@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: MIT */
-/* C99 declarations matching melee-status 0.1 (`melee_status.h`), statically
- * linked into tgg-melee via tgg-convert / tgg-gfx. */
+/* C99 declarations matching melee-status 0.2 (`melee_status.h`), statically
+ * linked into tgg-melee via `melee_status::export_c_api!()` in tgg-convert / tgg-gfx. */
 #ifndef TGG_HOST_MEP2_H
 #define TGG_HOST_MEP2_H
 
