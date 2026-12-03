@@ -2,7 +2,7 @@
 
 #include <melee/kind_table.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <stddef.h>
 #endif
 

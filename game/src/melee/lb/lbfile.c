@@ -10,7 +10,7 @@
 #include <dolphin/dvd.h>
 #include <sysdolphin/baselib/debug.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 #include <sysdolphin/baselib/devcom.h>
 

@@ -202,7 +202,7 @@ KIND_TABLE_STATIC(StageData*, stage_datas, 111) = {
 };
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <stdlib.h>
 
 /* Ground kinds (kind_table.h): how many, and the vanilla stage each behaves

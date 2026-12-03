@@ -11,7 +11,7 @@
 #include <sysdolphin/baselib/controller.h>
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <stdlib.h>
 #endif
 

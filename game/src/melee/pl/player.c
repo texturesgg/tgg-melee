@@ -11,7 +11,7 @@
 #include <melee/ft/fighter.h>
 #include <melee/ft/ft_0877.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 #include <melee/ft/ft_0D4D.h>
 #include <melee/ft/ftdata.h>

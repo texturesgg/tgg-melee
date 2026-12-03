@@ -12,6 +12,7 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -245,6 +246,16 @@ void host_proc_close(HostProc* proc)
         waitpid(proc->pid, NULL, 0);
     }
     free(proc);
+}
+
+void host_sleep_ms(unsigned ms)
+{
+    struct timespec req = {
+        .tv_sec = (time_t) (ms / 1000u),
+        .tv_nsec = (long) ((ms % 1000u) * 1000000u),
+    };
+    while (nanosleep(&req, &req) == -1 && errno == EINTR) {
+    }
 }
 
 void host_reexec(const char* exe, char* const* argv)

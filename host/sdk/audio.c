@@ -25,57 +25,28 @@
  * and the delay; AXFX implements them). Not emulated: surround, the FIR.
  */
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
-#include <SDL3/SDL.h>
-
-#include "../host.h"
+#include "../audio_internal.h"
+#include "../host_av.h"
+#include "../host_io.h"
 #include <dolphin/os.h>
-#include "../platform.h"
 #include <dolphin/ai.h>
 #include <dolphin/ar.h>
 #include <dolphin/ax.h>
 #include <dolphin/axfx.h>
 #include <dolphin/vi.h>
-#include <sysdolphin/baselib/axdriver.h>
-#include <sysdolphin/baselib/synth.h>
 
 #define VOICES AX_MAX_VOICES
-#define AX_RATE 32000
-#define AX_FRAME 160
+#define AX_RATE HOST_AX_RATE
+#define AX_FRAME HOST_AX_FRAME
 #define RING_FRAMES 64
 #define FORMAT_ADPCM 0
 #define FORMAT_PCM16 10
 
-/* What the DSP keeps for a voice between frames */
-typedef struct {
-    bool run;
-    bool loop;
-    u16 format;
-    u32 cur;
-    u32 loop_addr;
-    u32 end_addr;
-    s16 coef[8][2];
-    u16 ps;
-    s16 yn1, yn2;
-    u16 loop_ps;
-    s16 loop_yn1, loop_yn2;
-    u32 ratio; /* 16.16 */
-    u32 frac;
-    s32 h0, h1;
-    s32 vol; /* 0x8000 is unity */
-    s32 delta;
-    float gain_l, gain_r;
-    float aux_gain[4]; /* bus A left and right, bus B left and right */
-    s16 itd_hist[64];
-    u32 itd_pos;
-} Dsp;
-
 static AXVPB voices[VOICES];
-static Dsp dsp[VOICES];
+static HostDspVoice dsp[VOICES];
 static bool voice_used[VOICES];
 static void (*frame_callback)(void);
 static void (*aux_callback[2])(void*, void*);
@@ -86,227 +57,17 @@ static u32 aram_size;
 
 static bool ax_ready;
 
-/* Output */
-static FILE* wav;
-static u32 wav_bytes;
-static SDL_AudioStream* stream;
-static float master_volume = 1.0f;
 static s16 ring[RING_FRAMES][AX_FRAME * 2];
 static u64 frames_made;
 static u64 t0_ns;
 static u64 t0_frames;
 
-static u64 now_ns(void)
+bool host_audio_ready(void)
 {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (u64) ts.tv_sec * 1000000000ull + (u64) ts.tv_nsec;
-}
-
-/* Rewritten after every write, so a run that is killed leaves a valid file */
-static void wav_header(void)
-{
-    u8 h[44];
-    const u32 rate = AX_RATE, byte_rate = AX_RATE * 4, fmt_size = 16;
-    const u32 riff = 36 + wav_bytes;
-    const u16 pcm = 1, channels = 2, align = 4, bits = 16;
-    memcpy(h, "RIFF", 4);
-    memcpy(h + 4, &riff, 4);
-    memcpy(h + 8, "WAVEfmt ", 8);
-    memcpy(h + 16, &fmt_size, 4);
-    memcpy(h + 20, &pcm, 2);
-    memcpy(h + 22, &channels, 2);
-    memcpy(h + 24, &rate, 4);
-    memcpy(h + 28, &byte_rate, 4);
-    memcpy(h + 32, &align, 2);
-    memcpy(h + 34, &bits, 2);
-    memcpy(h + 36, "data", 4);
-    memcpy(h + 40, &wav_bytes, 4);
-    fseek(wav, 0, SEEK_SET);
-    fwrite(h, 1, sizeof(h), wav);
-    fseek(wav, 0, SEEK_END);
-    fflush(wav);
-}
-
-static void output_open(void)
-{
-    const char* dump = getenv("TGG_AUDIO_DUMP");
-    if (dump != NULL && dump[0] != '\0') {
-        wav = fopen(dump, "wb");
-        if (wav != NULL) {
-            wav_header();
-            return;
-        }
-        fprintf(stderr, "tgg-melee: can't write %s\n", dump);
-    }
-    if (host_headless()) {
-        /* Headless makes no sound unless SDL_AUDIODRIVER asks for a device */
-        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
-    }
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        fprintf(stderr, "tgg-melee: no audio: %s\n", SDL_GetError());
-        return;
-    }
-    const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, AX_RATE };
-    stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
-                                       &spec, NULL, NULL);
-    if (stream == NULL) {
-        fprintf(stderr, "tgg-melee: no audio: %s\n", SDL_GetError());
-        return;
-    }
-    SDL_SetAudioStreamGain(stream, master_volume);
-    SDL_ResumeAudioStreamDevice(stream);
-}
-
-void host_audio_set_volume(float volume)
-{
-    if (volume < 0.0f) {
-        volume = 0.0f;
-    } else if (volume > 1.0f) {
-        volume = 1.0f;
-    }
-    master_volume = volume;
-    if (stream != NULL) {
-        SDL_SetAudioStreamGain(stream, master_volume);
-    }
-}
-
-float host_audio_volume(void)
-{
-    return master_volume;
-}
-
-static void plays_mix(s16* out);
-
-/* The mixer and the device run on two clocks. In a match the mixer makes
- * 16.68 ms of sound per logic frame (host_audio_sim_pump), and logic frames
- * come from the game's pad poll alarm, 60 Hz of the machine's clock: 0.1%
- * more sound than the 59.94 Hz fields it's counted in, and the device plays
- * at its own crystal's rate besides. Left alone the difference waits in the
- * device's queue, a second of lag every 17 minutes. So the output keeps the
- * queue near OUT_TARGET_MS: over each window it takes the least that was
- * queued when new frames came (the device takes a buffer at a time, so that
- * is the sound that really waits), plays up to 0.5% faster or slower to
- * close the gap, and drops whole mixer frames only when far over (the burst
- * after a hitch, fast-forward). It's all after the mix: the game's sound
- * code, and so the simulation, never sees it. */
-#define OUT_TARGET_MS 12 /* least queued over a window */
-#define OUT_FAR_MS 50    /* least queued above this: drop down to the target */
-#define OUT_DROP_MS 80   /* queued above this: drop frames as they come */
-#define OUT_WINDOW_NS 250000000ull
-#define OUT_MAX_RATIO 0.005f
-#define MS_BYTES(ms) ((ms) * (AX_RATE * 4 / 1000))
-
-static struct {
-    u64 t_window;
-    int qmin;
-    float ratio;
-    int drop; /* bytes to drop, after a window far over */
-    /* TGG_AUDIO_LATENCY=1: a line a second of how long sound waits */
-    int log;
-    u64 t_log;
-    int lmin, lmax;
-    double lsum;
-    u32 n, made, dropped;
-} out = { .qmin = 1 << 30, .ratio = 1.0f, .log = -1, .lmin = 1 << 30 };
-
-static void output_log(u64 now, int queued, u32 frames, bool dropped)
-{
-    if (out.log < 0) {
-        const char* env = getenv("TGG_AUDIO_LATENCY");
-        out.log = env != NULL && env[0] == '1';
-        SDL_AudioSpec dev;
-        int dev_frames = 0;
-        if (out.log && SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &dev, &dev_frames)) {
-            fprintf(stderr, "audio: %s device at %d Hz, %d-sample buffer (%.1f ms)\n",
-                    SDL_GetCurrentAudioDriver(), dev.freq, dev_frames,
-                    dev.freq != 0 ? 1000.0 * dev_frames / dev.freq : 0.0);
-        }
-    }
-    if (!out.log) {
-        return;
-    }
-    if (out.t_log == 0) {
-        out.t_log = now;
-    }
-    out.lmin = queued < out.lmin ? queued : out.lmin;
-    out.lmax = queued > out.lmax ? queued : out.lmax;
-    out.lsum += queued;
-    out.n++;
-    out.made += frames;
-    out.dropped += dropped ? frames : 0;
-    if (now - out.t_log >= 1000000000ull) {
-        const double ms = 1000.0 / (AX_RATE * 4);
-        fprintf(stderr,
-                "audio: queued %.0f ms (least %.0f, most %.0f) plus the device's buffer, "
-                "speed %.4f, made %u ms in %.0f ms, dropped %u ms\n",
-                out.lsum / out.n * ms, out.lmin * ms, out.lmax * ms, out.ratio,
-                out.made * 1000 / AX_RATE, (now - out.t_log) / 1e6,
-                out.dropped * 1000 / AX_RATE);
-        out.t_log = now;
-        out.lmin = 1 << 30;
-        out.lmax = 0;
-        out.lsum = 0;
-        out.n = out.made = out.dropped = 0;
-    }
-}
-
-static void output_put(const s16* samples, u32 frames)
-{
-    const u64 now = now_ns();
-    const int queued = SDL_GetAudioStreamQueued(stream);
-    if (queued < out.qmin) {
-        out.qmin = queued;
-    }
-    if (out.t_window == 0) {
-        out.t_window = now;
-    } else if (now - out.t_window >= OUT_WINDOW_NS) {
-        const int over = out.qmin - MS_BYTES(OUT_TARGET_MS);
-        out.drop = out.qmin > MS_BYTES(OUT_FAR_MS) ? over : 0;
-        float ratio = 1.0f + 0.0002f * (float) over / MS_BYTES(1); /* 0.02% a ms */
-        ratio = ratio > 1.0f + OUT_MAX_RATIO ? 1.0f + OUT_MAX_RATIO
-              : ratio < 1.0f - OUT_MAX_RATIO ? 1.0f - OUT_MAX_RATIO
-              : ratio;
-        if (ratio != out.ratio && SDL_SetAudioStreamFrequencyRatio(stream, ratio)) {
-            out.ratio = ratio;
-        }
-        out.t_window = now;
-        out.qmin = 1 << 30;
-    }
-    bool drop = queued > MS_BYTES(OUT_DROP_MS);
-    if (!drop && out.drop > 0 && queued > MS_BYTES(OUT_TARGET_MS)) {
-        drop = true;
-        out.drop -= (int) frames * 4;
-    }
-    output_log(now, queued, frames, drop);
-    if (!drop) {
-        SDL_PutAudioStreamData(stream, samples, (int) (frames * 4));
-    }
-}
-
-static void output_write(const s16* samples, u32 frames)
-{
-    s16 mixed[AX_FRAME * 2];
-    if (frames == AX_FRAME) {
-        memcpy(mixed, samples, sizeof(mixed));
-        plays_mix(mixed);
-        samples = mixed;
-    }
-    if (wav != NULL) {
-        fwrite(samples, 4, frames, wav);
-        wav_bytes += frames * 4;
-        wav_header();
-    } else if (stream != NULL) {
-        output_put(samples, frames);
-    }
+    return ax_ready;
 }
 
 /* Voices */
-
-static inline s32 clamp16(s32 x)
-{
-    return x > 32767 ? 32767 : x < -32768 ? -32768 : x;
-}
 
 static void voice_stop(int i)
 {
@@ -316,7 +77,7 @@ static void voice_stop(int i)
 
 /* Reads a voice's next sample and steps its address, looping or stopping
  * (run cleared) at the end address */
-static s32 dsp_next(Dsp* d)
+int32_t host_dsp_next(HostDspVoice* d)
 {
     u32 a = d->cur;
     s32 sample = 0;
@@ -346,7 +107,7 @@ static s32 dsp_next(Dsp* d)
         const s64 acc = (s64) (s32) ((u32) (n * scale) << 11) + 0x400 +
                         (s64) d->coef[idx][0] * d->yn1 +
                         (s64) d->coef[idx][1] * d->yn2;
-        sample = clamp16((s32) (acc >> 11));
+        sample = host_audio_clamp16((s32) (acc >> 11));
         d->yn2 = d->yn1;
         d->yn1 = (s16) sample;
     } else if (d->format == FORMAT_PCM16) {
@@ -374,7 +135,7 @@ static s32 dsp_next(Dsp* d)
 
 static s32 voice_next(int i)
 {
-    const s32 sample = dsp_next(&dsp[i]);
+    const s32 sample = host_dsp_next(&dsp[i]);
     if (!dsp[i].run) {
         voice_stop(i);
     }
@@ -384,7 +145,7 @@ static s32 voice_next(int i)
 static void voice_render(int i, float* out_l, float* out_r,
                          float aux[2][2][AX_FRAME])
 {
-    Dsp* d = &dsp[i];
+    HostDspVoice* d = &dsp[i];
     AXPB* pb = &voices[i].pb;
     const float target_l = pb->mix.vL / 32768.0f;
     const float target_r = pb->mix.vR / 32768.0f;
@@ -422,7 +183,7 @@ static void voice_render(int i, float* out_l, float* out_r,
             }
             s = d->h0 + (d->h1 - d->h0) * (d->frac / 65536.0f);
         }
-        d->itd_hist[d->itd_pos & 63] = (s16) clamp16((s32) s);
+        d->itd_hist[d->itd_pos & 63] = (s16) host_audio_clamp16((s32) s);
         const float sl = d->itd_hist[(d->itd_pos - sh_l) & 63];
         const float sr = d->itd_hist[(d->itd_pos - sh_r) & 63];
         d->itd_pos++;
@@ -486,8 +247,8 @@ static void ax_frame(void)
     }
     s16* out = ring[frames_made % RING_FRAMES];
     for (int n = 0; n < AX_FRAME; n++) {
-        out[n * 2] = (s16) clamp16((s32) lrintf(l[n]));
-        out[n * 2 + 1] = (s16) clamp16((s32) lrintf(r[n]));
+        out[n * 2] = (s16) host_audio_clamp16((s32) lrintf(l[n]));
+        out[n * 2 + 1] = (s16) host_audio_clamp16((s32) lrintf(r[n]));
     }
     frames_made++;
     if (frame_callback != NULL) {
@@ -516,7 +277,7 @@ void host_audio_sim(bool on)
         sim_start = frames_made;
     } else if (!on && sim_paced) {
         sim_paced = false;
-        t0_ns = now_ns();
+        t0_ns = host_audio_now_ns();
         t0_frames = frames_made > 8 ? frames_made - 8 : 0;
     }
 }
@@ -532,7 +293,7 @@ void host_audio_sim_pump(int frame, bool output)
     while (frames_made < target) {
         ax_frame();
         if (output) {
-            output_write(ring[(frames_made - 1) % RING_FRAMES], AX_FRAME);
+            host_audio_out_write(ring[(frames_made - 1) % RING_FRAMES], AX_FRAME);
         }
     }
     OSRestoreInterrupts(intr);
@@ -548,7 +309,7 @@ void host_audio_pump(void)
     }
     busy = true;
     const u64 lead = 8; /* frames kept ahead of the wall clock */
-    const u64 limit = wav != NULL ? 400 : 48;
+    const u64 limit = host_audio_out_is_wav() ? 400 : 48;
     u64 target;
     if (host_clock_virtual()) {
         /* TGG_SYNC_DISC: the game's clock follows the retraces, and so does
@@ -560,7 +321,7 @@ void host_audio_pump(void)
             return;
         }
     } else {
-        const u64 now = now_ns();
+        const u64 now = host_audio_now_ns();
         target = t0_frames + (now > t0_ns ? (now - t0_ns) / 5000000ull : 0) + lead;
         if (target > frames_made + limit) {
             /* Fell behind (a stall, or a slow frame): drop the gap */
@@ -575,282 +336,10 @@ void host_audio_pump(void)
             ax_frame();
         }
         for (u64 k = first; k < frames_made; k++) {
-            output_write(ring[k % RING_FRAMES], AX_FRAME);
+            host_audio_out_write(ring[k % RING_FRAMES], AX_FRAME);
         }
     }
     busy = false;
-}
-
-/* Sounds a view plays (tgg_sound_play): the game's sound effects, run the
- * way the game's sound driver runs them (axdriver.c) and mixed into what's
- * heard, but kept out of the AX voices, so out of the simulation. They
- * start and step as frames are heard, never in a re-run. */
-
-#define PLAYS 16
-#define PLAY_FRAMES (10 * AX_RATE / AX_FRAME) /* 10 s at most */
-#define PLAY_STEPS 64 /* commands in one mixer frame at most */
-
-typedef struct {
-    bool on;
-    bool sleeping;    /* the commands are done, the sample plays out */
-    const u32* cmd;
-    u32 wait;         /* mixer frames until the next command */
-    u16 loops;
-    bool forever;
-    int frames;       /* mixer frames left before it's cut */
-    u32 pending;      /* 1 key on, 4 volume, 8 pan, 0x20 pitch */
-    u32 fid;
-    u8 vol, pan;
-    int pan_by;       /* where the view put it, added to the pan */
-    s16 cents;
-    float volume;     /* what the view asked for, 0 to 1 */
-    int voices;
-    int rate;
-    float gain_l, gain_r;
-    Dsp d[2];
-} Play;
-
-static Play plays[PLAYS];
-
-void host_audio_plays_stop(void)
-{
-    memset(plays, 0, sizeof(plays));
-}
-
-static int clampi(int v, int lo, int hi)
-{
-    return v < lo ? lo : v > hi ? hi : v;
-}
-
-static void play_ratio(Play* p)
-{
-    const float r = p->rate / (float) AX_RATE * powf(2.0f, p->cents / 1200.0f);
-    for (int k = 0; k < p->voices; k++) {
-        p->d[k].ratio = (u32) (r * 65536.0f);
-    }
-}
-
-static void play_gains(Play* p)
-{
-    const float g = p->vol / 255.0f * p->volume * HSD_SynthSFXVolume();
-    const int pan = clampi(p->pan + p->pan_by, 0, 0xFF);
-    p->gain_l = g * sqrtf((255 - pan) / 255.0f);
-    p->gain_r = g * sqrtf(pan / 255.0f);
-}
-
-static void play_key_on(Play* p)
-{
-    AXPBADDR addr[2];
-    AXPBADPCM adpcm[2];
-    AXPBADPCMLOOP loop[2];
-    memset(p->d, 0, sizeof(p->d));
-    p->voices = HSD_SynthSFXSample((int) p->fid, &p->rate, addr, adpcm, loop);
-    for (int k = 0; k < p->voices; k++) {
-        Dsp* d = &p->d[k];
-        d->run = true;
-        d->loop = addr[k].loopFlag != 0;
-        d->format = addr[k].format;
-        d->loop_addr = (u32) addr[k].loopAddressHi << 16 | addr[k].loopAddressLo;
-        d->end_addr = (u32) addr[k].endAddressHi << 16 | addr[k].endAddressLo;
-        d->cur = (u32) addr[k].currentAddressHi << 16 | addr[k].currentAddressLo;
-        for (int c = 0; c < 8; c++) {
-            d->coef[c][0] = (s16) adpcm[k].a[c][0];
-            d->coef[c][1] = (s16) adpcm[k].a[c][1];
-        }
-        d->ps = adpcm[k].pred_scale;
-        d->yn1 = (s16) adpcm[k].yn1;
-        d->yn2 = (s16) adpcm[k].yn2;
-        d->loop_ps = loop[k].loop_pred_scale;
-        d->loop_yn1 = (s16) loop[k].loop_yn1;
-        d->loop_yn2 = (s16) loop[k].loop_yn2;
-    }
-    play_ratio(p);
-}
-
-/* What AXDriverExec does with the changes waiting */
-static void play_exec(Play* p)
-{
-    if (p->pending & 1) {
-        play_key_on(p);
-    }
-    if (p->pending & 0x20) {
-        play_ratio(p);
-    }
-    play_gains(p);
-    p->pending = 0;
-}
-
-static u32 play_wait(u32 type, u32 word)
-{
-    switch (type) {
-    case 0:
-        return word & 0xFFFFFF;
-    case 6: case 7: case 8: case 9: case 10: case 11:
-    case 16: case 17: case 18: case 19:
-        return word >> 8 & 0xFFFF;
-    case 12: case 13:
-        return word >> 16 & 0xFF;
-    default:
-        return 0;
-    }
-}
-
-/* What AXDriverInterp does in one mixer frame */
-static void play_step(Play* p)
-{
-    if (p->sleeping) {
-        return;
-    }
-    if (p->wait > 0) {
-        p->wait--;
-        if (p->wait > 0) {
-            return;
-        }
-    }
-    for (int steps = 0; steps < PLAY_STEPS; steps++) {
-        const u32 word = *p->cmd;
-        const u32 type = word >> 24;
-        const u32 wait = play_wait(type, word);
-        if (wait != 0) {
-            play_exec(p);
-        }
-        switch (type) {
-        case 1:
-            p->pending |= 1;
-            p->fid = word & 0xFFFFFF;
-            break;
-        case 2:
-            p->loops = (u16) word;
-            p->forever = p->loops == 0;
-            break;
-        case 3:
-            if (p->forever || p->loops != 0) {
-                p->cmd -= word & 0xFFFFFF;
-                p->loops--;
-            }
-            break;
-        case 6:
-            p->pending |= 4;
-            p->vol = (u8) word;
-            break;
-        case 7:
-            p->pending |= 4;
-            p->vol = (u8) clampi(p->vol + (s8) (u8) word, 0, 0xFF);
-            break;
-        case 8:
-            p->pending |= 8;
-            p->pan = (u8) word;
-            break;
-        case 9:
-            p->pending |= 8;
-            p->pan = (u8) clampi(p->pan + (s8) (u8) word, 0, 0xFF);
-            break;
-        case 12:
-            p->pending |= 0x20;
-            p->cents = (s16) (u16) word;
-            break;
-        case 13:
-            p->pending |= 0x20;
-            p->cents =
-                (s16) clampi(p->cents + (s16) (u16) word, -0x2A30, 0x960);
-            break;
-        case 14:
-            play_exec(p);
-            p->sleeping = true;
-            return;
-        case 15:
-            p->on = false;
-            return;
-        }
-        p->cmd++;
-        if (wait != 0) {
-            p->wait = wait;
-            return;
-        }
-    }
-    p->on = false; /* a stream that never waits */
-}
-
-static void play_render(Play* p, float* l, float* r)
-{
-    bool any = false;
-    for (int k = 0; k < p->voices; k++) {
-        Dsp* d = &p->d[k];
-        const float gl = p->voices == 1 || k == 0 ? p->gain_l : 0.0f;
-        const float gr = p->voices == 1 || k == 1 ? p->gain_r : 0.0f;
-        for (int n = 0; n < AX_FRAME && d->run && d->ratio != 0; n++) {
-            d->frac += d->ratio;
-            while (d->frac >= 0x10000 && d->run) {
-                d->frac -= 0x10000;
-                d->h0 = d->h1;
-                d->h1 = dsp_next(d);
-            }
-            const float s = d->h0 + (d->h1 - d->h0) * (d->frac / 65536.0f);
-            l[n] += s * gl;
-            r[n] += s * gr;
-        }
-        any |= d->run;
-    }
-    if (p->sleeping && !any) {
-        p->on = false;
-    }
-}
-
-static void plays_mix(s16* out)
-{
-    float l[AX_FRAME] = { 0 }, r[AX_FRAME] = { 0 };
-    bool any = false;
-    for (int i = 0; i < PLAYS; i++) {
-        Play* p = &plays[i];
-        if (!p->on) {
-            continue;
-        }
-        play_step(p);
-        if (p->on && --p->frames <= 0) {
-            p->on = false;
-        }
-        if (p->on) {
-            play_render(p, l, r);
-            any = true;
-        }
-    }
-    if (!any) {
-        return;
-    }
-    for (int n = 0; n < AX_FRAME; n++) {
-        out[n * 2] = (s16) clamp16(out[n * 2] + (s32) lrintf(l[n]));
-        out[n * 2 + 1] = (s16) clamp16(out[n * 2 + 1] + (s32) lrintf(r[n]));
-    }
-}
-
-int host_audio_play(int sound, float volume, float pan)
-{
-    const u32* cmd = AXDriverSoundCommands(sound);
-    if (!ax_ready || cmd == NULL || !(volume > 0.0f)) {
-        return -1;
-    }
-    /* The oldest goes when all are taken */
-    int pick = 0;
-    for (int i = 0; i < PLAYS; i++) {
-        if (!plays[i].on) {
-            pick = i;
-            break;
-        }
-        if (plays[i].frames < plays[pick].frames) {
-            pick = i;
-        }
-    }
-    Play* p = &plays[pick];
-    memset(p, 0, sizeof(*p));
-    p->on = true;
-    p->cmd = cmd;
-    p->frames = PLAY_FRAMES;
-    p->vol = 0xFF;
-    p->volume = volume > 1.0f ? 1.0f : volume;
-    pan = !(pan >= -1.0f) ? -1.0f : pan > 1.0f ? 1.0f : pan;
-    p->pan = 0x80;
-    p->pan_by = (int) lrintf(pan * 128.0f);
-    return 0;
 }
 
 /* AI */
@@ -884,8 +373,8 @@ void AXInit(void)
     }
     aram = ARGetStorageAddress();
     aram_size = ARGetSize();
-    output_open();
-    t0_ns = now_ns();
+    host_audio_out_open();
+    t0_ns = host_audio_now_ns();
     t0_frames = frames_made;
     ax_ready = true;
 }
@@ -972,7 +461,7 @@ void AXSetVoiceState(AXVPB* p, u16 state)
 
 void AXSetVoiceAddr(AXVPB* p, AXPBADDR* addr)
 {
-    Dsp* d = &dsp[p - voices];
+    HostDspVoice* d = &dsp[p - voices];
     p->pb.addr = *addr;
     d->loop = addr->loopFlag != 0;
     d->format = addr->format;
@@ -1012,7 +501,7 @@ void AXSetVoiceLoop(AXVPB* p, u16 loop)
 
 void AXSetVoiceAdpcm(AXVPB* p, AXPBADPCM* adpcm)
 {
-    Dsp* d = &dsp[p - voices];
+    HostDspVoice* d = &dsp[p - voices];
     p->pb.adpcm = *adpcm;
     for (int k = 0; k < 8; k++) {
         d->coef[k][0] = (s16) adpcm->a[k][0];
@@ -1025,7 +514,7 @@ void AXSetVoiceAdpcm(AXVPB* p, AXPBADPCM* adpcm)
 
 void AXSetVoiceAdpcmLoop(AXVPB* p, AXPBADPCMLOOP* adpcmloop)
 {
-    Dsp* d = &dsp[p - voices];
+    HostDspVoice* d = &dsp[p - voices];
     p->pb.adpcmLoop = *adpcmloop;
     d->loop_ps = adpcmloop->loop_pred_scale;
     d->loop_yn1 = (s16) adpcmloop->loop_yn1;
@@ -1039,7 +528,7 @@ void AXSetVoiceMix(AXVPB* p, AXPBMIX* mix)
 
 void AXSetVoiceSrc(AXVPB* p, AXPBSRC* src)
 {
-    Dsp* d = &dsp[p - voices];
+    HostDspVoice* d = &dsp[p - voices];
     p->pb.src = *src;
     d->ratio = (u32) src->ratioHi << 16 | src->ratioLo;
     d->frac = src->currentAddressFrac;
@@ -1055,7 +544,7 @@ void AXSetVoiceSrcRatio(AXVPB* p, float ratio)
 
 void AXSetVoiceVe(AXVPB* p, AXPBVE* ve)
 {
-    Dsp* d = &dsp[p - voices];
+    HostDspVoice* d = &dsp[p - voices];
     p->pb.ve = *ve;
     d->vol = ve->currentVolume;
     d->delta = ve->currentDelta;

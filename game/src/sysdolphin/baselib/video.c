@@ -6,7 +6,7 @@
 #include <dolphin/vi.h>
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <sdk/sdk.h>
 #endif
 

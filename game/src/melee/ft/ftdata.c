@@ -1,7 +1,7 @@
 #include "ftdata.h"
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <string.h>
 // The costume file a mod names in its place (the costume_file event), or an
 // added costume's (host/registry.c). An added costume's slot is past the

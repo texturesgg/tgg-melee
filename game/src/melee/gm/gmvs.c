@@ -46,7 +46,7 @@
 #include <melee/pl/plbonuslib.h>
 #include <melee/sfx/crowdsfx.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 #include <sysdolphin/baselib/controller.h>
 #include <sysdolphin/baselib/gobjproc.h>

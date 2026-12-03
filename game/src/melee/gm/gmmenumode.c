@@ -14,7 +14,7 @@
 #include <melee/mn/types.h>
 #include <sysdolphin/baselib/memory.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 
 struct DebugSoundTestData {

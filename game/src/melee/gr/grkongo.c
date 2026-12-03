@@ -30,7 +30,7 @@
 #include <sysdolphin/baselib/spline.h>
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 
 static struct grKongo_YakumonoParam* yakumono_param;

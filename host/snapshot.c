@@ -26,8 +26,6 @@
 #include "tgg/internal/emit.h"
 #include "tgg/snapshot.h"
 
-int tgg_in_match(void);
-
 struct tgg_snapshot {
     HostSnapshot* state;  /* NULL until saved */
     unsigned match;       /* the match it was saved in */

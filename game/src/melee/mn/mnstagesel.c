@@ -8,7 +8,7 @@
 #include "mnmain.h"
 #include "mnstagesel.h"
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <stdlib.h>
 #endif
 #include <melee/gm/gm_unsplit.h>

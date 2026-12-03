@@ -24,7 +24,7 @@
 #include "mnvibration.h"
 #include "types.h"
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 #include <dolphin/pad.h>
 #include <melee/gm/gm_unsplit.h>

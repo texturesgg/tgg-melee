@@ -33,7 +33,7 @@
 #include <sysdolphin/baselib/random.h>
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 
 static f32 grCs_804D45E0;
 static u8 grCs_804D45E4;
