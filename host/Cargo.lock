@@ -978,6 +978,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "melee-replay"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "10f9a875b01c8a1500b9564c78392fed222159df0115dadd310950b9dad1c9cc"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "melee-status"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1528,6 +1537,7 @@ dependencies = [
  "gc-mtx",
  "gx-texture",
  "melee-pack",
+ "melee-replay",
  "tgg-convert",
  "tgg-net",
  "tgg-support",
