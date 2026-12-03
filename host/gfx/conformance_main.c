@@ -37,8 +37,17 @@ extern void tgg_gfx_ui2d_end(void);
 extern void tgg_gfx_ui2d_clip(bool enabled, float x, float y, float w, float h);
 extern void tgg_gfx_ui2d_tri(float x0, float y0, float x1, float y1, float x2, float y2,
                              uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+extern void tgg_gfx_ui2d_tris(const float* xy, uint32_t tri_count,
+                              uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 extern void tgg_gfx_ui2d_circle(float cx, float cy, float radius,
                                 uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+extern void tgg_gfx_ui2d_rounded_rect(float x, float y, float w, float h, float radius,
+                                      float border_w, uint8_t fill_r, uint8_t fill_g,
+                                      uint8_t fill_b, uint8_t fill_a, uint8_t border_r,
+                                      uint8_t border_g, uint8_t border_b, uint8_t border_a);
+extern void tgg_gfx_ui2d_rgba8_tex(const uint8_t* rgba8, uint16_t tex_w, uint16_t tex_h,
+                                   float x, float y, float w, float h,
+                                   uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
 #define W 640u
 #define H 480u
@@ -722,11 +731,34 @@ int main(int argc, char* argv[])
     GXColor c_blu = { 20, 90, 240, 255 };
     draw_vtx_quad_clr(20.0f, 330.0f, 140.0f, 450.0f, -0.9f, c_blu, c_blu, c_blu, c_blu);
     GXCopyDisp(NULL, GX_FALSE);
+
+    /* ui2d SDF rounded rect + direct RGBA8 texture + batched tris probes on Frame 3 */
+    static const uint8_t rgba_2x2[16] = {
+          0, 220, 240, 255,   240,  40,  40, 255,
+         40, 220,  40, 255,   240, 220,  30, 255,
+    };
+    static const float batch_quad_xy[12] = {
+        200.0f, 200.0f, 300.0f, 200.0f, 300.0f, 260.0f,
+        200.0f, 200.0f, 300.0f, 260.0f, 200.0f, 260.0f,
+    };
+    tgg_gfx_ui2d_begin(&ui_l, &ui_r);
+    tgg_gfx_ui2d_rounded_rect(200.0f, 60.0f, 160.0f, 100.0f, 24.0f, 4.0f,
+                              30, 80, 200, 255, 240, 200, 40, 255);
+    tgg_gfx_ui2d_rgba8_tex(rgba_2x2, 2, 2, 400.0f, 60.0f, 120.0f, 120.0f, 255, 255, 255, 255);
+    tgg_gfx_ui2d_tris(batch_quad_xy, 2, 180, 50, 220, 255);
+    tgg_gfx_ui2d_end();
+
     if (!tgg_gfx_end_frame_readback(rgba, W, H)) {
         fprintf(stderr, "tgg-gfx-conformance: frame 3 unshown-preserve readback FAILED\n");
         ok = false;
     } else {
         ok &= check_rgb("f3_unshown_kept_cdisp_z", rgba, 80, 390, 20, 90, 240, 8);
+        ok &= check_rgb("f3_ui2d_rrect_fill", rgba, 280, 110, 30, 80, 200, 6);
+        ok &= check_rgb("f3_ui2d_rrect_border", rgba, 280, 62, 240, 200, 40, 8);
+        ok &= check_rgb("f3_ui2d_rrect_corner_out", rgba, 202, 62, 0, 0, 0, 6);
+        ok &= check_rgb("f3_ui2d_rgba8_tl_cyan", rgba, 415, 75, 0, 220, 240, 8);
+        ok &= check_rgb("f3_ui2d_rgba8_br_yellow", rgba, 505, 165, 240, 220, 30, 8);
+        ok &= check_rgb("f3_ui2d_batched_tris", rgba, 250, 230, 180, 50, 220, 6);
     }
 
     /* ---------------------------------------------------------------------
