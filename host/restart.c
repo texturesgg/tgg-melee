@@ -17,6 +17,7 @@
 #define TGG_RUNTIME 1
 #include "tgg/restart.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -118,13 +119,17 @@ typedef struct text {
 
 static void add(text* t, const char* s, size_t n)
 {
+    if (n > SIZE_MAX / 2 - t->len - 1) {
+        return;
+    }
     if (t->len + n + 1 > t->cap) {
-        t->cap = (t->len + n + 1) * 2;
-        char* grown = realloc(t->s, t->cap);
+        const size_t new_cap = (t->len + n + 1) * 2;
+        char* grown = realloc(t->s, new_cap);
         if (grown == NULL) {
             return;
         }
         t->s = grown;
+        t->cap = new_cap;
     }
     memcpy(t->s + t->len, s, n);
     t->len += n;
@@ -282,14 +287,19 @@ void tgg_restart_poll(tgg_restart_status* status)
             }
             break;
         }
+        if ((size_t) n > SIZE_MAX / 2 - g_line_len - 1) {
+            fail("out of memory");
+            break;
+        }
         if (g_line_len + (size_t) n + 1 > g_line_cap) {
-            g_line_cap = (g_line_len + (size_t) n + 1) * 2;
-            char* grown = realloc(g_line, g_line_cap);
+            const size_t new_cap = (g_line_len + (size_t) n + 1) * 2;
+            char* grown = realloc(g_line, new_cap);
             if (grown == NULL) {
                 fail("out of memory");
                 break;
             }
             g_line = grown;
+            g_line_cap = new_cap;
         }
         memcpy(g_line + g_line_len, buf, (size_t) n);
         g_line_len += (size_t) n;

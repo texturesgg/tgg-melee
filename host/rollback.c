@@ -76,6 +76,7 @@
 #include <dolphin/vi.h>
 
 #include <limits.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -614,28 +615,52 @@ static int pending_rollback(void (*frame_fn)(void), void (*draw_fn)(void), int (
  * thread's draw-done waits a few ms (site 1), so a run's timing differs from
  * another's on demand. The simulation must come out the same with any seed.
  * TGG_JITTER_SITES=<mask> limits it to some sites. */
-void host_jitter(int site)
+static _Atomic int jitter_state; /* 0 = uninit, 1 = initializing, 2 = ready */
+static int jitter_on;
+static unsigned jitter_sites;
+static _Atomic uint32_t jitter_x[2];
+
+static void jitter_init(void)
 {
-    static int on = -1;
-    static unsigned sites;
-    static uint32_t x[2];
-    if (on < 0) {
+    int expected = 0;
+    if (atomic_compare_exchange_strong_explicit(&jitter_state, &expected, 1, memory_order_acq_rel,
+                                                memory_order_acquire))
+    {
         const char* env = getenv("TGG_JITTER");
-        on = env != NULL && env[0] != '\0';
+        jitter_on = env != NULL && env[0] != '\0';
         const char* mask = getenv("TGG_JITTER_SITES");
-        sites = mask != NULL && mask[0] != '\0' ? (unsigned) strtoul(mask, NULL, 0) : 3;
+        jitter_sites = mask != NULL && mask[0] != '\0' ? (unsigned) strtoul(mask, NULL, 0) : 3;
         for (int i = 0; i < 2; i++) {
-            x[i] = on ? ((uint32_t) strtoul(env, NULL, 0) + (uint32_t) i) * 2654435761u | 1 : 0;
+            const uint32_t seed =
+                jitter_on ? (((uint32_t) strtoul(env, NULL, 0) + (uint32_t) i) * 2654435761u) | 1u
+                          : 0u;
+            atomic_store_explicit(&jitter_x[i], seed, memory_order_relaxed);
+        }
+        atomic_store_explicit(&jitter_state, 2, memory_order_release);
+    } else {
+        while (atomic_load_explicit(&jitter_state, memory_order_acquire) != 2) {
         }
     }
-    if (!on || !(sites & (1u << (site & 1)))) {
+}
+
+void host_jitter(int site)
+{
+    if (atomic_load_explicit(&jitter_state, memory_order_acquire) != 2) {
+        jitter_init();
+    }
+    const int idx = site & 1;
+    if (!jitter_on || !(jitter_sites & (1u << idx))) {
         return;
     }
-    uint32_t v = x[site & 1];
-    v ^= v << 13;
-    v ^= v >> 17;
-    v ^= v << 5;
-    x[site & 1] = v;
+    uint32_t old = atomic_load_explicit(&jitter_x[idx], memory_order_relaxed);
+    uint32_t v;
+    do {
+        v = old;
+        v ^= v << 13;
+        v ^= v >> 17;
+        v ^= v << 5;
+    } while (!atomic_compare_exchange_weak_explicit(&jitter_x[idx], &old, v, memory_order_relaxed,
+                                                    memory_order_relaxed));
     if (site == 0) {
         /* The controller poll then fills the queue twice or more before one
          * drawing, as it does after a slow frame */
@@ -823,11 +848,6 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
         boundary(rb.frame, true);
         host_replay_commit(host_rollback_final_frame());
         int hold = advance();
-    if (rb.hold_test && rb.frame % 7 == 0 && !rb.held) {
-        /* TGG_ROLLBACK_TEST=<n>,hold: every seventh frame waits a displayed
-         * frame, as netplay holds one */
-        hold = 1;
-    }
         if (rb.request == INT_MAX) {
             host_hold_alarms(false);
             if (!hold) {
@@ -940,6 +960,12 @@ void host_rollback_loaded(void)
     if (rb.active) {
         rb.barrier = rb.frame;
         rb.request = INT_MAX;
+        for (int i = 0; i <= TGG_ROLLBACK_MAX; i++) {
+            rb.ring_frame[i] = -1;
+        }
+        if (rb.tracked) {
+            host_track_reset();
+        }
     }
 }
 

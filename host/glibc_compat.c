@@ -18,14 +18,24 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <sys/random.h>
 #include <wchar.h>
 
+#if defined(__x86_64__)
+#define GLIBC_BASE_VER "GLIBC_2.2.5"
+#define GLIBC_ISOC99_VER "GLIBC_2.7"
+#elif defined(__aarch64__)
+#define GLIBC_BASE_VER "GLIBC_2.17"
+#define GLIBC_ISOC99_VER "GLIBC_2.17"
+#endif
+
+#ifdef GLIBC_BASE_VER
 #define PIN(ref, name, version) __asm__(".symver " #ref ", " #name "@" version)
 
 /* libm: new versions in glibc 2.43 and 2.44 */
 #define MATH1(type, name)                                                      \
-    PIN(old_##name, name, "GLIBC_2.2.5");                                      \
+    PIN(old_##name, name, GLIBC_BASE_VER);                                     \
     type old_##name(type);                                                     \
     type __wrap_##name(type);                                                  \
     type __wrap_##name(type x)                                                 \
@@ -42,7 +52,7 @@ MATH1(float, sinhf)
 MATH1(double, cosh)
 MATH1(double, sinh)
 
-PIN(old_atan2f, atan2f, "GLIBC_2.2.5");
+PIN(old_atan2f, atan2f, GLIBC_BASE_VER);
 float old_atan2f(float, float);
 float __wrap_atan2f(float, float);
 float __wrap_atan2f(float y, float x)
@@ -53,7 +63,7 @@ float __wrap_atan2f(float y, float x)
 /* libc: glibc 2.38's headers send these to C23 versions (which also take
  * 0b prefixes) whenever _GNU_SOURCE is on */
 #define STRTO(type, name, char_type)                                           \
-    PIN(old_##name, name, "GLIBC_2.2.5");                                      \
+    PIN(old_##name, name, GLIBC_BASE_VER);                                     \
     type old_##name(const char_type*, char_type**, int);                       \
     type __wrap___isoc23_##name(const char_type*, char_type**, int);           \
     type __wrap___isoc23_##name(const char_type* s, char_type** end, int base) \
@@ -66,9 +76,9 @@ STRTO(unsigned long, strtoul, char)
 STRTO(unsigned long long, strtoull, char)
 STRTO(long, wcstol, wchar_t)
 
-PIN(old_vsscanf, __isoc99_vsscanf, "GLIBC_2.7");
+PIN(old_vsscanf, __isoc99_vsscanf, GLIBC_ISOC99_VER);
 int old_vsscanf(const char*, const char*, va_list);
-PIN(old_vfscanf, __isoc99_vfscanf, "GLIBC_2.7");
+PIN(old_vfscanf, __isoc99_vfscanf, GLIBC_ISOC99_VER);
 int old_vfscanf(FILE*, const char*, va_list);
 
 int __wrap___isoc23_vsscanf(const char*, const char*, va_list);
@@ -96,6 +106,72 @@ int __wrap___isoc23_fscanf(FILE* f, const char* format, ...)
     va_end(args);
     return n;
 }
+#else
+/* Architectures without explicit .symver pinning pass through to __real_*. */
+#define MATH1(type, name)                                                      \
+    type __real_##name(type);                                                  \
+    type __wrap_##name(type);                                                  \
+    type __wrap_##name(type x)                                                 \
+    {                                                                          \
+        return __real_##name(x);                                               \
+    }
+MATH1(float, acosf)
+MATH1(float, acoshf)
+MATH1(float, asinf)
+MATH1(float, atanhf)
+MATH1(float, coshf)
+MATH1(float, log10f)
+MATH1(float, sinhf)
+MATH1(double, cosh)
+MATH1(double, sinh)
+
+float __real_atan2f(float, float);
+float __wrap_atan2f(float, float);
+float __wrap_atan2f(float y, float x)
+{
+    return __real_atan2f(y, x);
+}
+
+#define STRTO(type, name, char_type)                                           \
+    type __real___isoc23_##name(const char_type*, char_type**, int);           \
+    type __wrap___isoc23_##name(const char_type*, char_type**, int);           \
+    type __wrap___isoc23_##name(const char_type* s, char_type** end, int base) \
+    {                                                                          \
+        return __real___isoc23_##name(s, end, base);                           \
+    }
+STRTO(long, strtol, char)
+STRTO(long long, strtoll, char)
+STRTO(unsigned long, strtoul, char)
+STRTO(unsigned long long, strtoull, char)
+STRTO(long, wcstol, wchar_t)
+
+int __real___isoc23_vsscanf(const char*, const char*, va_list);
+int __wrap___isoc23_vsscanf(const char*, const char*, va_list);
+int __wrap___isoc23_vsscanf(const char* s, const char* format, va_list args)
+{
+    return __real___isoc23_vsscanf(s, format, args);
+}
+
+int __wrap___isoc23_sscanf(const char*, const char*, ...);
+int __wrap___isoc23_sscanf(const char* s, const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    int n = __real___isoc23_vsscanf(s, format, args);
+    va_end(args);
+    return n;
+}
+
+int __wrap___isoc23_fscanf(FILE*, const char*, ...);
+int __wrap___isoc23_fscanf(FILE* f, const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    int n = vfscanf(f, format, args);
+    va_end(args);
+    return n;
+}
+#endif
 
 /* glibc 2.38's strlcpy and strlcat, and their wide forms */
 #define STRL(name, char_type)                                                  \
@@ -138,8 +214,25 @@ STRL(wcs, wchar_t)
 uint32_t __wrap_arc4random(void);
 uint32_t __wrap_arc4random(void)
 {
-    uint32_t value;
-    while (getrandom(&value, sizeof value, 0) != (ssize_t) sizeof value) {
+    uint32_t value = 0;
+    size_t got = 0;
+    while (got < sizeof value) {
+        const ssize_t n = getrandom((uint8_t*) &value + got, sizeof value - got, 0);
+        if (n > 0) {
+            got += (size_t) n;
+        } else if (n < 0 && errno == EINTR) {
+            continue;
+        } else {
+            FILE* f = fopen("/dev/urandom", "rb");
+            if (f != NULL) {
+                const size_t r = fread((uint8_t*) &value + got, 1, sizeof value - got, f);
+                fclose(f);
+                if (r == sizeof value - got) {
+                    return value;
+                }
+            }
+            abort();
+        }
     }
     return value;
 }

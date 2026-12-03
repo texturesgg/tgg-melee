@@ -497,7 +497,7 @@ void host_boot_match_env(void)
     }
 
     host_costume_clear();
-    char list[128];
+    char list[1024];
     char* save = NULL;
     int n = 0;
     snprintf(list, sizeof list, "%s", env);

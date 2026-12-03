@@ -117,9 +117,13 @@ bool host_write_faults_install(bool (*handler)(void* addr))
     memset(&action, 0, sizeof action);
     sigemptyset(&action.sa_mask);
     action.sa_sigaction = on_segv;
-    action.sa_flags = SA_SIGINFO | SA_NODEFER;
+    /* Do not set SA_NODEFER: a secondary fault inside on_segv must terminate
+     * with the default action instead of re-entering and deadlocking on tk.lock. */
+    action.sa_flags = SA_SIGINFO;
 #ifdef __APPLE__
     /* macOS reports a write to a read-only page as SIGBUS */
+    sigaddset(&action.sa_mask, SIGSEGV);
+    sigaddset(&action.sa_mask, SIGBUS);
     if (sigaction(SIGBUS, &action, NULL) != 0) {
         return false;
     }
