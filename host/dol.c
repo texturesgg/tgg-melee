@@ -31,13 +31,16 @@ static uint32_t be32(const uint8_t* p)
 static bool copy(const uint8_t* dol, int32_t dol_size, uint32_t address,
                  void* out, size_t size)
 {
+    if (dol_size < 0) {
+        return false;
+    }
     for (int i = 0; i < 18; i++) {
         uint32_t offset = be32(dol + i * 4);
         uint32_t start = be32(dol + 0x48 + i * 4);
         uint32_t length = be32(dol + 0x90 + i * 4);
-        if (address >= start && address + size <= start + length) {
+        if (size <= length && address >= start && address - start <= length - size) {
             uint64_t at = (uint64_t) offset + (address - start);
-            if (at + size > (uint64_t) dol_size) {
+            if (at > (uint64_t) dol_size || size > (uint64_t) dol_size - at) {
                 return false;
             }
             memcpy(out, dol + at, size);

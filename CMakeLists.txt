@@ -341,7 +341,6 @@ add_executable(tgg-melee
     host/bridge.c
     host/control.c
     host/clean.c
-    host/disc.c
     host/draw.c
     host/files.c
     host/input.c
@@ -551,7 +550,7 @@ install(FILES ${TGG_DATA_FILES} DESTINATION bin)
 
 # The SDK's matrix and vector routines compute the console's bits
 add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
-target_link_libraries(sdk-mtx-test PRIVATE tgg_sdk_mtx)
+target_link_libraries(sdk-mtx-test PRIVATE tgg_sdk_mtx m)
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
 
 # GCI memory-card folder implementation (host/sdk/card.c)

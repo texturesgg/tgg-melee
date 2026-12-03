@@ -4,11 +4,13 @@
  * timescale support (tgg_set_speed), and deterministic virtual clock under
  * TGG_SYNC_DISC=1.
  */
+#include <limits.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include <SDL3/SDL_timer.h>
@@ -201,6 +203,8 @@ int host_clock_virtual(void)
 
 static OSTime time_at_read(int64_t reads)
 {
+    pthread_mutex_lock(&clock_mutex);
+    init_clock_locked();
     const int64_t made = atomic_load(&s_reads);
     const int64_t last = atomic_load(&s_last);
     const int64_t saved_native = last_native_ns;
@@ -208,11 +212,16 @@ static OSTime time_at_read(int64_t reads)
 
     atomic_store(&s_reads, reads - 1);
     atomic_store(&s_last, 0);
-    const OSTime t = OSGetTime();
+    const int64_t now_ns = current_native_ns();
+    const int64_t delta = now_ns - last_native_ns;
+    double accum = scaled_accum_ns;
+    if (delta > 0) {
+        accum += (double) delta * timescale;
+    }
+    const OSTime t = base_game_ticks + ns_to_ticks((int64_t) accum);
 
     atomic_store(&s_reads, made);
     atomic_store(&s_last, last);
-    pthread_mutex_lock(&clock_mutex);
     last_native_ns = saved_native;
     scaled_accum_ns = saved_accum;
     pthread_mutex_unlock(&clock_mutex);
@@ -224,32 +233,51 @@ void host_clock_advance_to(OSTime target)
     if (!s_virtual) {
         return;
     }
+    pthread_mutex_lock(&clock_mutex);
+    init_clock_locked();
     const uint32_t retrace = atomic_load(&s_retrace);
     const int64_t reads = atomic_load(&s_reads);
     const int64_t last = atomic_load(&s_last);
     const int64_t saved_native = last_native_ns;
     const double saved_accum = scaled_accum_ns;
 
-    if (OSGetTime() >= target) {
+    const int64_t now_ns = current_native_ns();
+    const int64_t delta = now_ns - last_native_ns;
+    last_native_ns = now_ns;
+    if (delta > 0) {
+        scaled_accum_ns += (double) delta * timescale;
+    }
+    const OSTime now_ticks = base_game_ticks + ns_to_ticks((int64_t) scaled_accum_ns);
+    if (now_ticks >= target) {
         atomic_store(&s_retrace, retrace);
         atomic_store(&s_reads, reads);
         atomic_store(&s_last, last);
-        pthread_mutex_lock(&clock_mutex);
         last_native_ns = saved_native;
         scaled_accum_ns = saved_accum;
         pthread_mutex_unlock(&clock_mutex);
         return;
     }
+    pthread_mutex_unlock(&clock_mutex);
 
+    const int64_t retrace_ns = (int64_t) VIGetRetraceCount() * FIELD_NS;
+    const int64_t max_reads = (INT64_MAX - retrace_ns) / READ_NS;
     int64_t below = atomic_load(&s_reads);
+    if (below >= max_reads) {
+        return;
+    }
     int64_t step = 1;
-    while (time_at_read(below + step) < target) {
-        below += step;
+    int64_t reaches = max_reads;
+    while (below < max_reads) {
+        const int64_t probe = step > max_reads - below ? max_reads : below + step;
+        if (time_at_read(probe) >= target) {
+            reaches = probe;
+            break;
+        }
+        below = probe;
         if (step < (1LL << 40)) {
             step *= 2;
         }
     }
-    int64_t reaches = below + step;
     while (reaches - below > 1) {
         const int64_t mid = below + (reaches - below) / 2;
         if (time_at_read(mid) < target) {
@@ -258,7 +286,7 @@ void host_clock_advance_to(OSTime target)
             reaches = mid;
         }
     }
-    atomic_store(&s_reads, reaches - 1);
+    atomic_store(&s_reads, reaches > 0 ? reaches - 1 : 0);
 }
 
 /* ---- Dolphin OS time API ------------------------------------------------- */

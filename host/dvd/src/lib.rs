@@ -7,14 +7,20 @@
 
 mod fst;
 
+use std::cell::UnsafeCell;
 use std::collections::{HashSet, VecDeque};
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
-use std::sync::{Arc, Condvar, LazyLock, Mutex};
+use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
+
+unsafe extern "C" {
+    fn malloc(size: usize) -> *mut c_void;
+    fn free(ptr: *mut c_void);
+}
 
 use nod::common::PartitionKind;
 use nod::read::{DiscOptions, DiscReader, OwnedFileReader, PartitionOptions, PartitionReader};
@@ -134,6 +140,11 @@ pub struct TggOverlayFile {
     pub size: usize,
 }
 
+#[repr(C)]
+pub struct TggDvdFile {
+    pub path: *mut c_char,
+}
+
 pub type TggDvdTouchFn = unsafe extern "C" fn(addr: *mut c_void, len: usize);
 pub type TggDvdAsyncPostFn = unsafe extern "C" fn();
 
@@ -228,9 +239,9 @@ struct WorkerState {
 struct DvdSubsystem {
     hooks: Mutex<Hooks>,
     disc: Mutex<Option<DiscState>>,
-    // Static storage for DVDGetCurrentDiskID() so the returned pointer is
-    // always valid even before open or across overlay rebuilds.
-    disk_id_storage: Mutex<DVDDiskID>,
+    // Synchronized storage whose stable address DVDGetCurrentDiskID() returns.
+    disk_id_lock: Mutex<()>,
+    disk_id: UnsafeCell<DVDDiskID>,
     worker_lock: Mutex<WorkerState>,
     worker_cv: Condvar,
     worker_thread: Mutex<Option<JoinHandle<()>>>,
@@ -239,7 +250,8 @@ struct DvdSubsystem {
 
 // Safety: raw pointers in WorkItem/CompletedItem are synchronized through the
 // Dolphin DVD command block protocol (caller owns block until state reaches
-// END/FATAL/CANCELED or DVDClose drains it).
+// END/FATAL/CANCELED or DVDClose drains it). `disk_id` writes are serialized
+// by `disk_id_lock`.
 unsafe impl Send for DvdSubsystem {}
 unsafe impl Sync for DvdSubsystem {}
 
@@ -249,7 +261,8 @@ static SUBSYSTEM: LazyLock<DvdSubsystem> = LazyLock::new(|| DvdSubsystem {
         async_post: None,
     }),
     disc: Mutex::new(None),
-    disk_id_storage: Mutex::new(DVDDiskID::default()),
+    disk_id_lock: Mutex::new(()),
+    disk_id: UnsafeCell::new(DVDDiskID::default()),
     worker_lock: Mutex::new(WorkerState {
         queue: VecDeque::new(),
         in_flight: None,
@@ -262,58 +275,57 @@ static SUBSYSTEM: LazyLock<DvdSubsystem> = LazyLock::new(|| DvdSubsystem {
     completed: Mutex::new(VecDeque::new()),
 });
 
-// C-callable storage whose address DVDGetCurrentDiskID returns.
-static mut PUBLIC_DISK_ID: DVDDiskID = DVDDiskID {
-    game_name: [0; 4],
-    company: [0; 2],
-    disk_number: 0,
-    game_version: 0,
-    streaming: 0,
-    streaming_buf_size: 0,
-    padding: [0; 22],
-};
-
 fn dvd() -> &'static DvdSubsystem {
     &SUBSYSTEM
+}
+
+fn lock_unpoisoned<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn wait_unpoisoned<'a, T>(cv: &Condvar, guard: MutexGuard<'a, T>) -> MutexGuard<'a, T> {
+    cv.wait(guard).unwrap_or_else(|e| e.into_inner())
 }
 
 fn call_touch(addr: *mut c_void, len: usize) {
     if len == 0 || addr.is_null() {
         return;
     }
-    if let Some(f) = dvd().hooks.lock().unwrap().touch {
+    if let Some(f) = lock_unpoisoned(&dvd().hooks).touch {
         unsafe { f(addr, len) };
     }
 }
 
 fn call_async_post() {
-    if let Some(f) = dvd().hooks.lock().unwrap().async_post {
+    if let Some(f) = lock_unpoisoned(&dvd().hooks).async_post {
         unsafe { f() };
     }
 }
 
-fn start_worker() {
+fn start_worker() -> bool {
     let sub = dvd();
-    let mut handle_slot = sub.worker_thread.lock().unwrap();
+    let mut handle_slot = lock_unpoisoned(&sub.worker_thread);
     if handle_slot.is_some() {
-        return;
+        return true;
     }
     {
-        let mut ws = sub.worker_lock.lock().unwrap();
+        let mut ws = lock_unpoisoned(&sub.worker_lock);
         ws.stop = false;
     }
-    let join = thread::Builder::new()
-        .name("tgg-dvd".into())
-        .spawn(worker_loop)
-        .expect("tgg-dvd: failed to spawn worker thread");
-    *handle_slot = Some(join);
+    match thread::Builder::new().name("tgg-dvd".into()).spawn(worker_loop) {
+        Ok(join) => {
+            *handle_slot = Some(join);
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 fn stop_worker() {
     let sub = dvd();
-    let join = sub.worker_thread.lock().unwrap().take();
+    let join = lock_unpoisoned(&sub.worker_thread).take();
     {
-        let mut ws = sub.worker_lock.lock().unwrap();
+        let mut ws = lock_unpoisoned(&sub.worker_lock);
         ws.stop = true;
         ws.queue.clear();
         ws.canceled.clear();
@@ -322,14 +334,14 @@ fn stop_worker() {
     if let Some(j) = join {
         let _ = j.join();
     }
-    sub.completed.lock().unwrap().clear();
+    lock_unpoisoned(&sub.completed).clear();
 }
 
 fn worker_loop() {
     let sub = dvd();
     loop {
         let item = {
-            let mut ws = sub.worker_lock.lock().unwrap();
+            let mut ws = lock_unpoisoned(&sub.worker_lock);
             loop {
                 if ws.stop {
                     return;
@@ -344,7 +356,7 @@ fn worker_loop() {
                     ws.in_flight = Some(next.block_ptr);
                     break next;
                 }
-                ws = sub.worker_cv.wait(ws).unwrap();
+                ws = wait_unpoisoned(&sub.worker_cv, ws);
             }
         };
 
@@ -365,7 +377,7 @@ fn worker_loop() {
                     let dst = unsafe {
                         std::slice::from_raw_parts_mut(addr as *mut u8, length as usize)
                     };
-                    let mut src = handle.source.lock().unwrap();
+                    let mut src = lock_unpoisoned(&handle.source);
                     match src.read_at(offset as u64, dst) {
                         Ok(n) => (n as i32, n as u32),
                         Err(_) => (DVD_RESULT_FATAL_ERROR, 0),
@@ -376,7 +388,7 @@ fn worker_loop() {
             }
             DVD_COMMAND_SEEK => {
                 if let Some(handle) = &item.handle {
-                    let mut src = handle.source.lock().unwrap();
+                    let mut src = lock_unpoisoned(&handle.source);
                     match src.seek_to(offset as u64) {
                         Ok(()) => (DVD_RESULT_GOOD, 0),
                         Err(_) => (DVD_RESULT_FATAL_ERROR, 0),
@@ -394,7 +406,7 @@ fn worker_loop() {
         // DVD_STATE_BUSY or drop a stack-allocated DVDFileInfo before these
         // stores complete.
         {
-            let mut ws = sub.worker_lock.lock().unwrap();
+            let mut ws = lock_unpoisoned(&sub.worker_lock);
             let was_canceled = ws.canceled.remove(&item.block_ptr);
             if !was_canceled {
                 let final_state = if result == DVD_RESULT_CANCELED {
@@ -411,7 +423,7 @@ fn worker_loop() {
                     (*block).state.store(final_state, Ordering::Release);
                 }
                 if let Some(callback) = cb {
-                    sub.completed.lock().unwrap().push_back(CompletedItem {
+                    lock_unpoisoned(&sub.completed).push_back(CompletedItem {
                         callback,
                         result,
                         block_ptr: item.block_ptr,
@@ -448,7 +460,7 @@ fn enqueue_command(
     }
 
     let sub = dvd();
-    let mut ws = sub.worker_lock.lock().unwrap();
+    let mut ws = lock_unpoisoned(&sub.worker_lock);
     ws.canceled.remove(&(block as usize));
     ws.active_count += 1;
     ws.queue.push_back(WorkItem {
@@ -461,9 +473,9 @@ fn enqueue_command(
 fn wait_for_block(block: *const DVDCommandBlock) {
     let key = block as usize;
     let sub = dvd();
-    let mut ws = sub.worker_lock.lock().unwrap();
+    let mut ws = lock_unpoisoned(&sub.worker_lock);
     while ws.in_flight == Some(key) || ws.queue.iter().any(|w| w.block_ptr == key) {
-        ws = sub.worker_cv.wait(ws).unwrap();
+        ws = wait_unpoisoned(&sub.worker_cv, ws);
     }
 }
 
@@ -474,7 +486,7 @@ fn retire_block(block: *mut DVDCommandBlock, mark_canceled: bool) {
     let key = block as usize;
     let sub = dvd();
     {
-        let mut ws = sub.worker_lock.lock().unwrap();
+        let mut ws = lock_unpoisoned(&sub.worker_lock);
         let before = ws.queue.len();
         ws.queue.retain(|w| w.block_ptr != key);
         let removed = before - ws.queue.len();
@@ -482,13 +494,13 @@ fn retire_block(block: *mut DVDCommandBlock, mark_canceled: bool) {
         if ws.in_flight == Some(key) {
             ws.canceled.insert(key);
             while ws.in_flight == Some(key) {
-                ws = sub.worker_cv.wait(ws).unwrap();
+                ws = wait_unpoisoned(&sub.worker_cv, ws);
             }
         }
         ws.canceled.remove(&key);
         sub.worker_cv.notify_all();
     }
-    sub.completed.lock().unwrap().retain(|c| c.block_ptr != key);
+    lock_unpoisoned(&sub.completed).retain(|c| c.block_ptr != key);
     if mark_canceled {
         unsafe {
             (*block).state.store(DVD_STATE_CANCELED, Ordering::Release);
@@ -523,6 +535,83 @@ unsafe extern "C" fn cb_for_seek_async(result: i32, block: *mut DVDCommandBlock)
 }
 
 // ---------------------------------------------------------------------------
+// Direct sync host file access (replaces host/disc.c)
+// ---------------------------------------------------------------------------
+
+fn collect_fst_files(fst: &FstState) -> Vec<CString> {
+    let mut paths = Vec::new();
+    for (idx, entry) in fst.entries.iter().enumerate() {
+        if entry.is_dir || entry.name.as_bytes().is_empty() {
+            continue;
+        }
+        if let Ok(cpath) = CString::new(fst.build_path(idx)) {
+            paths.push(cpath);
+        }
+    }
+    paths
+}
+
+unsafe fn write_c_file_list(
+    paths: &[CString],
+    out_files: *mut *mut TggDvdFile,
+    out_count: *mut usize,
+) -> bool {
+    if paths.is_empty() {
+        unsafe {
+            *out_files = std::ptr::null_mut();
+            *out_count = 0;
+        }
+        return true;
+    }
+    let Some(array_bytes) = paths.len().checked_mul(std::mem::size_of::<TggDvdFile>()) else {
+        return false;
+    };
+    let arr = unsafe { malloc(array_bytes) as *mut TggDvdFile };
+    if arr.is_null() {
+        return false;
+    }
+    for (i, cpath) in paths.iter().enumerate() {
+        let bytes = cpath.as_bytes_with_nul();
+        let buf = unsafe { malloc(bytes.len()) as *mut c_char };
+        if buf.is_null() {
+            for j in 0..i {
+                unsafe { free((*arr.add(j)).path as *mut c_void) };
+            }
+            unsafe { free(arr as *mut c_void) };
+            return false;
+        }
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, bytes.len());
+            (*arr.add(i)).path = buf;
+        }
+    }
+    unsafe {
+        *out_files = arr;
+        *out_count = paths.len();
+    }
+    true
+}
+
+unsafe fn read_source_to_malloc(source: &mut FileSource, length: usize) -> *mut u8 {
+    let alloc_len = length.max(1);
+    let data = unsafe { malloc(alloc_len) as *mut u8 };
+    if data.is_null() {
+        return std::ptr::null_mut();
+    }
+    if length > 0 {
+        let dst = unsafe { std::slice::from_raw_parts_mut(data, length) };
+        match source.read_at(0, dst) {
+            Ok(got) if got >= length => {}
+            _ => {
+                unsafe { free(data as *mut c_void) };
+                return std::ptr::null_mut();
+            }
+        }
+    }
+    data
+}
+
+// ---------------------------------------------------------------------------
 // Host lifecycle API (tgg_dvd_*)
 // ---------------------------------------------------------------------------
 
@@ -531,7 +620,14 @@ pub unsafe extern "C" fn tgg_dvd_set_hooks(
     touch: Option<TggDvdTouchFn>,
     async_post: Option<TggDvdAsyncPostFn>,
 ) {
-    let mut h = dvd().hooks.lock().unwrap();
+    // Anchor direct sync exports in this CGU so staticlib bundling retains them.
+    let _ = std::hint::black_box([
+        tgg_dvd_list_files as *const () as usize,
+        tgg_dvd_read_file as *const () as usize,
+        host_disc_list as *const () as usize,
+        host_disc_read as *const () as usize,
+    ]);
+    let mut h = lock_unpoisoned(&dvd().hooks);
     h.touch = touch;
     h.async_post = async_post;
 }
@@ -547,7 +643,7 @@ pub unsafe extern "C" fn tgg_dvd_open(disc_path: *const c_char) -> bool {
     };
 
     stop_worker();
-    *dvd().disc.lock().unwrap() = None;
+    *lock_unpoisoned(&dvd().disc) = None;
 
     let disc_opts = DiscOptions {
         preloader_threads: 1,
@@ -580,13 +676,13 @@ pub unsafe extern "C" fn tgg_dvd_open(disc_path: *const c_char) -> bool {
     disk_id.streaming = hdr.audio_streaming;
     disk_id.streaming_buf_size = hdr.audio_stream_buf_size;
 
-    *dvd().disk_id_storage.lock().unwrap() = disk_id;
-    unsafe {
-        PUBLIC_DISK_ID = disk_id;
+    {
+        let _guard = lock_unpoisoned(&dvd().disk_id_lock);
+        unsafe { *dvd().disk_id.get() = disk_id };
     }
 
     let raw_dol: Box<[u8]> = meta.raw_dol.as_ref().to_vec().into_boxed_slice();
-    *dvd().disc.lock().unwrap() = Some(DiscState {
+    *lock_unpoisoned(&dvd().disc) = Some(DiscState {
         _disc: disc,
         partition,
         raw_dol,
@@ -594,14 +690,17 @@ pub unsafe extern "C" fn tgg_dvd_open(disc_path: *const c_char) -> bool {
         auto_invalidation: FALSE,
         auto_fatal: FALSE,
     });
-    start_worker();
+    if !start_worker() {
+        *lock_unpoisoned(&dvd().disc) = None;
+        return false;
+    }
     true
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_dvd_close() {
     stop_worker();
-    *dvd().disc.lock().unwrap() = None;
+    *lock_unpoisoned(&dvd().disc) = None;
 }
 
 #[unsafe(no_mangle)]
@@ -626,17 +725,105 @@ pub unsafe extern "C" fn tgg_dvd_overlay_files(files: *const TggOverlayFile, cou
             });
         }
     }
-    if let Some(state) = &mut *dvd().disc.lock().unwrap() {
+    if let Some(state) = &mut *lock_unpoisoned(&dvd().disc) {
         state.fst.rebuild(&specs);
     }
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_dvd_list_files(
+    files: *mut *mut TggDvdFile,
+    count: *mut usize,
+) -> bool {
+    if files.is_null() || count.is_null() {
+        return false;
+    }
+    let paths = {
+        let guard = lock_unpoisoned(&dvd().disc);
+        let Some(state) = &*guard else {
+            return false;
+        };
+        collect_fst_files(&state.fst)
+    };
+    unsafe { write_c_file_list(&paths, files, count) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_dvd_read_file(path: *const c_char, size: *mut usize) -> *mut u8 {
+    if path.is_null() || size.is_null() {
+        return std::ptr::null_mut();
+    }
+    let Ok(path_str) = unsafe { CStr::from_ptr(path) }.to_str() else {
+        return std::ptr::null_mut();
+    };
+
+    enum PendingOpen {
+        Overlay(PathBuf),
+        Disc(OwnedFileReader),
+    }
+
+    let (pending, length) = {
+        let guard = lock_unpoisoned(&dvd().disc);
+        let Some(state) = &*guard else {
+            return std::ptr::null_mut();
+        };
+        let Some(entrynum) = state.fst.path_to_entrynum(path_str) else {
+            return std::ptr::null_mut();
+        };
+        let Some((_, entry)) = state.fst.entry_by_num(entrynum) else {
+            return std::ptr::null_mut();
+        };
+        if entry.is_dir {
+            return std::ptr::null_mut();
+        }
+        let length = entry.next_or_length as usize;
+        let pending = if let Some(host_path) = &entry.overlay_path {
+            PendingOpen::Overlay(host_path.clone())
+        } else if let Some(node) = entry.disc_node {
+            match state.partition.clone().into_open_file(node) {
+                Ok(f) => PendingOpen::Disc(f),
+                Err(_) => return std::ptr::null_mut(),
+            }
+        } else {
+            return std::ptr::null_mut();
+        };
+        (pending, length)
+    };
+
+    let mut source = match pending {
+        PendingOpen::Overlay(host_path) => match File::open(host_path) {
+            Ok(f) => FileSource::Overlay(f),
+            Err(_) => return std::ptr::null_mut(),
+        },
+        PendingOpen::Disc(f) => FileSource::Disc(f),
+    };
+
+    let data = unsafe { read_source_to_malloc(&mut source, length) };
+    if !data.is_null() {
+        unsafe { *size = length };
+    }
+    data
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn host_disc_list(
+    files: *mut *mut TggDvdFile,
+    count: *mut usize,
+) -> bool {
+    unsafe { tgg_dvd_list_files(files, count) }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn host_disc_read(path: *const c_char, size: *mut usize) -> *mut u8 {
+    unsafe { tgg_dvd_read_file(path, size) }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_dvd_wait_idle() {
     let sub = dvd();
-    let mut ws = sub.worker_lock.lock().unwrap();
+    let mut ws = lock_unpoisoned(&sub.worker_lock);
     while ws.active_count > 0 {
-        ws = sub.worker_cv.wait(ws).unwrap();
+        ws = wait_unpoisoned(&sub.worker_cv, ws);
     }
 }
 
@@ -645,7 +832,7 @@ pub unsafe extern "C" fn tgg_dvd_deliver() -> c_int {
     let sub = dvd();
     let mut delivered = 0;
     loop {
-        let next = sub.completed.lock().unwrap().pop_front();
+        let next = lock_unpoisoned(&sub.completed).pop_front();
         match next {
             Some(done) => {
                 delivered += 1;
@@ -679,7 +866,7 @@ pub unsafe extern "C" fn DVDResume() {}
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDGetDriveStatus() -> i32 {
-    if dvd().disc.lock().unwrap().is_some() {
+    if lock_unpoisoned(&dvd().disc).is_some() {
         DVD_STATE_END
     } else {
         DVD_STATE_NO_DISK
@@ -688,7 +875,7 @@ pub unsafe extern "C" fn DVDGetDriveStatus() -> i32 {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDCheckDisk() -> c_int {
-    if dvd().disc.lock().unwrap().is_some() {
+    if lock_unpoisoned(&dvd().disc).is_some() {
         TRUE
     } else {
         FALSE
@@ -697,12 +884,13 @@ pub unsafe extern "C" fn DVDCheckDisk() -> c_int {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDGetCurrentDiskID() -> *mut DVDDiskID {
-    std::ptr::addr_of_mut!(PUBLIC_DISK_ID)
+    let _guard = lock_unpoisoned(&dvd().disk_id_lock);
+    dvd().disk_id.get()
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDGetDOLLocation(out_size: *mut i32) -> *const u8 {
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         if !out_size.is_null() {
             unsafe { *out_size = 0 };
@@ -741,7 +929,7 @@ pub unsafe extern "C" fn DVDGetTransferredSize(file_info: *mut DVDFileInfo) -> i
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDSetAutoInvalidation(auto_inval: c_int) -> c_int {
-    let mut guard = dvd().disc.lock().unwrap();
+    let mut guard = lock_unpoisoned(&dvd().disc);
     if let Some(state) = &mut *guard {
         let prev = state.auto_invalidation;
         state.auto_invalidation = auto_inval;
@@ -753,7 +941,7 @@ pub unsafe extern "C" fn DVDSetAutoInvalidation(auto_inval: c_int) -> c_int {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn DVDSetAutoFatalMessaging(enable: c_int) -> c_int {
-    let mut guard = dvd().disc.lock().unwrap();
+    let mut guard = lock_unpoisoned(&dvd().disc);
     if let Some(state) = &mut *guard {
         let prev = state.auto_fatal;
         state.auto_fatal = enable;
@@ -771,7 +959,7 @@ pub unsafe extern "C" fn DVDConvertPathToEntrynum(path_ptr: *const c_char) -> i3
     let Ok(path) = unsafe { CStr::from_ptr(path_ptr) }.to_str() else {
         return -1;
     };
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         return -1;
     };
@@ -788,7 +976,7 @@ pub unsafe extern "C" fn DVDConvertEntrynumToPath(
         return FALSE;
     }
     unsafe { *path = 0 };
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         return FALSE;
     };
@@ -814,7 +1002,7 @@ pub unsafe extern "C" fn DVDFastOpen(entrynum: i32, file_info: *mut DVDFileInfo)
     if file_info.is_null() {
         return FALSE;
     }
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         return FALSE;
     };
@@ -992,7 +1180,7 @@ pub unsafe extern "C" fn DVDGetCurrentDir(path: *mut c_char, maxlen: u32) -> c_i
     if path.is_null() || maxlen == 0 {
         return FALSE;
     }
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let cur = guard
         .as_ref()
         .map(|s| s.fst.current_path.as_str())
@@ -1012,7 +1200,7 @@ pub unsafe extern "C" fn DVDChangeDir(dir_name: *const c_char) -> c_int {
     if entry_num < 0 {
         return FALSE;
     }
-    let mut guard = dvd().disc.lock().unwrap();
+    let mut guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &mut *guard else {
         return FALSE;
     };
@@ -1032,7 +1220,7 @@ pub unsafe extern "C" fn DVDFastOpenDir(entrynum: i32, dir: *mut DVDDir) -> c_in
     if dir.is_null() {
         return FALSE;
     }
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         return FALSE;
     };
@@ -1064,7 +1252,7 @@ pub unsafe extern "C" fn DVDReadDir(dir: *mut DVDDir, dirent: *mut DVDDirEntry) 
     if dir.is_null() || dirent.is_null() {
         return FALSE;
     }
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         return FALSE;
     };
@@ -1102,7 +1290,7 @@ pub unsafe extern "C" fn DVDRewindDir(dir: *mut DVDDir) {
     if dir.is_null() {
         return;
     }
-    let guard = dvd().disc.lock().unwrap();
+    let guard = lock_unpoisoned(&dvd().disc);
     let Some(state) = &*guard else {
         return;
     };
@@ -1134,7 +1322,7 @@ pub unsafe extern "C" fn DVDCancel(block: *mut DVDCommandBlock) -> i32 {
 pub unsafe extern "C" fn DVDCancelAllAsync(callback: Option<DVDCBCallback>) -> c_int {
     let sub = dvd();
     {
-        let mut ws = sub.worker_lock.lock().unwrap();
+        let mut ws = lock_unpoisoned(&sub.worker_lock);
         while let Some(w) = ws.queue.pop_front() {
             unsafe {
                 (*(w.block_ptr as *mut DVDCommandBlock))
@@ -1146,7 +1334,7 @@ pub unsafe extern "C" fn DVDCancelAllAsync(callback: Option<DVDCBCallback>) -> c
         if let Some(cur) = ws.in_flight {
             ws.canceled.insert(cur);
             while ws.in_flight == Some(cur) {
-                ws = sub.worker_cv.wait(ws).unwrap();
+                ws = wait_unpoisoned(&sub.worker_cv, ws);
             }
             unsafe {
                 (*(cur as *mut DVDCommandBlock))
@@ -1156,7 +1344,7 @@ pub unsafe extern "C" fn DVDCancelAllAsync(callback: Option<DVDCBCallback>) -> c
         }
         sub.worker_cv.notify_all();
     }
-    sub.completed.lock().unwrap().clear();
+    lock_unpoisoned(&sub.completed).clear();
     if let Some(cb) = callback {
         unsafe { cb(DVD_RESULT_CANCELED, std::ptr::null_mut()) };
     }
@@ -1175,7 +1363,10 @@ pub unsafe extern "C" fn DVDReadDiskID(
     disk_id: *mut DVDDiskID,
     callback: Option<DVDCBCallback>,
 ) -> c_int {
-    let id = *dvd().disk_id_storage.lock().unwrap();
+    let id = {
+        let _guard = lock_unpoisoned(&dvd().disk_id_lock);
+        unsafe { *dvd().disk_id.get() }
+    };
     if !disk_id.is_null() {
         unsafe { *disk_id = id };
     }
@@ -1440,7 +1631,7 @@ mod tests {
             f.write_all(&payload).unwrap();
         }
 
-        start_worker();
+        assert!(start_worker());
         let file = File::open(&path).unwrap();
         let handle = Arc::new(OpenHandle {
             source: Mutex::new(FileSource::Overlay(file)),
@@ -1488,5 +1679,74 @@ mod tests {
         }
         stop_worker();
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn direct_sync_helpers_null_guards_and_allocations() {
+        unsafe {
+            let mut out_files: *mut TggDvdFile = std::ptr::null_mut();
+            let mut out_count: usize = 99;
+            assert!(!tgg_dvd_list_files(std::ptr::null_mut(), &mut out_count));
+            assert!(!tgg_dvd_list_files(&mut out_files, std::ptr::null_mut()));
+            assert!(!host_disc_list(&mut out_files, &mut out_count));
+
+            let mut size: usize = 99;
+            assert!(tgg_dvd_read_file(std::ptr::null(), &mut size).is_null());
+            assert!(tgg_dvd_read_file(c"/PlFxNr.dat".as_ptr(), std::ptr::null_mut()).is_null());
+            assert!(host_disc_read(c"/PlFxNr.dat".as_ptr(), &mut size).is_null());
+
+            // Test C file list allocation and cleanup.
+            let sample = vec![
+                CString::new("/PlFxNr.dat").unwrap(),
+                CString::new("/audio/bgm.hps").unwrap(),
+            ];
+            assert!(write_c_file_list(&sample, &mut out_files, &mut out_count));
+            assert_eq!(out_count, 2);
+            assert!(!out_files.is_null());
+            let p0 = CStr::from_ptr((*out_files.add(0)).path).to_str().unwrap();
+            let p1 = CStr::from_ptr((*out_files.add(1)).path).to_str().unwrap();
+            assert_eq!(p0, "/PlFxNr.dat");
+            assert_eq!(p1, "/audio/bgm.hps");
+            for i in 0..out_count {
+                free((*out_files.add(i)).path as *mut c_void);
+            }
+            free(out_files as *mut c_void);
+
+            // Empty list succeeds with NULL pointer and 0 count.
+            assert!(write_c_file_list(&[], &mut out_files, &mut out_count));
+            assert!(out_files.is_null());
+            assert_eq!(out_count, 0);
+
+            // Direct overlay file read to malloc buffer (including 0-byte file).
+            let mut path = std::env::temp_dir();
+            path.push(format!("tgg-dvd-direct-test-{}.bin", std::process::id()));
+            let payload = b"melee-direct-read-test";
+            std::fs::write(&path, payload).unwrap();
+            let mut src = FileSource::Overlay(File::open(&path).unwrap());
+            let ptr = read_source_to_malloc(&mut src, payload.len());
+            assert!(!ptr.is_null());
+            assert_eq!(std::slice::from_raw_parts(ptr, payload.len()), payload);
+            free(ptr as *mut c_void);
+
+            let empty_ptr = read_source_to_malloc(&mut src, 0);
+            assert!(!empty_ptr.is_null());
+            free(empty_ptr as *mut c_void);
+
+            // Short read fails cleanly and frees buffer.
+            let short_ptr = read_source_to_malloc(&mut src, payload.len() + 16);
+            assert!(short_ptr.is_null());
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn public_disk_id_pointer_is_synchronized() {
+        unsafe {
+            let ptr = DVDGetCurrentDiskID();
+            assert!(!ptr.is_null());
+            let mut copy = DVDDiskID::default();
+            assert_eq!(DVDReadDiskID(std::ptr::null_mut(), &mut copy, None), TRUE);
+            assert_eq!(copy.game_name, (*ptr).game_name);
+        }
     }
 }

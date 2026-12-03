@@ -246,13 +246,18 @@ void host_alarms_load(const HostAlarms* saved)
     OSRestoreInterrupts(intr);
 }
 
-static void insert_alarm(OSAlarm* alarm, OSTime fire, OSAlarmHandler handler)
+static void insert_alarm(OSAlarm* alarm, OSTime fire, OSTime period,
+                         OSTime start, bool set_start, OSAlarmHandler handler)
 {
     BOOL intr = OSDisableInterrupts();
     activity++;
     io_count[HOST_IO_ALARM_SET]++;
     if (alarm->handler != NULL) {
         OSCancelAlarm(alarm);
+    }
+    alarm->period = period;
+    if (set_start) {
+        alarm->start = start;
     }
     alarm->handler = handler;
     alarm->fire = fire;
@@ -267,16 +272,13 @@ static void insert_alarm(OSAlarm* alarm, OSTime fire, OSAlarmHandler handler)
 
 void OSSetAlarm(OSAlarm* alarm, OSTime tick, OSAlarmHandler handler)
 {
-    alarm->period = 0;
-    insert_alarm(alarm, OSGetTime() + tick, handler);
+    insert_alarm(alarm, OSGetTime() + tick, 0, 0, false, handler);
 }
 
 void OSSetPeriodicAlarm(OSAlarm* alarm, OSTime start, OSTime period,
                         OSAlarmHandler handler)
 {
-    alarm->period = period;
-    alarm->start = start;
-    insert_alarm(alarm, OSGetTime() + start, handler);
+    insert_alarm(alarm, OSGetTime() + start, period, start, true, handler);
 }
 
 void host_run_alarms(void)
@@ -313,9 +315,10 @@ void host_run_alarms(void)
 
     OSTime now = OSGetTime();
     BOOL intr = OSDisableInterrupts();
-    for (OSAlarm* a = alarms; a != NULL;) {
-        OSAlarm* next = a->next;
+    int fired = 0;
+    for (OSAlarm* a = alarms; a != NULL && fired < 1024;) {
         if (a->fire <= now) {
+            fired++;
             activity++;
             io_count[a->period > 0 ? HOST_IO_ALARM_PERIODIC : HOST_IO_ALARM_FIRE]++;
             OSAlarmHandler handler = a->handler;
@@ -327,17 +330,26 @@ void host_run_alarms(void)
                      i < 10 && a->fire <= now && a->handler == handler; i++)
                 {
                     a->fire += a->period;
-                    handler(a, NULL);
+                    if (handler != NULL) {
+                        handler(a, NULL);
+                    }
                 }
-                if (a->fire <= now) {
+                if (a->handler == handler && a->fire <= now) {
                     a->fire = now + a->period;
                 }
             } else {
                 OSCancelAlarm(a);
-                handler(a, NULL);
+                if (handler != NULL) {
+                    handler(a, NULL);
+                }
             }
+            /* Handler may have cancelled or inserted alarms (including our
+             * successor); restart from the list head. Fired alarms were either
+             * unlinked or advanced past `now`. */
+            a = alarms;
+            continue;
         }
-        a = next;
+        a = a->next;
     }
     if (!held) {
         host_audio_pump();

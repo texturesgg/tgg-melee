@@ -360,15 +360,6 @@ static inline f32 gekko_vec_square_mag(const Vec* v) {
   return ps_sum0(f4, f3, f5).ps0;
 }
 
-// 1/sqrt(s): frsqrte's estimate and one Newton step, (0.5 * r) * (3 - s * (r * r))
-static inline f32 gekko_rsqrt_step(f32 s) {
-  const double r = frsqrte(s);
-  const f32 rr = gekko_fmuls(r, r);
-  const f32 half_r = gekko_fmuls(r, 0.5);
-  const f32 step = gekko_negate(fmaf(rr, s, -3.0f));  // fnmsubs
-  return step * half_r;
-}
-
 void PSVECNormalize(const Vec* src, Vec* unit) {
   const f32 f5 = gekko_rsqrt_step(gekko_vec_square_mag(src));
   const PS s = ps_fill(f5);

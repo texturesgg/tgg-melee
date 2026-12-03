@@ -123,6 +123,26 @@ int main(void)
         PSVECNormalize(&vv, &out);
         check("normalize", &out.x,
               (const uint32_t[]) { 0xBF325EC4, 0x3E334733, 0xBF32139D }, 3);
+
+        /* PSVECSquareDistance computes fmaf(dx, dx, dy*dy) + dz*dz:
+         * dx = 1 + 2^-23, dy = 2^-12, dz = 0 gives 0x3F800003 fused vs
+         * 0x3F800002 unfused. */
+        const Vec sqa = { 1.0f + 0x1p-23f, 0x1p-12f, 0.0f };
+        const Vec sqb = { 0.0f, 0.0f, 0.0f };
+        const float sqd = PSVECSquareDistance(&sqa, &sqb);
+        check("sqdist by hand", &sqd, (const uint32_t[]) { 0x3F800003 }, 1);
+
+        /* Permuting v so (dx, dy, dz) = (v.z, v.x, v.y) gives the same
+         * squared length as PSVECMag(&vv); 26-bit frC rounding yields
+         * 0x402778C1 instead of 0x402778C2. */
+        const Vec pa = { vv.z, vv.x, vv.y };
+        const Vec pb = { 0.0f, 0.0f, 0.0f };
+        const float dist = PSVECDistance(&pa, &pb);
+        check("dist", &dist, (const uint32_t[]) { 0x402778C1 }, 1);
+
+        /* Zero distance matches fsel(r, r, s) * s == 0.0f */
+        const float zdist = PSVECDistance(&pa, &pa);
+        check("dist zero", &zdist, (const uint32_t[]) { 0x00000000 }, 1);
     }
     {
         static const uint32_t m[12] = {

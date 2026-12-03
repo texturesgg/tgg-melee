@@ -94,6 +94,7 @@ static float master_volume = 1.0f;
 static s16 ring[RING_FRAMES][AX_FRAME * 2];
 static u64 frames_made;
 static u64 t0_ns;
+static u64 t0_frames;
 
 static u64 now_ns(void)
 {
@@ -342,10 +343,10 @@ static s32 dsp_next(Dsp* d)
         }
         const int scale = 1 << (d->ps & 15);
         const int idx = (d->ps >> 4) & 7;
-        sample = clamp16((((n * scale) << 11) + 0x400 +
-                          d->coef[idx][0] * d->yn1 +
-                          d->coef[idx][1] * d->yn2) >>
-                         11);
+        const s64 acc = (s64) (s32) ((u32) (n * scale) << 11) + 0x400 +
+                        (s64) d->coef[idx][0] * d->yn1 +
+                        (s64) d->coef[idx][1] * d->yn2;
+        sample = clamp16((s32) (acc >> 11));
         d->yn2 = d->yn1;
         d->yn1 = (s16) sample;
     } else if (d->format == FORMAT_PCM16) {
@@ -515,7 +516,8 @@ void host_audio_sim(bool on)
         sim_start = frames_made;
     } else if (!on && sim_paced) {
         sim_paced = false;
-        t0_ns = now_ns() - (frames_made > 8 ? frames_made - 8 : 0) * 5000000ull;
+        t0_ns = now_ns();
+        t0_frames = frames_made > 8 ? frames_made - 8 : 0;
     }
 }
 
@@ -558,12 +560,14 @@ void host_audio_pump(void)
             return;
         }
     } else {
-        target = (now_ns() - t0_ns) / 5000000ull + lead;
-    }
-    if (!host_clock_virtual() && target > frames_made + limit) {
-        /* Fell behind (a stall, or a slow frame): drop the gap */
-        t0_ns += (target - frames_made - limit) * 5000000ull;
-        target = frames_made + limit;
+        const u64 now = now_ns();
+        target = t0_frames + (now > t0_ns ? (now - t0_ns) / 5000000ull : 0) + lead;
+        if (target > frames_made + limit) {
+            /* Fell behind (a stall, or a slow frame): drop the gap */
+            t0_ns = now;
+            t0_frames = frames_made + limit - lead;
+            target = frames_made + limit;
+        }
     }
     while (frames_made < target) {
         const u64 first = frames_made;
@@ -882,6 +886,7 @@ void AXInit(void)
     aram_size = ARGetSize();
     output_open();
     t0_ns = now_ns();
+    t0_frames = frames_made;
     ax_ready = true;
 }
 
@@ -1176,13 +1181,14 @@ void AXFXReverbHiCallback(struct AXFX_BUFFERUPDATE* update,
 static const int comb_length[2] = { 0x6FD, 0x7CF };
 static const int allpass_length[2] = { 0x1B1, 0x95 };
 
-static void line_init(struct AXFX_REVSTD_DELAYLINE* line, int length)
+static bool line_init(struct AXFX_REVSTD_DELAYLINE* line, int length)
 {
     line->length = length;
     line->inPoint = 0;
     line->outPoint = 0;
-    line->inputs = calloc(length, sizeof(float));
+    line->inputs = calloc((size_t) length, sizeof(float));
     line->lastOutput = 0.0f;
+    return line->inputs != NULL;
 }
 
 static void line_free(struct AXFX_REVSTD_DELAYLINE* line)
@@ -1191,19 +1197,35 @@ static void line_free(struct AXFX_REVSTD_DELAYLINE* line)
     line->inputs = NULL;
 }
 
+int AXFXReverbStdShutdown(struct AXFX_REVERBSTD* rev);
+
 int AXFXReverbStdInit(struct AXFX_REVERBSTD* rev)
 {
+    if (rev == NULL || !isfinite(rev->time) || !(rev->time > 0.0f) ||
+        !isfinite(rev->preDelay) || rev->preDelay < 0.0f || rev->preDelay > 10.0f)
+    {
+        return 0;
+    }
     struct AXFX_REVSTD_WORK* rv = &rev->rv;
+    memset(rv, 0, sizeof(*rv));
     const long pre = (long) (rev->preDelay * AX_RATE);
     for (int c = 0; c < 3; c++) {
         for (int i = 0; i < 2; i++) {
-            line_init(&rv->C[c * 2 + i], comb_length[i]);
-            line_init(&rv->AP[c * 2 + i], allpass_length[i]);
+            if (!line_init(&rv->C[c * 2 + i], comb_length[i]) ||
+                !line_init(&rv->AP[c * 2 + i], allpass_length[i]))
+            {
+                AXFXReverbStdShutdown(rev);
+                return 0;
+            }
             rv->combCoef[c * 2 + i] = powf(
                 10.0f, -3.0f * comb_length[i] / (AX_RATE * rev->time));
         }
         rv->lpLastout[c] = 0.0f;
-        rv->preDelayLine[c] = calloc(pre > 0 ? pre : 1, sizeof(float));
+        rv->preDelayLine[c] = calloc((size_t) (pre > 0 ? pre : 1), sizeof(float));
+        if (rv->preDelayLine[c] == NULL) {
+            AXFXReverbStdShutdown(rev);
+            return 0;
+        }
         rv->preDelayPtr[c] = rv->preDelayLine[c];
     }
     rv->preDelayTime = pre;
@@ -1215,6 +1237,9 @@ int AXFXReverbStdInit(struct AXFX_REVERBSTD* rev)
 
 int AXFXReverbStdShutdown(struct AXFX_REVERBSTD* rev)
 {
+    if (rev == NULL) {
+        return 0;
+    }
     struct AXFX_REVSTD_WORK* rv = &rev->rv;
     for (int c = 0; c < 3; c++) {
         for (int i = 0; i < 2; i++) {
@@ -1231,13 +1256,16 @@ int AXFXReverbStdShutdown(struct AXFX_REVERBSTD* rev)
 void AXFXReverbStdCallback(struct AXFX_BUFFERUPDATE* update,
                            struct AXFX_REVERBSTD* rev)
 {
-    struct AXFX_REVSTD_WORK* rv = &rev->rv;
-    long* bus[3] = { update->left, update->right, update->surround };
-    if (rev->tempDisableFX) {
+    if (update == NULL || rev == NULL || rev->tempDisableFX) {
         return;
     }
+    struct AXFX_REVSTD_WORK* rv = &rev->rv;
+    long* bus[3] = { update->left, update->right, update->surround };
     for (int c = 0; c < 3; c++) {
-        if (rv->C[c * 2].inputs == NULL) {
+        if (rv->C[c * 2].inputs == NULL || rv->C[c * 2 + 1].inputs == NULL ||
+            rv->AP[c * 2].inputs == NULL || rv->AP[c * 2 + 1].inputs == NULL ||
+            (rv->preDelayTime > 0 && rv->preDelayLine[c] == NULL))
+        {
             continue;
         }
         for (int n = 0; n < AX_FRAME; n++) {

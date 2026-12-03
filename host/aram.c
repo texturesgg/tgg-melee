@@ -48,6 +48,9 @@ uint64_t host_aram_mark(void)
 void host_aram_undo(uint64_t mark)
 {
     uint8_t* base = ARGetStorageAddress();
+    if (base == NULL) {
+        return;
+    }
     while (aram.count > 0 && aram.log[aram.count - 1].seq >= mark) {
         Undo* u = &aram.log[--aram.count];
         memcpy(base + u->addr, u->old, u->len);
@@ -71,7 +74,10 @@ void host_aram_forget(uint64_t mark)
 void host_aram_record_write(uint32_t dest, uint32_t length)
 {
     uint8_t* base = ARGetStorageAddress();
-    if (aram.on && base != NULL && dest + length <= ARGetSize()) {
+    const uint32_t aram_size = ARGetSize();
+    if (aram.on && base != NULL && length > 0 &&
+        dest <= aram_size && length <= aram_size - dest)
+    {
         if (aram.count == aram.cap) {
             aram.cap = aram.cap != 0 ? aram.cap * 2 : 64;
             aram.log = realloc(aram.log, (size_t) aram.cap * sizeof(*aram.log));
