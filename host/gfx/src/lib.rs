@@ -16,7 +16,8 @@ pub mod vtx;
 #[cfg(any(
     feature = "bundle-convert",
     feature = "bundle-dvd",
-    feature = "bundle-support"
+    feature = "bundle-support",
+    feature = "bundle-net"
 ))]
 #[repr(transparent)]
 struct SyncPtr(*const ());
@@ -24,7 +25,8 @@ struct SyncPtr(*const ());
 #[cfg(any(
     feature = "bundle-convert",
     feature = "bundle-dvd",
-    feature = "bundle-support"
+    feature = "bundle-support",
+    feature = "bundle-net"
 ))]
 unsafe impl Sync for SyncPtr {}
 
@@ -129,6 +131,32 @@ static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 38] = [
     SyncPtr(tgg_support::companion::tgg_support_companion_infer_outcome as *const ()),
     SyncPtr(tgg_support::companion::tgg_support_companion_restarting as *const ()),
     SyncPtr(tgg_support::companion::tgg_support_companion_close as *const ()),
+];
+
+#[cfg(feature = "bundle-net")]
+#[used]
+static KEEP_NET_SYMBOLS: [SyncPtr; 21] = [
+    SyncPtr(tgg_net::tgg_net_set_hooks as *const ()),
+    SyncPtr(tgg_net::host_net_close_all as *const ()),
+    SyncPtr(tgg_net::tgg_net_open_ as *const ()),
+    SyncPtr(tgg_net::tgg_net_close as *const ()),
+    SyncPtr(tgg_net::tgg_net_local_port as *const ()),
+    SyncPtr(tgg_net::tgg_net_send as *const ()),
+    SyncPtr(tgg_net::tgg_net_recv as *const ()),
+    SyncPtr(tgg_net::tgg_net_wait as *const ()),
+    SyncPtr(tgg_net::tgg_net_resolve as *const ()),
+    SyncPtr(tgg_net::tgg_net_addr_format as *const ()),
+    SyncPtr(tgg_net::tgg_net_addr_equal as *const ()),
+    SyncPtr(tgg_net::tgg_net_interfaces as *const ()),
+    SyncPtr(tgg_net::tgg_net_host_name as *const ()),
+    SyncPtr(tgg_net::tgg_net_time_ms as *const ()),
+    SyncPtr(tgg_net::tgg_net_error as *const ()),
+    SyncPtr(tgg_net::tgg_net_connect_ as *const ()),
+    SyncPtr(tgg_net::tgg_net_connected as *const ()),
+    SyncPtr(tgg_net::tgg_net_write as *const ()),
+    SyncPtr(tgg_net::tgg_net_read as *const ()),
+    SyncPtr(tgg_net::tgg_net_random as *const ()),
+    SyncPtr(tgg_net::tgg_net_trust_roots as *const ()),
 ];
 
 #[cfg(test)]

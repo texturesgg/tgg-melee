@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * tgg/net.h (host/net.c) on this system: datagrams over loopback, addresses
+ * tgg/net.h (host/net) on this system: datagrams over loopback, addresses
  * read and written, a datagram too big for its buffer, a port in use, the
  * per-mod socket limit, the refusal in simulation code, this machine's
  * addresses, the sockets the port closes at exit, a connection both ways and
@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "net/tgg_net.h"
 #include "tgg_mods.h"
 #define TGG_RUNTIME 1
 #include "tgg/net.h"
@@ -359,6 +360,7 @@ static void for_tls(void)
 
 int main(void)
 {
+    tgg_net_set_hooks(&host_in_logic_frame, tgg_mods_of, tgg_mods_id);
     addresses();
     datagrams();
     this_machine();

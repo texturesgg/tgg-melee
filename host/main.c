@@ -8,6 +8,7 @@
 #include "platform.h"
 #include "convert/tgg_convert.h"
 #include "dvd/tgg_dvd.h"
+#include "net/tgg_net.h"
 #define TGG_RUNTIME 1
 #include "tgg/account.h"
 #include "tgg/internal/emit.h"
@@ -234,6 +235,7 @@ int main(int argc, char* argv[])
     host_install_exit_handler();
 
     tgg_dvd_set_hooks(host_track_touch, host_async_post);
+    tgg_net_set_hooks(&host_in_logic_frame, tgg_mods_of, tgg_mods_id);
     if (!tgg_dvd_open(iso)) {
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);
         return 1;

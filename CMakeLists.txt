@@ -207,14 +207,14 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/compat/melee_sqrt.c")
 
-# Host Rust staticlib: host/gfx bundling host/convert, host/dvd, and host/support
-# so tgg-melee links a single Rust std on Linux, macOS, and Windows MinGW.
+# Host Rust staticlib: host/gfx bundling host/convert, host/dvd, host/support,
+# and host/net so tgg-melee links a single Rust std on Linux, macOS, and Windows MinGW.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
 set(TGG_RUST_PACKAGE tgg-gfx)
 set(TGG_RUST_LIB_NAME libtgg_gfx.a)
-set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-dvd,bundle-support)
-set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert + tgg-dvd + tgg-support)")
+set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-dvd,bundle-support,bundle-net)
+set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert + tgg-dvd + tgg-support + tgg-net)")
 execute_process(
     COMMAND "${TGG_PYTHON3}" -c
         "import json, os, subprocess, sys; d = json.loads(subprocess.check_output([sys.argv[1], 'metadata', '--locked', '--manifest-path', sys.argv[2], '--format-version', '1'], text=True)); p = next(x for x in d['packages'] if x['name'] == 'melee-status'); print(os.path.join(os.path.dirname(p['manifest_path']), 'include'))"
@@ -248,8 +248,10 @@ add_custom_target(tgg_convert_cargo
     COMMENT "${TGG_RUST_COMMENT}"
     USES_TERMINAL)
 if(WIN32)
-    # What Rust's std for windows-gnu links
-    set(TGG_CONVERT_SYSTEM_LIBS ws2_32 userenv ntdll bcrypt advapi32 kernel32 synchronization m)
+    # What Rust's std for windows-gnu + tgg-net (iphlpapi, crypt32) link
+    set(TGG_CONVERT_SYSTEM_LIBS ws2_32 iphlpapi crypt32 userenv ntdll bcrypt advapi32 kernel32 synchronization m)
+elseif(APPLE)
+    set(TGG_CONVERT_SYSTEM_LIBS pthread dl m "-framework Security" "-framework CoreFoundation")
 else()
     set(TGG_CONVERT_SYSTEM_LIBS "pthread;dl;m")
 endif()
@@ -355,7 +357,6 @@ add_executable(tgg-melee
     host/input_script.c
     host/main.c
     host/companion.c
-    host/net.c
     host/parallel.c
     host/pads.c
     host/paths.c
@@ -389,7 +390,7 @@ target_include_directories(tgg-melee PRIVATE ${PORT_INCLUDES})
 if(WIN32)
     target_sources(tgg-melee PRIVATE host/platform_win32.c)
     # Winsock, the adapter list, secure random bytes and the root store, for
-    # tgg/net.h (host/net.c)
+    # tgg/net.h (host/net)
     target_link_libraries(tgg-melee PRIVATE ws2_32 iphlpapi bcrypt crypt32)
 else()
     target_sources(tgg-melee PRIVATE host/platform_posix.c)
@@ -563,11 +564,13 @@ add_test(NAME sdk-card COMMAND sdk-card-test)
 
 add_test(NAME registry-check COMMAND tgg-melee --registry-check)
 
-# tgg/net.h on this system's sockets
-add_executable(net-test host/tests/net.c host/net.c)
+# tgg/net.h on this system's sockets (host/net bundled in libtgg_gfx.a)
+add_executable(net-test host/tests/net.c)
 target_include_directories(net-test PRIVATE host mods/include mods/src)
+target_link_libraries(net-test PRIVATE tgg_convert)
 if(WIN32)
-    target_link_libraries(net-test PRIVATE ws2_32 iphlpapi bcrypt crypt32)
+    target_link_options(net-test PRIVATE -static-libgcc -static-libstdc++)
+    target_link_libraries(net-test PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
 endif()
 add_test(NAME net COMMAND net-test)
 
@@ -598,7 +601,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME gfx-rust-tests
         COMMAND ${CARGO} test --locked
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
-            -p tgg-gfx -p tgg-dvd -p tgg-support -p tgg-convert
+            -p tgg-gfx -p tgg-dvd -p tgg-support -p tgg-convert -p tgg-net
             --target-dir "${TGG_CONVERT_TARGET_DIR}")
 endif()
 
