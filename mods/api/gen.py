@@ -1747,52 +1747,250 @@ def script_events_text(table):
     return "".join(out)
 
 
+SCRIPT_BIND_RET = SIMPLE | {"rect", "image", "u32", "size"}
+SCRIPT_BIND_PARAM = SIMPLE | {"color", "image", "const struct:rect", "out float", "out int"}
+
+
+def script_bound(entry):
+    """A call script_bind.inc generates a Luau binding for: plain types plus composite
+    color/rect/image/points/text-out/out-scalar wrappers."""
+    if not scripted(entry) or entry.get("script_manual"):
+        return False
+    if entry["returns"] not in SCRIPT_BIND_RET:
+        return False
+    params = entry["params"]
+    i = 0
+    while i < len(params):
+        _, kind = params[i]
+        if kind in ("points", "text out") and i + 1 < len(params) and params[i + 1][1] == "int":
+            i += 2
+            continue
+        if kind not in SCRIPT_BIND_PARAM:
+            return False
+        i += 1
+    return True
+
+
+def match_marshal_text(table):
+    """Declarative Match / MatchPlayer table push/check helpers generated from curated.json."""
+    out = []
+    match_fields = table["structs"]["match"]["fields"]
+    player_fields = table["structs"]["match_player"]["fields"]
+
+    # Match scalar fields push
+    out.append("static void bind_match_push_fields(lua_State* L, const tgg_match* m)\n{\n")
+    for f in match_fields:
+        name, ftype = f["name"], f["type"]
+        if name in ("players", "rest"):
+            continue
+        getter = f.get("c_get", f"tgg_match_{name}")
+        if ftype == "string":
+            out.append(f'    set_string(L, "{name}", {getter}(m));\n')
+        elif ftype == "bool":
+            out.append(f'    set_bool(L, "{name}", {getter}(m) != 0);\n')
+        else:
+            out.append(f'    set_number(L, "{name}", {getter}(m));\n')
+    out.append("}\n\n")
+
+    # Match scalar fields check
+    out.append("static void bind_match_check_fields(lua_State* L, int idx, tgg_match* m)\n{\n")
+    out.append("    int v;\n")
+    for f in match_fields:
+        name, ftype = f["name"], f["type"]
+        if name in ("stage", "players", "rest"):
+            continue
+        setter = f.get("c_set", f"tgg_match_set_{name}")
+        if ftype == "int":
+            lo, hi = f["range"]
+            out.append(f'    if (match_int(L, idx, "match", "{name}", {lo}, {hi}, &v)) {{\n')
+            out.append(f"        {setter}(m, v);\n    }}\n")
+        elif ftype == "bool":
+            out.append(f'    if (match_bool(L, idx, "match", "{name}", &v)) {{\n')
+            out.append(f"        {setter}(m, v);\n    }}\n")
+        elif ftype == "float":
+            lo, hi = f["range"]
+            out.append(f'    lua_getfield(L, idx, "{name}");\n')
+            out.append("    if (!lua_isnil(L, -1)) {\n")
+            out.append("        const double r = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;\n")
+            out.append(f"        if (!(r >= {lo} && r <= {hi})) {{\n")
+            out.append(f'            luaL_error(L, "match.{name} is a number from {lo} to {hi}");\n')
+            out.append("        }\n")
+            out.append(f"        {setter}(m, (float) r);\n")
+            out.append("    }\n    lua_pop(L, 1);\n")
+    out.append("}\n\n")
+
+    # MatchPlayer fields push
+    out.append("static void bind_match_player_push_fields(lua_State* L, const tgg_match* m, int i)\n{\n")
+    for f in player_fields:
+        name, ftype = f["name"], f["type"]
+        getter = f.get("c_get", f"tgg_match_{name}")
+        if ftype == "string":
+            out.append(f'    set_string(L, "{name}", {getter}(m, i));\n')
+        elif f.get("omit_negative"):
+            out.append(f"    const int {name}_v = {getter}(m, i);\n")
+            out.append(f"    if ({name}_v >= 0) {{\n")
+            out.append(f'        set_number(L, "{name}", {name}_v);\n    }}\n')
+        else:
+            out.append(f'    set_number(L, "{name}", {getter}(m, i));\n')
+    out.append("}\n\n")
+
+    # MatchPlayer scalar fields check
+    out.append("static void bind_match_player_check_fields(lua_State* L, int p, const char* what, tgg_match* m, int i)\n{\n")
+    out.append("    int v;\n")
+    for f in player_fields:
+        name, ftype = f["name"], f["type"]
+        if ftype == "string":
+            continue
+        setter = f.get("c_set", f"tgg_match_set_{name}")
+        lo, hi = f["range"]
+        cond = f'match_int(L, p, what, "{name}", {lo}, {hi}, &v)'
+        if f.get("skip_zero"):
+            cond += " && v > 0"
+        out.append(f"    if ({cond}) {{\n")
+        out.append(f"        {setter}(m, i, v);\n    }}\n")
+    out.append("}\n\n")
+    return "".join(out)
+
+
 def script_bind_text(table):
     """The functions the port gives scripts (host/script_api.cpp), each checking its
     arguments the one way: TGG_SCRIPT_BINDINGS(X) names them as the list does"""
     out = [
         "/* Made by mods/api/gen.py from curated.json: don't edit. */\n",
+        "#ifdef __cplusplus\nextern \"C\" {\n#endif\n",
     ]
-    # The calls' own declarations, from the table the headers are checked against: the
-    # hand-written headers need a mod's build to include
+    # Forward declarations for generated-header calls (hand-written headers like tgg/draw.h
+    # are included directly by host/script_api.cpp).
     out.append('#include "tgg/gen/handles.h"\n\n')
     for e in table["functions"]:
         if bound(e):
             out.append(signature(e) + ";\n")
-    out.append("\n")
+    out.append("#ifdef __cplusplus\n}\n#endif\n\n")
     names = []
     for e in table["functions"]:
-        if not bound(e):
+        if not script_bound(e):
             continue
         _, name = script_name(e, table)
-        lines, args = [], []
-        for i, (pname, kind) in enumerate(e["params"]):
-            at = i + 1
+        lines, args, out_pushes = [], [], []
+        opt_white = set(e.get("script_opt_white", []))
+        params = e["params"]
+        i = 0
+        at = 1
+        while i < len(params):
+            pname, kind = params[i]
+            if kind == "points" and i + 1 < len(params) and params[i + 1][1] == "int":
+                lines.append(f"    float a{i}[2 * TGG_DRAW_MAX_POINTS];")
+                lines.append(f"    const int a{i + 1} = check_points(L, {at}, a{i});")
+                args += [f"a{i}", f"a{i + 1}"]
+                i += 2
+                at += 1
+                continue
+            if kind == "text out" and i + 1 < len(params) and params[i + 1][1] == "int":
+                lines.append(f"    char a{i}[1024];")
+                args += [f"a{i}", f"(int) sizeof a{i}"]
+                out_pushes.append(f"    lua_pushstring(L, a{i});")
+                i += 2
+                continue
             if kind in HANDLES:
                 lines.append(f"    const {C_TYPE[kind]} a{i} = tgg_script_check_handle(L, {at}, {HANDLE_TAG[kind]});")
+                args.append(f"a{i}")
+                at += 1
             elif kind == "int":
                 lines.append(f'    const int a{i} = tgg_script_check_int(L, {at}, "{pname}");')
+                args.append(f"a{i}")
+                at += 1
             elif kind == "float":
                 lines.append(f'    const float a{i} = tgg_script_check_float(L, {at}, "{pname}");')
+                args.append(f"a{i}")
+                at += 1
             elif kind == "bool":
                 lines.append(f'    const int a{i} = tgg_script_check_bool(L, {at}, "{pname}");')
-            else:
+                args.append(f"a{i}")
+                at += 1
+            elif kind == "string":
                 lines.append(f'    const char* a{i} = tgg_script_check_string(L, {at}, "{pname}");')
-            args.append(f"a{i}")
-        call = f"{e['name']}({', '.join(args)})"
-        r = e["returns"]
-        if r == "void":
-            lines += [f"    {call};", "    return 0;"]
-        elif r in ("int", "float"):
-            lines += [f"    lua_pushnumber(L, (double) {call});", "    return 1;"]
-        elif r == "bool":
-            lines += [f"    lua_pushboolean(L, {call} != 0);", "    return 1;"]
-        elif r == "string":
-            lines += [f"    tgg_script_push_string(L, {call});", "    return 1;"]
+                args.append(f"a{i}")
+                at += 1
+            elif kind == "color":
+                if pname in opt_white:
+                    lines.append(
+                        f"    const tgg_color a{i} = lua_isnoneornil(L, {at}) "
+                        f"? tgg_color{{255, 255, 255, 255}} : check_color(L, {at});"
+                    )
+                else:
+                    lines.append(f"    const tgg_color a{i} = check_color(L, {at});")
+                args.append(f"a{i}")
+                at += 1
+            elif kind == "image":
+                lines.append(f"    const tgg_image* a{i} = check_image(L, {at});")
+                args.append(f"a{i}")
+                at += 1
+            elif kind == "const struct:rect":
+                lines.append(f"    const bool has_a{i} = !lua_isnoneornil(L, {at});")
+                lines.append(f"    const tgg_rect val_a{i} = has_a{i} ? check_rect(L, {at}) : tgg_rect{{}};")
+                args.append(f"has_a{i} ? &val_a{i} : nullptr")
+                at += 1
+            elif kind == "out float":
+                lines.append(f"    float a{i} = 0;")
+                args.append(f"&a{i}")
+                out_pushes.append(f"    lua_pushnumber(L, a{i});")
+            elif kind == "out int":
+                lines.append(f"    int a{i} = 0;")
+                args.append(f"&a{i}")
+                out_pushes.append(f"    lua_pushinteger(L, a{i});")
+            else:
+                die(f"{e['name']}: unhandled script_bind param kind {kind}")
+            i += 1
+        if e.get("script_shape"):
+            lines.append("    shape_room(L);")
+        if "script_mod_call" in e:
+            call_args = ", ".join(["tgg_script_mod(L)"] + args)
+            call = f"{e['script_mod_call']}({call_args})"
         else:
-            lines += [f"    tgg_script_push_handle(L, {HANDLE_TAG[r]}, {call});", "    return 1;"]
+            call = f"{e['name']}({', '.join(args)})"
+        r = e["returns"]
+        pause = bool(e.get("script_budget_pause"))
+        ret_count = len(out_pushes) + (0 if r == "void" else 1)
+        if r == "void":
+            if pause:
+                lines += ["    {", "        BudgetPause pause(L);", f"        {call};", "    }"]
+            else:
+                lines.append(f"    {call};")
+            lines += out_pushes
+            lines.append(f"    return {ret_count};")
+        else:
+            ret_ctype = ctype(r, table)
+            if pause:
+                lines += [
+                    f"    {ret_ctype} res;",
+                    "    {",
+                    "        BudgetPause pause(L);",
+                    f"        res = {call};",
+                    "    }",
+                ]
+                expr = "res"
+            elif out_pushes:
+                lines.append(f"    const {ret_ctype} res = {call};")
+                expr = "res"
+            else:
+                expr = call
+            lines += out_pushes
+            if r in ("int", "float", "u32", "size"):
+                lines.append(f"    lua_pushnumber(L, (double) {expr});")
+            elif r == "bool":
+                lines.append(f"    lua_pushboolean(L, {expr} != 0);")
+            elif r == "string":
+                lines.append(f"    tgg_script_push_string(L, {expr});")
+            elif r == "rect":
+                lines.append(f"    push_rect(L, {expr});")
+            elif r == "image":
+                lines.append(f"    push_image(L, {expr});")
+            else:
+                lines.append(f"    tgg_script_push_handle(L, {HANDLE_TAG[r]}, {expr});")
+            lines.append(f"    return {ret_count};")
         out.append(f"static int bind_{e['name']}(lua_State* L)\n{{\n" + "\n".join(lines) + "\n}\n\n")
         names.append((name, e["name"]))
+    out.append(match_marshal_text(table))
     out.append("#define TGG_SCRIPT_BINDINGS(X) \\\n")
     out += [f'    X("{n}", bind_{c}) \\\n' for n, c in names]
     out.append("\n")

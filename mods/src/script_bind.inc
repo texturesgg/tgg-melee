@@ -1,4 +1,7 @@
 /* Made by mods/api/gen.py from curated.json: don't edit. */
+#ifdef __cplusplus
+extern "C" {
+#endif
 #include "tgg/gen/handles.h"
 
 int tgg_mode(void);
@@ -122,6 +125,9 @@ int tgg_frame(void);
 int tgg_frame_final(void);
 const char* tgg_content_costume(int player);
 const char* tgg_content_stage_name(const char* id);
+#ifdef __cplusplus
+}
+#endif
 
 static int bind_tgg_mode(lua_State* L)
 {
@@ -355,6 +361,13 @@ static int bind_tgg_session_players(lua_State* L)
 static int bind_tgg_session_me(lua_State* L)
 {
     lua_pushnumber(L, (double) tgg_session_me());
+    return 1;
+}
+
+static int bind_tgg_session_menu_input(lua_State* L)
+{
+    const int a0 = tgg_script_check_int(L, 1, "player");
+    lua_pushnumber(L, (double) tgg_session_menu_input(a0));
     return 1;
 }
 
@@ -788,12 +801,203 @@ static int bind_tgg_pad_roll_frames(lua_State* L)
     return 1;
 }
 
+static int bind_tgg_draw_bounds(lua_State* L)
+{
+    push_rect(L, tgg_draw_bounds());
+    return 1;
+}
+
+static int bind_tgg_draw_rect(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x");
+    const float a1 = tgg_script_check_float(L, 2, "y");
+    const float a2 = tgg_script_check_float(L, 3, "w");
+    const float a3 = tgg_script_check_float(L, 4, "h");
+    const tgg_color a4 = check_color(L, 5);
+    shape_room(L);
+    tgg_draw_rect(a0, a1, a2, a3, a4);
+    return 0;
+}
+
+static int bind_tgg_draw_text(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x");
+    const float a1 = tgg_script_check_float(L, 2, "y");
+    const float a2 = tgg_script_check_float(L, 3, "size");
+    const tgg_color a3 = check_color(L, 4);
+    const int a4 = tgg_script_check_int(L, 5, "align");
+    const char* a5 = tgg_script_check_string(L, 6, "text");
+    lua_pushnumber(L, (double) tgg_draw_text(a0, a1, a2, a3, a4, a5));
+    return 1;
+}
+
 static int bind_tgg_draw_text_width(lua_State* L)
 {
     const float a0 = tgg_script_check_float(L, 1, "size");
     const char* a1 = tgg_script_check_string(L, 2, "text");
     lua_pushnumber(L, (double) tgg_draw_text_width(a0, a1));
     return 1;
+}
+
+static int bind_tgg_draw_text_fit_end(lua_State* L)
+{
+    char a0[1024];
+    const float a2 = tgg_script_check_float(L, 1, "size");
+    const float a3 = tgg_script_check_float(L, 2, "width");
+    const char* a4 = tgg_script_check_string(L, 3, "text");
+    tgg_draw_text_fit_end(a0, (int) sizeof a0, a2, a3, a4);
+    lua_pushstring(L, a0);
+    return 1;
+}
+
+static int bind_tgg_draw_text_fit(lua_State* L)
+{
+    char a0[1024];
+    const float a2 = tgg_script_check_float(L, 1, "size");
+    const float a3 = tgg_script_check_float(L, 2, "width");
+    const char* a4 = tgg_script_check_string(L, 3, "text");
+    tgg_draw_text_fit(a0, (int) sizeof a0, a2, a3, a4);
+    lua_pushstring(L, a0);
+    return 1;
+}
+
+static int bind_tgg_draw_clip(lua_State* L)
+{
+    const bool has_a0 = !lua_isnoneornil(L, 1);
+    const tgg_rect val_a0 = has_a0 ? check_rect(L, 1) : tgg_rect{};
+    tgg_draw_clip(has_a0 ? &val_a0 : nullptr);
+    return 0;
+}
+
+static int bind_tgg_draw_world_to_screen(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x");
+    const float a1 = tgg_script_check_float(L, 2, "y");
+    float a2 = 0;
+    float a3 = 0;
+    const int res = tgg_draw_world_to_screen(a0, a1, &a2, &a3);
+    lua_pushnumber(L, a2);
+    lua_pushnumber(L, a3);
+    lua_pushboolean(L, res != 0);
+    return 3;
+}
+
+static int bind_tgg_draw_line(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x0");
+    const float a1 = tgg_script_check_float(L, 2, "y0");
+    const float a2 = tgg_script_check_float(L, 3, "x1");
+    const float a3 = tgg_script_check_float(L, 4, "y1");
+    const float a4 = tgg_script_check_float(L, 5, "width");
+    const tgg_color a5 = check_color(L, 6);
+    shape_room(L);
+    tgg_draw_line(a0, a1, a2, a3, a4, a5);
+    return 0;
+}
+
+static int bind_tgg_draw_triangle(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x0");
+    const float a1 = tgg_script_check_float(L, 2, "y0");
+    const float a2 = tgg_script_check_float(L, 3, "x1");
+    const float a3 = tgg_script_check_float(L, 4, "y1");
+    const float a4 = tgg_script_check_float(L, 5, "x2");
+    const float a5 = tgg_script_check_float(L, 6, "y2");
+    const tgg_color a6 = check_color(L, 7);
+    shape_room(L);
+    tgg_draw_triangle(a0, a1, a2, a3, a4, a5, a6);
+    return 0;
+}
+
+static int bind_tgg_draw_polygon(lua_State* L)
+{
+    float a0[2 * TGG_DRAW_MAX_POINTS];
+    const int a1 = check_points(L, 1, a0);
+    const tgg_color a2 = check_color(L, 2);
+    shape_room(L);
+    tgg_draw_polygon(a0, a1, a2);
+    return 0;
+}
+
+static int bind_tgg_draw_polygon_outline(lua_State* L)
+{
+    float a0[2 * TGG_DRAW_MAX_POINTS];
+    const int a1 = check_points(L, 1, a0);
+    const float a2 = tgg_script_check_float(L, 2, "width");
+    const tgg_color a3 = check_color(L, 3);
+    shape_room(L);
+    tgg_draw_polygon_outline(a0, a1, a2, a3);
+    return 0;
+}
+
+static int bind_tgg_draw_rect_outline(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x");
+    const float a1 = tgg_script_check_float(L, 2, "y");
+    const float a2 = tgg_script_check_float(L, 3, "w");
+    const float a3 = tgg_script_check_float(L, 4, "h");
+    const float a4 = tgg_script_check_float(L, 5, "width");
+    const tgg_color a5 = check_color(L, 6);
+    shape_room(L);
+    tgg_draw_rect_outline(a0, a1, a2, a3, a4, a5);
+    return 0;
+}
+
+static int bind_tgg_draw_circle(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x");
+    const float a1 = tgg_script_check_float(L, 2, "y");
+    const float a2 = tgg_script_check_float(L, 3, "radius");
+    const tgg_color a3 = check_color(L, 4);
+    shape_room(L);
+    tgg_draw_circle(a0, a1, a2, a3);
+    return 0;
+}
+
+static int bind_tgg_draw_circle_outline(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x");
+    const float a1 = tgg_script_check_float(L, 2, "y");
+    const float a2 = tgg_script_check_float(L, 3, "radius");
+    const float a3 = tgg_script_check_float(L, 4, "width");
+    const tgg_color a4 = check_color(L, 5);
+    shape_room(L);
+    tgg_draw_circle_outline(a0, a1, a2, a3, a4);
+    return 0;
+}
+
+static int bind_tgg_draw_world_line(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x0");
+    const float a1 = tgg_script_check_float(L, 2, "y0");
+    const float a2 = tgg_script_check_float(L, 3, "x1");
+    const float a3 = tgg_script_check_float(L, 4, "y1");
+    const float a4 = tgg_script_check_float(L, 5, "width");
+    const tgg_color a5 = check_color(L, 6);
+    shape_room(L);
+    tgg_draw_world_line(a0, a1, a2, a3, a4, a5);
+    return 0;
+}
+
+static int bind_tgg_draw_world_box(lua_State* L)
+{
+    const float a0 = tgg_script_check_float(L, 1, "x0");
+    const float a1 = tgg_script_check_float(L, 2, "y0");
+    const float a2 = tgg_script_check_float(L, 3, "x1");
+    const float a3 = tgg_script_check_float(L, 4, "y1");
+    const float a4 = tgg_script_check_float(L, 5, "width");
+    const tgg_color a5 = check_color(L, 6);
+    shape_room(L);
+    tgg_draw_world_box(a0, a1, a2, a3, a4, a5);
+    return 0;
+}
+
+static int bind_tgg_draw_fighter_tint(lua_State* L)
+{
+    const tgg_fighter a0 = tgg_script_check_handle(L, 1, 1);
+    const tgg_color a1 = check_color(L, 2);
+    tgg_draw_fighter_tint(a0, a1);
+    return 0;
 }
 
 static int bind_tgg_sound_play(lua_State* L)
@@ -803,6 +1007,84 @@ static int bind_tgg_sound_play(lua_State* L)
     const float a2 = tgg_script_check_float(L, 3, "pan");
     tgg_sound_play(a0, a1, a2);
     return 0;
+}
+
+static int bind_tgg_image_stock_icon(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "character");
+    const int a1 = tgg_script_check_int(L, 2, "costume");
+    const tgg_image* res;
+    {
+        BudgetPause pause(L);
+        res = tgg_image_stock_icon(a0, a1);
+    }
+    push_image(L, res);
+    return 1;
+}
+
+static int bind_tgg_image_stage(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "stage");
+    const tgg_image* res;
+    {
+        BudgetPause pause(L);
+        res = tgg_image_stage(a0);
+    }
+    push_image(L, res);
+    return 1;
+}
+
+static int bind_tgg_image_stage_name(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "stage");
+    const tgg_image* res;
+    {
+        BudgetPause pause(L);
+        res = tgg_image_stage_name(a0);
+    }
+    push_image(L, res);
+    return 1;
+}
+
+static int bind_tgg_image_asset(lua_State* L)
+{
+    const char* a0 = tgg_script_check_string(L, 1, "name");
+    const tgg_image* res;
+    {
+        BudgetPause pause(L);
+        res = host_image_asset(tgg_script_mod(L), a0);
+    }
+    push_image(L, res);
+    return 1;
+}
+
+static int bind_tgg_image_size(lua_State* L)
+{
+    const tgg_image* a0 = check_image(L, 1);
+    int a1 = 0;
+    int a2 = 0;
+    tgg_image_size(a0, &a1, &a2);
+    lua_pushinteger(L, a1);
+    lua_pushinteger(L, a2);
+    return 2;
+}
+
+static int bind_tgg_draw_image(lua_State* L)
+{
+    const tgg_image* a0 = check_image(L, 1);
+    const float a1 = tgg_script_check_float(L, 2, "x");
+    const float a2 = tgg_script_check_float(L, 3, "y");
+    const float a3 = tgg_script_check_float(L, 4, "w");
+    const float a4 = tgg_script_check_float(L, 5, "h");
+    const tgg_color a5 = lua_isnoneornil(L, 6) ? tgg_color{255, 255, 255, 255} : check_color(L, 6);
+    tgg_draw_image(a0, a1, a2, a3, a4, a5);
+    return 0;
+}
+
+static int bind_tgg_snapshot_bytes(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_snapshot_bytes());
+    return 1;
 }
 
 static int bind_tgg_boot_mode(lua_State* L)
@@ -855,6 +1137,12 @@ static int bind_tgg_fast_forward(lua_State* L)
 static int bind_tgg_fast_forwarding(lua_State* L)
 {
     lua_pushnumber(L, (double) tgg_fast_forwarding());
+    return 1;
+}
+
+static int bind_tgg_menu_input(lua_State* L)
+{
+    lua_pushnumber(L, (double) tgg_menu_input());
     return 1;
 }
 
@@ -958,6 +1246,87 @@ static int bind_tgg_content_stage_name(lua_State* L)
     return 1;
 }
 
+static void bind_match_push_fields(lua_State* L, const tgg_match* m)
+{
+    set_string(L, "stage", tgg_match_stage(m));
+    set_number(L, "stocks", tgg_match_stocks(m));
+    set_number(L, "time", tgg_match_time(m));
+    set_bool(L, "teams", tgg_match_teams(m) != 0);
+    set_number(L, "items", tgg_match_items(m));
+    set_number(L, "damage_ratio", tgg_match_damage_ratio(m));
+    set_bool(L, "friendly_fire", tgg_match_friendly_fire(m) != 0);
+    set_number(L, "self_destruct", tgg_match_self_destruct(m));
+    set_bool(L, "pause", tgg_match_pause(m) != 0);
+}
+
+static void bind_match_check_fields(lua_State* L, int idx, tgg_match* m)
+{
+    int v;
+    if (match_int(L, idx, "match", "stocks", 0, 99, &v)) {
+        tgg_match_set_stocks(m, v);
+    }
+    if (match_int(L, idx, "match", "time", 0, 5999, &v)) {
+        tgg_match_set_time(m, v);
+    }
+    if (match_bool(L, idx, "match", "teams", &v)) {
+        tgg_match_set_teams(m, v);
+    }
+    if (match_int(L, idx, "match", "items", -1, 4, &v)) {
+        tgg_match_set_items(m, v);
+    }
+    lua_getfield(L, idx, "damage_ratio");
+    if (!lua_isnil(L, -1)) {
+        const double r = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;
+        if (!(r >= 0.5 && r <= 2)) {
+            luaL_error(L, "match.damage_ratio is a number from 0.5 to 2");
+        }
+        tgg_match_set_damage_ratio(m, (float) r);
+    }
+    lua_pop(L, 1);
+    if (match_bool(L, idx, "match", "friendly_fire", &v)) {
+        tgg_match_set_friendly_fire(m, v);
+    }
+    if (match_int(L, idx, "match", "self_destruct", -2, 0, &v)) {
+        tgg_match_set_self_destruct(m, v);
+    }
+    if (match_bool(L, idx, "match", "pause", &v)) {
+        tgg_match_set_pause(m, v);
+    }
+}
+
+static void bind_match_player_push_fields(lua_State* L, const tgg_match* m, int i)
+{
+    set_number(L, "kind", tgg_match_player(m, i));
+    set_string(L, "character", tgg_match_character(m, i));
+    set_number(L, "costume", tgg_match_costume(m, i));
+    set_number(L, "team", tgg_match_team(m, i));
+    set_number(L, "cpu_level", tgg_match_cpu_level(m, i));
+    const int side_v = tgg_match_player_side(m, i);
+    if (side_v >= 0) {
+        set_number(L, "side", side_v);
+    }
+}
+
+static void bind_match_player_check_fields(lua_State* L, int p, const char* what, tgg_match* m, int i)
+{
+    int v;
+    if (match_int(L, p, what, "kind", TGG_PLAYER_HUMAN, TGG_PLAYER_NONE, &v)) {
+        tgg_match_set_player(m, i, v);
+    }
+    if (match_int(L, p, what, "costume", 0, 255, &v)) {
+        tgg_match_set_costume(m, i, v);
+    }
+    if (match_int(L, p, what, "team", 0, 2, &v)) {
+        tgg_match_set_team(m, i, v);
+    }
+    if (match_int(L, p, what, "cpu_level", 0, 9, &v) && v > 0) {
+        tgg_match_set_cpu_level(m, i, v);
+    }
+    if (match_int(L, p, what, "side", 0, TGG_SESSION_MAX - 1, &v)) {
+        tgg_match_set_player_side(m, i, v);
+    }
+}
+
 #define TGG_SCRIPT_BINDINGS(X) \
     X("mode.current", bind_tgg_mode) \
     X("mode.pause_screen", bind_tgg_mode_pause_screen) \
@@ -993,6 +1362,7 @@ static int bind_tgg_content_stage_name(lua_State* L)
     X("player.hud_y", bind_tgg_player_hud_y) \
     X("session.players", bind_tgg_session_players) \
     X("session.me", bind_tgg_session_me) \
+    X("session.menu_input", bind_tgg_session_menu_input) \
     X("session.name", bind_tgg_session_name) \
     X("mode.single_player", bind_tgg_mode_single_player) \
     X("stage.current", bind_tgg_stage) \
@@ -1055,8 +1425,32 @@ static int bind_tgg_content_stage_name(lua_State* L)
     X("pad.tumble_threshold", bind_tgg_pad_tumble_threshold) \
     X("pad.spot_dodge_threshold", bind_tgg_pad_spot_dodge_threshold) \
     X("pad.roll_frames", bind_tgg_pad_roll_frames) \
+    X("draw.bounds", bind_tgg_draw_bounds) \
+    X("draw.rect", bind_tgg_draw_rect) \
+    X("draw.text", bind_tgg_draw_text) \
     X("draw.text_width", bind_tgg_draw_text_width) \
+    X("draw.text_fit_end", bind_tgg_draw_text_fit_end) \
+    X("draw.text_fit", bind_tgg_draw_text_fit) \
+    X("draw.clip", bind_tgg_draw_clip) \
+    X("draw.world_to_screen", bind_tgg_draw_world_to_screen) \
+    X("draw.line", bind_tgg_draw_line) \
+    X("draw.triangle", bind_tgg_draw_triangle) \
+    X("draw.polygon", bind_tgg_draw_polygon) \
+    X("draw.polygon_outline", bind_tgg_draw_polygon_outline) \
+    X("draw.rect_outline", bind_tgg_draw_rect_outline) \
+    X("draw.circle", bind_tgg_draw_circle) \
+    X("draw.circle_outline", bind_tgg_draw_circle_outline) \
+    X("draw.world_line", bind_tgg_draw_world_line) \
+    X("draw.world_box", bind_tgg_draw_world_box) \
+    X("draw.fighter_tint", bind_tgg_draw_fighter_tint) \
     X("sound.play", bind_tgg_sound_play) \
+    X("image.stock_icon", bind_tgg_image_stock_icon) \
+    X("image.stage", bind_tgg_image_stage) \
+    X("image.stage_name", bind_tgg_image_stage_name) \
+    X("image.asset", bind_tgg_image_asset) \
+    X("image.size", bind_tgg_image_size) \
+    X("draw.image", bind_tgg_draw_image) \
+    X("snapshot.bytes", bind_tgg_snapshot_bytes) \
     X("control.boot_mode", bind_tgg_boot_mode) \
     X("control.pause", bind_tgg_pause) \
     X("control.paused", bind_tgg_paused) \
@@ -1065,6 +1459,7 @@ static int bind_tgg_content_stage_name(lua_State* L)
     X("control.speed", bind_tgg_speed) \
     X("control.fast_forward", bind_tgg_fast_forward) \
     X("control.fast_forwarding", bind_tgg_fast_forwarding) \
+    X("input.menu", bind_tgg_menu_input) \
     X("input.key_down", bind_tgg_key_down) \
     X("input.key_pressed", bind_tgg_key_pressed) \
     X("menu.back", bind_tgg_menu_back) \

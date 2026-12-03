@@ -68,59 +68,14 @@
 
 /* ---- Rounded geometry ------------------------------------------------------- */
 
-/* 16-vertex convex rounded rectangle (4-point quarter-arc per corner, no libm) */
+void host_draw_rounded_rect(float x, float y, float w, float h, float r,
+                            tgg_color fill, tgg_color border, float border_w);
+
+/* Analytical SDF rounded rectangle (1 quad / 2 tris, 1 FFI call) */
 static inline void tgg_ui_rounded_rect(float x, float y, float w, float h, float r,
                                        tgg_color fill, tgg_color border, float border_w)
 {
-    if (w <= 0.0f || h <= 0.0f) {
-        return;
-    }
-    const float max_r = (w < h ? w : h) * 0.5f;
-    if (r < 0.0f) {
-        r = 0.0f;
-    } else if (r > max_r) {
-        r = max_r;
-    }
-    if (r < 0.75f) {
-        if (fill.a > 0) {
-            tgg_draw_rect(x, y, w, h, fill);
-        }
-        if (border.a > 0 && border_w > 0.0f) {
-            tgg_draw_rect_outline(x, y, w, h, border_w, border);
-        }
-        return;
-    }
-    /* cos/sin at 0, 30, 60, 90 degrees */
-    static const float c[4] = { 1.0f, 0.8660254f, 0.5f, 0.0f };
-    static const float s[4] = { 0.0f, 0.5f, 0.8660254f, 1.0f };
-    float pts[32];
-    int n = 0;
-    /* Top-right */
-    for (int i = 0; i < 4; i++) {
-        pts[n++] = (x + w - r) + r * s[i];
-        pts[n++] = (y + r) - r * c[i];
-    }
-    /* Bottom-right */
-    for (int i = 0; i < 4; i++) {
-        pts[n++] = (x + w - r) + r * c[i];
-        pts[n++] = (y + h - r) + r * s[i];
-    }
-    /* Bottom-left */
-    for (int i = 0; i < 4; i++) {
-        pts[n++] = (x + r) - r * s[i];
-        pts[n++] = (y + h - r) + r * c[i];
-    }
-    /* Top-left */
-    for (int i = 0; i < 4; i++) {
-        pts[n++] = (x + r) - r * c[i];
-        pts[n++] = (y + r) - r * s[i];
-    }
-    if (fill.a > 0) {
-        tgg_draw_polygon(pts, 16, fill);
-    }
-    if (border.a > 0 && border_w > 0.0f) {
-        tgg_draw_polygon_outline(pts, 16, border_w, border);
-    }
+    host_draw_rounded_rect(x, y, w, h, r, fill, border, border_w);
 }
 
 /* ---- Surfaces --------------------------------------------------------------- */

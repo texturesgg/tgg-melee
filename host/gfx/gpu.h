@@ -69,10 +69,13 @@ typedef struct {
     uint32_t op_count;
 
     const uint8_t* vs_globals;
+    uint32_t vs_globals_count;
     uint32_t vs_globals_stride;
     const uint8_t* vs_lights;
+    uint32_t vs_lights_count;
     uint32_t vs_lights_stride;
     const uint8_t* fs_tev;
+    uint32_t fs_tev_count;
     uint32_t fs_tev_stride;
 
     const void* ui2d_verts;

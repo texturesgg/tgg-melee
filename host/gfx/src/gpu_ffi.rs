@@ -79,10 +79,13 @@ pub struct TggFrameSubmit {
     pub op_count: u32,
 
     pub vs_globals: *const u8,
+    pub vs_globals_count: u32,
     pub vs_globals_stride: u32,
     pub vs_lights: *const u8,
+    pub vs_lights_count: u32,
     pub vs_lights_stride: u32,
     pub fs_tev: *const u8,
+    pub fs_tev_count: u32,
     pub fs_tev_stride: u32,
 
     pub ui2d_verts: *const c_void,

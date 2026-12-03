@@ -35,6 +35,7 @@
 #include <sysdolphin/baselib/tobj.h>
 
 #include <math.h>
+#include <png.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,6 +47,25 @@
 #include "tgg/content.h"
 #include "tgg/draw.h"
 #include "tgg/internal/emit.h"
+
+/* Batched & SDF ui2d FFI entry points implemented in host/gfx/src/ui2d.rs */
+typedef struct TggUi2dGlyph {
+    int32_t glyph_idx;
+    float x, y, w, h;
+} TggUi2dGlyph;
+
+extern void tgg_gfx_ui2d_tris(const float* xy, uint32_t tri_count,
+                              uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+extern void tgg_gfx_ui2d_rounded_rect(float x, float y, float w, float h, float radius,
+                                      float border_w, uint8_t fill_r, uint8_t fill_g,
+                                      uint8_t fill_b, uint8_t fill_a, uint8_t border_r,
+                                      uint8_t border_g, uint8_t border_b, uint8_t border_a);
+extern void tgg_gfx_ui2d_glyphs(const TggUi2dGlyph* glyphs, uint32_t count,
+                                const void* atlas_base, int glyph_count,
+                                uint8_t r, uint8_t g, uint8_t b, uint8_t a);
+extern void tgg_gfx_ui2d_rgba8_tex(const uint8_t* rgba8, uint16_t tex_w, uint16_t tex_h,
+                                   float x, float y, float w, float h,
+                                   uint8_t r, uint8_t g, uint8_t b, uint8_t a);
 
 extern TextGlyphTexture HSD_SisLib_FontAtlas[287];
 
@@ -365,11 +385,23 @@ static void tri(float x0, float y0, float x1, float y1, float x2, float y2, tgg_
                      c.r, c.g, c.b, c.a);
 }
 
+static void push_quad_tris(float* out, float x0, float y0, float x1, float y1, float x2, float y2,
+                           float x3, float y3)
+{
+    const float cx0 = coord(x0), cy0 = coord(y0);
+    const float cx1 = coord(x1), cy1 = coord(y1);
+    const float cx2 = coord(x2), cy2 = coord(y2);
+    const float cx3 = coord(x3), cy3 = coord(y3);
+    out[0] = cx0; out[1] = cy0; out[2] = cx1; out[3] = cy1; out[4] = cx2; out[5] = cy2;
+    out[6] = cx0; out[7] = cy0; out[8] = cx2; out[9] = cy2; out[10] = cx3; out[11] = cy3;
+}
+
 static void fill_quad(float x0, float y0, float x1, float y1, float x2, float y2, float x3,
                       float y3, tgg_color c)
 {
-    tri(x0, y0, x1, y1, x2, y2, c);
-    tri(x0, y0, x2, y2, x3, y3, c);
+    float xy[12];
+    push_quad_tris(xy, x0, y0, x1, y1, x2, y2, x3, y3);
+    tgg_gfx_ui2d_tris(xy, 2, c.r, c.g, c.b, c.a);
 }
 
 static void trace_floats(const char* what, const float* v, int n, tgg_color color)
@@ -409,6 +441,33 @@ static int shape(const char* what, const char* name, const float* v, int n, tgg_
     return 1;
 }
 
+void host_draw_rounded_rect(float x, float y, float w, float h, float r,
+                            tgg_color fill, tgg_color border, float border_w)
+{
+    if (outside("host_draw_rounded_rect") || !(w > 0.0f && h > 0.0f)) {
+        return;
+    }
+    const float v[] = { x, y, w, h, r, border_w };
+    if (!all_finite(v, 6)) {
+        return;
+    }
+    const float max_r = (w < h ? w : h) * 0.5f;
+    if (r < 0.0f) {
+        r = 0.0f;
+    } else if (r > max_r) {
+        r = max_r;
+    }
+    if (border_w < 0.0f) {
+        border_w = 0.0f;
+    }
+    if (fill.a == 0 && (border.a == 0 || border_w <= 0.0f)) {
+        return;
+    }
+    tgg_gfx_ui2d_rounded_rect(coord(x), coord(y), coord(w), coord(h), r, border_w,
+                              fill.r, fill.g, fill.b, fill.a,
+                              border.r, border.g, border.b, border.a);
+}
+
 void tgg_draw_rect(float x, float y, float w, float h, tgg_color color)
 {
     const float v[] = { x, y, w, h };
@@ -432,10 +491,12 @@ void tgg_draw_rect_outline(float x, float y, float w, float h, float width, tgg_
         fill_quad(x, y, x + w, y, x + w, y + h, x, y + h, color);
         return;
     }
-    fill_quad(x, y, x + w, y, x + w, y + t, x, y + t, color);
-    fill_quad(x, y + h - t, x + w, y + h - t, x + w, y + h, x, y + h, color);
-    fill_quad(x, y + t, x + t, y + t, x + t, y + h - t, x, y + h - t, color);
-    fill_quad(x + w - t, y + t, x + w, y + t, x + w, y + h - t, x + w - t, y + h - t, color);
+    float xy[48];
+    push_quad_tris(xy + 0,  x, y, x + w, y, x + w, y + t, x, y + t);
+    push_quad_tris(xy + 12, x, y + h - t, x + w, y + h - t, x + w, y + h, x, y + h);
+    push_quad_tris(xy + 24, x, y + t, x + t, y + t, x + t, y + h - t, x, y + h - t);
+    push_quad_tris(xy + 36, x + w - t, y + t, x + w, y + t, x + w, y + h - t, x + w - t, y + h - t);
+    tgg_gfx_ui2d_tris(xy, 8, color.r, color.g, color.b, color.a);
 }
 
 static void line(float x0, float y0, float x1, float y1, float width, tgg_color color)
@@ -493,10 +554,20 @@ void tgg_draw_polygon(const float* points, int count, tgg_color color)
     {
         return;
     }
+    float xy[6 * (TGG_DRAW_MAX_POINTS - 2)];
+    const float x0 = coord(points[0]), y0 = coord(points[1]);
+    uint32_t nt = 0;
     for (int i = 1; i + 1 < count; i++) {
-        tri(points[0], points[1], points[2 * i], points[2 * i + 1], points[2 * i + 2],
-            points[2 * i + 3], color);
+        float* dst = xy + (size_t) nt * 6;
+        dst[0] = x0;
+        dst[1] = y0;
+        dst[2] = coord(points[2 * i]);
+        dst[3] = coord(points[2 * i + 1]);
+        dst[4] = coord(points[2 * i + 2]);
+        dst[5] = coord(points[2 * i + 3]);
+        nt++;
     }
+    tgg_gfx_ui2d_tris(xy, nt, color.r, color.g, color.b, color.a);
 }
 
 /* A closed path's outline, `width` across and centered on the path, with
@@ -559,11 +630,14 @@ static void outline(const float* p, int count, float width, tgg_color color)
         inner[2 * i] = pts[2 * i] - mx * half / d;
         inner[2 * i + 1] = pts[2 * i + 1] - my * half / d;
     }
+    float xy[12 * TGG_DRAW_MAX_POINTS];
     for (int i = 0; i < n; i++) {
         const int j = (i + 1) % n;
-        fill_quad(outer[2 * i], outer[2 * i + 1], outer[2 * j], outer[2 * j + 1], inner[2 * j],
-                  inner[2 * j + 1], inner[2 * i], inner[2 * i + 1], color);
+        push_quad_tris(xy + (size_t) i * 12,
+                       outer[2 * i], outer[2 * i + 1], outer[2 * j], outer[2 * j + 1],
+                       inner[2 * j], inner[2 * j + 1], inner[2 * i], inner[2 * i + 1]);
     }
+    tgg_gfx_ui2d_tris(xy, (uint32_t) (2 * n), color.r, color.g, color.b, color.a);
 }
 
 void tgg_draw_polygon_outline(const float* points, int count, float width, tgg_color color)
@@ -649,15 +723,31 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
     } else if (align == TGG_ALIGN_RIGHT) {
         pen -= width;
     }
+    TggUi2dGlyph batch[128];
+    uint32_t nb = 0;
+    const float cell = 32.0f * s;
     for (const u8* p = (const u8*) text; *p != '\0'; p++) {
         float left, advance;
         const int g = glyph_metrics(*p, &left, &advance);
         if (g >= 0 && *p != ' ') {
-            const float gx = pen - left * s;
-            tgg_gfx_ui2d_glyph(g, HSD_SisLib_FontAtlas, 287, gx, y, 32.0f * s, 32.0f * s,
-                               color.r, color.g, color.b, color.a);
+            batch[nb++] = (TggUi2dGlyph) {
+                .glyph_idx = g,
+                .x = pen - left * s,
+                .y = y,
+                .w = cell,
+                .h = cell,
+            };
+            if (nb == 128) {
+                tgg_gfx_ui2d_glyphs(batch, nb, HSD_SisLib_FontAtlas, 287,
+                                    color.r, color.g, color.b, color.a);
+                nb = 0;
+            }
         }
         pen += advance * s;
+    }
+    if (nb > 0) {
+        tgg_gfx_ui2d_glyphs(batch, nb, HSD_SisLib_FontAtlas, 287,
+                            color.r, color.g, color.b, color.a);
     }
     return width;
 }
@@ -667,6 +757,9 @@ float tgg_draw_text(float x, float y, float size, tgg_color color, int align, co
 struct tgg_image {
     const HSD_ImageDesc* image;
     const HSD_TlutDesc* tlut;
+    uint8_t* rgba8;
+    uint16_t width;
+    uint16_t height;
 };
 
 /* The value of an animation track at `frame`: the last key at or before it.
@@ -1111,6 +1204,36 @@ static bool asset_name_ok(const char* name)
     return true;
 }
 
+/* Decode a PNG directly to linear RGBA8 (skipping GameCube 4x4 tiling). */
+static uint8_t* load_png_rgba8(const char* path, uint16_t* out_w, uint16_t* out_h)
+{
+    png_image png;
+    memset(&png, 0, sizeof png);
+    png.version = PNG_IMAGE_VERSION;
+    if (!png_image_begin_read_from_file(&png, path)) {
+        fprintf(stderr, "%s: %s\n", path, png.message);
+        return NULL;
+    }
+    if (png.width == 0 || png.height == 0 || png.width > 1024 || png.height > 1024) {
+        fprintf(stderr, "%s is %ux%u, but an image can be 1024 on a side at most\n", path, png.width,
+                png.height);
+        png_image_free(&png);
+        return NULL;
+    }
+    png.format = PNG_FORMAT_RGBA;
+    uint8_t* pixels = malloc(PNG_IMAGE_SIZE(png));
+    if (pixels == NULL || !png_image_finish_read(&png, NULL, pixels, 0, NULL)) {
+        fprintf(stderr, "%s: %s\n", path, png.message);
+        png_image_free(&png);
+        free(pixels);
+        return NULL;
+    }
+    *out_w = (uint16_t) png.width;
+    *out_h = (uint16_t) png.height;
+    png_image_free(&png);
+    return pixels;
+}
+
 const tgg_image* host_image_asset(int mod, const char* name)
 {
     if (mod < 0 || !asset_name_ok(name)) {
@@ -1118,7 +1241,9 @@ const tgg_image* host_image_asset(int mod, const char* name)
     }
     for (int i = 0; i < n_assets; i++) {
         if (assets[i].mod == mod && strcmp(assets[i].name, name) == 0) {
-            return assets[i].image.image != NULL ? &assets[i].image : NULL;
+            return (assets[i].image.rgba8 != NULL || assets[i].image.image != NULL)
+                       ? &assets[i].image
+                       : NULL;
         }
     }
     if (n_assets == ASSET_IMAGES) {
@@ -1131,27 +1256,29 @@ const tgg_image* host_image_asset(int mod, const char* name)
     }
     char path[1024];
     snprintf(path, sizeof path, "%s/assets/%s", tgg_mods_path(mod), name);
-    HSD_ImageDesc* d = NULL;
+    uint8_t* rgba8 = NULL;
+    uint16_t w = 0, h = 0;
     if (asset_bytes < ASSET_BYTES) {
-        d = host_png_image(path);
+        rgba8 = load_png_rgba8(path, &w, &h);
     }
-    if (d != NULL) {
-        const size_t bytes = (size_t) ((d->width + 3) / 4) * ((d->height + 3) / 4) * 64;
+    if (rgba8 != NULL) {
+        const size_t bytes = (size_t) w * (size_t) h * 4u;
         if (asset_bytes + bytes > ASSET_BYTES) {
             fprintf(stderr, "draw: %s won't fit, mods' images are at %u MB already\n", path,
                     ASSET_BYTES >> 20);
-            free(d->image_ptr);
-            free(d);
-            d = NULL;
+            free(rgba8);
+            rgba8 = NULL;
+            w = 0;
+            h = 0;
         } else {
             asset_bytes += bytes;
         }
     }
     assets[n_assets].mod = mod;
     snprintf(assets[n_assets].name, sizeof assets[n_assets].name, "%s", name);
-    assets[n_assets].image = (tgg_image) { d, NULL };
+    assets[n_assets].image = (tgg_image) { NULL, NULL, rgba8, w, h };
     n_assets++;
-    return d != NULL ? &assets[n_assets - 1].image : NULL;
+    return rgba8 != NULL ? &assets[n_assets - 1].image : NULL;
 }
 
 const tgg_image* tgg_image_asset(const char* name)
@@ -1162,22 +1289,45 @@ const tgg_image* tgg_image_asset(const char* name)
 
 void tgg_image_size(const tgg_image* image, int* width, int* height)
 {
-    const int valid = image != NULL && image->image != NULL;
+    int w = 0, h = 0;
+    if (image != NULL) {
+        if (image->rgba8 != NULL) {
+            w = image->width;
+            h = image->height;
+        } else if (image->image != NULL) {
+            w = image->image->width;
+            h = image->image->height;
+        }
+    }
     if (width != NULL) {
-        *width = valid ? image->image->width : 0;
+        *width = w;
     }
     if (height != NULL) {
-        *height = valid ? image->image->height : 0;
+        *height = h;
     }
 }
 
 void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, tgg_color tint)
 {
-    if (outside("tgg_draw_image") || image == NULL || image->image == NULL || w <= 0 || h <= 0) {
+    if (outside("tgg_draw_image") || image == NULL || w <= 0 || h <= 0) {
+        return;
+    }
+    if (image->rgba8 != NULL) {
+        if (image->width == 0 || image->height == 0) {
+            return;
+        }
+        FILE* trace = trace_file();
+        if (trace != NULL) {
+            fprintf(trace, "image %a %a %a %a", x, y, w, h);
+            trace_color(trace, tint);
+            fputc('\n', trace);
+        }
+        tgg_gfx_ui2d_rgba8_tex(image->rgba8, image->width, image->height,
+                               x, y, w, h, tint.r, tint.g, tint.b, tint.a);
         return;
     }
     const HSD_ImageDesc* d = image->image;
-    if (d->image_ptr == NULL || d->width == 0 || d->height == 0) {
+    if (d == NULL || d->image_ptr == NULL || d->width == 0 || d->height == 0) {
         return;
     }
     FILE* trace = trace_file();

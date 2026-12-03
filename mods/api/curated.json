@@ -3230,7 +3230,8 @@
    "phase": "shared",
    "since": "1.0",
    "script": "sim",
-   "script_doc": "A roll of the session's shared random numbers: 0 to `n` - 1 (`n` from 1), the same on every game. From a shared screen's code; in a match, tgg.random."
+   "script_doc": "A roll of the session's shared random numbers: 0 to `n` - 1 (`n` from 1), the same on every game. From a shared screen's code; in a match, tgg.random.",
+   "script_manual": true
   },
   {
    "name": "tgg_match_play",
@@ -4359,7 +4360,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_text",
@@ -4557,7 +4559,8 @@
    "since": "1.0",
    "script": "view",
    "gameplay": false,
-   "script_doc": "Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every shape, rectangles included, counts toward the tgg.draw.MAX_SHAPES a mod draws in a frame, and a shape past that is an error."
+   "script_doc": "Draws a straight line from (x0, y0) to (x1, y1), `width` across. Every shape, rectangles included, counts toward the tgg.draw.MAX_SHAPES a mod draws in a frame, and a shape past that is an error.",
+   "script_shape": true
   },
   {
    "name": "tgg_draw_triangle",
@@ -4597,7 +4600,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_polygon",
@@ -4622,7 +4626,8 @@
    "since": "1.0",
    "script": "view",
    "gameplay": false,
-   "script_doc": "Fills a convex polygon. `points` holds its corners in order as x, y pairs, `{x0, y0, x1, y1, x2, y2, ...}`: 3 to tgg.draw.MAX_POINTS corners. A polygon that isn't convex comes out wrong (it's filled as triangles from the first corner)."
+   "script_doc": "Fills a convex polygon. `points` holds its corners in order as x, y pairs, `{x0, y0, x1, y1, x2, y2, ...}`: 3 to tgg.draw.MAX_POINTS corners. A polygon that isn't convex comes out wrong (it's filled as triangles from the first corner).",
+   "script_shape": true
   },
   {
    "name": "tgg_draw_polygon_outline",
@@ -4651,7 +4656,8 @@
    "since": "1.0",
    "script": "view",
    "gameplay": false,
-   "script_doc": "Draws a polygon's outline, `width` across and centered on its edges, the last corner joined back to the first. `points` is as tgg.draw.polygon takes it. Any shape works, convex or not."
+   "script_doc": "Draws a polygon's outline, `width` across and centered on its edges, the last corner joined back to the first. `points` is as tgg.draw.polygon takes it. Any shape works, convex or not.",
+   "script_shape": true
   },
   {
    "name": "tgg_draw_rect_outline",
@@ -4687,7 +4693,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_circle",
@@ -4715,7 +4722,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_circle_outline",
@@ -4747,7 +4755,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_world_line",
@@ -4783,7 +4792,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_world_box",
@@ -4819,7 +4829,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_shape": true
   },
   {
    "name": "tgg_draw_fighter_tint",
@@ -4884,7 +4895,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "script_name": "image.stock_icon"
+   "script_name": "image.stock_icon",
+   "script_budget_pause": true
   },
   {
    "name": "tgg_image_stage",
@@ -4900,7 +4912,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "script_name": "image.stage"
+   "script_name": "image.stage",
+   "script_budget_pause": true
   },
   {
    "name": "tgg_image_stage_name",
@@ -4916,7 +4929,8 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "script_name": "image.stage_name"
+   "script_name": "image.stage_name",
+   "script_budget_pause": true
   },
   {
    "name": "tgg_image_asset",
@@ -4932,7 +4946,9 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "script_name": "image.asset"
+   "script_name": "image.asset",
+   "script_budget_pause": true,
+   "script_mod_call": "host_image_asset"
   },
   {
    "name": "tgg_image_size",
@@ -4992,7 +5008,10 @@
    "phase": "present",
    "since": "1.0",
    "script": "view",
-   "gameplay": false
+   "gameplay": false,
+   "script_opt_white": [
+    "tint"
+   ]
   },
   {
    "name": "tgg_snapshot_save",
@@ -6483,13 +6502,21 @@
      "name": "stocks",
      "type": "int",
      "doc": "The stocks each player starts with, 1 to 99, or 0 for a time match.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0,
+      99
+     ]
     },
     {
      "name": "time",
      "type": "int",
      "doc": "The time limit in seconds, 0 to 5999; 0 is no limit.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0,
+      5999
+     ]
     },
     {
      "name": "teams",
@@ -6501,13 +6528,21 @@
      "name": "items",
      "type": "int",
      "doc": "How often items appear: -1 off, 0 to 4 very low to very high.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      -1,
+      4
+     ]
     },
     {
      "name": "damage_ratio",
      "type": "float",
      "doc": "The damage ratio, 0.5 to 2; 1 is the usual.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0.5,
+      2
+     ]
     },
     {
      "name": "friendly_fire",
@@ -6519,7 +6554,11 @@
      "name": "self_destruct",
      "type": "int",
      "doc": "What a self-destruct costs a player's score: 0, -1 or -2.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      -2,
+      0
+     ]
     },
     {
      "name": "pause",
@@ -6552,7 +6591,13 @@
      "name": "kind",
      "type": "int",
      "doc": "Who plays it: tgg.player.HUMAN, CPU, DEMO or NONE (empty).",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      "TGG_PLAYER_HUMAN",
+      "TGG_PLAYER_NONE"
+     ],
+     "c_get": "tgg_match_player",
+     "c_set": "tgg_match_set_player"
     },
     {
      "name": "character",
@@ -6565,26 +6610,46 @@
      "name": "costume",
      "type": "int",
      "doc": "The costume, 0 the character's default.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0,
+      255
+     ]
     },
     {
      "name": "team",
      "type": "int",
      "doc": "The team in a team match: 0 red, 1 blue, 2 green.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0,
+      2
+     ]
     },
     {
      "name": "cpu_level",
      "type": "int",
      "doc": "A computer player's level, 1 to 9. 0 gives a computer player level 9.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0,
+      9
+     ],
+     "skip_zero": true
     },
     {
      "name": "side",
      "type": "int",
      "optional": true,
      "doc": "Online, the 0-based session side that plays this human slot (0 is the host). Nil leaves default sequential assignment.",
-     "since": "1.0"
+     "since": "1.0",
+     "range": [
+      0,
+      "TGG_SESSION_MAX - 1"
+     ],
+     "omit_negative": true,
+     "c_get": "tgg_match_player_side",
+     "c_set": "tgg_match_set_player_side"
     }
    ]
   },

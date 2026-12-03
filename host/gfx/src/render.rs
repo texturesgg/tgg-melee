@@ -28,10 +28,10 @@ use crate::ui2d::{Ui2dBatch, Ui2dVertex};
 // ---------------------------------------------------------------------------
 
 pub struct Renderer {
-    gpu: *mut TggGpu,
+    pub(crate) gpu: *mut TggGpu,
     active: bool,
     has_window: bool,
-    submit_index: u64,
+    pub(crate) submit_index: u64,
     shown_frame_index: u64,
 
     // Internal resolution & widescreen state
@@ -43,7 +43,7 @@ pub struct Renderer {
     cur_efb_h: u32,
     widescreen_scale_x: f32,
 
-    tex_cache: TexCache,
+    pub(crate) tex_cache: TexCache,
 
     verts: Vec<GpuVertex>,
     indices: Vec<u32>,
@@ -52,7 +52,7 @@ pub struct Renderer {
     vs_globals: Vec<VsGlobals>,
     vs_lights: Vec<VsLights>,
     fs_tev: Vec<FsTev>,
-    ui2d: Ui2dBatch,
+    pub(crate) ui2d: Ui2dBatch,
 
     // Per-frame dirty-generation cache to skip redundant uniform packing and tex lookups
     last_vs_gen: u64,
@@ -94,6 +94,11 @@ impl Drop for Renderer {
 }
 
 static RENDERER: Mutex<Option<Renderer>> = Mutex::new(None);
+
+pub(crate) fn with_renderer<R>(f: impl FnOnce(&mut Option<Renderer>) -> R) -> R {
+    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
+    f(&mut guard)
+}
 
 impl Renderer {
     fn new(gpu: *mut TggGpu, has_window: bool) -> Self {
@@ -228,7 +233,7 @@ impl Renderer {
         };
     }
 
-    fn compute_ui2d_bounds(&self) -> (f32, f32) {
+    pub(crate) fn compute_ui2d_bounds(&self) -> (f32, f32) {
         let mut aspect = 4.0f32 / 3.0f32;
         if self.shot_dir.is_some() && self.cur_efb_h > 0 {
             aspect = (self.cur_efb_w as f32 / self.cur_efb_h as f32).max(4.0 / 3.0);
@@ -1005,10 +1010,13 @@ pub unsafe extern "C" fn tgg_gfx_end_frame_readback(
         ops: r.ops.as_ptr(),
         op_count: r.ops.len() as u32,
         vs_globals: r.vs_globals.as_ptr().cast(),
+        vs_globals_count: r.vs_globals.len() as u32,
         vs_globals_stride: std::mem::size_of::<VsGlobals>() as u32,
         vs_lights: r.vs_lights.as_ptr().cast(),
+        vs_lights_count: r.vs_lights.len() as u32,
         vs_lights_stride: std::mem::size_of::<VsLights>() as u32,
         fs_tev: r.fs_tev.as_ptr().cast(),
+        fs_tev_count: r.fs_tev.len() as u32,
         fs_tev_stride: std::mem::size_of::<FsTev>() as u32,
         ui2d_verts: r.ui2d.verts.as_ptr().cast(),
         ui2d_vert_count: r.ui2d.verts.len() as u32,
@@ -1094,10 +1102,13 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
         ops: r.ops.as_ptr(),
         op_count: r.ops.len() as u32,
         vs_globals: r.vs_globals.as_ptr().cast(),
+        vs_globals_count: r.vs_globals.len() as u32,
         vs_globals_stride: std::mem::size_of::<VsGlobals>() as u32,
         vs_lights: r.vs_lights.as_ptr().cast(),
+        vs_lights_count: r.vs_lights.len() as u32,
         vs_lights_stride: std::mem::size_of::<VsLights>() as u32,
         fs_tev: r.fs_tev.as_ptr().cast(),
+        fs_tev_count: r.fs_tev.len() as u32,
         fs_tev_stride: std::mem::size_of::<FsTev>() as u32,
         ui2d_verts: r.ui2d.verts.as_ptr().cast(),
         ui2d_vert_count: r.ui2d.verts.len() as u32,
@@ -1138,201 +1149,4 @@ pub unsafe extern "C" fn tgg_gfx_shutdown() {
     RENDERER_UNSHOWN.store(false, Ordering::Release);
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
     let _ = guard.take();
-}
-
-// ---------------------------------------------------------------------------
-// Native-res 2D UI C FFI (called by host/draw.c)
-// ---------------------------------------------------------------------------
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_bounds(out_left: *mut f32, out_right: *mut f32) {
-    let guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    let (left, right) = guard
-        .as_ref()
-        .map(|r| r.compute_ui2d_bounds())
-        .unwrap_or((0.0, 640.0));
-    if !out_left.is_null() {
-        unsafe { *out_left = left };
-    }
-    if !out_right.is_null() {
-        unsafe { *out_right = right };
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_begin(out_left: *mut f32, out_right: *mut f32) {
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    let (left, right) = if let Some(r) = guard.as_mut() {
-        let b = r.compute_ui2d_bounds();
-        r.ui2d.reset_frame();
-        r.ui2d.set_bounds(b.0, b.1);
-        b
-    } else {
-        (0.0, 640.0)
-    };
-    if !out_left.is_null() {
-        unsafe { *out_left = left };
-    }
-    if !out_right.is_null() {
-        unsafe { *out_right = right };
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_end() {
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(r) = guard.as_mut() {
-        r.ui2d.set_clip(false, 0.0, 0.0, 0.0, 0.0);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_clip(enabled: bool, x: f32, y: f32, w: f32, h: f32) {
-    if !is_active() {
-        return;
-    }
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(r) = guard.as_mut() {
-        r.ui2d.set_clip(enabled, x, y, w, h);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_tri(
-    x0: f32,
-    y0: f32,
-    x1: f32,
-    y1: f32,
-    x2: f32,
-    y2: f32,
-    r: u8,
-    g: u8,
-    b: u8,
-    a: u8,
-) {
-    if !is_active() {
-        return;
-    }
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(ren) = guard.as_mut() {
-        ren.ui2d.push_tri(x0, y0, x1, y1, x2, y2, r, g, b, a);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_circle(
-    cx: f32,
-    cy: f32,
-    radius: f32,
-    r: u8,
-    g: u8,
-    b: u8,
-    a: u8,
-) {
-    if !is_active() {
-        return;
-    }
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(ren) = guard.as_mut() {
-        ren.ui2d.push_circle(cx, cy, radius, r, g, b, a);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_circle_outline(
-    cx: f32,
-    cy: f32,
-    radius: f32,
-    width: f32,
-    r: u8,
-    g: u8,
-    b: u8,
-    a: u8,
-) {
-    if !is_active() {
-        return;
-    }
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(ren) = guard.as_mut() {
-        ren.ui2d.push_circle_outline(cx, cy, radius, width, r, g, b, a);
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_glyph(
-    glyph_idx: i32,
-    atlas_base: *const c_void,
-    glyph_count: i32,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    r: u8,
-    g: u8,
-    b: u8,
-    a: u8,
-) {
-    if !is_active() {
-        return;
-    }
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(ren) = guard.as_mut() {
-        let gpu = ren.gpu;
-        unsafe {
-            ren.ui2d
-                .push_glyph(gpu, glyph_idx, atlas_base, glyph_count, x, y, w, h, r, g, b, a);
-        }
-    }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn tgg_gfx_ui2d_image(
-    data: *const c_void,
-    tex_w: u16,
-    tex_h: u16,
-    gx_fmt: u32,
-    tlut_data: *const c_void,
-    tlut_fmt: u32,
-    tlut_entries: u16,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    r: u8,
-    g: u8,
-    b: u8,
-    a: u8,
-) {
-    if !is_active() {
-        return;
-    }
-    let epoch = crate::gx_api::current_tex_invalidate_epoch();
-    let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(ren) = guard.as_mut() {
-        let gpu = ren.gpu;
-        let frame = ren.submit_index;
-        unsafe {
-            ren.ui2d.push_image(
-                gpu,
-                &mut ren.tex_cache,
-                epoch,
-                frame,
-                data,
-                tex_w,
-                tex_h,
-                gx_fmt,
-                tlut_data,
-                tlut_fmt,
-                tlut_entries,
-                x,
-                y,
-                w,
-                h,
-                r,
-                g,
-                b,
-                a,
-            );
-        }
-    }
 }

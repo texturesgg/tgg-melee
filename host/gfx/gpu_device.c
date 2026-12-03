@@ -649,14 +649,16 @@ static SDL_GPUGraphicsPipeline* create_ui2d_pipeline(TggGpu* gpu, SDL_GPUTexture
 {
     SDL_GPUVertexBufferDescription vb = { 0 };
     vb.slot = 0;
-    vb.pitch = 48; /* pos(8) + uv(8) + color(16) + params(16) */
+    vb.pitch = 48; /* pos(8) + uv(8) + color(4) + border_color(4) + params(16) + extra(8) */
     vb.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
 
-    SDL_GPUVertexAttribute attrs[4] = { 0 };
+    SDL_GPUVertexAttribute attrs[6] = { 0 };
     attrs[0].location = 0; attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; attrs[0].offset = 0;
     attrs[1].location = 1; attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; attrs[1].offset = 8;
-    attrs[2].location = 2; attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; attrs[2].offset = 16;
-    attrs[3].location = 3; attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; attrs[3].offset = 32;
+    attrs[2].location = 2; attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM; attrs[2].offset = 16;
+    attrs[3].location = 3; attrs[3].format = SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM; attrs[3].offset = 20;
+    attrs[4].location = 4; attrs[4].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4; attrs[4].offset = 24;
+    attrs[5].location = 5; attrs[5].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2; attrs[5].offset = 40;
 
     SDL_GPUColorTargetDescription ct = { 0 };
     ct.format = fmt;
@@ -677,7 +679,7 @@ static SDL_GPUGraphicsPipeline* create_ui2d_pipeline(TggGpu* gpu, SDL_GPUTexture
     pi.vertex_input_state.vertex_buffer_descriptions = &vb;
     pi.vertex_input_state.num_vertex_buffers = 1;
     pi.vertex_input_state.vertex_attributes = attrs;
-    pi.vertex_input_state.num_vertex_attributes = 4;
+    pi.vertex_input_state.num_vertex_attributes = 6;
     pi.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pi.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     pi.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;

@@ -103,14 +103,17 @@ static void clear_efb_region(TggGpu* gpu, SDL_GPUCommandBuffer* cmd,
     SDL_EndGPURenderPass(rp);
 }
 
-static void draw_ui2d_into_pass(TggGpu* gpu, SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* rp,
+static bool draw_ui2d_into_pass(TggGpu* gpu, SDL_GPUCommandBuffer** cmd_io,
+                                SDL_GPURenderPass** rp_io, uint32_t* sampler_descs_io,
+                                SDL_GPUTexture* split_target,
                                 const TggFrameSubmit* frame, SDL_GPUGraphicsPipeline* pipe,
                                 uint32_t target_w, uint32_t target_h)
 {
-    if (pipe == NULL || frame->ui2d_op_count == 0 || frame->ui2d_vert_count == 0 ||
-        gpu->ui2d_vbuf == NULL || target_w == 0 || target_h == 0)
+    if (pipe == NULL || frame->ui2d_op_count == 0 || frame->ui2d_ops == NULL ||
+        frame->ui2d_vert_count == 0 || gpu->ui2d_vbuf == NULL ||
+        target_w == 0 || target_h == 0 || *cmd_io == NULL || *rp_io == NULL)
     {
-        return;
+        return true;
     }
 
     float left = frame->ui2d_left;
@@ -133,19 +136,20 @@ static void draw_ui2d_into_pass(TggGpu* gpu, SDL_GPUCommandBuffer* cmd, SDL_GPUR
     }
 
     SDL_GPUViewport vp = { vx, vy, vw, vh, 0.0f, 1.0f };
-    SDL_BindGPUGraphicsPipeline(rp, pipe);
-    SDL_SetGPUViewport(rp, &vp);
-
     SDL_GPUBufferBinding vbind = { .buffer = gpu->ui2d_vbuf, .offset = 0 };
-    SDL_BindGPUVertexBuffers(rp, 0, &vbind, 1);
-
     float bounds[4] = { left, right, 0.0f, 480.0f };
-    SDL_PushGPUVertexUniformData(cmd, 0, bounds, sizeof(bounds));
+
+    SDL_BindGPUGraphicsPipeline(*rp_io, pipe);
+    SDL_SetGPUViewport(*rp_io, &vp);
+    SDL_BindGPUVertexBuffers(*rp_io, 0, &vbind, 1);
+    SDL_PushGPUVertexUniformData(*cmd_io, 0, bounds, sizeof(bounds));
 
     uint32_t last_tex = UINT32_MAX;
     for (uint32_t i = 0; i < frame->ui2d_op_count; i++) {
         const TggUi2dOp* op = &frame->ui2d_ops[i];
-        if (op->vert_count == 0) {
+        if (op->vert_count == 0 || op->first_vert > frame->ui2d_vert_count ||
+            op->vert_count > frame->ui2d_vert_count - op->first_vert)
+        {
             continue;
         }
         SDL_Rect sc;
@@ -182,21 +186,62 @@ static void draw_ui2d_into_pass(TggGpu* gpu, SDL_GPUCommandBuffer* cmd, SDL_GPUR
                 continue;
             }
         }
-        SDL_SetGPUScissor(rp, &sc);
 
         if (op->tex_id != last_tex) {
+            if (*sampler_descs_io + 1u > D3D12_SAFE_SAMPLER_DESC_BUDGET) {
+                if (split_target != NULL) {
+                    SDL_EndGPURenderPass(*rp_io);
+                    *rp_io = NULL;
+                    if (!SDL_SubmitGPUCommandBuffer(*cmd_io)) {
+                        fprintf(stderr, "tgg-gfx: SDL_SubmitGPUCommandBuffer(ui2d split) failed: %s\n",
+                                SDL_GetError());
+                        *cmd_io = NULL;
+                        return false;
+                    }
+                    *cmd_io = SDL_AcquireGPUCommandBuffer(gpu->device);
+                    if (*cmd_io == NULL) {
+                        fprintf(stderr, "tgg-gfx: SDL_AcquireGPUCommandBuffer(ui2d split) failed: %s\n",
+                                SDL_GetError());
+                        return false;
+                    }
+                    *sampler_descs_io = 0;
+                    SDL_GPUColorTargetInfo ct = { 0 };
+                    ct.texture = split_target;
+                    ct.load_op = SDL_GPU_LOADOP_LOAD;
+                    ct.store_op = SDL_GPU_STOREOP_STORE;
+                    *rp_io = SDL_BeginGPURenderPass(*cmd_io, &ct, 1, NULL);
+                    if (*rp_io == NULL) {
+                        return false;
+                    }
+                    SDL_BindGPUGraphicsPipeline(*rp_io, pipe);
+                    SDL_SetGPUViewport(*rp_io, &vp);
+                    SDL_BindGPUVertexBuffers(*rp_io, 0, &vbind, 1);
+                    SDL_PushGPUVertexUniformData(*cmd_io, 0, bounds, sizeof(bounds));
+                    last_tex = UINT32_MAX;
+                } else {
+                    static bool warned = false;
+                    if (!warned) {
+                        warned = true;
+                        fprintf(stderr, "tgg-gfx: ui2d swapchain pass hit D3D12 sampler budget; clamping remaining ops\n");
+                    }
+                    break;
+                }
+            }
             TexSlot* ts = tgg_gpu_get_tex_slot(gpu, op->tex_id);
             SDL_GPUTexture* tex = ts != NULL ? ts->tex : gpu->white_tex;
             SDL_GPUTextureSamplerBinding tb = {
                 .texture = tex,
                 .sampler = gpu->linear_sampler,
             };
-            SDL_BindGPUFragmentSamplers(rp, 0, &tb, 1);
+            SDL_BindGPUFragmentSamplers(*rp_io, 0, &tb, 1);
+            *sampler_descs_io += 1u;
             last_tex = op->tex_id;
         }
 
-        SDL_DrawGPUPrimitives(rp, op->vert_count, 1, op->first_vert, 0);
+        SDL_SetGPUScissor(*rp_io, &sc);
+        SDL_DrawGPUPrimitives(*rp_io, op->vert_count, 1, op->first_vert, 0);
     }
+    return true;
 }
 
 static bool split_cmd_if_needed(TggGpu* gpu, SDL_GPUCommandBuffer** cmd_io,
@@ -248,8 +293,16 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
     }
     uint32_t req_w = frame->efb_w ? frame->efb_w : EFB_LOGICAL_W;
     uint32_t req_h = frame->efb_h ? frame->efb_h : EFB_LOGICAL_H;
-    if ((frame->vert_count > 0 && frame->vert_stride != 168u) ||
+    if ((frame->op_count > 0 && frame->ops == NULL) ||
+        (frame->ui2d_op_count > 0 && frame->ui2d_ops == NULL) ||
+        (frame->vert_count > 0 && frame->vert_stride != 168u) ||
         (frame->ui2d_vert_count > 0 && frame->ui2d_vert_stride != 48u) ||
+        (frame->vs_globals_count > 0 &&
+         (frame->vs_globals == NULL || frame->vs_globals_stride != TGG_UBO_GX_VERT_VSGLOBALS_SIZE)) ||
+        (frame->vs_lights_count > 0 &&
+         (frame->vs_lights == NULL || frame->vs_lights_stride != TGG_UBO_GX_VERT_VSLIGHTS_SIZE)) ||
+        (frame->fs_tev_count > 0 &&
+         (frame->fs_tev == NULL || frame->fs_tev_stride != TGG_UBO_GX_FRAG_FSTEV_SIZE)) ||
         (frame->vs_globals != NULL && frame->vs_globals_stride != TGG_UBO_GX_VERT_VSGLOBALS_SIZE) ||
         (frame->vs_lights != NULL && frame->vs_lights_stride != TGG_UBO_GX_VERT_VSLIGHTS_SIZE) ||
         (frame->fs_tev != NULL && frame->fs_tev_stride != TGG_UBO_GX_FRAG_FSTEV_SIZE))
@@ -405,7 +458,13 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
     for (uint32_t i = 0; i < frame->op_count; i++) {
         const TggFrameOp* op = &frame->ops[i];
         if (op->kind == TGG_OP_DRAW) {
-            if (op->index_count == 0) {
+            if (op->index_count == 0 || frame->vert_count == 0 ||
+                op->first_index > frame->index_count ||
+                op->index_count > frame->index_count - op->first_index ||
+                op->vs_globals_idx >= frame->vs_globals_count ||
+                op->vs_lights_idx >= frame->vs_lights_count ||
+                op->fs_tev_idx >= frame->fs_tev_count)
+            {
                 continue;
             }
             int sx = (int) (op->sc_x * sx_scale + 0.5f);
@@ -651,9 +710,9 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
     }
 
     /* Ensure the post-pass (ui2d + swapchain present) has ample D3D12 sampler headroom. */
-    uint32_t tail_descs = 2u + frame->ui2d_op_count * 2u;
+    uint64_t tail_descs = 2ull + (uint64_t) frame->ui2d_op_count * 2ull;
     if (cmd_sampler_descs > 0 &&
-        cmd_sampler_descs + tail_descs > D3D12_SAFE_SAMPLER_DESC_BUDGET)
+        (uint64_t) cmd_sampler_descs + tail_descs > (uint64_t) D3D12_SAFE_SAMPLER_DESC_BUDGET)
     {
         if (!SDL_SubmitGPUCommandBuffer(cmd)) {
             fprintf(stderr, "tgg-gfx: SDL_SubmitGPUCommandBuffer(pre-present split) failed: %s\n",
@@ -681,8 +740,14 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
             ct.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass* urp = SDL_BeginGPURenderPass(cmd, &ct, 1, NULL);
             if (urp != NULL) {
-                draw_ui2d_into_pass(gpu, cmd, urp, frame, uipipe, ew, eh);
-                SDL_EndGPURenderPass(urp);
+                bool ok = draw_ui2d_into_pass(gpu, &cmd, &urp, &cmd_sampler_descs,
+                                              gpu->xfb_color, frame, uipipe, ew, eh);
+                if (urp != NULL) {
+                    SDL_EndGPURenderPass(urp);
+                }
+                if (!ok) {
+                    return false;
+                }
                 ui2d_drawn_on_xfb = true;
             }
         }
@@ -726,6 +791,7 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                         .sampler = gpu->linear_sampler,
                     };
                     SDL_BindGPUFragmentSamplers(prp, 0, &tb, 1);
+                    cmd_sampler_descs += 1u;
                     SDL_DrawGPUPrimitives(prp, 3, 1, 0, 0);
 
                     /* Composite native-res ui2d directly on swapchain (full window width!) */
@@ -733,7 +799,8 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                         frame->ui2d_vert_count > 0)
                     {
                         SDL_GPUGraphicsPipeline* uipipe = tgg_gpu_get_ui2d_pipeline(gpu, sfmt, true);
-                        draw_ui2d_into_pass(gpu, cmd, prp, frame, uipipe, sw, sh);
+                        draw_ui2d_into_pass(gpu, &cmd, &prp, &cmd_sampler_descs,
+                                            NULL, frame, uipipe, sw, sh);
                     }
 
                     SDL_EndGPURenderPass(prp);
@@ -744,7 +811,12 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
 
     /* 4. Optional XFB readback for automated verification */
     if (frame->readback_rgba != NULL) {
-        uint32_t fb_bytes = ew * eh * 4u;
+        uint64_t fb_bytes64 = (uint64_t) ew * (uint64_t) eh * 4ull;
+        if (fb_bytes64 > UINT32_MAX) {
+            SDL_SubmitGPUCommandBuffer(cmd);
+            return false;
+        }
+        uint32_t fb_bytes = (uint32_t) fb_bytes64;
         if (!tgg_gpu_ensure_xfer_down(gpu, fb_bytes)) {
             SDL_SubmitGPUCommandBuffer(cmd);
             return false;

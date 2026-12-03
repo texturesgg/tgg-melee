@@ -25,7 +25,6 @@
 
 extern "C" {
 #include "script.h"
-#include "script_bind.inc"
 #include "tgg_convert.h"
 #include "tgg_mods.h"
 /* The API's headers are C: C++ spells their _Static_assert static_assert */
@@ -142,26 +141,12 @@ const tgg_image* check_image(lua_State* L, int idx)
     return (const tgg_image*) p;
 }
 
-int draw_bounds(lua_State* L)
-{
-    push_rect(L, tgg_draw_bounds());
-    return 1;
-}
-
 /* A shape past the mod's TGG_DRAW_MAX_SHAPES this frame is an error at its line */
 void shape_room(lua_State* L)
 {
     if (host_draw_shapes_left() <= 0) {
         luaL_error(L, "tgg.draw: a mod draws %d shapes a frame at most (tgg.draw.MAX_SHAPES)",
                    TGG_DRAW_MAX_SHAPES);
-    }
-}
-
-/* n floats from arguments first.. on */
-void check_floats(lua_State* L, int first, const char* const* names, int n, float* out)
-{
-    for (int i = 0; i < n; i++) {
-        out[i] = tgg_script_check_float(L, first + i, names[i]);
     }
 }
 
@@ -190,184 +175,60 @@ int check_points(lua_State* L, int idx, float* out)
     return n / 2;
 }
 
-int draw_rect(lua_State* L)
+void set_number(lua_State* L, const char* key, double v)
 {
-    const float x = tgg_script_check_float(L, 1, "x"), y = tgg_script_check_float(L, 2, "y");
-    const float w = tgg_script_check_float(L, 3, "w"), h = tgg_script_check_float(L, 4, "h");
-    const tgg_color color = check_color(L, 5);
-    shape_room(L);
-    tgg_draw_rect(x, y, w, h, color);
-    return 0;
+    lua_pushnumber(L, v);
+    lua_setfield(L, -2, key);
 }
 
-const char* const k_line[] = { "x0", "y0", "x1", "y1", "width" };
-const char* const k_rect_outline[] = { "x", "y", "w", "h", "width" };
-const char* const k_triangle[] = { "x0", "y0", "x1", "y1", "x2", "y2" };
-const char* const k_circle[] = { "x", "y", "radius", "width" };
-
-
-/* The shapes given as numbers then a color: tgg_draw_line and its kind */
-template <int N, const char* const* Names, void (*Draw)(const float*, tgg_color)>
-int draw_numbers(lua_State* L)
+void set_bool(lua_State* L, const char* key, bool v)
 {
-    float v[N];
-    check_floats(L, 1, Names, N, v);
-    const tgg_color color = check_color(L, N + 1);
-    shape_room(L);
-    Draw(v, color);
-    return 0;
+    lua_pushboolean(L, v);
+    lua_setfield(L, -2, key);
 }
 
-void line_(const float* v, tgg_color c) { tgg_draw_line(v[0], v[1], v[2], v[3], v[4], c); }
-void world_line_(const float* v, tgg_color c) { tgg_draw_world_line(v[0], v[1], v[2], v[3], v[4], c); }
-void world_box_(const float* v, tgg_color c) { tgg_draw_world_box(v[0], v[1], v[2], v[3], v[4], c); }
-void rect_outline_(const float* v, tgg_color c) { tgg_draw_rect_outline(v[0], v[1], v[2], v[3], v[4], c); }
-void triangle_(const float* v, tgg_color c) { tgg_draw_triangle(v[0], v[1], v[2], v[3], v[4], v[5], c); }
-void circle_(const float* v, tgg_color c) { tgg_draw_circle(v[0], v[1], v[2], c); }
-void circle_outline_(const float* v, tgg_color c) { tgg_draw_circle_outline(v[0], v[1], v[2], v[3], c); }
-
-int draw_polygon(lua_State* L)
+void set_string(lua_State* L, const char* key, const char* v)
 {
-    float points[2 * TGG_DRAW_MAX_POINTS];
-    const int n = check_points(L, 1, points);
-    const tgg_color color = check_color(L, 2);
-    shape_room(L);
-    tgg_draw_polygon(points, n, color);
-    return 0;
-}
-
-int draw_polygon_outline(lua_State* L)
-{
-    float points[2 * TGG_DRAW_MAX_POINTS];
-    const int n = check_points(L, 1, points);
-    const float width = tgg_script_check_float(L, 2, "width");
-    const tgg_color color = check_color(L, 3);
-    shape_room(L);
-    tgg_draw_polygon_outline(points, n, width, color);
-    return 0;
-}
-
-int draw_fighter_tint(lua_State* L)
-{
-    const tgg_fighter fighter = tgg_script_check_handle(L, 1, 1);
-    const tgg_color color = check_color(L, 2);
-    tgg_draw_fighter_tint(fighter, color);
-    return 0;
-}
-
-int draw_text(lua_State* L)
-{
-    const float x = tgg_script_check_float(L, 1, "x"), y = tgg_script_check_float(L, 2, "y");
-    const float size = tgg_script_check_float(L, 3, "size");
-    const tgg_color color = check_color(L, 4);
-    const int align = tgg_script_check_int(L, 5, "align");
-    const char* text = tgg_script_check_string(L, 6, "text");
-    lua_pushnumber(L, tgg_draw_text(x, y, size, color, align, text));
-    return 1;
-}
-
-template <void (*fit)(char*, int, float, float, const char*)>
-int text_fit(lua_State* L)
-{
-    const float size = tgg_script_check_float(L, 1, "size");
-    const float width = tgg_script_check_float(L, 2, "width");
-    const char* text = tgg_script_check_string(L, 3, "text");
-    char out[1024];
-    fit(out, (int) sizeof out, size, width, text);
-    lua_pushstring(L, out);
-    return 1;
-}
-
-int draw_clip(lua_State* L)
-{
-    if (lua_isnoneornil(L, 1)) {
-        tgg_draw_clip(nullptr);
-    } else {
-        const tgg_rect r = check_rect(L, 1);
-        tgg_draw_clip(&r);
+    if (v != nullptr) {
+        lua_pushstring(L, v);
+        lua_setfield(L, -2, key);
     }
-    return 0;
 }
 
-int image_stock_icon(lua_State* L)
+/* Field `key` of the table at idx as a whole number in [lo, hi]; false when it's absent */
+bool match_int(lua_State* L, int idx, const char* what, const char* key, int lo, int hi, int* out)
 {
-    const char* character = tgg_script_check_string(L, 1, "character");
-    const int costume = tgg_script_check_int(L, 2, "costume");
-    const tgg_image* img = nullptr;
-    {
-        BudgetPause pause(L);
-        img = tgg_image_stock_icon(character, costume);
+    lua_getfield(L, idx, key);
+    if (lua_isnil(L, -1)) {
+        lua_pop(L, 1);
+        return false;
     }
-    push_image(L, img);
-    return 1;
-}
-
-int image_stage(lua_State* L)
-{
-    const char* stage = tgg_script_check_string(L, 1, "stage");
-    const tgg_image* img = nullptr;
-    {
-        BudgetPause pause(L);
-        img = tgg_image_stage(stage);
+    const double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;
+    lua_pop(L, 1);
+    if (!(v >= lo && v <= hi) || v != std::floor(v)) {
+        luaL_error(L, "%s.%s is a whole number from %d to %d", what, key, lo, hi);
     }
-    push_image(L, img);
-    return 1;
+    *out = (int) v;
+    return true;
 }
 
-int image_stage_name(lua_State* L)
+bool match_bool(lua_State* L, int idx, const char* what, const char* key, int* out)
 {
-    const char* stage = tgg_script_check_string(L, 1, "stage");
-    const tgg_image* img = nullptr;
-    {
-        BudgetPause pause(L);
-        img = tgg_image_stage_name(stage);
+    lua_getfield(L, idx, key);
+    const int t = lua_type(L, -1);
+    if (t != LUA_TNIL && t != LUA_TBOOLEAN) {
+        luaL_error(L, "%s.%s is true or false", what, key);
     }
-    push_image(L, img);
-    return 1;
+    *out = lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return t == LUA_TBOOLEAN;
 }
 
-int draw_world_to_screen(lua_State* L)
-{
-    float sx, sy;
-    const int in_view = tgg_draw_world_to_screen(tgg_script_check_float(L, 1, "x"),
-                                                 tgg_script_check_float(L, 2, "y"), &sx, &sy);
-    lua_pushnumber(L, sx);
-    lua_pushnumber(L, sy);
-    lua_pushboolean(L, in_view);
-    return 3;
-}
+} // namespace
 
-int image_asset(lua_State* L)
-{
-    const int mod = tgg_script_mod(L);
-    const char* name = tgg_script_check_string(L, 1, "name");
-    const tgg_image* img = nullptr;
-    {
-        BudgetPause pause(L);
-        img = host_image_asset(mod, name);
-    }
-    push_image(L, img);
-    return 1;
-}
+#include "script_bind.inc"
 
-int image_size(lua_State* L)
-{
-    int w = 0, h = 0;
-    tgg_image_size(check_image(L, 1), &w, &h);
-    lua_pushinteger(L, w);
-    lua_pushinteger(L, h);
-    return 2;
-}
-
-int draw_image(lua_State* L)
-{
-    const tgg_image* image = check_image(L, 1);
-    const float x = tgg_script_check_float(L, 2, "x"), y = tgg_script_check_float(L, 3, "y");
-    const float w = tgg_script_check_float(L, 4, "w"), h = tgg_script_check_float(L, 5, "h");
-    const tgg_color tint = lua_isnoneornil(L, 6) ? tgg_color{255, 255, 255, 255} : check_color(L, 6);
-    tgg_draw_image(image, x, y, w, h, tint);
-    return 0;
-}
+namespace {
 
 /* ---- Input ---------------------------------------------------------------------- */
 
@@ -388,12 +249,6 @@ int input_controller(lua_State* L)
         lua_pushnumber(L, v);
         lua_setfield(L, -2, name);
     }
-    return 1;
-}
-
-int input_menu(lua_State* L)
-{
-    lua_pushnumber(L, tgg_menu_input());
     return 1;
 }
 
@@ -631,12 +486,12 @@ int menu_entry(lua_State* L, const char* what, const char* prefix)
         luaL_error(L, "tgg.%s is called while the file loads", what);
     }
     /* Validate all fields into temporaries before mutating a live entry on reload */
-    std::string label, description, after, submenu, picture;
-    const bool has_label = opt_string(L, 2, "label", &label) != nullptr;
-    const bool has_description = opt_string(L, 2, "description", &description) != nullptr;
-    const bool has_after = opt_string(L, 2, "after", &after) != nullptr;
-    const bool has_submenu = opt_string(L, 2, "submenu", &submenu) != nullptr;
-    const bool has_picture = opt_string(L, 2, "picture", &picture) != nullptr;
+    std::string str_vals[5];
+    static constexpr const char* STR_KEYS[5] = { "label", "description", "after", "submenu", "picture" };
+    bool has_str[5];
+    for (int i = 0; i < 5; i++) {
+        has_str[i] = opt_string(L, 2, STR_KEYS[i], &str_vals[i]) != nullptr;
+    }
     tgg_menu_entry tmp = {};
     lua_getfield(L, 2, "hidden");
     tmp.hidden = lua_toboolean(L, -1);
@@ -649,50 +504,35 @@ int menu_entry(lua_State* L, const char* what, const char* prefix)
         }
     }
     lua_pop(L, 1);
-    lua_getfield(L, 2, "action");
-    const int action_idx = lua_gettop(L);
-    const bool has_action = lua_isfunction(L, action_idx);
-    if (!has_action && !lua_isnil(L, action_idx)) {
-        luaL_error(L, "action is a function");
-    }
-    lua_getfield(L, 2, "describe");
-    const int describe_idx = lua_gettop(L);
-    const bool has_describe = lua_isfunction(L, describe_idx);
-    if (!has_describe && !lua_isnil(L, describe_idx)) {
-        luaL_error(L, "describe is a function");
-    }
-    lua_getfield(L, 2, "leave");
-    const int leave_idx = lua_gettop(L);
-    const bool has_leave = lua_isfunction(L, leave_idx);
-    if (!has_leave && !lua_isnil(L, leave_idx)) {
-        luaL_error(L, "leave is a function");
+    static constexpr const char* FN_KEYS[3] = { "action", "describe", "leave" };
+    int fn_idx[3];
+    bool has_fn[3];
+    for (int i = 0; i < 3; i++) {
+        lua_getfield(L, 2, FN_KEYS[i]);
+        fn_idx[i] = lua_gettop(L);
+        has_fn[i] = lua_isfunction(L, fn_idx[i]);
+        if (!has_fn[i] && !lua_isnil(L, fn_idx[i])) {
+            luaL_error(L, "%s is a function", FN_KEYS[i]);
+        }
     }
     Content* c = content(L, what, std::string(prefix) + id);
     const Trampolines& t = g_tramp[(size_t) slot_of(c)];
-    if (has_action) {
-        tgg_script_keep(L, (c->symbol + ".action").c_str(), action_idx);
-    }
-    if (has_describe) {
-        tgg_script_keep(L, (c->symbol + ".describe").c_str(), describe_idx);
-    }
-    if (has_leave) {
-        tgg_script_keep(L, (c->symbol + ".leave").c_str(), leave_idx);
+    for (int i = 0; i < 3; i++) {
+        if (has_fn[i]) {
+            tgg_script_keep(L, (c->symbol + "." + FN_KEYS[i]).c_str(), fn_idx[i]);
+        }
     }
     lua_pop(L, 3);
-    c->label = std::move(label);
-    c->description = std::move(description);
-    c->after = std::move(after);
-    c->submenu = std::move(submenu);
-    c->picture = std::move(picture);
-    tmp.label = has_label ? c->label.c_str() : nullptr;
-    tmp.description = has_description ? c->description.c_str() : nullptr;
-    tmp.after = has_after ? c->after.c_str() : nullptr;
-    tmp.submenu = has_submenu ? c->submenu.c_str() : nullptr;
-    tmp.picture = has_picture ? c->picture.c_str() : nullptr;
+    std::string* dst_strs[5] = { &c->label, &c->description, &c->after, &c->submenu, &c->picture };
+    const char** entry_strs[5] = { &tmp.label, &tmp.description, &tmp.after, &tmp.submenu, &tmp.picture };
+    for (int i = 0; i < 5; i++) {
+        *dst_strs[i] = std::move(str_vals[i]);
+        *entry_strs[i] = has_str[i] ? dst_strs[i]->c_str() : nullptr;
+    }
     tmp.shared = tmp.screen != nullptr && tmp.screen->shared; /* online, the host opens it on every game */
-    tmp.action = has_action ? t.action : nullptr;
-    tmp.describe = has_describe ? t.describe : nullptr;
-    tmp.leave = has_leave ? t.leave : nullptr;
+    tmp.action = has_fn[0] ? t.action : nullptr;
+    tmp.describe = has_fn[1] ? t.describe : nullptr;
+    tmp.leave = has_fn[2] ? t.leave : nullptr;
     c->entry = tmp;
     declare(L, c, &c->entry);
     return 0;
@@ -953,33 +793,59 @@ int content_resolve_file(lua_State* L)
 constexpr uint64_t SNAPSHOT_MAGIC = 0x7467677361766531ull; /* "tggsave1" */
 constexpr int SNAPSHOTS_MAX = 32;
 
+/* Per-Lua-state refcounted live snapshot counter stored in LUA_REGISTRYINDEX so
+ * hot-reload / lua_close automatically releases it with zero global state leaks. */
+struct LiveCounter {
+    int count = 0;
+    int refs = 1;
+};
+
+struct live_sentinel {
+    LiveCounter* counter;
+};
+
+void live_counter_drop(LiveCounter* c)
+{
+    if (c != nullptr && --c->refs == 0) {
+        delete c;
+    }
+}
+
+void live_sentinel_dtor(lua_State*, void* p)
+{
+    auto* s = (live_sentinel*) p;
+    live_counter_drop(s->counter);
+    s->counter = nullptr;
+}
+
+LiveCounter* live_counter(lua_State* L)
+{
+    static constexpr const char* KEY = "tgg.snapshot_live";
+    lua_getfield(L, LUA_REGISTRYINDEX, KEY);
+    if (lua_type(L, -1) == LUA_TUSERDATA && lua_objlen(L, -1) >= sizeof(live_sentinel)) {
+        LiveCounter* c = ((live_sentinel*) lua_touserdata(L, -1))->counter;
+        lua_pop(L, 1);
+        return c;
+    }
+    lua_pop(L, 1);
+    auto* s = (live_sentinel*) lua_newuserdatadtor(L, sizeof(live_sentinel), live_sentinel_dtor);
+    s->counter = new LiveCounter();
+    lua_setfield(L, LUA_REGISTRYINDEX, KEY);
+    return s->counter;
+}
+
 struct snapshot_box {
     uint64_t magic;
     tgg_snapshot* s;
-    int* live; /* the mod's count */
+    LiveCounter* live;
 };
-
-/* Live snapshots per script state (its main thread), for the cap */
-std::vector<std::pair<lua_State*, std::unique_ptr<int>>> g_live;
-
-int* live_count(lua_State* L)
-{
-    lua_State* main = lua_mainthread(L);
-    for (auto& [state, n] : g_live) {
-        if (state == main) {
-            return n.get();
-        }
-    }
-    g_live.emplace_back(main, std::make_unique<int>(0));
-    return g_live.back().second.get();
-}
 
 void snapshot_release(snapshot_box* box)
 {
     if (box->s != nullptr) {
         tgg_snapshot_free(box->s);
         box->s = nullptr;
-        --*box->live;
+        --box->live->count;
     }
 }
 
@@ -988,6 +854,8 @@ void snapshot_dtor(lua_State*, void* p)
     auto* box = (snapshot_box*) p;
     if (box->magic == SNAPSHOT_MAGIC) {
         snapshot_release(box);
+        live_counter_drop(box->live);
+        box->live = nullptr;
     }
 }
 
@@ -1002,17 +870,18 @@ snapshot_box* check_snapshot(lua_State* L, int idx)
 
 int snapshot_save(lua_State* L)
 {
-    int* live = live_count(L);
-    if (*live >= SNAPSHOTS_MAX) {
+    LiveCounter* live = live_counter(L);
+    if (live->count >= SNAPSHOTS_MAX) {
         lua_gc(L, LUA_GCCOLLECT, 0);
     }
-    if (*live >= SNAPSHOTS_MAX) {
+    if (live->count >= SNAPSHOTS_MAX) {
         luaL_error(L, "a mod can hold %d snapshots at most. Free one with tgg.snapshot.free", SNAPSHOTS_MAX);
     }
     auto* box = (snapshot_box*) lua_newuserdatadtor(L, sizeof(snapshot_box), snapshot_dtor);
     box->magic = SNAPSHOT_MAGIC;
     box->s = nullptr;
     box->live = live;
+    ++live->refs;
     tgg_snapshot* s = tgg_snapshot_save();
     if (s == nullptr) {
         lua_pop(L, 1);
@@ -1020,7 +889,7 @@ int snapshot_save(lua_State* L)
         return 1;
     }
     box->s = s;
-    ++*live;
+    ++live->count;
     return 1;
 }
 
@@ -1035,12 +904,6 @@ int snapshot_free(lua_State* L)
 {
     snapshot_release(check_snapshot(L, 1));
     return 0;
-}
-
-int snapshot_bytes(lua_State* L)
-{
-    lua_pushnumber(L, (double) tgg_snapshot_bytes());
-    return 1;
 }
 
 /* ---- Matches: a plain table, Match in tgg.luau --------------------------------------
@@ -1088,51 +951,15 @@ bool rest_known(const char* hex, size_t n)
     return std::find(g_rests.begin(), g_rests.end(), rest_hash(hex, n)) != g_rests.end();
 }
 
-void set_number(lua_State* L, const char* key, double v)
-{
-    lua_pushnumber(L, v);
-    lua_setfield(L, -2, key);
-}
-
-void set_bool(lua_State* L, const char* key, bool v)
-{
-    lua_pushboolean(L, v);
-    lua_setfield(L, -2, key);
-}
-
-void set_string(lua_State* L, const char* key, const char* v)
-{
-    if (v != nullptr) {
-        lua_pushstring(L, v);
-        lua_setfield(L, -2, key);
-    }
-}
-
 void push_match(lua_State* L, const void* arg)
 {
     const tgg_match* m = (const tgg_match*) arg;
     lua_createtable(L, 0, 11);
-    set_string(L, "stage", tgg_match_stage(m));
-    set_number(L, "stocks", tgg_match_stocks(m));
-    set_number(L, "time", tgg_match_time(m));
-    set_bool(L, "teams", tgg_match_teams(m) != 0);
-    set_number(L, "items", tgg_match_items(m));
-    set_number(L, "damage_ratio", tgg_match_damage_ratio(m));
-    set_bool(L, "friendly_fire", tgg_match_friendly_fire(m) != 0);
-    set_number(L, "self_destruct", tgg_match_self_destruct(m));
-    set_bool(L, "pause", tgg_match_pause(m) != 0);
+    bind_match_push_fields(L, m);
     lua_createtable(L, TGG_MATCH_PLAYERS, 0);
     for (int i = 0; i < TGG_MATCH_PLAYERS; i++) {
         lua_createtable(L, 0, 6);
-        set_number(L, "kind", tgg_match_player(m, i));
-        set_string(L, "character", tgg_match_character(m, i));
-        set_number(L, "costume", tgg_match_costume(m, i));
-        set_number(L, "team", tgg_match_team(m, i));
-        set_number(L, "cpu_level", tgg_match_cpu_level(m, i));
-        const int side = tgg_match_player_side(m, i);
-        if (side >= 0) {
-            set_number(L, "side", side);
-        }
+        bind_match_player_push_fields(L, m, i);
         lua_rawseti(L, -2, i + 1);
     }
     lua_setfield(L, -2, "players");
@@ -1150,35 +977,6 @@ void push_match(lua_State* L, const void* arg)
     rest_made(hex, sizeof hex);
     lua_pushlstring(L, hex, sizeof hex);
     lua_setfield(L, -2, "rest");
-}
-
-/* Field `key` of the table at idx as a whole number in [lo, hi]; false when it's absent */
-bool match_int(lua_State* L, int idx, const char* what, const char* key, int lo, int hi, int* out)
-{
-    lua_getfield(L, idx, key);
-    if (lua_isnil(L, -1)) {
-        lua_pop(L, 1);
-        return false;
-    }
-    const double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;
-    lua_pop(L, 1);
-    if (!(v >= lo && v <= hi) || v != std::floor(v)) {
-        luaL_error(L, "%s.%s is a whole number from %d to %d", what, key, lo, hi);
-    }
-    *out = (int) v;
-    return true;
-}
-
-bool match_bool(lua_State* L, int idx, const char* what, const char* key, int* out)
-{
-    lua_getfield(L, idx, key);
-    const int t = lua_type(L, -1);
-    if (t != LUA_TNIL && t != LUA_TBOOLEAN) {
-        luaL_error(L, "%s.%s is true or false", what, key);
-    }
-    *out = lua_toboolean(L, -1);
-    lua_pop(L, 1);
-    return t == LUA_TBOOLEAN;
 }
 
 /* Field `key` as a string copied into `out`, nullptr when absent */
@@ -1235,37 +1033,7 @@ bool check_match(lua_State* L, int idx, tgg_match* m, std::string* missing)
         m->flags = (uint32_t) f[0] << 24 | (uint32_t) f[1] << 16 | (uint32_t) f[2] << 8 | f[3];
     }
     lua_pop(L, 1);
-    int v;
-    if (match_int(L, idx, "match", "stocks", 0, 99, &v)) {
-        tgg_match_set_stocks(m, v);
-    }
-    if (match_int(L, idx, "match", "time", 0, 5999, &v)) {
-        tgg_match_set_time(m, v);
-    }
-    if (match_bool(L, idx, "match", "teams", &v)) {
-        tgg_match_set_teams(m, v);
-    }
-    if (match_int(L, idx, "match", "items", -1, 4, &v)) {
-        tgg_match_set_items(m, v);
-    }
-    lua_getfield(L, idx, "damage_ratio");
-    if (!lua_isnil(L, -1)) {
-        const double r = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : NAN;
-        if (!(r >= 0.5 && r <= 2)) {
-            luaL_error(L, "match.damage_ratio is a number from 0.5 to 2");
-        }
-        tgg_match_set_damage_ratio(m, (float) r);
-    }
-    lua_pop(L, 1);
-    if (match_bool(L, idx, "match", "friendly_fire", &v)) {
-        tgg_match_set_friendly_fire(m, v);
-    }
-    if (match_int(L, idx, "match", "self_destruct", -2, 0, &v)) {
-        tgg_match_set_self_destruct(m, v);
-    }
-    if (match_bool(L, idx, "match", "pause", &v)) {
-        tgg_match_set_pause(m, v);
-    }
+    bind_match_check_fields(L, idx, m);
     missing->clear();
     std::string stage_buf;
     if (const char* stage = match_string(L, idx, "match", "stage", &stage_buf)) {
@@ -1289,21 +1057,7 @@ bool check_match(lua_State* L, int idx, tgg_match* m, std::string* missing)
                 char what[32];
                 snprintf(what, sizeof what, "match.players[%d]", i + 1);
                 const int p = lua_gettop(L);
-                if (match_int(L, p, what, "kind", TGG_PLAYER_HUMAN, TGG_PLAYER_NONE, &v)) {
-                    tgg_match_set_player(m, i, v);
-                }
-                if (match_int(L, p, what, "costume", 0, 255, &v)) {
-                    tgg_match_set_costume(m, i, v);
-                }
-                if (match_int(L, p, what, "team", 0, 2, &v)) {
-                    tgg_match_set_team(m, i, v);
-                }
-                if (match_int(L, p, what, "cpu_level", 0, 9, &v) && v > 0) {
-                    tgg_match_set_cpu_level(m, i, v);
-                }
-                if (match_int(L, p, what, "side", 0, TGG_SESSION_MAX - 1, &v)) {
-                    tgg_match_set_player_side(m, i, v);
-                }
+                bind_match_player_check_fields(L, p, what, m, i);
                 std::string character_buf;
                 const char* character = match_string(L, p, what, "character", &character_buf);
                 if (character != nullptr && tgg_match_set_character(m, i, character) != 0 && missing->empty()) {
@@ -1495,12 +1249,6 @@ int session_random(lua_State* L)
     return 1;
 }
 
-int session_menu_input(lua_State* L)
-{
-    lua_pushnumber(L, (double) tgg_session_menu_input(tgg_script_check_int(L, 1, "player")));
-    return 1;
-}
-
 /* tgg.mod(id): a table of the functions mod `id` offers scripts (loader.c), each a closure over
  * the mod's id and the function's index. Each call looks the mod up again: while it's switched
  * off for a netplay session, its functions do nothing and give nil. */
@@ -1595,31 +1343,7 @@ void host_script_api_init(void)
 #undef X
     }
 #endif
-    tgg_script_bind("draw.bounds", draw_bounds);
-    tgg_script_bind("draw.rect", draw_rect);
-    tgg_script_bind("draw.line", draw_numbers<5, k_line, line_>);
-    tgg_script_bind("draw.triangle", draw_numbers<6, k_triangle, triangle_>);
-    tgg_script_bind("draw.polygon", draw_polygon);
-    tgg_script_bind("draw.polygon_outline", draw_polygon_outline);
-    tgg_script_bind("draw.rect_outline", draw_numbers<5, k_rect_outline, rect_outline_>);
-    tgg_script_bind("draw.circle", draw_numbers<3, k_circle, circle_>);
-    tgg_script_bind("draw.circle_outline", draw_numbers<4, k_circle, circle_outline_>);
-    tgg_script_bind("draw.world_line", draw_numbers<5, k_line, world_line_>);
-    tgg_script_bind("draw.world_box", draw_numbers<5, k_line, world_box_>);
-    tgg_script_bind("draw.fighter_tint", draw_fighter_tint);
-    tgg_script_bind("draw.text", draw_text);
-    tgg_script_bind("draw.text_fit", text_fit<tgg_draw_text_fit>);
-    tgg_script_bind("draw.text_fit_end", text_fit<tgg_draw_text_fit_end>);
-    tgg_script_bind("draw.clip", draw_clip);
-    tgg_script_bind("image.stock_icon", image_stock_icon);
-    tgg_script_bind("image.stage", image_stage);
-    tgg_script_bind("image.stage_name", image_stage_name);
-    tgg_script_bind("image.asset", image_asset);
-    tgg_script_bind("draw.world_to_screen", draw_world_to_screen);
-    tgg_script_bind("image.size", image_size);
-    tgg_script_bind("draw.image", draw_image);
     tgg_script_bind("input.controller", input_controller);
-    tgg_script_bind("input.menu", input_menu);
     tgg_script_bind("screen.add", screen_add);
     tgg_script_bind("screen.open", screen_open);
     tgg_script_bind("menu.add", menu_add);
@@ -1643,12 +1367,10 @@ void host_script_api_init(void)
     tgg_script_bind("match.choose", choose_match);
     tgg_script_bind("screen.close", screen_close);
     tgg_script_bind("session.random", session_random);
-    tgg_script_bind("session.menu_input", session_menu_input);
     tgg_script_set_match_pusher(push_match);
     tgg_script_set_session(tgg_session_players);
     tgg_script_set_frames(tgg_frame, tgg_frame_final);
     tgg_script_bind("snapshot.save", snapshot_save);
     tgg_script_bind("snapshot.load", snapshot_load);
     tgg_script_bind("snapshot.free", snapshot_free);
-    tgg_script_bind("snapshot.bytes", snapshot_bytes);
 }
