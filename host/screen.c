@@ -848,7 +848,11 @@ static void setting_step(int k, int dir)
         *v = *v < d->min ? d->max : *v > d->max ? d->min : *v;
         break;
     default:
-        *v = (*v + dir + d->n_choices) % d->n_choices;
+        if (d->n_choices <= 0) {
+            tgg_sound_menu(3);
+            return;
+        }
+        *v = ((*v + dir) % d->n_choices + d->n_choices) % d->n_choices;
         break;
     }
     tgg_mods_setting_changed(k);
@@ -1328,6 +1332,9 @@ static void page_draw(void)
             int mod;
             const char* key;
             const tgg_setting* d = tgg_mods_setting(r->index, &mod, &key);
+            if (d == NULL) {
+                continue;
+            }
             char value[512], shown[540], fit[160];
             setting_value(d, value, sizeof value);
             if (on && d->kind != TGG_SETTING_KIND_TEXT) {

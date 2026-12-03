@@ -40,6 +40,7 @@
 #include <unistd.h>
 #endif
 
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -410,11 +411,41 @@ static int set_nonblocking(sock_t fd)
 #endif
 }
 
+static sock_t open_socket(int family, int type, int proto)
+{
+#ifdef _WIN32
+    return socket(family, type, proto);
+#else
+#ifdef SOCK_CLOEXEC
+    {
+        sock_t fd = socket(family, type | SOCK_CLOEXEC, proto);
+        if (fd != BAD_SOCK) {
+            return fd;
+        }
+        if (errno != EINVAL && errno != EPROTOTYPE) {
+            return BAD_SOCK;
+        }
+    }
+#endif
+    sock_t fd = socket(family, type, proto);
+    if (fd != BAD_SOCK) {
+        const int flags = fcntl(fd, F_GETFD);
+        if (flags < 0 || fcntl(fd, F_SETFD, flags | FD_CLOEXEC) != 0) {
+            const int err = errno;
+            close_sock(fd);
+            errno = err;
+            return BAD_SOCK;
+        }
+    }
+    return fd;
+#endif
+}
+
 /* A socket bound to `port` on every address: IPv6 with IPv4 mapped in, or
  * IPv4 alone where the system has no IPv6 */
 static int open_bound(int port, sock_t* fd_out, int* family_out, int* err_out)
 {
-    sock_t fd = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    sock_t fd = open_socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
     if (fd != BAD_SOCK) {
         int off = 0;
         if (setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, (const char*) &off, sizeof off) != 0) {
@@ -438,7 +469,7 @@ static int open_bound(int port, sock_t* fd_out, int* family_out, int* err_out)
             return 0;
         }
     }
-    fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    fd = open_socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (fd == BAD_SOCK) {
         *err_out = last_error();
         return 0;
@@ -579,10 +610,16 @@ int tgg_net_send(tgg_socket* sock, const tgg_net_addr* to, const void* data, siz
         return TGG_NET_ERR_UNREACHABLE;
     }
 #ifdef _WIN32
-    const int sent = sendto(sock->fd, (const char*) data, (int) len, 0,
-                            (const struct sockaddr*) &sa, sa_len);
+    int sent;
+    do {
+        sent = sendto(sock->fd, (const char*) data, (int) len, 0,
+                      (const struct sockaddr*) &sa, sa_len);
+    } while (sent < 0 && last_error() == E_INTR);
 #else
-    const ssize_t sent = sendto(sock->fd, data, len, 0, (const struct sockaddr*) &sa, sa_len);
+    ssize_t sent;
+    do {
+        sent = sendto(sock->fd, data, len, 0, (const struct sockaddr*) &sa, sa_len);
+    } while (sent < 0 && errno == EINTR);
 #endif
     if (sent >= 0) {
         return TGG_NET_OK;
@@ -683,24 +720,57 @@ int tgg_net_wait(tgg_socket* sock, int timeout_ms)
 /* ---- This machine ------------------------------------------------------------- */
 
 #ifndef _WIN32
-static int prefix_of(const struct sockaddr* mask)
+static int prefix_of(const struct sockaddr* mask, int addr_family)
 {
     const unsigned char* bytes;
     size_t n;
     if (mask == NULL) {
         return 0;
     }
-    if (mask->sa_family == AF_INET6) {
+#if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
+    if (mask->sa_family != AF_UNSPEC && mask->sa_family != addr_family) {
+        return 0;
+    }
+    if (addr_family == AF_INET6) {
+        const size_t off = offsetof(struct sockaddr_in6, sin6_addr);
+        if ((size_t) mask->sa_len <= off) {
+            return 0;
+        }
+        bytes = (const unsigned char*) &((const struct sockaddr_in6*) mask)->sin6_addr;
+        n = (size_t) mask->sa_len - off;
+        if (n > 16) {
+            n = 16;
+        }
+    } else if (addr_family == AF_INET) {
+        const size_t off = offsetof(struct sockaddr_in, sin_addr);
+        if ((size_t) mask->sa_len <= off) {
+            return 0;
+        }
+        bytes = (const unsigned char*) &((const struct sockaddr_in*) mask)->sin_addr;
+        n = (size_t) mask->sa_len - off;
+        if (n > 4) {
+            n = 4;
+        }
+    } else {
+        return 0;
+    }
+#else
+    if (addr_family == AF_INET6 && mask->sa_family == AF_INET6) {
         bytes = (const unsigned char*) &((const struct sockaddr_in6*) mask)->sin6_addr;
         n = 16;
-    } else {
-        /* An IPv4 netmask, whatever family the system left in it */
+    } else if (addr_family == AF_INET && mask->sa_family == AF_INET) {
         bytes = (const unsigned char*) &((const struct sockaddr_in*) mask)->sin_addr;
         n = 4;
+    } else {
+        return 0;
     }
+#endif
     int bits = 0;
     for (size_t i = 0; i < n; i++) {
-        for (int b = 7; b >= 0 && (bytes[i] >> b & 1); b--) {
+        for (int b = 7; b >= 0; b--) {
+            if (((bytes[i] >> b) & 1) == 0) {
+                return bits;
+            }
             bits++;
         }
     }
@@ -782,7 +852,7 @@ int tgg_net_interfaces(tgg_net_interface* out, int max)
         }
         e.addr.port = 0;
         snprintf(e.name, sizeof e.name, "%s", i->ifa_name != NULL ? i->ifa_name : "");
-        e.prefix = prefix_of(i->ifa_netmask);
+        e.prefix = prefix_of(i->ifa_netmask, i->ifa_addr->sa_family);
         e.flags = (i->ifa_flags & IFF_LOOPBACK) ? TGG_NET_IF_LOOPBACK : 0;
         if (count < max) {
             out[count] = e;
@@ -894,7 +964,7 @@ int tgg_net_connect_(const void* self, const tgg_net_addr* addr, tgg_socket** ou
         return TGG_NET_ERR_SYSTEM;
     }
     const int family = addr->family == TGG_NET_IPV6 ? AF_INET6 : AF_INET;
-    sock_t fd = socket(family, SOCK_STREAM, IPPROTO_TCP);
+    sock_t fd = open_socket(family, SOCK_STREAM, IPPROTO_TCP);
     if (fd == BAD_SOCK) {
         const int err = last_error();
         if (err == E_AFNOSUPPORT) {
@@ -921,7 +991,7 @@ int tgg_net_connect_(const void* self, const tgg_net_addr* addr, tgg_socket** ou
 #ifdef _WIN32
         const int pending = err == WSAEWOULDBLOCK;
 #else
-        const int pending = err == EINPROGRESS;
+        const int pending = err == EINPROGRESS || err == EINTR;
 #endif
         if (!pending) {
             close_sock(fd);

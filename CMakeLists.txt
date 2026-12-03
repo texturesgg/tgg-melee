@@ -19,10 +19,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 enable_testing()
 
-# The mod runtime (mods/): a core and one backend per platform (Linux and
-# Windows, x86-64 so far)
-option(TGG_MODS "Build the mod runtime and the built-in modules (unlocks)" ON)
-
 # SDL3 (windowing, GPU, audio, gamepads, filesystem IO)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Sdl3.cmake")
 
@@ -448,56 +444,55 @@ endif()
 # Mods (mods/): the game is compiled so mods can hook it, the executable
 # loads them and exports what they link against, and the build writes the
 # SDK they build against to tgg-melee-sdk/.
-if(TGG_MODS)
-    target_sources(tgg-melee PRIVATE host/mods.c)
-    # The curated layer's table (mods/api/curated.json) makes its headers, the
-    # reference page and the list of what the port exports for it.
-    find_program(TGG_PYTHON python3 REQUIRED)
-    execute_process(COMMAND "${TGG_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py"
-                            "${CMAKE_CURRENT_SOURCE_DIR}/mods"
-                    COMMAND_ERROR_IS_FATAL ANY)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-        "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/curated.json" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py")
-    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/exports.txt" TGG_CURATED_EXPORTS)
-    target_sources(tgg-melee PRIVATE host/curated.c)
-    # Script mods run on Luau (extern/luau, with our patches) and musl's
-    # math (extern/musl-math): mods/src/script.cpp, docs/scripts.md
-    add_subdirectory(extern/luau)
-    add_subdirectory(extern/musl-math)
-    add_subdirectory(mods)
-    # The SDK's tgg-script runs where the release's game does (TGG_PORTABLE above)
-    if(TGG_PORTABLE)
-        target_sources(tgg-script PRIVATE host/glibc_compat.c)
-        target_link_options(tgg-script PRIVATE ${TGG_GLIBC_WRAPPED} -static-libstdc++)
-    endif()
-    # The port's functions for scripts, apart from the game's compat headers
-    add_library(tgg_script_api OBJECT host/script_api.cpp)
-    target_include_directories(tgg_script_api PRIVATE mods/include mods/src)
-    target_compile_definitions(tgg_script_api PRIVATE TGG_RUNTIME)
-    target_link_libraries(tgg_script_api PRIVATE tgg_luau)
-    target_link_libraries(tgg-melee PRIVATE tgg_script_api)
-    # A test build only: TGG_TEST_DIFFER=<call> makes that script call answer
-    # one more than it should on this machine, for the netplay desync report
-    option(TGG_TEST_DIFFER "Build the script call skew for the desync blame test" OFF)
-    if(TGG_TEST_DIFFER)
-        target_compile_definitions(tgg_script_api PRIVATE TGG_TEST_DIFFER)
-    endif()
-    # The fuzz build (tools/script-fuzz/): AddressSanitizer and UBSan on what a
-    # script reaches (Luau, the script runtime and bindings, the curated layer,
-    # the bridge, drawing, the loader), not on the game itself
-    option(TGG_SANITIZE "Build the script layer with ASan and UBSan, for fuzzing" OFF)
-    if(TGG_SANITIZE)
-        set(tgg_san -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
-            -fno-omit-frame-pointer)
-        foreach(t tgg_luau tgg_script tgg_script_api tgg_mods)
-            target_compile_options(${t} PRIVATE ${tgg_san})
-        endforeach()
-        set_source_files_properties(host/curated.c host/bridge.c host/draw.c host/mods.c
-            TARGET_DIRECTORY tgg-melee PROPERTIES COMPILE_OPTIONS "${tgg_san}")
-        foreach(t tgg-melee tgg-script)
-            target_link_options(${t} PRIVATE -fsanitize=address,undefined)
-        endforeach()
-    endif()
+target_sources(tgg-melee PRIVATE host/mods.c)
+# The curated layer's table (mods/api/curated.json) makes its headers, the
+# reference page and the list of what the port exports for it.
+find_program(TGG_PYTHON python3 REQUIRED)
+execute_process(COMMAND "${TGG_PYTHON}" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py"
+                        "${CMAKE_CURRENT_SOURCE_DIR}/mods"
+                COMMAND_ERROR_IS_FATAL ANY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/curated.json" "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/gen.py")
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/mods/api/exports.txt" TGG_CURATED_EXPORTS)
+target_sources(tgg-melee PRIVATE host/curated.c)
+# Script mods run on Luau (extern/luau, with our patches) and musl's
+# math (extern/musl-math): mods/src/script.cpp, docs/scripts.md
+add_subdirectory(extern/luau)
+add_subdirectory(extern/musl-math)
+add_subdirectory(mods)
+# The SDK's tgg-script runs where the release's game does (TGG_PORTABLE above)
+if(TGG_PORTABLE)
+    target_sources(tgg-script PRIVATE host/glibc_compat.c)
+    target_link_options(tgg-script PRIVATE ${TGG_GLIBC_WRAPPED} -static-libstdc++)
+endif()
+# The port's functions for scripts, apart from the game's compat headers
+add_library(tgg_script_api OBJECT host/script_api.cpp)
+target_include_directories(tgg_script_api PRIVATE mods/include mods/src host/convert)
+target_compile_definitions(tgg_script_api PRIVATE TGG_RUNTIME)
+target_link_libraries(tgg_script_api PRIVATE tgg_luau)
+target_link_libraries(tgg-melee PRIVATE tgg_script_api)
+# A test build only: TGG_TEST_DIFFER=<call> makes that script call answer
+# one more than it should on this machine, for the netplay desync report
+option(TGG_TEST_DIFFER "Build the script call skew for the desync blame test" OFF)
+if(TGG_TEST_DIFFER)
+    target_compile_definitions(tgg_script_api PRIVATE TGG_TEST_DIFFER)
+endif()
+# The fuzz build (tools/script-fuzz/): AddressSanitizer and UBSan on what a
+# script reaches (Luau, the script runtime and bindings, the curated layer,
+# the bridge, drawing, the loader), not on the game itself
+option(TGG_SANITIZE "Build the script layer with ASan and UBSan, for fuzzing" OFF)
+if(TGG_SANITIZE)
+    set(tgg_san -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
+        -fno-omit-frame-pointer)
+    foreach(t tgg_luau tgg_script tgg_script_api tgg_mods)
+        target_compile_options(${t} PRIVATE ${tgg_san})
+    endforeach()
+    set_source_files_properties(host/curated.c host/bridge.c host/draw.c host/mods.c
+        TARGET_DIRECTORY tgg-melee PROPERTIES COMPILE_OPTIONS "${tgg_san}")
+    foreach(t tgg-melee tgg-script)
+        target_link_options(${t} PRIVATE -fsanitize=address,undefined)
+    endforeach()
+endif()
 tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
     SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/game/src"
     DOCS "${CMAKE_CURRENT_SOURCE_DIR}/docs"
@@ -518,33 +513,23 @@ tgg_mod_game(melee tgg-melee NAME tgg-melee VERSION "${TGG_VERSION}"
         tgg_account_ticket tgg_account_poll tgg_account_cancel
         tgg_companion_add_cap tgg_companion_set_online tgg_companion_set_replay
         tgg_companion_emit_event tgg_companion_on_command)
-else()
-    # The game still emits events and reads the version strings; the stand-in
-    # answers both with nothing loaded (host/nomods.c)
-    target_include_directories(melee PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/mods/include")
-    target_sources(tgg-melee PRIVATE host/nomods.c mods/src/events.c)
-    target_include_directories(tgg-melee PRIVATE mods/include mods/src)
-    target_compile_definitions(tgg-melee PRIVATE TGG_VERSION_STRING="${TGG_VERSION}")
-endif()
 
-if(TGG_MODS)
-    # The example mods build against the SDK as their own projects would, with
-    # the toolchain this build uses.
-    set(TGG_EXAMPLE_BUILD_OPTIONS)
-    if(CMAKE_TOOLCHAIN_FILE)
-        list(APPEND TGG_EXAMPLE_BUILD_OPTIONS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
-    endif()
-    foreach(example damage-log lcancel-trainer landing-lag-x2 multi-file template)
-    add_test(NAME example-${example}
-        COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
-            "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"
-            "${CMAKE_BINARY_DIR}/examples/${example}"
-            --build-generator "${CMAKE_GENERATOR}"
-            --build-options "-DTGG_SDK=${CMAKE_BINARY_DIR}/tgg-melee-sdk"
-                "-DTGG_MODS_DIR=${CMAKE_BINARY_DIR}/examples/mods"
-                ${TGG_EXAMPLE_BUILD_OPTIONS})
-    endforeach()
+# The example mods build against the SDK as their own projects would, with
+# the toolchain this build uses.
+set(TGG_EXAMPLE_BUILD_OPTIONS)
+if(CMAKE_TOOLCHAIN_FILE)
+    list(APPEND TGG_EXAMPLE_BUILD_OPTIONS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
 endif()
+foreach(example damage-log lcancel-trainer landing-lag-x2 multi-file template)
+add_test(NAME example-${example}
+    COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
+        "${CMAKE_CURRENT_SOURCE_DIR}/mods/examples/${example}"
+        "${CMAKE_BINARY_DIR}/examples/${example}"
+        --build-generator "${CMAKE_GENERATOR}"
+        --build-options "-DTGG_SDK=${CMAKE_BINARY_DIR}/tgg-melee-sdk"
+            "-DTGG_MODS_DIR=${CMAKE_BINARY_DIR}/examples/mods"
+            ${TGG_EXAMPLE_BUILD_OPTIONS})
+endforeach()
 
 install(TARGETS tgg-melee RUNTIME DESTINATION bin)
 install(FILES ${TGG_DATA_FILES} DESTINATION bin)

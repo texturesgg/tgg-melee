@@ -140,6 +140,24 @@ static int find_field(const char* name)
     return -1;
 }
 
+/* Checks that "<owner>/<item>" belongs to vanilla ("melee/"), `mod` itself,
+ * or a mod `mod` depends on. Returns false and writes the missing owner id
+ * into `owner_out` otherwise. */
+static bool check_owner_dep(int mod, const char* ref, char* owner_out, size_t owner_cap)
+{
+    const char* slash = strchr(ref, '/');
+    if (slash == NULL || strncmp(ref, "melee/", 6) == 0) {
+        return true;
+    }
+    const size_t owner = (size_t) (slash - ref);
+    const char* mod_id = tgg_mods_id(mod);
+    if (mod_id != NULL && strlen(mod_id) == owner && strncmp(ref, mod_id, owner) == 0) {
+        return true;
+    }
+    snprintf(owner_out, owner_cap, "%.*s", (int) owner, ref);
+    return tgg_mods_depends_on(mod, owner_out);
+}
+
 /* Why the mod's fighters can't be added, or NULL; each one that can is */
 static const char* add_mod_fighters(int mod, char* why, size_t cap)
 {
@@ -162,18 +180,11 @@ static const char* add_mod_fighters(int mod, char* why, size_t cap)
         }
         /* A base is vanilla, this mod's own (declared earlier), or one in a
          * mod it depends on */
-        const char* slash = strchr(f->base, '/');
-        const size_t owner = slash != NULL ? (size_t) (slash - f->base) : 0;
-        if (slash != NULL && strncmp(f->base, "melee/", 6) != 0 &&
-            !(strlen(mod_id) == owner && strncmp(f->base, mod_id, owner) == 0))
-        {
-            char owner_id[132];
-            snprintf(owner_id, sizeof owner_id, "%.*s", (int) owner, f->base);
-            if (!tgg_mods_depends_on(mod, owner_id)) {
-                snprintf(why, cap, "%s's base %s is in %s, which it doesn't depend on", a->id,
-                         f->base, owner_id);
-                break;
-            }
+        char owner_id[132];
+        if (!check_owner_dep(mod, f->base, owner_id, sizeof owner_id)) {
+            snprintf(why, cap, "%s's base %s is in %s, which it doesn't depend on", a->id,
+                     f->base, owner_id);
+            break;
         }
         a->base = find_fighter(f->base);
         if (a->base < 0) {
@@ -214,21 +225,13 @@ static const char* check_mod_costumes(int mod, char* why, size_t cap)
 {
     const tgg_mods_costume* recs;
     const int n = tgg_mods_costumes(mod, &recs);
-    const char* mod_id = tgg_mods_id(mod);
     for (int r = 0; r < n; r++) {
         const tgg_mods_costume* c = &recs[r];
-        const char* slash = strchr(c->fighter, '/');
-        const size_t owner = slash != NULL ? (size_t) (slash - c->fighter) : 0;
-        if (slash != NULL && strncmp(c->fighter, "melee/", 6) != 0 &&
-            !(strlen(mod_id) == owner && strncmp(c->fighter, mod_id, owner) == 0))
-        {
-            char owner_id[132];
-            snprintf(owner_id, sizeof owner_id, "%.*s", (int) owner, c->fighter);
-            if (!tgg_mods_depends_on(mod, owner_id)) {
-                snprintf(why, cap, "its costume %s is for %s, in %s, which it doesn't depend on", c->id,
-                         c->fighter, owner_id);
-                return why;
-            }
+        char owner_id[132];
+        if (!check_owner_dep(mod, c->fighter, owner_id, sizeof owner_id)) {
+            snprintf(why, cap, "its costume %s is for %s, in %s, which it doesn't depend on", c->id,
+                     c->fighter, owner_id);
+            return why;
         }
         const int kind = find_fighter(c->fighter);
         if (kind < 0) {
@@ -369,7 +372,33 @@ static int character_of(int fighter, const ftMapping_row* map)
 
 void host_registry_build(void)
 {
-    if (n_added == 0 || built) {
+    if (built) {
+        return;
+    }
+    /* Drop fighters whose mod (or base's mod) was refused during tgg_mods_load() */
+    int remap[ADDED_MAX];
+    int kept = 0;
+    for (int i = 0; i < n_added; i++) {
+        remap[i] = -1;
+        if (tgg_mods_refused(added[i].mod)) {
+            continue;
+        }
+        int base = added[i].base;
+        if (base > Ft_Kind_Max) {
+            const int bi = base - (Ft_Kind_Max + 1);
+            if (bi < 0 || bi >= i || remap[bi] < 0) {
+                continue;
+            }
+            base = kind_of_added(remap[bi]);
+        }
+        if (kept != i) {
+            added[kept] = added[i];
+        }
+        added[kept].base = base;
+        remap[i] = kept++;
+    }
+    n_added = kept;
+    if (n_added == 0) {
         return;
     }
     built = 1;
@@ -877,9 +906,11 @@ static int costume_art(int what, int i)
     const int a = what == CH_ART_PORTRAIT ? TGG_COSTUME_ART_PORTRAIT
                   : what == CH_ART_STOCK  ? TGG_COSTUME_ART_STOCK
                                           : -1;
-    return i >= 0 && a >= 0 && costumes[i].art[a] != NULL
-               ? COSTUME_ART_FIRST + i * TGG_COSTUME_ART_COUNT + a
-               : 0;
+    if (i < 0 || i >= n_costumes || a < 0 || costumes[i].art[a] == NULL) {
+        return 0;
+    }
+    const int id = COSTUME_ART_FIRST + i * TGG_COSTUME_ART_COUNT + a;
+    return id < STAGE_ART_FIRST ? id : 0;
 }
 
 int host_costume_art(int what, int ckind, int index)
@@ -904,17 +935,19 @@ static HSD_ImageDesc* stage_art_image(int id);
 
 HSD_ImageDesc* host_art_image(int id)
 {
+    if (id <= 0) {
+        return NULL;
+    }
     if (id >= STAGE_ART_FIRST) {
         return stage_art_image(id);
     }
-    if (id >= 1 + ADDED_MAX * TGG_FIGHTER_ART_COUNT) {
-        const int c = (id - 1 - ADDED_MAX * TGG_FIGHTER_ART_COUNT) / TGG_COSTUME_ART_COUNT;
-        return c < n_costumes ? costumes[c].art[(id - 1 - ADDED_MAX * TGG_FIGHTER_ART_COUNT) %
-                                                 TGG_COSTUME_ART_COUNT]
-                              : NULL;
+    if (id >= COSTUME_ART_FIRST) {
+        const int off = id - COSTUME_ART_FIRST;
+        const int c = off / TGG_COSTUME_ART_COUNT;
+        return c < n_costumes ? costumes[c].art[off % TGG_COSTUME_ART_COUNT] : NULL;
     }
     const int i = (id - 1) / TGG_FIGHTER_ART_COUNT, what = (id - 1) % TGG_FIGHTER_ART_COUNT;
-    return id > 0 && i < n_added ? added[i].art[what] : NULL;
+    return i < n_added ? added[i].art[what] : NULL;
 }
 
 /* ---- Stages ----------------------------------------------------------------- *
@@ -1043,18 +1076,11 @@ static const char* add_mod_stages(int mod, char* why, size_t cap)
             snprintf(why, cap, "it adds the stage %s twice", a->id);
             break;
         }
-        const char* slash = strchr(s->base, '/');
-        const size_t owner = slash != NULL ? (size_t) (slash - s->base) : 0;
-        if (slash != NULL && strncmp(s->base, "melee/", 6) != 0 &&
-            !(strlen(mod_id) == owner && strncmp(s->base, mod_id, owner) == 0))
-        {
-            char owner_id[132];
-            snprintf(owner_id, sizeof owner_id, "%.*s", (int) owner, s->base);
-            if (!tgg_mods_depends_on(mod, owner_id)) {
-                snprintf(why, cap, "%s's base %s is in %s, which it doesn't depend on", a->id, s->base,
-                         owner_id);
-                break;
-            }
+        char owner_id[132];
+        if (!check_owner_dep(mod, s->base, owner_id, sizeof owner_id)) {
+            snprintf(why, cap, "%s's base %s is in %s, which it doesn't depend on", a->id, s->base,
+                     owner_id);
+            break;
         }
         a->base = find_stage(s->base);
         if (a->base < 0) {
@@ -1100,8 +1126,36 @@ static int stage_song(const AddedStage* a, const char* song)
     return LB_SONG_COUNT + n_songs++;
 }
 
+/* Drop stages whose mod (or base's mod) was refused after host_registry_resolve() */
+static void prune_refused_stages(void)
+{
+    int remap[STAGES_MAX];
+    int kept = 0;
+    for (int i = 0; i < n_stages; i++) {
+        remap[i] = -1;
+        if (tgg_mods_refused(added_stages[i].mod)) {
+            continue;
+        }
+        int base = added_stages[i].base;
+        if (base >= ST_ADDED_FIRST) {
+            const int bi = base - ST_ADDED_FIRST;
+            if (bi < 0 || bi >= i || remap[bi] < 0) {
+                continue;
+            }
+            base = ST_ADDED_FIRST + remap[bi];
+        }
+        if (kept != i) {
+            added_stages[kept] = added_stages[i];
+        }
+        added_stages[kept].base = base;
+        remap[i] = kept++;
+    }
+    n_stages = kept;
+}
+
 void host_stages_add_files(void)
 {
+    prune_refused_stages();
     for (int i = 0; i < n_stages; i++) {
         AddedStage* a = &added_stages[i];
         const char* root = tgg_mods_path(a->mod);
@@ -1169,7 +1223,11 @@ static void find_stage_code(int mod, const char* symbol, const void* data, void*
  * before the first scene */
 void host_stages_build(void)
 {
-    if (n_stages == 0 || stages_built) {
+    if (stages_built) {
+        return;
+    }
+    prune_refused_stages();
+    if (n_stages == 0) {
         return;
     }
     stages_built = 1;
@@ -1363,7 +1421,7 @@ const char* tgg_content_stage_name(const char* id)
     if (stkind < 0) {
         return NULL;
     }
-    if (stkind <= St_Kind_Last && stkind <= St_Kind_Last) {
+    if (stkind <= St_Kind_Last) {
         return vanilla_stages[stkind].name;
     }
     const int i = stage_index(stkind);

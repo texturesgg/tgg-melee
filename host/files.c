@@ -30,6 +30,9 @@ static wchar_t* wide(const char* utf8)
 
 int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* user), void* user)
 {
+    if (path == NULL || path[0] == '\0') {
+        return -1;
+    }
     char* pattern = malloc(strlen(path) + 3);
     if (pattern == NULL) {
         return -1;
@@ -70,6 +73,9 @@ int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* 
 #else
 int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* user), void* user)
 {
+    if (path == NULL || path[0] == '\0') {
+        return -1;
+    }
     DIR* dir = opendir(path);
     if (dir == NULL) {
         return -1;
@@ -114,6 +120,9 @@ int tgg_dir_list(const char* path, void (*fn)(const tgg_dir_entry* entry, void* 
 
 int tgg_has_suffix(const char* name, const char* suffix)
 {
+    if (name == NULL || suffix == NULL) {
+        return 0;
+    }
     const size_t n = strlen(name), k = strlen(suffix);
     if (k > n) {
         return 0;
@@ -131,6 +140,9 @@ int tgg_has_suffix(const char* name, const char* suffix)
 
 int tgg_slippi_folders(const char** out, int max)
 {
+    if (out == NULL || max <= 0) {
+        return 0;
+    }
     static char* paths[2];
     static int n = -1;
     if (n < 0) {
@@ -138,20 +150,32 @@ int tgg_slippi_folders(const char** out, int max)
 #ifdef _WIN32
         const char* profile = getenv("USERPROFILE");
         if (profile != NULL) {
-            paths[n] = malloc(strlen(profile) + 32);
-            sprintf(paths[n++], "%s\\Documents\\Slippi", profile);
+            char* p = malloc(strlen(profile) + 32);
+            if (p != NULL) {
+                sprintf(p, "%s\\Documents\\Slippi", profile);
+                paths[n++] = p;
+            }
         }
 #else
         const char* home = getenv("HOME");
         if (home != NULL) {
 #ifdef __APPLE__
-            paths[n] = malloc(strlen(home) + 32);
-            sprintf(paths[n++], "%s/Documents/Slippi", home);
+            char* p = malloc(strlen(home) + 32);
+            if (p != NULL) {
+                sprintf(p, "%s/Documents/Slippi", home);
+                paths[n++] = p;
+            }
 #else
-            paths[n] = malloc(strlen(home) + 32);
-            sprintf(paths[n++], "%s/Slippi", home);
-            paths[n] = malloc(strlen(home) + 32);
-            sprintf(paths[n++], "%s/Documents/Slippi", home);
+            char* p1 = malloc(strlen(home) + 32);
+            if (p1 != NULL) {
+                sprintf(p1, "%s/Slippi", home);
+                paths[n++] = p1;
+            }
+            char* p2 = malloc(strlen(home) + 32);
+            if (p2 != NULL) {
+                sprintf(p2, "%s/Documents/Slippi", home);
+                paths[n++] = p2;
+            }
 #endif
         }
 #endif

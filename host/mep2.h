@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: MIT */
-/* C99 declarations matching melee-status 0.2 (`melee_status.h`), statically
- * linked into tgg-melee via `melee_status::export_c_api!()` in tgg-convert / tgg-gfx. */
+/* C99 declarations synced with melee-status 0.2.0 (`bindings/c/include/melee_status.h`),
+ * statically linked into tgg-melee via `melee_status::export_c_api!()` in tgg-convert / tgg-gfx.
+ * NOTE: The published `melee-status` 0.2.0 crate on crates.io does not ship `bindings/c/include/melee_status.h`
+ * in its crate tarball, so CI builds cannot include it from the cargo registry until a future crate release
+ * packages the header. Keep this file synced 1:1 with canonical `melee_status.h`. */
 #ifndef TGG_HOST_MEP2_H
 #define TGG_HOST_MEP2_H
 
@@ -10,6 +13,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#define MELEE_STATUS_VERSION_MAJOR 0
+#define MELEE_STATUS_VERSION_MINOR 2
+#define MELEE_STATUS_VERSION_PATCH 0
 
 typedef struct MeleeStatusServer MeleeStatusServer;
 
@@ -70,6 +77,7 @@ MeleeStatusServer* melee_status_server_bind(
     const char* host_version,
     const char* dir_override);
 void melee_status_server_poll(MeleeStatusServer* server, uint64_t now_ms);
+size_t melee_status_server_observer_count(const MeleeStatusServer* server);
 void melee_status_server_set_session(
     MeleeStatusServer* server,
     const char* activity,

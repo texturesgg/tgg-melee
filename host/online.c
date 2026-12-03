@@ -57,13 +57,15 @@ static struct {
 
 static int post(const void* data, int len)
 {
-    if (out.n == OUT_MAX || len > (int) sizeof out.data[0]) {
+    if (data == NULL || len <= 0 || out.n == OUT_MAX || len > (int) sizeof out.data[0]) {
         return -1;
     }
     memcpy(out.data[out.n], data, (size_t) len);
     out.len[out.n++] = len;
     return 0;
 }
+
+enum { OPEN_MAX_TRIES = 300 }; /* 5s at 60fps before giving up on a shared-screen open */
 
 static struct {
     host_online_pick picks[TGG_SESSION_MAX];
@@ -77,7 +79,10 @@ static struct {
     int backed;      /* the host backed out of the character select */
     int to_vs; /* the host went to VS mode's character select */
     char open[96]; /* the host opened this shared entry, "" for none */
+    int open_tries;
 } on;
+
+static int on_was_online;
 
 /* Players' names (tgg_session_name, at the end) */
 static struct {
@@ -124,8 +129,15 @@ void host_online_go_vs(void)
 
 void host_online_open(const char* id)
 {
+    if (id == NULL || id[0] == '\0') {
+        return;
+    }
     uint8_t msg[96];
     const int n = snprintf((char*) msg + 1, sizeof msg - 1, "%s", id);
+    if (n <= 0 || n >= (int) sizeof msg - 1) {
+        printf("online: can't open %s (screen id too long)\n", id);
+        return;
+    }
     msg[0] = 'o';
     printf("online: opening %s on every game\n", id);
     post(msg, 1 + n);
@@ -268,14 +280,17 @@ int host_online_to_vs(void)
 void tgg_session_posted(int from, const void* data, int len)
 {
     const uint8_t* m = data;
-    if (len < 1 || from < 0 || from >= TGG_SESSION_MAX) {
+    if (m == NULL || len < 1 || from < 0 || from >= TGG_SESSION_MAX) {
         return;
     }
     if (m[0] == 'v' && from == 0) {
         on.to_vs = 1;
+        on.open[0] = '\0';
+        on.open_tries = 0;
     } else if (m[0] == 'o' && from == 0 && len > 1 && len < (int) sizeof on.open) {
         memcpy(on.open, m + 1, (size_t) (len - 1));
         on.open[len - 1] = '\0';
+        on.open_tries = 0;
     } else if (m[0] == 'n' && len <= 32) {
         memcpy(nm.names[from], m + 1, (size_t) (len - 1));
         nm.names[from][len - 1] = '\0';
@@ -363,6 +378,9 @@ int host_online_choice(StartMeleeData* out)
 
 void tgg_session_match_offered(const tgg_match* match)
 {
+    if (match == NULL) {
+        return;
+    }
     tgg_match_to_game(match, &on.offer);
     printf("online: the host's match, stage %d\n", (int) on.offer.rules.stkind);
     on.have_offer = 1;
@@ -380,12 +398,23 @@ int host_online_following(void)
 
 void host_online_frame(void)
 {
+    if (!host_online()) {
+        if (on_was_online) {
+            on_was_online = 0;
+            memset(&on, 0, sizeof on);
+            css_on = 0;
+        }
+        out.n = 0;
+        names_frame();
+        return;
+    }
+    on_was_online = 1;
     names_frame();
     for (int i = 0; i < out.n; i++) {
         host_session_post(out.data[i], out.len[i]);
     }
     out.n = 0;
-    if (host_online() && !hosting() && on.open[0] != '\0') {
+    if (!hosting() && on.open[0] != '\0') {
         /* The host opened a shared screen: this game opens it too */
         const tgg_screen* s = host_screen_by_id(on.open);
         following = 1;
@@ -393,15 +422,20 @@ void host_online_frame(void)
         following = 0;
         if (s == NULL) {
             printf("online: the host opened %s, which isn't installed here\n", on.open);
+            on.open[0] = '\0';
+            on.open_tries = 0;
         } else if (opened) {
             printf("online: the host opened %s\n", on.open);
-        }
-        if (s == NULL || opened) {
             on.open[0] = '\0';
+            on.open_tries = 0;
+            return;
+        } else if (++on.open_tries >= OPEN_MAX_TRIES) {
+            printf("online: couldn't open %s, giving up\n", on.open);
+            on.open[0] = '\0';
+            on.open_tries = 0;
         }
-        return;
     }
-    if (!host_online() || hosting() || !host_online_to_vs()) {
+    if (hosting() || !host_online_to_vs()) {
         return;
     }
     if (host_screens_leave_to(GM_VS) == 0) {
@@ -475,6 +509,7 @@ static void names_frame(void)
     if (!host_online()) {
         if (nm.was_online) {
             nm.was_online = 0;
+            nm.posted[0] = '\0';
             memset(nm.names, 0, sizeof nm.names);
         }
         return;

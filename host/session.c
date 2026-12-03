@@ -63,13 +63,19 @@ static struct {
     /* A shared screen's tgg_match_play: the match starts once every game's check
      * for the call agrees, so a mode the games disagree on never starts one */
     int waiting;
+    int wait_frames;
     uint32_t wait_seq;
     int agreed[TGG_SESSION_MAX];
     tgg_match match;
 } chk;
 
+#define CHECK_WAIT_FRAMES 600 /* 10s at 60fps before aborting a stalled match-start sync */
+
 static uint32_t id_hash(const char* id)
 {
+    if (id == NULL) {
+        return 0;
+    }
     uint32_t h = 2166136261u;
     for (; *id != '\0'; id++) {
         h = (h ^ (uint8_t) *id) * 16777619u;
@@ -84,6 +90,8 @@ void host_session_stop_mode(const char* name, const char* why)
     chk.frames = 300;
     chk.pending = 1;
     chk.waiting = 0;
+    chk.wait_frames = 0;
+    ses.matched = 0;
     host_screen_stop(); /* not the match or the selects it may have asked for this frame */
 }
 
@@ -108,13 +116,40 @@ static void compare(const Check* a, const Check* b, int from)
     }
     const char* who = NULL;
     for (int i = 0; i < a->n && who == NULL; i++) {
+        int matched = 0;
         for (int k = 0; k < b->n; k++) {
-            if (a->id[i] == b->id[k] && a->hash[i] != b->hash[k]) {
-                who = tgg_mods_id(a->mod[i]);
+            if (a->id[i] == b->id[k]) {
+                matched = 1;
+                if (a->hash[i] != b->hash[k]) {
+                    const char* id = tgg_mods_id(a->mod[i]);
+                    who = id != NULL ? id : "a script mod";
+                }
+                break;
+            }
+        }
+        if (!matched) {
+            const char* id = tgg_mods_id(a->mod[i]);
+            who = id != NULL ? id : "a script mod";
+        }
+    }
+    if (who == NULL) {
+        for (int k = 0; k < b->n && who == NULL; k++) {
+            int found = 0;
+            for (int i = 0; i < a->n; i++) {
+                if (a->id[i] == b->id[k]) {
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found) {
+                who = "the loaded script mods";
             }
         }
     }
-    if (who == NULL && (a->n != b->n || a->rand != b->rand || a->kind != b->kind || a->tick != b->tick)) {
+    if (who == NULL && a->n != b->n) {
+        who = "the loaded script mods";
+    }
+    if (who == NULL && (a->rand != b->rand || a->kind != b->kind || a->tick != b->tick)) {
         who = "the shared random numbers";
     }
     if (who == NULL) {
@@ -131,8 +166,9 @@ static void compare(const Check* a, const Check* b, int from)
     host_session_stop_mode(shown != NULL && shown->title != NULL ? shown->title : "The mode", why);
 }
 
-/* This game's hashes now, posted to the others and kept to compare */
-static void checkpoint(uint8_t kind)
+/* This game's hashes now, posted to the others and kept to compare.
+ * Returns 0 on post success, -1 if posting to the session failed. */
+static int checkpoint(uint8_t kind)
 {
     Check* c = &chk.own[chk.seq % CHECKS];
     memset(c, 0, sizeof *c);
@@ -142,6 +178,11 @@ static void checkpoint(uint8_t kind)
     c->tick = ses.tick;
     c->rand = ses.rand;
     c->n = tgg_scripts_shared_hashes(c->mod, c->hash, CHECK_MODS);
+    if (c->n < 0) {
+        c->n = 0;
+    } else if (c->n > CHECK_MODS) {
+        c->n = CHECK_MODS;
+    }
     uint8_t msg[15 + 8 * CHECK_MODS];
     msg[0] = 'h';
     msg[1] = kind;
@@ -152,18 +193,23 @@ static void checkpoint(uint8_t kind)
     }
     msg[14] = (uint8_t) c->n;
     for (int k = 0; k < c->n; k++) {
-        c->id[k] = id_hash(tgg_mods_id(c->mod[k]));
+        const char* mod_id = tgg_mods_id(c->mod[k]);
+        c->id[k] = id_hash(mod_id != NULL ? mod_id : "");
         for (int i = 0; i < 4; i++) {
             msg[15 + 8 * k + i] = (uint8_t) (c->id[k] >> (24 - 8 * i));
             msg[19 + 8 * k + i] = (uint8_t) (c->hash[k] >> (24 - 8 * i));
         }
     }
-    host_session_post(msg, 15 + 8 * c->n);
+    const int posted = host_session_post(msg, 15 + 8 * c->n);
+    if (posted != 0) {
+        return -1;
+    }
     for (int p = 0; p < TGG_SESSION_MAX; p++) {
         for (int i = 0; i < CHECKS; i++) {
             compare(c, &chk.theirs[p][i], p);
         }
     }
+    return 0;
 }
 
 static uint32_t be32(const uint8_t* p)
@@ -242,6 +288,12 @@ uint32_t tgg_session_random(void)
 
 int tgg_session_provide(const tgg_session_provider* provider)
 {
+    if (provider != NULL &&
+        (provider->players == NULL || provider->me == NULL || provider->seed == NULL ||
+         provider->send_input == NULL || provider->inputs == NULL || provider->play_match == NULL))
+    {
+        return -1;
+    }
     if (provider != NULL && ses.provider != NULL && ses.provider != provider) {
         return -1;
     }
@@ -253,6 +305,7 @@ int tgg_session_provide(const tgg_session_provider* provider)
     memset(&chk, 0, sizeof chk);
     ses.tick = 0;
     ses.sent = DELAY;
+    ses.matched = 0;
     memset(ses.input, 0, sizeof ses.input);
     if (provider != NULL) {
         ses.rand = provider->seed() | 1;
@@ -269,7 +322,7 @@ static int screen_shared(void)
 
 int tgg_match_play(const tgg_match* match)
 {
-    if (tgg_screen_shown() == NULL || match == NULL) {
+    if (tgg_screen_shown() == NULL || match == NULL || ses.matched || chk.waiting) {
         return -1;
     }
     if (in_session()) {
@@ -277,11 +330,17 @@ int tgg_match_play(const tgg_match* match)
          * frames stop on every game at the same tick */
         if (screen_shared()) {
             chk.waiting = 1;
+            chk.wait_frames = 0;
             chk.wait_seq = chk.seq;
             memset(chk.agreed, 0, sizeof chk.agreed);
             chk.match = *match;
             ses.matched = 1;
-            checkpoint('m'); /* may agree at once, with the others' checks in */
+            if (checkpoint('m') != 0) {
+                const tgg_screen* shown = tgg_screen_shown();
+                host_session_stop_mode(shown != NULL && shown->title != NULL ? shown->title : "The mode",
+                                       "couldn't sync match start");
+                return -1;
+            }
             return 0;
         }
         const int r = ses.provider->play_match(match);
@@ -298,6 +357,7 @@ void host_session_screen_entered(void)
 {
     ses.matched = 0;
     chk.waiting = 0;
+    chk.wait_frames = 0;
 }
 
 void host_session_screen_frame(const tgg_screen* screen)
@@ -309,15 +369,26 @@ void host_session_screen_frame(const tgg_screen* screen)
         return;
     }
     if (chk.waiting) {
+        if (!in_session()) {
+            host_session_stop_mode(screen->title != NULL ? screen->title : "The mode",
+                                   "the session ended");
+            return;
+        }
         /* The match starts when every other game's check agrees */
         for (int p = 0; p < tgg_session_players(); p++) {
             if (p != tgg_session_me() && !chk.agreed[p]) {
+                if (++chk.wait_frames >= CHECK_WAIT_FRAMES) {
+                    host_session_stop_mode(screen->title != NULL ? screen->title : "The mode",
+                                           "timed out waiting for the other games");
+                }
                 return;
             }
         }
         chk.waiting = 0;
-        if (ses.provider->play_match(&chk.match) != 0) {
-            host_session_stop_mode(screen->title != NULL ? screen->title : "The mode", "the match couldn't start");
+        chk.wait_frames = 0;
+        if (!in_session() || ses.provider->play_match(&chk.match) != 0) {
+            host_session_stop_mode(screen->title != NULL ? screen->title : "The mode",
+                                   "the match couldn't start");
         }
         return;
     }
