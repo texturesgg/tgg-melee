@@ -165,6 +165,9 @@ bool tgg_gpu_ensure_efb_targets(TggGpu* gpu, uint32_t w, uint32_t h)
     {
         return true;
     }
+    SDL_GPUTexture* old_xfb = NULL;
+    uint32_t old_w = gpu->efb_w;
+    uint32_t old_h = gpu->efb_h;
     if (gpu->efb_color != NULL) {
         SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color);
         gpu->efb_color = NULL;
@@ -174,7 +177,11 @@ bool tgg_gpu_ensure_efb_targets(TggGpu* gpu, uint32_t w, uint32_t h)
         gpu->efb_depth = NULL;
     }
     if (gpu->xfb_color != NULL) {
-        SDL_ReleaseGPUTexture(gpu->device, gpu->xfb_color);
+        if (gpu->efb_initialized && old_w > 0 && old_h > 0) {
+            old_xfb = gpu->xfb_color;
+        } else {
+            SDL_ReleaseGPUTexture(gpu->device, gpu->xfb_color);
+        }
         gpu->xfb_color = NULL;
     }
 
@@ -204,13 +211,24 @@ bool tgg_gpu_ensure_efb_targets(TggGpu* gpu, uint32_t w, uint32_t h)
     if (!gpu->efb_color || !gpu->efb_depth || !gpu->xfb_color) {
         fprintf(stderr, "tgg-gfx: failed creating EFB/XFB targets (%ux%u): %s\n",
                 w, h, SDL_GetError());
+        if (old_xfb) { SDL_ReleaseGPUTexture(gpu->device, old_xfb); }
         if (gpu->efb_color) { SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color); gpu->efb_color = NULL; }
         if (gpu->efb_depth) { SDL_ReleaseGPUTexture(gpu->device, gpu->efb_depth); gpu->efb_depth = NULL; }
         if (gpu->xfb_color) { SDL_ReleaseGPUTexture(gpu->device, gpu->xfb_color); gpu->xfb_color = NULL; }
         gpu->efb_w = 0;
         gpu->efb_h = 0;
         gpu->efb_initialized = false;
+        gpu->skip_first_copy_disp_blit = false;
         return false;
+    }
+    if (old_xfb != NULL) {
+        if (gpu->prev_xfb_color != NULL) {
+            SDL_ReleaseGPUTexture(gpu->device, gpu->prev_xfb_color);
+        }
+        gpu->prev_xfb_color = old_xfb;
+        gpu->prev_xfb_w = old_w;
+        gpu->prev_xfb_h = old_h;
+        gpu->skip_first_copy_disp_blit = true;
     }
     gpu->efb_w = w;
     gpu->efb_h = h;
@@ -226,12 +244,16 @@ static void release_core_resources(TggGpu* gpu)
     if (gpu->copy_tex_pipe) { SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->copy_tex_pipe); gpu->copy_tex_pipe = NULL; }
     if (gpu->linear_sampler) { SDL_ReleaseGPUSampler(gpu->device, gpu->linear_sampler); gpu->linear_sampler = NULL; }
     if (gpu->white_tex) { SDL_ReleaseGPUTexture(gpu->device, gpu->white_tex); gpu->white_tex = NULL; }
+    if (gpu->prev_xfb_color) { SDL_ReleaseGPUTexture(gpu->device, gpu->prev_xfb_color); gpu->prev_xfb_color = NULL; }
+    gpu->prev_xfb_w = 0;
+    gpu->prev_xfb_h = 0;
     if (gpu->xfb_color) { SDL_ReleaseGPUTexture(gpu->device, gpu->xfb_color); gpu->xfb_color = NULL; }
     if (gpu->efb_depth) { SDL_ReleaseGPUTexture(gpu->device, gpu->efb_depth); gpu->efb_depth = NULL; }
     if (gpu->efb_color) { SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color); gpu->efb_color = NULL; }
     gpu->efb_w = 0;
     gpu->efb_h = 0;
     gpu->efb_initialized = false;
+    gpu->skip_first_copy_disp_blit = false;
     if (gpu->gx_vs) { SDL_ReleaseGPUShader(gpu->device, gpu->gx_vs); gpu->gx_vs = NULL; }
     if (gpu->gx_fs) { SDL_ReleaseGPUShader(gpu->device, gpu->gx_fs); gpu->gx_fs = NULL; }
     if (gpu->gx_ztex_fs) { SDL_ReleaseGPUShader(gpu->device, gpu->gx_ztex_fs); gpu->gx_ztex_fs = NULL; }
@@ -971,6 +993,7 @@ void tgg_gpu_destroy(TggGpu* gpu)
         gpu->tex_cap = 0;
         if (gpu->linear_sampler) SDL_ReleaseGPUSampler(gpu->device, gpu->linear_sampler);
         if (gpu->white_tex) SDL_ReleaseGPUTexture(gpu->device, gpu->white_tex);
+        if (gpu->prev_xfb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->prev_xfb_color);
         if (gpu->xfb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->xfb_color);
         if (gpu->efb_depth) SDL_ReleaseGPUTexture(gpu->device, gpu->efb_depth);
         if (gpu->efb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color);

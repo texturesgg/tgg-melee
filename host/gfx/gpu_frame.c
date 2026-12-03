@@ -334,27 +334,46 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
         SDL_EndGPUCopyPass(cp);
     }
 
+    uint32_t cmd_sampler_descs = 0;
+
     /* Ensure both EFB and XFB have defined contents on first frame or after resize */
     if (!gpu->efb_initialized) {
         SDL_GPURenderPass* init_rp = begin_efb_pass(gpu, cmd, true);
         if (init_rp != NULL) {
             SDL_EndGPURenderPass(init_rp);
         }
-        SDL_GPUColorTargetInfo xct = { 0 };
-        xct.texture = gpu->xfb_color;
-        xct.load_op = SDL_GPU_LOADOP_CLEAR;
-        xct.store_op = SDL_GPU_STOREOP_STORE;
-        xct.clear_color.a = 1.0f;
-        SDL_GPURenderPass* xfb_rp = SDL_BeginGPURenderPass(cmd, &xct, 1, NULL);
-        if (xfb_rp != NULL) {
-            SDL_EndGPURenderPass(xfb_rp);
+        if (gpu->prev_xfb_color != NULL) {
+            SDL_GPUBlitInfo blit = { 0 };
+            blit.source.texture = gpu->prev_xfb_color;
+            blit.source.w = gpu->prev_xfb_w;
+            blit.source.h = gpu->prev_xfb_h;
+            blit.destination.texture = gpu->xfb_color;
+            blit.destination.w = ew;
+            blit.destination.h = eh;
+            blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+            blit.filter = SDL_GPU_FILTER_LINEAR;
+            SDL_BlitGPUTexture(cmd, &blit);
+            cmd_sampler_descs += 1u;
+            SDL_ReleaseGPUTexture(gpu->device, gpu->prev_xfb_color);
+            gpu->prev_xfb_color = NULL;
+            gpu->prev_xfb_w = 0;
+            gpu->prev_xfb_h = 0;
+        } else {
+            SDL_GPUColorTargetInfo xct = { 0 };
+            xct.texture = gpu->xfb_color;
+            xct.load_op = SDL_GPU_LOADOP_CLEAR;
+            xct.store_op = SDL_GPU_STOREOP_STORE;
+            xct.clear_color.a = 1.0f;
+            SDL_GPURenderPass* xfb_rp = SDL_BeginGPURenderPass(cmd, &xct, 1, NULL);
+            if (xfb_rp != NULL) {
+                SDL_EndGPURenderPass(xfb_rp);
+            }
         }
         gpu->efb_initialized = true;
     }
 
     /* 2. Execute recorded ops */
     SDL_GPURenderPass* rp = NULL;
-    uint32_t cmd_sampler_descs = 0;
     uint32_t last_pipe_key = UINT32_MAX;
     uint32_t last_vsg = UINT32_MAX;
     uint32_t last_vsl = UINT32_MAX;
@@ -491,6 +510,7 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
                 have_samplers = true;
             }
             SDL_DrawGPUIndexedPrimitives(rp, op->index_count, 1, op->first_index, 0, 0);
+            gpu->skip_first_copy_disp_blit = false;
             if (need_pipe || need_samp) {
                 cmd_sampler_descs += 8u;
             }
@@ -512,27 +532,33 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
             if (px + pw > ew) pw = px < ew ? ew - px : 0;
             if (py + ph > eh) ph = py < eh ? eh - py : 0;
             if (pw > 0 && ph > 0) {
-                if (!split_cmd_if_needed(gpu, &cmd, &rp, &cmd_sampler_descs, 1u,
-                                         &last_pipe_key, &last_vsg, &last_vsl, &last_fst,
-                                         &geom_bound, &have_vp, &have_sc, &have_samplers))
-                {
-                    return false;
+                if (gpu->skip_first_copy_disp_blit) {
+                    /* Right after an EFB/XFB resize, EFB was just cleared to black;
+                     * keep the preserved pre-resize XFB instead of flashing black. */
+                    gpu->skip_first_copy_disp_blit = false;
+                } else {
+                    if (!split_cmd_if_needed(gpu, &cmd, &rp, &cmd_sampler_descs, 1u,
+                                             &last_pipe_key, &last_vsg, &last_vsl, &last_fst,
+                                             &geom_bound, &have_vp, &have_sc, &have_samplers))
+                    {
+                        return false;
+                    }
+                    SDL_GPUBlitInfo blit = { 0 };
+                    blit.source.texture = gpu->efb_color;
+                    blit.source.x = px;
+                    blit.source.y = py;
+                    blit.source.w = pw;
+                    blit.source.h = ph;
+                    blit.destination.texture = gpu->xfb_color;
+                    blit.destination.x = 0;
+                    blit.destination.y = 0;
+                    blit.destination.w = ew;
+                    blit.destination.h = eh;
+                    blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
+                    blit.filter = SDL_GPU_FILTER_LINEAR;
+                    SDL_BlitGPUTexture(cmd, &blit);
+                    cmd_sampler_descs += 1u;
                 }
-                SDL_GPUBlitInfo blit = { 0 };
-                blit.source.texture = gpu->efb_color;
-                blit.source.x = px;
-                blit.source.y = py;
-                blit.source.w = pw;
-                blit.source.h = ph;
-                blit.destination.texture = gpu->xfb_color;
-                blit.destination.x = 0;
-                blit.destination.y = 0;
-                blit.destination.w = ew;
-                blit.destination.h = eh;
-                blit.load_op = SDL_GPU_LOADOP_DONT_CARE;
-                blit.filter = SDL_GPU_FILTER_LINEAR;
-                SDL_BlitGPUTexture(cmd, &blit);
-                cmd_sampler_descs += 1u;
             }
             if ((op->clear_flags & 1u) != 0 && pw > 0 && ph > 0) {
                 clear_efb_region(gpu, cmd, px, py, pw, ph,
