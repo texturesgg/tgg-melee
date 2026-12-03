@@ -68,7 +68,7 @@ Removes a file from the mod's data folder: false when there was none.
 tgg.files.hotload(disc_path: string, data_file: string): (boolean, boolean, string?, boolean)
 ```
 
-`view.luau` · since `1.0`
+`view.luau` · since `1.1`
 
 Offline only: converts `data_file` from the mod's data folder as `disc_path` (for example "PlFxNr.dat" or "GrPs.dat"), maps its archives, routes future offline loads of `disc_path` to it, and swaps matching live fighters in-place without restarting the match. Returns ok, looks_only, any reason or error, and whether a live fighter was swapped in-place.
 
@@ -78,7 +78,7 @@ Offline only: converts `data_file` from the mod's data folder as `disc_path` (fo
 tgg.files.hotload_clear(disc_path: string?): boolean
 ```
 
-`view.luau` · since `1.0`
+`view.luau` · since `1.1`
 
 Clears one offline hotload override for `disc_path`, or all of them when nil, refreshing matching live fighters in-place. Returns true if any live fighter was swapped.
 

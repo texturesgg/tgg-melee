@@ -44,7 +44,7 @@ Every character there is, its own and the mods' added ones, as content ids ("mel
 tgg.content.resolve_file(disc_path: string): (string?, string?, number?)
 ```
 
-`sim.luau` or `view.luau` · since `1.0`
+`sim.luau` or `view.luau` · since `1.1`
 
 Resolves a disc filename ("PlFxOr.dat", "GrPs.dat") against the game's tables: returns ("costume", character_id, costume_slot), ("stage", stage_id, nil), or nil for other files.
 

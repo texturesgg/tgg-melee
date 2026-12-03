@@ -1186,11 +1186,13 @@ function files.has_suffix(name: string, suffix: string): boolean return nil :: a
 --- Offline only: converts `data_file` from the mod's data folder as `disc_path` (for example
 --- "PlFxNr.dat" or "GrPs.dat"), maps its archives, routes future offline loads of `disc_path` to
 --- it, and swaps matching live fighters in-place without restarting the match. Returns ok,
---- looks_only, any reason or error, and whether a live fighter was swapped in-place. (view.luau)
+--- looks_only, any reason or error, and whether a live fighter was swapped in-place. (view.luau;
+--- since 1.1)
 function files.hotload(disc_path: string, data_file: string): (boolean, boolean, string?, boolean) return nil :: any, nil :: any, nil :: any, nil :: any end
 
 --- Clears one offline hotload override for `disc_path`, or all of them when nil, refreshing
---- matching live fighters in-place. Returns true if any live fighter was swapped. (view.luau)
+--- matching live fighters in-place. Returns true if any live fighter was swapped. (view.luau; since
+--- 1.1)
 function files.hotload_clear(disc_path: string?): boolean return nil :: any end
 
 local content = {}
@@ -1209,6 +1211,7 @@ function content.characters(): { string } return nil :: any end
 
 --- Resolves a disc filename ("PlFxOr.dat", "GrPs.dat") against the game's tables: returns
 --- ("costume", character_id, costume_slot), ("stage", stage_id, nil), or nil for other files.
+--- (since 1.1)
 function content.resolve_file(disc_path: string): (string?, string?, number?) return nil :: any, nil :: any, nil :: any end
 
 local player = {}
