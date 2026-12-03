@@ -10,9 +10,9 @@
 
 #include "host.h"
 #include "platform.h"
-#include "dvd/tgg_dvd.h"
-#include <tgg/internal/emit.h>
 #include <dolphin/dvd.h>
+#include <gc_iso.h>
+#include <tgg/internal/emit.h>
 #include <dolphin/vi.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
@@ -195,7 +195,7 @@ void VIWaitForRetrace(void)
     /* TGG_SYNC_DISC: wait for disc reads here, so they finish on the same
      * frame however busy the machine is and input scripts stay in step */
     if (sync_disc) {
-        tgg_dvd_wait_idle();
+        gc_dvd_wait_idle();
         host_io_retrace();
     } else {
         host_run_alarms();

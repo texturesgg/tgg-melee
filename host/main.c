@@ -7,7 +7,7 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
-#include "dvd/tgg_dvd.h"
+#include <gc_iso.h>
 #include "net/tgg_net.h"
 #define TGG_RUNTIME 1
 #include "tgg/account.h"
@@ -67,7 +67,7 @@ static int check_costume(const char* name, const char* file)
     char disc_path[256];
     snprintf(disc_path, sizeof disc_path, "%s%s", name[0] == '/' ? "" : "/", name);
     size_t vanilla_size = 0;
-    uint8_t* vanilla = host_disc_read(disc_path, &vanilla_size);
+    uint8_t* vanilla = gc_dvd_read_file(disc_path, &vanilla_size);
     if (vanilla == NULL) {
         fprintf(stderr, "tgg-melee: the disc has no %s\n", disc_path);
         return 1;
@@ -234,9 +234,10 @@ int main(int argc, char* argv[])
     }
     host_install_exit_handler();
 
-    tgg_dvd_set_hooks(host_track_touch, host_async_post);
+    gc_dvd_set_hooks(host_track_touch, host_async_post);
+    host_card_init();
     tgg_net_set_hooks(&host_in_logic_frame, tgg_mods_of, tgg_mods_id);
-    if (!tgg_dvd_open(iso)) {
+    if (!gc_dvd_open(iso)) {
         fprintf(stderr, "tgg-melee: can't open the disc image %s\n", iso);
         return 1;
     }

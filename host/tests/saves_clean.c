@@ -24,7 +24,7 @@
 #endif
 
 #include "convert/tgg_convert.h"
-#include "dvd/tgg_dvd.h"
+#include <gc_iso.h>
 #include "host.h"
 #include "platform.h"
 #define TGG_RUNTIME 1

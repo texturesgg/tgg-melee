@@ -37,7 +37,7 @@ the game includes AGPL-3.0-or-later code. The port's converter additions in `dat
 | `extern/luau` | [Luau](https://github.com/luau-lang/luau) 0.746, with our changes in `TGG-PATCHES.md` | MIT |
 | `extern/musl-math` | [musl](https://musl.libc.org) 1.2.5's math, with our changes in `TGG-PATCHES.md` | MIT |
 
-Dolphin SDK headers in `host/sdk/include/dolphin/` and paired-single matrix math in `host/sdk/mtx/` are derived from [aurora](https://github.com/texturesgg/aurora) (MIT, `licenses/aurora.txt`).
+Dolphin SDK headers in `host/sdk/include/dolphin/` are derived from [aurora](https://github.com/texturesgg/aurora) (MIT, `licenses/aurora.txt`). Paired-single matrix math (`gc-mtx`), memory card GCI-folder I/O (`gc-card`), and GameCube/Wii disc I/O (`gc-iso`, backed by `nod`) come from crates.io under MIT.
 
 ## Fetched when building
 
@@ -66,18 +66,6 @@ checks every library the build links into `tgg-melee` and `tgg-script`, and ever
 in the archives, against the list. A library the list doesn't name fails the release, and so does
 CI, which runs the same script.
 
-The converter's crates are read from Cargo at release time. nod's crates come prebuilt, so their
-notices are kept in `licenses/nod-crates.txt`, made from nod's source at the version aurora pins:
-
-```sh
-git clone -b v2.0.0-alpha.12 https://github.com/encounter/nod && cd nod && cargo fetch
-python3 scripts/notices.py crates --manifest nod/nod-ffi/Cargo.toml \
-  --target x86_64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-apple-darwin \
-  --features compress-bzip2-static,compress-lzma-static,compress-zlib-static,compress-zstd-static,threading \
-  --title "nod 2.0.0-alpha.12 (nod-ffi, as aurora links it)" --out licenses/nod-crates.txt
-```
-
-The list pins the nod version its texts were taken from, so changing it fails
-the check until the texts are redone.
+The converter's and host's Rust crates (including `gc-mtx`, `gc-card`, `gc-iso`, `gx-texture`, `melee-status`, `tgg-hsd`, and `nod`) are read directly from Cargo (`host/convert/Cargo.toml` and `host/gfx/Cargo.toml`) at release time.
 
 Each default mod in a release carries its own license files in its `licenses/` folder.

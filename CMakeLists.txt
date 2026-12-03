@@ -110,25 +110,6 @@ add_executable(tgg-gfx-smoke host/gfx/smoke_main.c)
 target_link_libraries(tgg-gfx-smoke PRIVATE tgg_gpu_sdl ${TGG_SDL3_TARGET})
 tgg_copy_runtime_dlls(tgg-gfx-smoke)
 add_test(NAME gfx-smoke COMMAND tgg-gfx-smoke)
-# Dolphin SDK matrix and vector routines (Gekko paired-single bit parity).
-# Built with -ffp-contract=off so every fused operation is an explicit fmaf;
-# FMA instructions make each one a single instruction (see -mfma below).
-add_library(tgg_sdk_mtx STATIC
-    host/sdk/mtx/mtx.c
-    host/sdk/mtx/mtx44.c
-    host/sdk/mtx/mtxstack.c
-    host/sdk/mtx/mtxvec.c
-    host/sdk/mtx/psmtx.c
-    host/sdk/mtx/quat.c
-    host/sdk/mtx/vec.c)
-target_include_directories(tgg_sdk_mtx PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
-target_compile_options(tgg_sdk_mtx PRIVATE $<$<C_COMPILER_ID:GNU,Clang,AppleClang>:-ffp-contract=off>)
-# MTX_USE_PS matches the console SDK build so routines like C_MTXLookAt call
-# PSVECNormalize/PSVECCrossProduct rather than C_VECNormalize/C_VECCrossProduct.
-target_compile_definitions(tgg_sdk_mtx PRIVATE MTX_USE_PS)
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64)$")
-    target_compile_options(tgg_sdk_mtx PRIVATE -mfma)
-endif()
 
 # The game, from the decompilation: game/cmake/MeleeConfig.cmake reads
 # ${AURORA_SRC}/include for the Dolphin C SDK headers (host/sdk/include).
@@ -207,23 +188,33 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/compat/melee_sqrt.c")
 
-# Host Rust staticlib: host/gfx bundling host/convert, host/dvd, host/support,
-# and host/net so tgg-melee links a single Rust std on Linux, macOS, and Windows MinGW.
+# Host Rust staticlib: host/gfx bundling gc-mtx, gc-card, gc-iso, host/convert,
+# host/support, and host/net so tgg-melee links a single Rust std on Linux,
+# macOS, and Windows MinGW.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
 set(TGG_RUST_PACKAGE tgg-gfx)
 set(TGG_RUST_LIB_NAME libtgg_gfx.a)
-set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-dvd,bundle-support,bundle-net)
-set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert + tgg-dvd + tgg-support + tgg-net)")
+set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-support,bundle-net)
+set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + gc-mtx + gc-card + gc-iso + tgg-convert + tgg-support + tgg-net)")
 execute_process(
     COMMAND "${TGG_PYTHON3}" -c
-        "import json, os, subprocess, sys; d = json.loads(subprocess.check_output([sys.argv[1], 'metadata', '--locked', '--manifest-path', sys.argv[2], '--format-version', '1'], text=True)); p = next(x for x in d['packages'] if x['name'] == 'melee-status'); print(os.path.join(os.path.dirname(p['manifest_path']), 'include'))"
+        "import json, os, subprocess, sys; d = json.loads(subprocess.check_output([sys.argv[1], 'metadata', '--locked', '--manifest-path', sys.argv[2], '--format-version', '1'], text=True)); by_name = {x['name']: os.path.join(os.path.dirname(x['manifest_path']), 'include') for x in d['packages']}; print(';'.join(by_name[n] for n in ('melee-status', 'gc-card', 'gc-iso')))"
         "${CARGO}" "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
-    OUTPUT_VARIABLE TGG_MELEE_STATUS_INCLUDE_DIR
+    OUTPUT_VARIABLE TGG_RUST_CRATE_INCLUDE_DIRS
     OUTPUT_STRIP_TRAILING_WHITESPACE
     COMMAND_ERROR_IS_FATAL ANY)
+list(GET TGG_RUST_CRATE_INCLUDE_DIRS 0 TGG_MELEE_STATUS_INCLUDE_DIR)
+list(GET TGG_RUST_CRATE_INCLUDE_DIRS 1 TGG_GC_CARD_INCLUDE_DIR)
+list(GET TGG_RUST_CRATE_INCLUDE_DIRS 2 TGG_GC_ISO_INCLUDE_DIR)
 if(NOT EXISTS "${TGG_MELEE_STATUS_INCLUDE_DIR}/melee_status.h")
     message(FATAL_ERROR "melee-status include directory missing melee_status.h: ${TGG_MELEE_STATUS_INCLUDE_DIR}")
+endif()
+if(NOT EXISTS "${TGG_GC_CARD_INCLUDE_DIR}/gc_card.h")
+    message(FATAL_ERROR "gc-card include directory missing gc_card.h: ${TGG_GC_CARD_INCLUDE_DIR}")
+endif()
+if(NOT EXISTS "${TGG_GC_ISO_INCLUDE_DIR}/gc_iso.h")
+    message(FATAL_ERROR "gc-iso include directory missing gc_iso.h: ${TGG_GC_ISO_INCLUDE_DIR}")
 endif()
 if(WIN32)
     # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
@@ -258,8 +249,8 @@ endif()
 add_library(tgg_convert STATIC IMPORTED GLOBAL)
 set_target_properties(tgg_convert PROPERTIES
     IMPORTED_LOCATION "${TGG_CONVERT_LIB}"
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert;${CMAKE_CURRENT_SOURCE_DIR}/host/support;${TGG_MELEE_STATUS_INCLUDE_DIR}"
-    INTERFACE_COMPILE_DEFINITIONS "MELEE_STATUS_STATIC=1"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert;${CMAKE_CURRENT_SOURCE_DIR}/host/support;${TGG_MELEE_STATUS_INCLUDE_DIR};${TGG_GC_CARD_INCLUDE_DIR};${TGG_GC_ISO_INCLUDE_DIR}"
+    INTERFACE_COMPILE_DEFINITIONS "MELEE_STATUS_STATIC=1;GC_CARD_STATIC=1;GC_ISO_STATIC=1"
     INTERFACE_LINK_LIBRARIES "${TGG_CONVERT_SYSTEM_LIBS}")
 add_dependencies(tgg_convert tgg_convert_cargo)
 
@@ -380,7 +371,6 @@ add_executable(tgg-melee
     host/session.c
     host/sdk/ar.c
     host/sdk/audio.c
-    host/sdk/card.c
     host/sdk/clock.c
     host/sdk/mem.c
     host/sdk/misc.c
@@ -415,7 +405,6 @@ endif()
 target_link_libraries(tgg-melee PRIVATE
     ${TGG_GAME_ARCHIVES}
     melee_game_headers
-    tgg_sdk_mtx
     tgg_convert
     tgg_gpu_sdl
     PNG::PNG
@@ -549,19 +538,27 @@ endforeach()
 install(TARGETS tgg-melee RUNTIME DESTINATION bin)
 install(FILES ${TGG_DATA_FILES} DESTINATION bin)
 
-# The SDK's matrix and vector routines compute the console's bits
+# The SDK's matrix and vector routines compute the console's bits (gc-mtx)
 add_executable(sdk-mtx-test host/tests/sdk_mtx.c)
-target_link_libraries(sdk-mtx-test PRIVATE tgg_sdk_mtx m)
+target_include_directories(sdk-mtx-test PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
+target_link_libraries(sdk-mtx-test PRIVATE tgg_convert tgg_gpu_sdl ${TGG_SDL3_TARGET} m)
+if(WIN32)
+    target_link_options(sdk-mtx-test PRIVATE -static-libgcc -static-libstdc++)
+    target_link_libraries(sdk-mtx-test PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+    tgg_copy_runtime_dlls(sdk-mtx-test)
+endif()
 add_test(NAME sdk-mtx COMMAND sdk-mtx-test)
 
-# GCI memory-card folder implementation (host/sdk/card.c)
-add_executable(sdk-card-test host/tests/sdk_card.c host/sdk/card.c)
+# GCI memory-card folder implementation (gc-card)
+add_executable(sdk-card-test host/tests/sdk_card.c)
 target_compile_definitions(sdk-card-test PRIVATE TARGET_PC)
 target_include_directories(sdk-card-test PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/host"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/sdk/include")
-target_link_libraries(sdk-card-test PRIVATE ${TGG_SDL3_TARGET})
+target_link_libraries(sdk-card-test PRIVATE tgg_convert tgg_gpu_sdl ${TGG_SDL3_TARGET} m)
 if(WIN32)
+    target_link_options(sdk-card-test PRIVATE -static-libgcc -static-libstdc++)
     target_link_libraries(sdk-card-test PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
     tgg_copy_runtime_dlls(sdk-card-test)
 endif()
@@ -606,7 +603,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME gfx-rust-tests
         COMMAND ${CARGO} test --locked
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
-            -p tgg-gfx -p tgg-dvd -p tgg-support -p tgg-convert -p tgg-net
+            -p tgg-gfx -p tgg-support -p tgg-convert -p tgg-net
             --target-dir "${TGG_CONVERT_TARGET_DIR}")
 endif()
 

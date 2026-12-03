@@ -11,10 +11,11 @@
 
 typedef struct TggConvert TggConvert;
 struct HSD_Archive;
-struct TggOverlayFile;
+struct GcOverlayFile;
 
 /* sdk/os.c */
 void host_os_init(void);
+void host_card_init(void);
 void host_async_post(void);
 uint32_t host_async_posts(void);
 /* Runs every due alarm; called at the frame boundary and whenever the game
@@ -88,16 +89,9 @@ bool host_mkdirs_for(const char* file);
 void host_parallel(size_t count, void (*fn)(size_t index, void* user),
                    void* user);
 
-/* disc.c */
-typedef struct HostDiscFile {
-    char* path; /* "/dir/name", as the disc spells it */
-} HostDiscFile;
-bool host_disc_list(HostDiscFile** files, size_t* count);
-uint8_t* host_disc_read(const char* path, size_t* size);
-
 /* clean.c */
 void host_disc_clean(const char* iso);
-void host_disc_overlay(const struct TggOverlayFile* files, size_t count);
+void host_disc_overlay(const struct GcOverlayFile* files, size_t count);
 void host_disc_add_counted(void);
 bool host_free_path(const char* disc_path);
 

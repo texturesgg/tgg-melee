@@ -26,7 +26,7 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
-#include "dvd/tgg_dvd.h"
+#include <gc_iso.h>
 
 typedef struct PackEntry {
     uint64_t hash;
@@ -444,7 +444,7 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
 HSD_Archive* host_archive_private(const char* disc_path)
 {
     size_t size = 0;
-    uint8_t* bytes = tgg_dvd_read_file(disc_path, &size);
+    uint8_t* bytes = gc_dvd_read_file(disc_path, &size);
     if (bytes == NULL) {
         return NULL;
     }
@@ -484,7 +484,7 @@ HSD_Archive* host_archive_private(const char* disc_path)
 
 typedef struct Build {
     const TggConvert* ctx;
-    TggDvdFile* files;
+    GcDvdFile* files;
     size_t count;
     TggPack* pack;
     atomic_size_t done;
@@ -522,7 +522,7 @@ static void convert_disc_file(size_t index, void* user)
     Build* build = user;
     const char* path = build->files[index].path;
     size_t size = 0;
-    uint8_t* bytes = tgg_dvd_read_file(path, &size);
+    uint8_t* bytes = gc_dvd_read_file(path, &size);
     char err[512];
     if (bytes == NULL) {
         fprintf(stderr, "archives: can't read %s from the disc\n", path);
@@ -547,9 +547,9 @@ static void convert_disc_file(size_t index, void* user)
 bool host_archives_build(const TggConvert* ctx, const char* path)
 {
     Build build = { .ctx = ctx };
-    TggDvdFile* files;
+    GcDvdFile* files;
     size_t count;
-    if (!tgg_dvd_list_files(&files, &count)) {
+    if (!gc_dvd_list_files(&files, &count)) {
         fprintf(stderr, "archives: can't list the disc's files\n");
         return false;
     }
