@@ -20,6 +20,7 @@ gc-card = { version = "0.1", features = ["c-api"] }
 gc-iso = { version = "0.3", features = ["compressed", "c-api"] }
 gc-mtx = { version = "0.1.1", features = ["c-api"] }
 gx-texture = "0.3"
+melee-handoff = { version = "0.2", features = ["c-api"] }
 melee-pack = { version = "0.2", features = ["c-api"] }
 melee-replay = { version = "0.1", features = ["c-api"] }
 tgg-convert = { path = "../convert", optional = true }

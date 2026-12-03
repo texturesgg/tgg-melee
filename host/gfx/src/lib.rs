@@ -28,6 +28,9 @@ mod melee_pack_abi {
 mod melee_replay_abi {
     melee_replay::export_c_api!();
 }
+mod melee_handoff_abi {
+    melee_handoff::export_c_api!();
+}
 
 // When bundled with tgg-convert into a single staticlib, keep every exported
 // tgg_convert_* symbol reachable so rustc/LLVM retains the converter's CGU.
@@ -79,7 +82,7 @@ static KEEP_CONVERT_SYMBOLS: [SyncPtr; 26] = [
 
 #[cfg(feature = "bundle-support")]
 #[used]
-static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 40] = [
+static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 32] = [
     SyncPtr(tgg_support::paths::tgg_support_types_path as *const ()),
     SyncPtr(tgg_support::paths::tgg_support_symbols_path as *const ()),
     SyncPtr(tgg_support::paths::tgg_support_pack_path as *const ()),
@@ -108,16 +111,8 @@ static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 40] = [
     SyncPtr(tgg_support::cli::tgg_support_restart_trust as *const ()),
     SyncPtr(tgg_support::cli::tgg_support_restart_cancel as *const ()),
     SyncPtr(tgg_support::cli::tgg_support_restart_back as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_init as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_enabled as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_add_cap as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_set_online as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_set_replay as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_emit_event as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_frame as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_infer_outcome as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_restarting as *const ()),
-    SyncPtr(tgg_support::companion::tgg_support_companion_close as *const ()),
+    SyncPtr(tgg_support::json::tgg_support_extract_json_string as *const ()),
+    SyncPtr(tgg_support::json::tgg_support_encode_online_private_json as *const ()),
     SyncPtr(tgg_support::gx_tex::tgg_gx_rgba8_size as *const ()),
     SyncPtr(tgg_support::gx_tex::tgg_gx_encode_rgba8 as *const ()),
 ];
@@ -356,5 +351,115 @@ mod tests {
         assert_eq!(b.ops[1].clip_enabled, 1);
         assert_eq!(b.ops[1].first_vert, 9);
         assert_eq!(b.ops[1].vert_count, 6);
+    }
+
+    #[test]
+    fn melee_handoff_c_abi_roundtrip() {
+        use std::ffi::{CStr, CString};
+        use std::time::Duration;
+
+        let listener = melee_handoff::HandoffControllerListener::bind_loopback_tcp().unwrap();
+        let env = CString::new(listener.handoff_env()).unwrap();
+        let caps = [
+            c"focus".as_ptr(),
+            c"quit".as_ptr(),
+            c"set_online".as_ptr(),
+            c"x.tgg.online_private".as_ptr(),
+            c"join_room".as_ptr(),
+        ];
+
+        let host = unsafe {
+            crate::melee_handoff_abi::melee_handoff_host_connect_env(
+                c"tgg-melee".as_ptr(),
+                c"0.1.0".as_ptr(),
+                caps.as_ptr(),
+                caps.len(),
+                env.as_ptr(),
+            )
+        };
+        assert!(!host.is_null());
+
+        let ctrl_thread = std::thread::spawn(move || {
+            let mut ctrl = listener
+                .accept(
+                    melee_handoff::ClientInfo {
+                        name: "test-studio".into(),
+                        version: "0.1.0".into(),
+                    },
+                    Some(Duration::from_secs(3)),
+                )
+                .unwrap();
+            let ack = ctrl
+                .send_command(&melee_handoff::Command {
+                    id: "cmd-1".into(),
+                    need: vec![melee_handoff::Capability::from("set_online")],
+                    action: melee_handoff::HandoffAction::SetOnline {
+                        state: "searching".into(),
+                        queue: Some("unranked".into()),
+                    },
+                })
+                .unwrap();
+            assert!(ack.ok);
+            assert_eq!(ack.id, "cmd-1");
+            let msg = ctrl.next_message().unwrap().unwrap();
+            match msg {
+                melee_handoff::HandoffMessage::Event(ev) => {
+                    assert_eq!(ev.event, "x.tgg.online_private");
+                    assert_eq!(ev.data["room_code"], "ABCD");
+                }
+                other => panic!("unexpected message: {other:?}"),
+            }
+        });
+
+        let mut cmd = std::mem::MaybeUninit::<melee_handoff::ffi::MeleeHandoffCommand>::zeroed();
+        let mut got_cmd = false;
+        for _ in 0..200 {
+            let rc = unsafe {
+                crate::melee_handoff_abi::melee_handoff_host_poll(host, cmd.as_mut_ptr())
+            };
+            if rc == 1 {
+                got_cmd = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(got_cmd);
+        let cmd = unsafe { cmd.assume_init() };
+        assert_eq!(cmd.kind, 8); // MELEE_HANDOFF_ACTION_SET_ONLINE
+        assert_eq!(
+            unsafe { CStr::from_ptr(cmd.online_state) }.to_str().unwrap(),
+            "searching"
+        );
+        assert_eq!(
+            unsafe { CStr::from_ptr(cmd.online_queue) }.to_str().unwrap(),
+            "unranked"
+        );
+        assert_eq!(
+            unsafe { crate::melee_handoff_abi::melee_handoff_host_controller_count(host) },
+            1
+        );
+        let ack_rc = unsafe {
+            crate::melee_handoff_abi::melee_handoff_host_ack(
+                host,
+                cmd.conn_id,
+                cmd.id,
+                0,
+                std::ptr::null(),
+                std::ptr::null(),
+            )
+        };
+        assert_eq!(ack_rc, 0);
+        let ev_rc = unsafe {
+            crate::melee_handoff_abi::melee_handoff_host_emit_event(
+                host,
+                c"x.tgg.online_private".as_ptr(),
+                c"{\"room_code\":\"ABCD\",\"room_link\":\"\",\"signin_url\":\"\",\"signin_code\":\"\"}"
+                    .as_ptr(),
+            )
+        };
+        assert_eq!(ev_rc, 1);
+
+        ctrl_thread.join().unwrap();
+        unsafe { crate::melee_handoff_abi::melee_handoff_host_destroy(host) };
     }
 }

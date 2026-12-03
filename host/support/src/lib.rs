@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Host support library (`tgg-support`) for `tgg-melee`:
-//! - Companion v2 loopback TCP NDJSON engine (`companion`)
 //! - CLI subprocess line streaming + JSON events for account & restart (`cli`)
+//! - Small JSON extract/encode helpers for C host code (`json`)
 //! - Content saves JSON load/save preserving unknown mods (`saves`)
 //! - Port preferences JSON load/save (`prefs`)
 //! - Cross-platform path resolution & directory creation (`paths`)
@@ -10,8 +10,8 @@
 
 pub mod clean;
 pub mod cli;
-pub mod companion;
 pub mod gx_tex;
+pub mod json;
 pub mod paths;
 pub mod prefs;
 pub mod saves;

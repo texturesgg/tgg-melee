@@ -1,15 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Thin Melee state collector & command dispatcher for:
+ * Melee state collector & command dispatcher for:
  *  - MEP-2 local read-only status stream (`melee_status.h`, `melee-status` crate)
- *  - Companion protocol v2 outbound loopback TCP bridge (`host/support`)
- *
- * Captures Melee match state ONCE per frame and feeds both MEP-2 and
- * Companion v2 from that single snapshot.
+ *  - MEP-3 local authenticated handoff/control (`melee_handoff.h`, `melee-handoff` crate)
  */
 #include <SDL3/SDL.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +22,11 @@
 #endif
 #include <melee_status.h>
 
+#ifndef MELEE_HANDOFF_STATIC
+#define MELEE_HANDOFF_STATIC 1
+#endif
+#include <melee_handoff.h>
+
 #include "host.h"
 #include "support/tgg_support.h"
 #include "tgg_mods.h"
@@ -37,22 +40,53 @@ int tgg_in_match(void);
 extern const char tgg_game_version[];
 
 #define COMP_MAX_HANDLERS 16
+#define COMP_MAX_CAPS 32
+#define COMP_CAP_LEN 64
 
-_Static_assert(sizeof(tgg_companion_online) == sizeof(TggSupportCompanionOnline) &&
-                   offsetof(tgg_companion_online, state) == offsetof(TggSupportCompanionOnline, state) &&
-                   offsetof(tgg_companion_online, search_ms) == offsetof(TggSupportCompanionOnline, search_ms) &&
-                   offsetof(tgg_companion_online, players) == offsetof(TggSupportCompanionOnline, players) &&
-                   offsetof(tgg_companion_online, room_players) == offsetof(TggSupportCompanionOnline, room_players) &&
-                   offsetof(tgg_companion_online, why) == offsetof(TggSupportCompanionOnline, why),
-               "TggSupportCompanionOnline must match tgg_companion_online layout");
+typedef struct CompMatchPlayer {
+    int32_t present;      /* 0 = none, 1 = active */
+    int32_t kind;         /* 0 = human, 1 = cpu, 2 = demo */
+    int32_t character_id; /* CKIND_* */
+    const char* character_content_id;
+    uint32_t costume;
+    int32_t stocks;
+    int32_t percent;
+    int32_t team;
+} CompMatchPlayer;
+
+typedef struct CompMatchSnap {
+    int32_t valid;
+    int32_t stage_id;
+    const char* stage_content_id;
+    const char* stage_name;
+    const char* match_kind; /* "stock" | "time" | "coin" */
+    int32_t has_timer;
+    int32_t timer_secs;
+    int32_t time_limit;
+    int32_t teams;
+    int32_t paused;
+    CompMatchPlayer players[4];
+} CompMatchSnap;
 
 static struct {
     int quit_requested;
     char replay_path[1024];
 
     MeleeStatusServer* mep2;
+    MeleeHandoffHost* mep3;
+    size_t mep3_controllers;
+
     int was_in_match;
-    TggSupportMatchSnap latest_match;
+    CompMatchSnap latest_match;
+
+    bool has_private_online;
+    char priv_room_code[128];
+    char priv_room_link[512];
+    char priv_signin_url[512];
+    char priv_signin_code[128];
+
+    char mod_caps[COMP_MAX_CAPS][COMP_CAP_LEN];
+    int n_mod_caps;
 
     tgg_companion_cmd_fn handlers[COMP_MAX_HANDLERS];
     int n_handlers;
@@ -77,7 +111,7 @@ static const char* strip_melee_prefix(const char* s)
     return strncmp(s, "melee/", 6) == 0 ? s + 6 : s;
 }
 
-static void capture_match_snap(TggSupportMatchSnap* out)
+static void capture_match_snap(CompMatchSnap* out)
 {
     memset(out, 0, sizeof *out);
     out->valid = 1;
@@ -106,7 +140,7 @@ static void capture_match_snap(TggSupportMatchSnap* out)
         if (kind == TGG_PLAYER_NONE) {
             continue;
         }
-        TggSupportMatchPlayer* p = &out->players[port];
+        CompMatchPlayer* p = &out->players[port];
         p->present = 1;
         p->kind = kind == TGG_PLAYER_HUMAN ? 0 : kind == TGG_PLAYER_CPU ? 1 : 2;
         const int ckind = (int) Player_GetPlayerCharacter(port);
@@ -121,7 +155,60 @@ static void capture_match_snap(TggSupportMatchSnap* out)
     }
 }
 
-static void fill_mep2_match(const TggSupportMatchSnap* snap, MeleeStatusMatch* out,
+static const char* infer_match_outcome(const CompMatchSnap* snap,
+                                       uint8_t winners_out[4],
+                                       size_t* winners_count_out)
+{
+    if (winners_count_out != NULL) {
+        *winners_count_out = 0;
+    }
+    if (snap == NULL || !snap->valid) {
+        return "unknown";
+    }
+    if (snap->has_timer && snap->time_limit > 0 && snap->timer_secs == 0) {
+        return "time";
+    }
+    if (snap->match_kind == NULL || strcmp(snap->match_kind, "stock") != 0) {
+        return "unknown";
+    }
+    int total_players = 0;
+    uint8_t alive_ports[4];
+    size_t n_alive = 0;
+    bool has_alive_team = false;
+    int32_t alive_team = 0;
+    bool single_team = true;
+    for (int port = 0; port < 4; port++) {
+        const CompMatchPlayer* p = &snap->players[port];
+        if (!p->present) {
+            continue;
+        }
+        total_players++;
+        if (p->stocks > 0) {
+            alive_ports[n_alive++] = (uint8_t) (port + 1);
+            if (!has_alive_team) {
+                has_alive_team = true;
+                alive_team = p->team;
+            } else if (alive_team != p->team) {
+                single_team = false;
+            }
+        }
+    }
+    if (total_players >= 2 && n_alive > 0 &&
+        ((!snap->teams && n_alive == 1) || (snap->teams && single_team))) {
+        if (winners_out != NULL) {
+            for (size_t i = 0; i < n_alive; i++) {
+                winners_out[i] = alive_ports[i];
+            }
+        }
+        if (winners_count_out != NULL) {
+            *winners_count_out = n_alive;
+        }
+        return "stocks";
+    }
+    return "unknown";
+}
+
+static void fill_mep2_match(const CompMatchSnap* snap, MeleeStatusMatch* out,
                             MeleeStatusPlayer players[4])
 {
     memset(out, 0, sizeof *out);
@@ -138,7 +225,7 @@ static void fill_mep2_match(const TggSupportMatchSnap* snap, MeleeStatusMatch* o
 
     size_t count = 0;
     for (int port = 0; port < 4; port++) {
-        const TggSupportMatchPlayer* p = &snap->players[port];
+        const CompMatchPlayer* p = &snap->players[port];
         if (!p->present) {
             continue;
         }
@@ -171,7 +258,7 @@ static const char* map_mep2_online_state(const char* state)
         return "lobby_playing";
     }
     if (strcmp(state, "signing-in") == 0) {
-        return "connecting";
+        return "signing_in";
     }
     return state;
 }
@@ -193,6 +280,69 @@ static void init_mep2_server(void)
     if (g_comp.mep2 != NULL) {
         melee_status_server_set_session(g_comp.mep2, "menu", NULL, NULL);
     }
+}
+
+static void append_cap_unique(const char** caps, size_t* n_caps, size_t max_caps, const char* cap)
+{
+    if (cap == NULL || cap[0] == '\0' || *n_caps >= max_caps) {
+        return;
+    }
+    for (size_t i = 0; i < *n_caps; i++) {
+        if (strcmp(caps[i], cap) == 0) {
+            return;
+        }
+    }
+    caps[(*n_caps)++] = cap;
+}
+
+static void init_mep3_host(void)
+{
+    if (g_comp.mep3 != NULL) {
+        return;
+    }
+
+    const char* caps[COMP_MAX_CAPS + 8];
+    size_t n_caps = 0;
+    const size_t max_caps = sizeof caps / sizeof caps[0];
+
+    append_cap_unique(caps, &n_caps, max_caps, "focus");
+    append_cap_unique(caps, &n_caps, max_caps, "quit");
+    append_cap_unique(caps, &n_caps, max_caps, "set_online");
+    append_cap_unique(caps, &n_caps, max_caps, "x.tgg.online_private");
+
+    bool has_online = false;
+    bool has_replay = false;
+    for (int i = 0; i < g_comp.n_mod_caps; i++) {
+        const char* c = g_comp.mod_caps[i];
+        append_cap_unique(caps, &n_caps, max_caps, c);
+        if (strcmp(c, "online") == 0) {
+            has_online = true;
+        } else if (strcmp(c, "replay") == 0) {
+            has_replay = true;
+        }
+    }
+    if (has_online) {
+        append_cap_unique(caps, &n_caps, max_caps, "join_room");
+    }
+    if (has_replay) {
+        append_cap_unique(caps, &n_caps, max_caps, "load_replay");
+    }
+
+    const char* env = getenv("MEP3_HANDOFF");
+    if (env != NULL && env[0] != '\0') {
+        g_comp.mep3 = melee_handoff_host_connect_env(
+            "tgg-melee", tgg_game_version, caps, n_caps, env);
+    } else {
+        const char* disable = getenv("MELEE_HANDOFF_DISABLE");
+        const char* dir_override = getenv("MELEE_HANDOFF_DIR");
+        const bool disabled = (disable != NULL && strcmp(disable, "1") == 0);
+        const bool has_dir = (dir_override != NULL && dir_override[0] != '\0');
+        if (!disabled && (!host_headless() || has_dir)) {
+            g_comp.mep3 = melee_handoff_host_create(
+                "tgg-melee", tgg_game_version, caps, n_caps, dir_override);
+        }
+    }
+    g_comp.mep3_controllers = 0;
 }
 
 static void push_mep2_online(const tgg_companion_online* s)
@@ -222,36 +372,38 @@ static void push_mep2_online(const tgg_companion_online* s)
     melee_status_server_set_online(g_comp.mep2, &online);
 }
 
-static int32_t dispatch_command(const char* cmd, const char* arg, char* reason, int32_t reason_cap)
+static void emit_mep3_online_private(void)
 {
-    if (strcmp(cmd, "focus") == 0) {
-        SDL_Window* win = host_window();
-        if (win != NULL) {
-            SDL_RestoreWindow(win);
-            SDL_RaiseWindow(win);
-        }
-        return 0;
+    if (g_comp.mep3 == NULL) {
+        return;
     }
-    if (strcmp(cmd, "quit") == 0) {
-        g_comp.quit_requested = 1;
-        return 0;
+    char json[4096];
+    if (!tgg_support_encode_online_private_json(g_comp.priv_room_code, g_comp.priv_room_link,
+                                                g_comp.priv_signin_url, g_comp.priv_signin_code,
+                                                json, sizeof json)) {
+        return;
     }
-    if (strcmp(cmd, "leave_match") == 0) {
-        for (int i = 0; i < g_comp.n_handlers; i++) {
-            char ignored[64] = "";
-            g_comp.handlers[i]("leave_match", "", ignored, (int) sizeof ignored);
-        }
-        if (tgg_in_match() || host_screen_choosing()) {
-            host_screen_leave_to_menu();
-        }
-        return 0;
+    melee_handoff_host_emit_event(g_comp.mep3, "x.tgg.online_private", json);
+    g_comp.mep3_controllers = melee_handoff_host_controller_count(g_comp.mep3);
+}
+
+static int dispatch_mod_command(const char* cmd, const char* arg, char* reason, int reason_cap)
+{
+    if (reason != NULL && reason_cap > 0) {
+        reason[0] = '\0';
     }
     for (int i = 0; i < g_comp.n_handlers; i++) {
-        int rc = g_comp.handlers[i](cmd, arg, reason, (int) reason_cap);
+        int rc = g_comp.handlers[i](cmd, arg != NULL ? arg : "", reason, reason_cap);
         if (rc > 0) {
             continue;
         }
-        return rc == 0 ? 0 : -1;
+        if (rc == 0) {
+            return 0;
+        }
+        if (reason != NULL && reason_cap > 0 && reason[0] == '\0') {
+            snprintf(reason, (size_t) reason_cap, "failed");
+        }
+        return -1;
     }
     if (reason != NULL && reason_cap > 0) {
         snprintf(reason, (size_t) reason_cap, "unsupported");
@@ -259,36 +411,121 @@ static int32_t dispatch_command(const char* cmd, const char* arg, char* reason, 
     return -1;
 }
 
+static void handle_mep3_command(const MeleeHandoffCommand* cmd)
+{
+    const uint64_t conn_id = cmd->conn_id;
+    char cmd_id[128];
+    snprintf(cmd_id, sizeof cmd_id, "%s", cmd->id != NULL ? cmd->id : "");
+    char reason[128] = "";
+
+    switch (cmd->kind) {
+    case MELEE_HANDOFF_ACTION_FOCUS: {
+        SDL_Window* win = host_window();
+        if (win != NULL) {
+            SDL_RestoreWindow(win);
+            SDL_RaiseWindow(win);
+        }
+        melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id, MELEE_HANDOFF_ACK_OK, NULL, NULL);
+        break;
+    }
+    case MELEE_HANDOFF_ACTION_QUIT:
+        g_comp.quit_requested = 1;
+        melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id, MELEE_HANDOFF_ACK_OK, NULL, NULL);
+        break;
+
+    case MELEE_HANDOFF_ACTION_LOAD_REPLAY: {
+        int rc = dispatch_mod_command("load_replay", cmd->path != NULL ? cmd->path : "",
+                                      reason, (int) sizeof reason);
+        melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                               rc == 0 ? MELEE_HANDOFF_ACK_OK : MELEE_HANDOFF_ACK_REJECTED,
+                               rc == 0 ? NULL : reason, NULL);
+        break;
+    }
+
+    case MELEE_HANDOFF_ACTION_JOIN_ROOM: {
+        int rc;
+        if (cmd->room_role == MELEE_HANDOFF_ROLE_HOST) {
+            rc = dispatch_mod_command("host_room", "", reason, (int) sizeof reason);
+        } else {
+            rc = dispatch_mod_command("join_room", cmd->room_id != NULL ? cmd->room_id : "",
+                                      reason, (int) sizeof reason);
+        }
+        melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                               rc == 0 ? MELEE_HANDOFF_ACK_OK : MELEE_HANDOFF_ACK_REJECTED,
+                               rc == 0 ? NULL : reason, NULL);
+        break;
+    }
+
+    case MELEE_HANDOFF_ACTION_SET_ONLINE: {
+        const char* st = cmd->online_state != NULL ? cmd->online_state : "";
+        if (strcmp(st, "searching") == 0) {
+            int rc = dispatch_mod_command("start_search",
+                                          cmd->online_queue != NULL ? cmd->online_queue : "",
+                                          reason, (int) sizeof reason);
+            melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                   rc == 0 ? MELEE_HANDOFF_ACK_OK : MELEE_HANDOFF_ACK_REJECTED,
+                                   rc == 0 ? NULL : reason, NULL);
+        } else if (strcmp(st, "stop_search") == 0) {
+            int rc = dispatch_mod_command("stop_search", "", reason, (int) sizeof reason);
+            melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                   rc == 0 ? MELEE_HANDOFF_ACK_OK : MELEE_HANDOFF_ACK_REJECTED,
+                                   rc == 0 ? NULL : reason, NULL);
+        } else if (strcmp(st, "leave_room") == 0) {
+            int rc = dispatch_mod_command("leave_room", "", reason, (int) sizeof reason);
+            melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                   rc == 0 ? MELEE_HANDOFF_ACK_OK : MELEE_HANDOFF_ACK_REJECTED,
+                                   rc == 0 ? NULL : reason, NULL);
+        } else if (strcmp(st, "leave_match") == 0) {
+            for (int i = 0; i < g_comp.n_handlers; i++) {
+                char ignored[64] = "";
+                g_comp.handlers[i]("leave_match", "", ignored, (int) sizeof ignored);
+            }
+            if (tgg_in_match() || host_screen_choosing()) {
+                host_screen_leave_to_menu();
+            }
+            melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id, MELEE_HANDOFF_ACK_OK, NULL, NULL);
+        } else {
+            melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                   MELEE_HANDOFF_ACK_INVALID_ARGUMENT,
+                                   "unknown set_online state", NULL);
+        }
+        break;
+    }
+
+    default:
+        melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                               MELEE_HANDOFF_ACK_REJECTED, "unsupported", NULL);
+        break;
+    }
+}
+
 void host_companion_init(void)
 {
     init_mep2_server();
-    tgg_support_companion_init(getenv("TGG_COMPANION"));
+    init_mep3_host();
 }
 
 void host_companion_frame(void)
 {
     const bool have_mep2 = g_comp.mep2 != NULL;
-    const bool have_v2 = tgg_support_companion_enabled();
-    if (!have_mep2 && !have_v2) {
+    const bool have_mep3 = g_comp.mep3 != NULL;
+    if (!have_mep2 && !have_mep3) {
         return;
     }
 
-    const uint64_t now = SDL_GetTicks();
-    const bool in_match = tgg_in_match() != 0;
-    const char* activity = current_activity(in_match);
-    const char* mod_set = tgg_mods_set_id();
-    const char* rpath = (g_comp.replay_path[0] != '\0' && in_match) ? g_comp.replay_path : NULL;
-
-    /* Capture Melee match state ONCE per frame for both MEP-2 and Companion v2. */
-    TggSupportMatchSnap snap;
-    const TggSupportMatchSnap* snap_ptr = NULL;
-    if (in_match) {
-        capture_match_snap(&snap);
-        g_comp.latest_match = snap;
-        snap_ptr = &snap;
-    }
-
     if (have_mep2) {
+        const uint64_t now = SDL_GetTicks();
+        const bool in_match = tgg_in_match() != 0;
+        const char* activity = current_activity(in_match);
+        const char* mod_set = tgg_mods_set_id();
+        const char* rpath = (g_comp.replay_path[0] != '\0' && in_match) ? g_comp.replay_path : NULL;
+
+        CompMatchSnap snap;
+        if (in_match) {
+            capture_match_snap(&snap);
+            g_comp.latest_match = snap;
+        }
+
         melee_status_server_set_session(
             g_comp.mep2, activity, (mod_set != NULL && mod_set[0] != '\0') ? mod_set : NULL, rpath);
         if (g_comp.was_in_match && !in_match) {
@@ -301,10 +538,11 @@ void host_companion_frame(void)
             }
             uint8_t winners[4];
             size_t n_winners = 0;
-            const char* reason = tgg_support_companion_infer_outcome(
+            const char* reason = infer_match_outcome(
                 g_comp.latest_match.valid ? &g_comp.latest_match : NULL, winners, &n_winners);
             melee_status_server_emit_match_ended(g_comp.mep2, mp, winners, n_winners, reason);
             melee_status_server_set_match(g_comp.mep2, NULL, now);
+            g_comp.latest_match.valid = 0;
         } else if (in_match) {
             MeleeStatusMatch m;
             MeleeStatusPlayer players[4];
@@ -314,15 +552,22 @@ void host_companion_frame(void)
         melee_status_server_set_replay(g_comp.mep2, rpath, 0, 0, false,
                                        tgg_mode_pause_screen() != 0, false, now);
         melee_status_server_poll(g_comp.mep2, now);
+        g_comp.was_in_match = in_match ? 1 : 0;
     }
 
-    if (g_comp.was_in_match && !in_match) {
-        g_comp.latest_match.valid = 0;
-    }
-    g_comp.was_in_match = in_match ? 1 : 0;
-
-    if (have_v2) {
-        tgg_support_companion_frame(now, activity, mod_set, in_match, snap_ptr, dispatch_command);
+    if (have_mep3) {
+        MeleeHandoffCommand cmd;
+        while (g_comp.mep3 != NULL && melee_handoff_host_poll(g_comp.mep3, &cmd) == 1) {
+            handle_mep3_command(&cmd);
+        }
+        if (g_comp.mep3 != NULL) {
+            const size_t count = melee_handoff_host_controller_count(g_comp.mep3);
+            if (count > g_comp.mep3_controllers && g_comp.has_private_online) {
+                emit_mep3_online_private();
+            } else {
+                g_comp.mep3_controllers = count;
+            }
+        }
     }
 }
 
@@ -338,7 +583,12 @@ void host_companion_restarting(void)
         melee_status_server_free(g_comp.mep2);
         g_comp.mep2 = NULL;
     }
-    tgg_support_companion_restarting();
+    if (g_comp.mep3 != NULL) {
+        melee_handoff_host_emit_event(g_comp.mep3, "restarting", "{}");
+        melee_handoff_host_destroy(g_comp.mep3);
+        g_comp.mep3 = NULL;
+        g_comp.mep3_controllers = 0;
+    }
 }
 
 void host_companion_close(void)
@@ -347,20 +597,54 @@ void host_companion_close(void)
         melee_status_server_free(g_comp.mep2);
         g_comp.mep2 = NULL;
     }
-    tgg_support_companion_close();
+    if (g_comp.mep3 != NULL) {
+        melee_handoff_host_destroy(g_comp.mep3);
+        g_comp.mep3 = NULL;
+        g_comp.mep3_controllers = 0;
+    }
 }
 
 /* ---- Internal mod API (tgg/internal/companion.h) --------------------------- */
 
 void tgg_companion_add_cap(const char* cap)
 {
-    tgg_support_companion_add_cap(cap);
+    if (cap == NULL || cap[0] == '\0') {
+        return;
+    }
+    for (int i = 0; i < g_comp.n_mod_caps; i++) {
+        if (strcmp(g_comp.mod_caps[i], cap) == 0) {
+            return;
+        }
+    }
+    if (g_comp.n_mod_caps < COMP_MAX_CAPS) {
+        snprintf(g_comp.mod_caps[g_comp.n_mod_caps++], COMP_CAP_LEN, "%s", cap);
+    }
 }
 
 void tgg_companion_set_online(const tgg_companion_online* s)
 {
     push_mep2_online(s);
-    tgg_support_companion_set_online((const TggSupportCompanionOnline*) s);
+
+    const bool active = s != NULL && s->state != NULL && s->state[0] != '\0';
+    const char* room_code = (active && s->room_code != NULL) ? s->room_code : "";
+    const char* room_link = (active && s->room_link != NULL) ? s->room_link : "";
+    const char* signin_url = (active && s->signin_url != NULL) ? s->signin_url : "";
+    const char* signin_code = (active && s->signin_code != NULL) ? s->signin_code : "";
+
+    const bool changed = strcmp(room_code, g_comp.priv_room_code) != 0 ||
+                         strcmp(room_link, g_comp.priv_room_link) != 0 ||
+                         strcmp(signin_url, g_comp.priv_signin_url) != 0 ||
+                         strcmp(signin_code, g_comp.priv_signin_code) != 0;
+    if (changed) {
+        snprintf(g_comp.priv_room_code, sizeof g_comp.priv_room_code, "%s", room_code);
+        snprintf(g_comp.priv_room_link, sizeof g_comp.priv_room_link, "%s", room_link);
+        snprintf(g_comp.priv_signin_url, sizeof g_comp.priv_signin_url, "%s", signin_url);
+        snprintf(g_comp.priv_signin_code, sizeof g_comp.priv_signin_code, "%s", signin_code);
+        g_comp.has_private_online =
+            g_comp.priv_room_code[0] != '\0' || g_comp.priv_room_link[0] != '\0' ||
+            g_comp.priv_signin_url[0] != '\0' || g_comp.priv_signin_code[0] != '\0';
+        emit_mep3_online_private();
+    }
 }
 
 void tgg_companion_set_replay(const char* path)
@@ -370,16 +654,20 @@ void tgg_companion_set_replay(const char* path)
     } else {
         snprintf(g_comp.replay_path, sizeof g_comp.replay_path, "%s", path);
     }
-    tgg_support_companion_set_replay(g_comp.replay_path);
 }
 
 void tgg_companion_emit_event(const char* name, const char* json_data)
 {
-    char replay_path[1024] = "";
-    const bool has_replay_path =
-        tgg_support_companion_emit_event(name, json_data, replay_path, sizeof replay_path);
-    if (g_comp.mep2 != NULL && has_replay_path && replay_path[0] != '\0') {
-        melee_status_server_emit_replay_saved(g_comp.mep2, replay_path);
+    if (name == NULL || name[0] == '\0') {
+        return;
+    }
+    if (strcmp(name, "replay_saved") == 0) {
+        char replay_path[1024] = "";
+        const bool has_replay_path =
+            tgg_support_extract_json_string(json_data, "path", replay_path, sizeof replay_path);
+        if (g_comp.mep2 != NULL && has_replay_path && replay_path[0] != '\0') {
+            melee_status_server_emit_replay_saved(g_comp.mep2, replay_path);
+        }
     }
 }
 
