@@ -9,11 +9,19 @@
 #include "inlines.h"
 #include "types.h"
 #include <melee/lb/lbrefract.h>
+#ifdef TARGET_PC
+#include <string.h>
+#endif
 
 void ftCo_800C884C(Fighter_GObj* gobj)
 {
     Fighter* fp = GET_FIGHTER(gobj);
     fp->x203C.data = HSD_ObjAlloc(&fighter_x2040_alloc_data);
+#ifdef TARGET_PC
+    if (fp->x203C.data != NULL) {
+        memset(fp->x203C.data, 0, (0x80 / 4) * sizeof(HSD_DObj*));
+    }
+#endif
     ftPartsPObjSetDefaultClass();
     ft_800C85B8(gobj);
     ftPartsPObjClearDefaultClass();

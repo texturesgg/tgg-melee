@@ -19,6 +19,9 @@
 #include <sysdolphin/baselib/perf.h>
 #include <sysdolphin/baselib/pobj.h>
 #include <sysdolphin/baselib/util.h>
+#ifdef TARGET_PC
+#include <string.h>
+#endif
 
 /// .bss
 struct ft_jobj_scale_t {
@@ -629,11 +632,17 @@ void ftParts_80074B6C(Fighter* fp, FtPartsVis* vis, int idx,
                 if (j == r25) {
                     int k; // r20
                     for (k = 0; k < r27->x0; k++) {
+#ifdef TARGET_PC
+                        if ((u32) r0[k] < dobj_list->count)
+#endif
                         HSD_DObjClearFlags(dobj_list->data[r0[k]], 1);
                     }
                 } else {
                     int k; // r20
                     for (k = 0; k < r27->x0; k++) {
+#ifdef TARGET_PC
+                        if ((u32) r0[k] < dobj_list->count)
+#endif
                         HSD_DObjSetFlags(dobj_list->data[r0[k]], 1);
                     }
                 }
@@ -657,6 +666,9 @@ void ftParts_80074CA0(FtPartsVis* vis, int idx, DObjList* dobj_list)
                 r26 = &lookup[i].x4[j];
                 r29 = r26->x4;
                 for (k = 0; k < r26->x0; k++) {
+#ifdef TARGET_PC
+                    if ((u32) r29[k] < dobj_list->count)
+#endif
                     HSD_DObjClearFlags(dobj_list->data[r29[k]], 1);
                 }
             }
@@ -679,6 +691,9 @@ void ftParts_80074D7C(FtPartsVis* vis, int idx, DObjList* dobj_list)
                 r26 = &lookup[i].x4[j];
                 r29 = r26->x4;
                 for (k = 0; k < r26->x0; k++) {
+#ifdef TARGET_PC
+                    if ((u32) r29[k] < dobj_list->count)
+#endif
                     HSD_DObjSetFlags(dobj_list->data[r29[k]], 1);
                 }
             }
@@ -693,6 +708,11 @@ void ftParts_80074E58(Fighter* fp)
 
     fp->parts = HSD_ObjAlloc(&fighter_parts_alloc_data);
     fp->dobj_list.data = HSD_ObjAlloc(&fighter_dobj_list_alloc_data);
+#ifdef TARGET_PC
+    if (fp->dobj_list.data != NULL) {
+        memset(fp->dobj_list.data, 0, (0x1f0 / 4) * sizeof(HSD_DObj*));
+    }
+#endif
 
     for (i = 0; i < ftPartsTable[fp->kind]->parts_num; i++) {
         fp->parts[i].x8.flags8 = 0;
