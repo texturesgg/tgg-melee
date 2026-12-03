@@ -270,10 +270,25 @@ bool tgg_gpu_submit_frame(TggGpu* gpu, const TggFrameSubmit* frame)
     const float sx_scale = (float) ew / (float) EFB_LOGICAL_W;
     const float sy_scale = (float) eh / (float) EFB_LOGICAL_H;
 
-    uint32_t vbytes = frame->vert_count * frame->vert_stride;
-    uint32_t ibytes = frame->index_count * (uint32_t) sizeof(uint32_t);
-    uint32_t uibytes = frame->ui2d_vert_count * frame->ui2d_vert_stride;
+    uint64_t vbytes64 = (uint64_t) frame->vert_count * (uint64_t) frame->vert_stride;
+    uint64_t ibytes64 = (uint64_t) frame->index_count * (uint64_t) sizeof(uint32_t);
+    uint64_t uibytes64 = (uint64_t) frame->ui2d_vert_count * (uint64_t) frame->ui2d_vert_stride;
+    if (vbytes64 > UINT32_MAX || ibytes64 > UINT32_MAX || uibytes64 > UINT32_MAX ||
+        vbytes64 + ibytes64 + uibytes64 > UINT32_MAX)
+    {
+        fprintf(stderr, "tgg-gfx: frame geometry upload size overflow\n");
+        return false;
+    }
+    uint32_t vbytes = (uint32_t) vbytes64;
+    uint32_t ibytes = (uint32_t) ibytes64;
+    uint32_t uibytes = (uint32_t) uibytes64;
     uint32_t total_up = vbytes + ibytes + uibytes;
+    if ((vbytes > 0 && frame->verts == NULL) ||
+        (ibytes > 0 && frame->indices == NULL) ||
+        (uibytes > 0 && frame->ui2d_verts == NULL))
+    {
+        return false;
+    }
     if (total_up > 0) {
         if (vbytes > 0 || ibytes > 0) {
             if (!tgg_gpu_ensure_geom_buffers(gpu, vbytes ? vbytes : 256, ibytes ? ibytes : 256)) {

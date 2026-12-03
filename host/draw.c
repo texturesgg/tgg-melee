@@ -1,14 +1,15 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Drawing over the game (tgg/draw.h): the hud_draw event, and rectangles,
- * text and images drawn straight with GX on top of the scene.
+ * Drawing over the game (tgg/draw.h): the hud_draw event, and shapes, text,
+ * and images submitted to tgg-gfx's native-resolution 2D UI overlay
+ * (`tgg_gfx_ui2d_*`) on top of the scene.
  *
  * The scene loop (gmscene.c) calls host_hud_draw after every camera has
- * drawn and before the frame is copied out. It sets its own GX state for a
- * flat screen in the game's 640x480 coordinates, widened on both sides when
- * the window is wider than 4:3, runs the port's own screens and then the
- * hud_draw subscribers, and puts HSD's state cache back, so the game never
- * sees what was drawn here. Nothing here writes the game's memory.
+ * drawn and before the frame is copied out. It opens a ui2d batch in the
+ * game's 640x480 coordinates, widened on both sides when the window is wider
+ * than 4:3, runs the port's own screens and then the hud_draw subscribers,
+ * and closes the batch without touching GX or HSD state. Nothing here writes
+ * the game's memory.
  *
  * Text is the game's SIS font: the 32x32 I4 glyphs the port copies from the
  * disc's executable (host/dol.c), their margins for spacing, and the same
@@ -526,7 +527,22 @@ static void outline(const float* p, int count, float width, tgg_color color)
         float ex0 = pts[2 * i] - pts[2 * a], ey0 = pts[2 * i + 1] - pts[2 * a + 1];
         float ex1 = pts[2 * b] - pts[2 * i], ey1 = pts[2 * b + 1] - pts[2 * i + 1];
         const float l0 = sqrtf(ex0 * ex0 + ey0 * ey0), l1 = sqrtf(ex1 * ex1 + ey1 * ey1);
-        ex0 /= l0, ey0 /= l0, ex1 /= l1, ey1 /= l1;
+        if (!(l0 > 0.0f) && !(l1 > 0.0f)) {
+            outer[2 * i] = inner[2 * i] = pts[2 * i];
+            outer[2 * i + 1] = inner[2 * i + 1] = pts[2 * i + 1];
+            continue;
+        }
+        if (l0 > 0.0f) {
+            ex0 /= l0, ey0 /= l0;
+        }
+        if (l1 > 0.0f) {
+            ex1 /= l1, ey1 /= l1;
+        }
+        if (!(l0 > 0.0f)) {
+            ex0 = ex1, ey0 = ey1;
+        } else if (!(l1 > 0.0f)) {
+            ex1 = ex0, ey1 = ey0;
+        }
         /* Each edge's normal, and the corner's direction between them */
         const float nx0 = -ey0, ny0 = ex0, nx1 = -ey1, ny1 = ex1;
         float mx = nx0 + nx1, my = ny0 + ny1;
@@ -656,69 +672,104 @@ struct tgg_image {
 /* The value of an animation track at `frame`: the last key at or before it.
  * Image and palette tracks hold indexes, which only change at keys. The
  * encoding is the game's (sysdolphin/baselib/fobj.c). */
-static float parse_float(const u8** p, u8 frac)
+static int parse_float(const u8** p, const u8* end, u8 frac, float* out)
 {
     if (frac == HSD_A_FRAC_FLOAT) {
+        if ((size_t) (end - *p) < 4) {
+            *p = end;
+            return 0;
+        }
         u32 d = (u32) (*p)[0] | (u32) (*p)[1] << 8 | (u32) (*p)[2] << 16 | (u32) (*p)[3] << 24;
         *p += 4;
         float f;
         memcpy(&f, &d, sizeof f);
-        return f;
+        *out = f;
+        return 1;
     }
-    const float denom = (float) (1 << (frac & 0x1F));
+    const float denom = (float) (1u << (frac & 0x1F));
     float numer;
     switch (frac & 0xE0) {
     case HSD_A_FRAC_S8:
+        if (*p >= end) {
+            return 0;
+        }
         numer = (s8) (*p)[0];
         *p += 1;
         break;
     case HSD_A_FRAC_U8:
+        if (*p >= end) {
+            return 0;
+        }
         numer = (*p)[0];
         *p += 1;
         break;
     case HSD_A_FRAC_S16:
+        if ((size_t) (end - *p) < 2) {
+            *p = end;
+            return 0;
+        }
         numer = (s16) ((*p)[1] << 8 | (*p)[0]);
         *p += 2;
         break;
     case HSD_A_FRAC_U16:
+        if ((size_t) (end - *p) < 2) {
+            *p = end;
+            return 0;
+        }
         numer = (u16) ((*p)[1] << 8 | (*p)[0]);
         *p += 2;
         break;
     default:
         return 0;
     }
-    return numer / denom;
+    *out = numer / denom;
+    return 1;
 }
 
-static u32 parse_count(const u8** p)
+static int parse_count(const u8** p, const u8* end, u32* out)
 {
+    if (*p >= end) {
+        return 0;
+    }
     u8 d = *(*p)++;
     u32 n = ((d >> 4) & 7) + 1;
     int shift = 3;
     while (d & 0x80) {
+        if (*p >= end) {
+            return 0;
+        }
         d = *(*p)++;
-        n += (u32) (d & 0x7F) << shift;
-        shift += 7;
+        if (shift < 32) {
+            n += (u32) (d & 0x7F) << shift;
+            shift += 7;
+        }
     }
-    return n;
+    *out = n;
+    return 1;
 }
 
-static u32 parse_wait(const u8** p)
+static int parse_wait(const u8** p, const u8* end, u32* out)
 {
     u32 wait = 0;
     int shift = 0;
     u8 d;
     do {
+        if (*p >= end) {
+            return 0;
+        }
         d = *(*p)++;
-        wait |= (u32) (d & 0x7F) << shift;
-        shift += 7;
+        if (shift < 32) {
+            wait |= (u32) (d & 0x7F) << shift;
+            shift += 7;
+        }
     } while (d & 0x80);
-    return wait;
+    *out = wait;
+    return 1;
 }
 
 static int track_at(const HSD_FObjDesc* desc, float frame, float* value)
 {
-    if (desc == NULL || desc->ad == NULL) {
+    if (desc == NULL || desc->ad == NULL || desc->length == 0) {
         return 0;
     }
     const u8* p = (const u8*) desc->ad;
@@ -728,22 +779,35 @@ static int track_at(const HSD_FObjDesc* desc, float frame, float* value)
     int have = 0;
     while (p < end) {
         const int op = *p & 0xF;
-        u32 n = parse_count(&p);
+        u32 n = 0;
+        if (!parse_count(&p, end, &n)) {
+            break;
+        }
         while (n-- > 0 && p < end) {
-            float key;
+            float key = 0, slope = 0;
             switch (op) {
             case HSD_A_OP_SLP:
-                parse_float(&p, desc->frac_slope);
+                if (!parse_float(&p, end, desc->frac_slope, &slope)) {
+                    *value = v;
+                    return have;
+                }
                 continue;
             case HSD_A_OP_SPL:
-                key = parse_float(&p, desc->frac_value);
-                parse_float(&p, desc->frac_slope);
+                if (!parse_float(&p, end, desc->frac_value, &key) ||
+                    !parse_float(&p, end, desc->frac_slope, &slope))
+                {
+                    *value = v;
+                    return have;
+                }
                 break;
             case HSD_A_OP_CON:
             case HSD_A_OP_LIN:
             case HSD_A_OP_SPL0:
             case HSD_A_OP_KEY:
-                key = parse_float(&p, desc->frac_value);
+                if (!parse_float(&p, end, desc->frac_value, &key)) {
+                    *value = v;
+                    return have;
+                }
                 break;
             default:
                 *value = v;
@@ -755,7 +819,12 @@ static int track_at(const HSD_FObjDesc* desc, float frame, float* value)
             }
             v = key;
             have = 1;
-            t += (float) parse_wait(&p);
+            u32 wait = 0;
+            if (!parse_wait(&p, end, &wait)) {
+                *value = v;
+                return have;
+            }
+            t += (float) wait;
         }
     }
     *value = v;
@@ -1093,13 +1162,22 @@ const tgg_image* tgg_image_asset(const char* name)
 
 void tgg_image_size(const tgg_image* image, int* width, int* height)
 {
-    *width = image != NULL ? image->image->width : 0;
-    *height = image != NULL ? image->image->height : 0;
+    const int valid = image != NULL && image->image != NULL;
+    if (width != NULL) {
+        *width = valid ? image->image->width : 0;
+    }
+    if (height != NULL) {
+        *height = valid ? image->image->height : 0;
+    }
 }
 
 void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, tgg_color tint)
 {
-    if (outside("tgg_draw_image") || image == NULL || w <= 0 || h <= 0) {
+    if (outside("tgg_draw_image") || image == NULL || image->image == NULL || w <= 0 || h <= 0) {
+        return;
+    }
+    const HSD_ImageDesc* d = image->image;
+    if (d->image_ptr == NULL || d->width == 0 || d->height == 0) {
         return;
     }
     FILE* trace = trace_file();
@@ -1108,9 +1186,8 @@ void tgg_draw_image(const tgg_image* image, float x, float y, float w, float h, 
         trace_color(trace, tint);
         fputc('\n', trace);
     }
-    const HSD_ImageDesc* d = image->image;
     const int paletted = d->format == GX_TF_C4 || d->format == GX_TF_C8 || d->format == GX_TF_C14X2;
-    if (paletted && image->tlut == NULL) {
+    if (paletted && (image->tlut == NULL || image->tlut->lut == NULL)) {
         return;
     }
     tgg_gfx_ui2d_image(d->image_ptr, d->width, d->height, d->format,

@@ -78,6 +78,21 @@ pub struct Renderer {
 
 unsafe impl Send for Renderer {}
 
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        self.ui2d.destroy(self.gpu);
+        self.tex_cache.clear(self.gpu);
+        if !self.gpu.is_null() {
+            unsafe {
+                tgg_gpu_release_window(self.gpu);
+                tgg_gpu_destroy(self.gpu);
+            }
+            self.gpu = std::ptr::null_mut();
+        }
+        self.active = false;
+    }
+}
+
 static RENDERER: Mutex<Option<Renderer>> = Mutex::new(None);
 
 impl Renderer {
@@ -647,99 +662,60 @@ pub unsafe fn record_display_list(st: &mut GxState, list: &[u8]) {
         return;
     }
 
-    let mut pos = 0usize;
     let mut tri_first_idx = r.indices.len() as u32;
 
-    while pos < list.len() {
-        let cmd = list[pos];
-        pos += 1;
-        match cmd {
-            0x00 | 0x48 => {}
-            0x08 => {
-                if pos + 5 > list.len() {
-                    break;
-                }
-                pos += 5;
+    crate::vtx::parse_display_list(list, |prim, vtx_fmt, nverts, list, pos| {
+        st.draws_this_frame += 1;
+        let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
+        if is_line_or_point {
+            let pending_tri = (r.indices.len() as u32) - tri_first_idx;
+            if pending_tri > 0 {
+                unsafe { r.emit_draw_op(st, GX_TRIANGLES, tri_first_idx, pending_tri) };
             }
-            0x10 => {
-                if pos + 4 > list.len() {
-                    break;
-                }
-                let count = (u16::from_be_bytes([list[pos], list[pos + 1]]) as usize) + 1;
-                pos += 4;
-                let payload = count * 4;
-                if pos + payload > list.len() {
-                    break;
-                }
-                pos += payload;
+            r.lp_scratch.clear();
+            if !unsafe {
+                crate::vtx::decode_into_gpu_verts(
+                    st,
+                    vtx_fmt,
+                    nverts,
+                    list,
+                    pos,
+                    &mut r.lp_scratch,
+                )
+            } {
+                tri_first_idx = r.indices.len() as u32;
+                return false;
             }
-            0x20 | 0x28 | 0x30 | 0x38 | 0x61 => {
-                if pos + 4 > list.len() {
-                    break;
-                }
-                pos += 4;
+            let lp_first = r.indices.len() as u32;
+            r.expand_gpu_line_or_point(st, prim);
+            let lp_count = (r.indices.len() as u32) - lp_first;
+            unsafe { r.emit_draw_op(st, prim, lp_first, lp_count) };
+            tri_first_idx = r.indices.len() as u32;
+        } else if st.cull_mode == 3 {
+            let stride = crate::vtx::stream_vertex_bytes(st, vtx_fmt);
+            let skip = (nverts as usize).saturating_mul(stride);
+            if pos.checked_add(skip).is_none_or(|end| end > list.len()) {
+                return false;
             }
-            0x80..=0xBF => {
-                if pos + 2 > list.len() {
-                    break;
-                }
-                let prim = cmd & 0xF8;
-                let vtx_fmt = cmd & 0x07;
-                let nverts = u16::from_be_bytes([list[pos], list[pos + 1]]);
-                pos += 2;
-                st.draws_this_frame += 1;
-                let is_line_or_point = matches!(prim, GX_LINES | GX_LINESTRIP | GX_POINTS);
-                if is_line_or_point {
-                    let pending_tri = (r.indices.len() as u32) - tri_first_idx;
-                    if pending_tri > 0 {
-                        unsafe { r.emit_draw_op(st, GX_TRIANGLES, tri_first_idx, pending_tri) };
-                    }
-                    r.lp_scratch.clear();
-                    if !unsafe {
-                        crate::vtx::decode_into_gpu_verts(
-                            st,
-                            vtx_fmt,
-                            nverts,
-                            list,
-                            &mut pos,
-                            &mut r.lp_scratch,
-                        )
-                    } {
-                        tri_first_idx = r.indices.len() as u32;
-                        break;
-                    }
-                    let lp_first = r.indices.len() as u32;
-                    r.expand_gpu_line_or_point(st, prim);
-                    let lp_count = (r.indices.len() as u32) - lp_first;
-                    unsafe { r.emit_draw_op(st, prim, lp_first, lp_count) };
-                    tri_first_idx = r.indices.len() as u32;
-                } else if st.cull_mode == 3 {
-                    let stride = crate::vtx::stream_vertex_bytes(st, vtx_fmt);
-                    let skip = (nverts as usize).saturating_mul(stride);
-                    if pos + skip > list.len() {
-                        break;
-                    }
-                    pos += skip;
-                } else {
-                    let base_v = r.verts.len() as u32;
-                    if !unsafe {
-                        crate::vtx::decode_into_gpu_verts(
-                            st,
-                            vtx_fmt,
-                            nverts,
-                            list,
-                            &mut pos,
-                            &mut r.verts,
-                        )
-                    } {
-                        break;
-                    }
-                    emit_prim_indices(prim, base_v, nverts as u32, &mut r.indices);
-                }
+            *pos += skip;
+        } else {
+            let base_v = r.verts.len() as u32;
+            if !unsafe {
+                crate::vtx::decode_into_gpu_verts(
+                    st,
+                    vtx_fmt,
+                    nverts,
+                    list,
+                    pos,
+                    &mut r.verts,
+                )
+            } {
+                return false;
             }
-            _ => break,
+            emit_prim_indices(prim, base_v, nverts as u32, &mut r.indices);
         }
-    }
+        true
+    });
 
     let pending_tri = (r.indices.len() as u32) - tri_first_idx;
     if pending_tri > 0 {
@@ -942,6 +918,9 @@ pub unsafe extern "C" fn tgg_gfx_init(
     let drv = unsafe { CStr::from_ptr(tgg_gpu_driver_name(gpu)) }.to_string_lossy();
     let mut has_window = false;
     if !headless && !sdl_window.is_null() {
+        // Release any previous Renderer (and its window claim) before claiming sdl_window.
+        RENDERER_ACTIVE.store(false, Ordering::Release);
+        RENDERER.lock().unwrap_or_else(|e| e.into_inner()).take();
         has_window = unsafe { tgg_gpu_claim_window(gpu, sdl_window) };
         if !has_window {
             unsafe { tgg_gpu_destroy(gpu) };
@@ -1158,16 +1137,7 @@ pub unsafe extern "C" fn tgg_gfx_shutdown() {
     RENDERER_ACTIVE.store(false, Ordering::Release);
     RENDERER_UNSHOWN.store(false, Ordering::Release);
     let mut guard = RENDERER.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(mut r) = guard.take() {
-        r.ui2d.destroy(r.gpu);
-        r.tex_cache.clear(r.gpu);
-        if !r.gpu.is_null() {
-            unsafe {
-                tgg_gpu_release_window(r.gpu);
-                tgg_gpu_destroy(r.gpu);
-            }
-        }
-    }
+    let _ = guard.take();
 }
 
 // ---------------------------------------------------------------------------

@@ -105,29 +105,44 @@ static struct {
     int set, kind, sel;
 } g_return;
 
-static int menu_of(const char* id, const char** name)
+static int menu_find(const char* id, const char** name)
 {
+    if (id == NULL) {
+        return -1;
+    }
     const char* slash = strchr(id, '/');
     if (slash == NULL) {
         return -1;
     }
+    const size_t len = (size_t) (slash - id);
     for (int m = 0; m < MENUS; m++) {
-        if (strlen(menu_names[m]) == (size_t) (slash - id) &&
-            strncmp(id, menu_names[m], (size_t) (slash - id)) == 0)
-        {
+        if (strlen(menu_names[m]) == len && strncmp(id, menu_names[m], len) == 0) {
             *name = slash + 1;
             return m;
         }
     }
     /* A mod's submenu */
-    const size_t len = (size_t) (slash - id);
     for (int s = 0; s < g_n_subs; s++) {
         if (strlen(g_sub_names[s]) == len && strncmp(id, g_sub_names[s], len) == 0) {
             *name = slash + 1;
             return MENUS + s;
         }
     }
-    if (g_n_subs == SUBS || len >= sizeof g_sub_names[0]) {
+    return -1;
+}
+
+static int menu_get_or_create(const char* id, const char** name)
+{
+    const int found = menu_find(id, name);
+    if (found >= 0 || id == NULL) {
+        return found;
+    }
+    const char* slash = strchr(id, '/');
+    if (slash == NULL) {
+        return -1;
+    }
+    const size_t len = (size_t) (slash - id);
+    if (len == 0 || g_n_subs == SUBS || len >= sizeof g_sub_names[0]) {
         return -1;
     }
     memcpy(g_sub_names[g_n_subs], id, len);
@@ -175,7 +190,7 @@ static void collect(int mod, const char* symbol, const void* ptr, void* user)
     }
     const char* id = symbol + (add ? 9 : 12);
     const char* name;
-    const int m = menu_of(id, &name);
+    const int m = add ? menu_get_or_create(id, &name) : menu_find(id, &name);
     if (m < 0) {
         tgg_log_from(mod, "menus: %s isn't a menu entry. Entries look like \"main/vs\".", id);
         return;
@@ -335,7 +350,7 @@ int host_menu_position(int kind, int sel)
 
 void host_menu_layout_rows(HSD_JObj** slots, int count)
 {
-    if (count <= 6 || slots == NULL) {
+    if (count <= 6 || slots == NULL || slots[0] == NULL || slots[5] == NULL) {
         return;
     }
     /* MenMainConTop's joint animation only authors keyframes for 1..6 visible rows.
@@ -399,7 +414,9 @@ int host_menu_picture_sel(int kind, int sel)
     }
     const Entry* e = entry_get(kind, sel);
     const char* name;
-    if (e != NULL && e->e->picture != NULL && menu_of(e->e->picture, &name) == kind) {
+    if (e != NULL && e->e != NULL && e->e->picture != NULL &&
+        menu_find(e->e->picture, &name) == kind)
+    {
         for (int s = 0; s < 6; s++) {
             if (entry_names[kind][s] != NULL && strcmp(entry_names[kind][s], name) == 0) {
                 return s;
@@ -425,25 +442,20 @@ static int step(Rows* menu, int kind, int sel, int dir)
     return sel;
 }
 
-static int host_menu_hidden_entry(const Entry* e)
-{
-    return entry_hidden(e);
-}
-
 /* Opens the submenu entry `e` names, sliding in as the game's submenus do */
 static int open_submenu(const Entry* e)
 {
     char id[48];
     snprintf(id, sizeof id, "%s/x", e->e->submenu);
     const char* name;
-    const int m = menu_of(id, &name);
+    const int m = menu_find(id, &name);
     if (m < MENUS || g_menus[m].n == 0) {
         tgg_log_from(e->mod, "menus: %s opens %s, which has no entries", e->id, e->e->submenu);
         return 1;
     }
     int first = -1;
     for (int r = 0; r < g_menus[m].n && first < 0; r++) {
-        if (!host_menu_hidden_entry(&g_menus[m].rows[r])) {
+        if (!entry_hidden(&g_menus[m].rows[r])) {
             first = g_menus[m].rows[r].sel;
         }
     }
@@ -558,6 +570,25 @@ int host_menu_input(int kind, uint32_t buttons)
 #define LABEL_W 176
 #define LABEL_H 30
 #define LABEL_ROWS 32 /* IA4 tiles are 8x4 */
+#define TITLE_W 168
+#define TITLE_H 28
+#define TITLE_ROWS 32 /* I4 tiles are 8x8 */
+#define TEXT_TEX_MAX_W 176
+#define TEXT_TEX_MAX_ROWS 32
+
+typedef struct TextTexStyle {
+    int width;
+    int height;
+    int rows;
+    float base_scale;
+    float h_margin;
+    int centered;
+    float left_pad;
+    float italic_slope;
+    int bold_passes;
+    int additive;
+    int ia4; /* 1: GX_TF_IA4 (8x4 tiles), 0: GX_TF_I4 (8x8 tiles) */
+} TextTexStyle;
 
 /* A glyph texel, 0 to 15: the SIS atlas is 32x32 I4 in 8x8 tiles */
 static int glyph_texel(int g, int x, int y)
@@ -570,8 +601,8 @@ static int glyph_texel(int g, int x, int y)
     return (x & 1) ? b & 0xF : b >> 4;
 }
 
-/* `text` in the game's font, white, centered in a label's texture */
-static uint8_t* render_label(const char* text)
+/* Rasterize `text` in the game's SIS font into a tiled GX IA4 or I4 texture. */
+static uint8_t* render_text_tex(const char* text, const TextTexStyle* st)
 {
     float width = 0;
     for (const char* p = text; *p != '\0'; p++) {
@@ -579,54 +610,90 @@ static uint8_t* render_label(const char* text)
         host_glyph((u8) *p, &left, &advance);
         width += advance;
     }
-    /* Glyphs are 32 units; the game's labels are about 26 pixels tall */
-    float scale = 0.8f;
-    if (width * scale > LABEL_W - 8) {
-        scale = (LABEL_W - 8) / (width > 0 ? width : 1);
+    float scale = st->base_scale;
+    if (width * scale > (float) st->width - st->h_margin) {
+        scale = ((float) st->width - st->h_margin) / (width > 0 ? width : 1);
     }
-    static float cover[LABEL_ROWS][LABEL_W];
+    static float cover[TEXT_TEX_MAX_ROWS][TEXT_TEX_MAX_W];
     memset(cover, 0, sizeof cover);
-    float pen = (LABEL_W - width * scale) / 2;
-    const float top = (LABEL_H - 32 * scale) / 2;
+    float pen = st->centered ? ((float) st->width - width * scale) / 2 : st->left_pad;
+    const float top = ((float) st->height - 32 * scale) / 2;
     for (const char* p = text; *p != '\0'; p++) {
         float left, advance;
         const int g = host_glyph((u8) *p, &left, &advance);
         if (g >= 0) {
             const float gx = pen - left * scale;
-            for (int y = 0; y < LABEL_H; y++) {
-                for (int x = 0; x < LABEL_W; x++) {
-                    /* Bilinear, from the glyph's 32x32 */
-                    const float u = (x + 0.5f - gx) / scale - 0.5f;
-                    const float v = (y + 0.5f - top) / scale - 0.5f;
-                    if (u < -1 || v < -1 || u > 32 || v > 32) {
-                        continue;
+            for (int y = 0; y < st->height; y++) {
+                const float slant = (st->height - y) * st->italic_slope;
+                for (int x = 0; x < st->width; x++) {
+                    for (int bold = 0; bold < st->bold_passes; bold++) {
+                        /* Bilinear, from the glyph's 32x32 */
+                        const float u = (x + 0.5f - gx - slant - bold) / scale - 0.5f;
+                        const float v = (y + 0.5f - top) / scale - 0.5f;
+                        if (u < -1 || v < -1 || u > 32 || v > 32) {
+                            continue;
+                        }
+                        const int u0 = (int) (u < 0 ? u - 1 : u), v0 = (int) (v < 0 ? v - 1 : v);
+                        const float fu = u - u0, fv = v - v0;
+                        const float a = glyph_texel(g, u0, v0) * (1 - fu) * (1 - fv) +
+                                        glyph_texel(g, u0 + 1, v0) * fu * (1 - fv) +
+                                        glyph_texel(g, u0, v0 + 1) * (1 - fu) * fv +
+                                        glyph_texel(g, u0 + 1, v0 + 1) * fu * fv;
+                        const float alpha = a / 15.0f;
+                        if (st->additive) {
+                            cover[y][x] += alpha;
+                        } else if (alpha > cover[y][x]) {
+                            cover[y][x] = alpha;
+                        }
                     }
-                    const int u0 = (int) (u < 0 ? u - 1 : u), v0 = (int) (v < 0 ? v - 1 : v);
-                    const float fu = u - u0, fv = v - v0;
-                    const float a = glyph_texel(g, u0, v0) * (1 - fu) * (1 - fv) +
-                                    glyph_texel(g, u0 + 1, v0) * fu * (1 - fv) +
-                                    glyph_texel(g, u0, v0 + 1) * (1 - fu) * fv +
-                                    glyph_texel(g, u0 + 1, v0 + 1) * fu * fv;
-                    cover[y][x] += a / 15.0f;
                 }
             }
         }
         pen += advance * scale;
     }
-    /* IA4: a byte per texel, alpha in the high nibble, in 8x4 tiles */
-    uint8_t* out = calloc(LABEL_W * LABEL_ROWS, 1);
+    const size_t bytes = st->ia4 ? (size_t) st->width * (size_t) st->rows
+                                 : (size_t) st->width * (size_t) st->rows / 2;
+    uint8_t* out = calloc(bytes, 1);
     if (out == NULL) {
         abort();
     }
-    for (int y = 0; y < LABEL_ROWS; y++) {
-        for (int x = 0; x < LABEL_W; x++) {
+    for (int y = 0; y < st->rows; y++) {
+        for (int x = 0; x < st->width; x++) {
             const float c = cover[y][x] > 1 ? 1 : cover[y][x];
-            const int a = (int) (c * 15 + 0.5f);
-            const int tile = (y / 4) * (LABEL_W / 8) + x / 8;
-            out[tile * 32 + (y % 4) * 8 + x % 8] = (uint8_t) (a << 4 | 0xF);
+            const int v = (int) (c * 15 + 0.5f);
+            if (st->ia4) {
+                /* IA4: a byte per texel, alpha in the high nibble, in 8x4 tiles */
+                const int tile = (y / 4) * (st->width / 8) + x / 8;
+                out[tile * 32 + (y % 4) * 8 + x % 8] = (uint8_t) (v << 4 | 0xF);
+            } else {
+                /* I4: 4 bits per texel, in 8x8 tiles */
+                uint8_t* b = &out[((y / 8) * (st->width / 8) + x / 8) * 32 + (y % 8) * 4 +
+                                  (x % 8) / 2];
+                *b |= (x & 1) ? (uint8_t) v : (uint8_t) (v << 4);
+            }
         }
     }
     return out;
+}
+
+/* `text` in the game's font, white, centered in a label's texture */
+static uint8_t* render_label(const char* text)
+{
+    /* Glyphs are 32 units; the game's labels are about 26 pixels tall */
+    static const TextTexStyle style = {
+        .width = LABEL_W,
+        .height = LABEL_H,
+        .rows = LABEL_ROWS,
+        .base_scale = 0.8f,
+        .h_margin = 8.0f,
+        .centered = 1,
+        .left_pad = 0.0f,
+        .italic_slope = 0.0f,
+        .bold_passes = 1,
+        .additive = 1,
+        .ia4 = 1,
+    };
+    return render_text_tex(text, &style);
 }
 
 /* The label tobj of a cursor model: the one shaped like the game's labels */
@@ -738,17 +805,31 @@ int host_menu_description(int kind, int sel, HSD_Text* text)
             glyphs[n++] = (u8) (g & 0xFF);
         }
     }
+    if (text == NULL) {
+        return 0;
+    }
     SisBuffer* alloc = text->alloc_data;
     if (alloc == NULL) {
         alloc = HSD_SisLib_Alloc(sizeof(SisBuffer));
+        if (alloc == NULL) {
+            return 0;
+        }
         alloc->data = NULL;
         text->alloc_data = alloc;
     }
     if (alloc->data != NULL) {
         HSD_SisLib_Free(alloc->data);
+        alloc->data = NULL;
+        alloc->end = NULL;
+        alloc->size = 0;
+        text->sis_buffer = NULL;
     }
-    alloc->size = (u32) (sizeof head + n + sizeof tail);
-    alloc->data = HSD_SisLib_Alloc((s32) alloc->size);
+    const u32 size = (u32) (sizeof head + n + sizeof tail);
+    alloc->data = HSD_SisLib_Alloc((s32) size);
+    if (alloc->data == NULL) {
+        return 0;
+    }
+    alloc->size = size;
     memcpy(alloc->data, head, sizeof head);
     memcpy(alloc->data + sizeof head, glyphs, (size_t) n);
     memcpy(alloc->data + sizeof head + n, tail, sizeof tail);
@@ -832,69 +913,24 @@ void host_jobj_art(HSD_JObj* jobj, int art)
 
 /* ---- A submenu's title ------------------------------------------------------ */
 
-#define TITLE_W 168
-#define TITLE_H 28
-
 /* `text` in the game's font, white and slanted like the menus' titles, left
  * aligned in a title's texture: 168x32 I4 in 8x8 tiles */
 static uint8_t* render_title(const char* text)
 {
-    float width = 0;
-    for (const char* p = text; *p != '\0'; p++) {
-        float left, advance;
-        host_glyph((u8) *p, &left, &advance);
-        width += advance;
-    }
-    float scale = 0.95f;
-    if (width * scale > TITLE_W - 12) {
-        scale = (TITLE_W - 12) / (width > 0 ? width : 1);
-    }
-    static float cover[32][TITLE_W];
-    memset(cover, 0, sizeof cover);
-    float pen = 4;
-    const float top = (TITLE_H - 32 * scale) / 2;
-    for (const char* p = text; *p != '\0'; p++) {
-        float left, advance;
-        const int g = host_glyph((u8) *p, &left, &advance);
-        if (g >= 0) {
-            const float gx = pen - left * scale;
-            for (int y = 0; y < TITLE_H; y++) {
-                const float slant = (TITLE_H - y) * 0.22f; /* italic */
-                for (int x = 0; x < TITLE_W; x++) {
-                    for (int bold = 0; bold < 2; bold++) {
-                        const float u = (x + 0.5f - gx - slant - bold) / scale - 0.5f;
-                        const float v = (y + 0.5f - top) / scale - 0.5f;
-                        if (u < -1 || v < -1 || u > 32 || v > 32) {
-                            continue;
-                        }
-                        const int u0 = (int) (u < 0 ? u - 1 : u), v0 = (int) (v < 0 ? v - 1 : v);
-                        const float fu = u - u0, fv = v - v0;
-                        const float a = glyph_texel(g, u0, v0) * (1 - fu) * (1 - fv) +
-                                        glyph_texel(g, u0 + 1, v0) * fu * (1 - fv) +
-                                        glyph_texel(g, u0, v0 + 1) * (1 - fu) * fv +
-                                        glyph_texel(g, u0 + 1, v0 + 1) * fu * fv;
-                        if (a / 15.0f > cover[y][x]) {
-                            cover[y][x] = a / 15.0f;
-                        }
-                    }
-                }
-            }
-        }
-        pen += advance * scale;
-    }
-    uint8_t* out = calloc(TITLE_W * 32 / 2, 1);
-    if (out == NULL) {
-        abort();
-    }
-    for (int y = 0; y < 32; y++) {
-        for (int x = 0; x < TITLE_W; x++) {
-            const float c = cover[y][x] > 1 ? 1 : cover[y][x];
-            const int i = (int) (c * 15 + 0.5f);
-            uint8_t* b = &out[((y / 8) * (TITLE_W / 8) + x / 8) * 32 + (y % 8) * 4 + (x % 8) / 2];
-            *b |= (x & 1) ? (uint8_t) i : (uint8_t) (i << 4);
-        }
-    }
-    return out;
+    static const TextTexStyle style = {
+        .width = TITLE_W,
+        .height = TITLE_H,
+        .rows = TITLE_ROWS,
+        .base_scale = 0.95f,
+        .h_margin = 12.0f,
+        .centered = 0,
+        .left_pad = 4.0f,
+        .italic_slope = 0.22f,
+        .bold_passes = 2,
+        .additive = 0,
+        .ia4 = 0,
+    };
+    return render_text_tex(text, &style);
 }
 
 /* The title tobj that shows the main menu's entries' titles: five 168x28

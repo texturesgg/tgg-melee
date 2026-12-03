@@ -252,21 +252,6 @@ pub struct RectU32 {
     pub ht: u32,
 }
 
-/// Decoded vertex produced by `vtx.rs` from either immediate-mode calls or
-/// display lists (used by unit tests).
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DecodedVertex {
-    pub pos: [f32; 3],
-    pub nrm: [f32; 3],
-    pub binrm: [f32; 3],
-    pub tangent: [f32; 3],
-    pub clr: [[f32; 4]; 2],
-    pub tex: [[f32; 2]; 8],
-    pub pn_mtx_idx: u8,
-    pub tex_mtx_idx: [u8; 8],
-}
-
 pub struct GxState {
     pub initialized: bool,
 
@@ -378,8 +363,6 @@ pub struct GxState {
     pub imm_nverts: u16,
     pub imm_stream: Vec<u8>,
 
-    // Reusable scratch buffer for decoded triangles/vertices (avoids per-draw alloc)
-    pub decoded_scratch: Vec<DecodedVertex>,
     pub draws_this_frame: u64,
     pub dl_calls_this_frame: u64,
 
@@ -513,7 +496,6 @@ impl Default for GxState {
             imm_fmt: 0,
             imm_nverts: 0,
             imm_stream: Vec::with_capacity(4096),
-            decoded_scratch: Vec::with_capacity(4096),
             draws_this_frame: 0,
             dl_calls_this_frame: 0,
             vs_gen: 1,
