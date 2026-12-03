@@ -578,9 +578,9 @@ dependencies = [
 
 [[package]]
 name = "gc-mtx"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5f022a6d610d3820bdd6d5d805b9ff7a9d6ed62d51bc5008ce7f611d4099c505"
+checksum = "82bdedf4505b74d4ad3e10e09c8a95da6b9f996e1dd2bb88761c6d191a7ac3a6"
 
 [[package]]
 name = "generic-array"
