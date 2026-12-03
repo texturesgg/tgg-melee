@@ -23,6 +23,7 @@
 
 static u8* aram_buf;
 static u32 ar_stack_ptr;
+static u32* ar_block_base;
 static u32* ar_block_len;
 static u32 ar_free_blocks;
 static BOOL ar_initialized;
@@ -47,6 +48,7 @@ u32 ARInit(u32* stack_index_addr, u32 num_entries)
     }
     ar_stack_ptr = ARAM_STACK_START;
     ar_free_blocks = num_entries;
+    ar_block_base = stack_index_addr;
     ar_block_len = stack_index_addr;
     ar_initialized = TRUE;
     return ARAM_STACK_START;
@@ -59,9 +61,15 @@ BOOL ARCheckInit(void)
 
 u32 ARAlloc(u32 length)
 {
+    assert(ar_initialized && ar_block_len != NULL);
     assert((length & 0x1Fu) == 0);
     assert(length <= ARAM_SIZE - ar_stack_ptr);
     assert(ar_free_blocks > 0);
+    if (!ar_initialized || ar_block_len == NULL || ar_free_blocks == 0 ||
+        length > ARAM_SIZE - ar_stack_ptr)
+    {
+        return 0;
+    }
 
     const u32 tmp = ar_stack_ptr;
     ar_stack_ptr += length;
@@ -73,11 +81,24 @@ u32 ARAlloc(u32 length)
 
 u32 ARFree(u32* length)
 {
-    ar_block_len -= 1;
-    if (length != NULL) {
-        *length = *ar_block_len;
+    assert(ar_initialized && ar_block_len != NULL && ar_block_len > ar_block_base);
+    if (!ar_initialized || ar_block_len == NULL || ar_block_len <= ar_block_base) {
+        if (length != NULL) {
+            *length = 0;
+        }
+        return ar_stack_ptr;
     }
-    ar_stack_ptr -= *ar_block_len;
+    ar_block_len -= 1;
+    const u32 block_len = *ar_block_len;
+    if (length != NULL) {
+        *length = block_len;
+    }
+    assert(block_len <= ar_stack_ptr - ARAM_STACK_START);
+    if (block_len <= ar_stack_ptr - ARAM_STACK_START) {
+        ar_stack_ptr -= block_len;
+    } else {
+        ar_stack_ptr = ARAM_STACK_START;
+    }
     ar_free_blocks += 1;
     return ar_stack_ptr;
 }
@@ -151,9 +172,6 @@ void ARQPostRequest(ARQRequest* request, u32 owner, u32 type, u32 priority,
                     uintptr_t source, uintptr_t dest, u32 length,
                     ARQCallback callback)
 {
-    if (type == ARQ_TYPE_MRAM_TO_ARAM) {
-        host_aram_record_write((u32) dest, length);
-    }
     request->next = NULL;
     request->owner = owner;
     request->type = type;
@@ -181,15 +199,18 @@ int tgg_arq_deliver(void)
     ArqJob job;
     while (arq_pop(&job)) {
         if (job.type == ARAM_DIR_MRAM_TO_ARAM) {
-            u8* dst = aram_ptr((u32) job.dest);
+            const u32 dest = (u32) job.dest;
+            u8* dst = aram_ptr(dest);
             const u8* src = (const u8*) job.source;
-            if (dst != NULL && src != NULL && (u32) job.dest + job.length <= ARAM_SIZE) {
+            if (dst != NULL && src != NULL && job.length <= ARAM_SIZE - dest) {
+                host_aram_record_write(dest, job.length);
                 memcpy(dst, src, job.length);
             }
         } else {
-            const u8* src = aram_ptr((u32) job.source);
+            const u32 source = (u32) job.source;
+            const u8* src = aram_ptr(source);
             u8* dst = (u8*) job.dest;
-            if (src != NULL && dst != NULL && (u32) job.source + job.length <= ARAM_SIZE) {
+            if (src != NULL && dst != NULL && job.length <= ARAM_SIZE - source) {
                 memcpy(dst, src, job.length);
             }
         }

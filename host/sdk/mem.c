@@ -345,6 +345,7 @@ static void carve_range(HeapDesc* hd, uintptr_t carve_start, uintptr_t carve_end
                 cell->size = left_sz;
             } else if (left_sz >= (s32) HEAP_MIN_OBJECT_SIZE) {
                 cell->size = left_sz;
+                hd->size -= right_sz;
             } else if (right_sz >= (s32) HEAP_MIN_OBJECT_SIZE) {
                 Cell* right = (Cell*) ov_end;
                 right->size = right_sz;
@@ -359,8 +360,10 @@ static void carve_range(HeapDesc* hd, uintptr_t carve_start, uintptr_t carve_end
                 if (right->next != NULL) {
                     right->next->prev = right;
                 }
+                hd->size -= left_sz;
             } else {
                 hd->free_list = extract_cell(hd->free_list, cell);
+                hd->size -= left_sz + right_sz;
             }
         }
 
@@ -471,7 +474,13 @@ void* OSAllocFromHeap(OSHeapHandle heap, u32 size)
         return NULL;
     }
     HeapDesc* hd = &heap_array[heap];
-    const s32 req = (s32) round_up((uintptr_t) size + HEAP_HEADER_SIZE, HEAP_ALIGN);
+    const uint64_t raw_req = (uint64_t) size + HEAP_HEADER_SIZE;
+    const uint64_t aligned_req =
+        (raw_req + (HEAP_ALIGN - 1u)) & ~(uint64_t) (HEAP_ALIGN - 1u);
+    if (aligned_req > (uint64_t) hd->size || aligned_req > (uint64_t) INT32_MAX) {
+        return NULL;
+    }
+    const s32 req = (s32) aligned_req;
 
     Cell* cell = hd->free_list;
     while (cell != NULL && cell->size < req) {

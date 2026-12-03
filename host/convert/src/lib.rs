@@ -61,8 +61,23 @@ unsafe fn report(err: *mut c_char, len: usize, message: &str) {
     }
 }
 
-unsafe fn path<'a>(p: *const c_char) -> &'a Path {
-    Path::new(unsafe { CStr::from_ptr(p) }.to_str().unwrap_or_default())
+unsafe fn path<'a>(p: *const c_char) -> Option<&'a Path> {
+    if p.is_null() {
+        return None;
+    }
+    Some(Path::new(
+        unsafe { CStr::from_ptr(p) }.to_str().unwrap_or_default(),
+    ))
+}
+
+unsafe fn c_slice<'a>(ptr: *const u8, len: usize) -> Option<&'a [u8]> {
+    if len == 0 {
+        Some(&[])
+    } else if ptr.is_null() {
+        None
+    } else {
+        Some(unsafe { slice::from_raw_parts(ptr, len) })
+    }
 }
 
 /// What a panic carried, for a message.
@@ -81,7 +96,12 @@ pub unsafe extern "C" fn tgg_convert_open(
     err: *mut c_char,
     err_len: usize,
 ) -> *mut TggConvert {
-    let opened = unsafe { Project::open(path(types_path), path(symbols_path)) };
+    let (Some(types), Some(symbols)) = (unsafe { path(types_path) }, unsafe { path(symbols_path) })
+    else {
+        unsafe { report(err, err_len, "null path") };
+        return std::ptr::null_mut();
+    };
+    let opened = Project::open(types, symbols);
     match opened {
         Ok((project, fingerprint)) => {
             Box::into_raw(Box::new(TggConvert { project, fingerprint }))
@@ -107,6 +127,9 @@ pub extern "C" fn tgg_convert_version() -> u32 {
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_convert_fingerprint(ctx: *const TggConvert) -> u64 {
+    if ctx.is_null() {
+        return 0;
+    }
     unsafe { &*ctx }.fingerprint
 }
 
@@ -116,14 +139,25 @@ pub unsafe extern "C" fn tgg_convert_file(
     name: *const c_char,
     bytes: *const u8,
     len: usize,
-    callback: ArchiveFn,
+    callback: Option<ArchiveFn>,
     user: *mut c_void,
     err: *mut c_char,
     err_len: usize,
 ) -> i64 {
+    if ctx.is_null() || name.is_null() {
+        unsafe { report(err, err_len, "null argument") };
+        return -1;
+    }
+    let Some(callback) = callback else {
+        unsafe { report(err, err_len, "null callback") };
+        return -1;
+    };
+    let Some(bytes) = (unsafe { c_slice(bytes, len) }) else {
+        unsafe { report(err, err_len, "null input buffer") };
+        return -1;
+    };
     let ctx = unsafe { &*ctx };
     let name = unsafe { CStr::from_ptr(name) }.to_string_lossy().into_owned();
-    let bytes = unsafe { slice::from_raw_parts(bytes, len) };
     let converted = catch_unwind(AssertUnwindSafe(|| {
         ctx.project.convert_file(&name, bytes)
     }));
@@ -168,12 +202,18 @@ pub unsafe extern "C" fn tgg_convert_file(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_convert_is_archive_name(name: *const c_char) -> bool {
+    if name.is_null() {
+        return false;
+    }
     melee_dat::project::is_archive_file(&unsafe { CStr::from_ptr(name) }.to_string_lossy())
 }
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_hash(bytes: *const u8, len: usize) -> u64 {
-    pack::hash(unsafe { slice::from_raw_parts(bytes, len) })
+    let Some(bytes) = (unsafe { c_slice(bytes, len) }) else {
+        return 0;
+    };
+    pack::hash(bytes)
 }
 
 #[unsafe(no_mangle)]
@@ -182,7 +222,14 @@ pub unsafe extern "C" fn tgg_sha256_hex(
     len: usize,
     out: *mut c_char,
 ) {
-    let digest = Sha256::digest(unsafe { slice::from_raw_parts(bytes, len) });
+    if out.is_null() {
+        return;
+    }
+    let Some(bytes) = (unsafe { c_slice(bytes, len) }) else {
+        unsafe { report(out, 65, "") };
+        return;
+    };
+    let digest = Sha256::digest(bytes);
     let mut text = String::with_capacity(65);
     for b in digest {
         text.push_str(&format!("{b:02x}"));
@@ -211,8 +258,14 @@ pub unsafe extern "C" fn tgg_pack_add(
     native: *const u8,
     native_size: usize,
 ) {
+    if pack.is_null() || name.is_null() {
+        return;
+    }
+    let Some(bytes) = (unsafe { c_slice(native, native_size) }) else {
+        return;
+    };
     let name = unsafe { CStr::from_ptr(name) }.to_string_lossy();
-    let bytes = unsafe { slice::from_raw_parts(native, native_size) }.to_vec();
+    let bytes = bytes.to_vec();
     let pack = unsafe { &*pack };
     pack.0
         .lock()
@@ -222,6 +275,9 @@ pub unsafe extern "C" fn tgg_pack_add(
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tgg_pack_count(pack: *const TggPack) -> usize {
+    if pack.is_null() {
+        return 0;
+    }
     unsafe { &*pack }
         .0
         .lock()
@@ -237,12 +293,19 @@ pub unsafe extern "C" fn tgg_pack_write(
     err: *mut c_char,
     err_len: usize,
 ) -> bool {
+    if pack.is_null() || ctx.is_null() {
+        unsafe { report(err, err_len, "null argument") };
+        return false;
+    }
+    let Some(out) = (unsafe { path(out) }) else {
+        unsafe { report(err, err_len, "null output path") };
+        return false;
+    };
     let bytes = unsafe { &*pack }
         .0
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .to_bytes(unsafe { &*ctx }.fingerprint);
-    let out = unsafe { path(out) };
     // Written beside the pack and renamed over it, so a game that has the
     // old one mapped keeps it. The name is this process's own: two games
     // making the pack at once would otherwise write into one file.
@@ -293,8 +356,13 @@ pub unsafe extern "C" fn tgg_costume_check(
     why: *mut c_char,
     why_len: usize,
 ) -> i32 {
-    let vanilla = unsafe { slice::from_raw_parts(vanilla, vanilla_len) };
-    let modded = unsafe { slice::from_raw_parts(modded, modded_len) };
+    let (Some(vanilla), Some(modded)) = (
+        unsafe { c_slice(vanilla, vanilla_len) },
+        unsafe { c_slice(modded, modded_len) },
+    ) else {
+        unsafe { report(why, why_len, "null buffer") };
+        return 0;
+    };
     let verdict = catch_unwind(AssertUnwindSafe(|| check_costume(vanilla, modded)))
         .unwrap_or_else(|_| SafetyVerdict::Gameplay {
             reason: "layout (unreadable)".to_owned(),
@@ -328,8 +396,13 @@ pub unsafe extern "C" fn tgg_looks_check(
     why: *mut c_char,
     why_len: usize,
 ) -> i32 {
-    let vanilla = unsafe { slice::from_raw_parts(vanilla, vanilla_len) };
-    let modded = unsafe { slice::from_raw_parts(modded, modded_len) };
+    let (Some(vanilla), Some(modded)) = (
+        unsafe { c_slice(vanilla, vanilla_len) },
+        unsafe { c_slice(modded, modded_len) },
+    ) else {
+        unsafe { report(why, why_len, "null buffer") };
+        return 0;
+    };
     let verdict = catch_unwind(AssertUnwindSafe(|| check_archive(vanilla, modded)))
         .unwrap_or_else(|_| SafetyVerdict::Gameplay {
             reason: "layout (unreadable)".to_owned(),
@@ -345,6 +418,91 @@ pub unsafe extern "C" fn tgg_looks_check(
         SafetyVerdict::NotApplicable => {
             unsafe { report(why, why_len, "layout (not applicable)") };
             0
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ffi_null_guards_do_not_ub_or_panic() {
+        let mut err = [0 as c_char; 128];
+        unsafe {
+            assert!(
+                tgg_convert_open(std::ptr::null(), std::ptr::null(), err.as_mut_ptr(), err.len())
+                    .is_null()
+            );
+            assert_eq!(tgg_convert_fingerprint(std::ptr::null()), 0);
+            assert_eq!(
+                tgg_convert_file(
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    0,
+                    None,
+                    std::ptr::null_mut(),
+                    err.as_mut_ptr(),
+                    err.len(),
+                ),
+                -1
+            );
+            assert!(!tgg_convert_is_archive_name(std::ptr::null()));
+            assert_eq!(tgg_hash(std::ptr::null(), 0), pack::hash(&[]));
+            assert_eq!(tgg_hash(std::ptr::null(), 16), 0);
+
+            let mut hex = [0 as c_char; 65];
+            tgg_sha256_hex(std::ptr::null(), 0, hex.as_mut_ptr());
+            let empty_sha = CStr::from_ptr(hex.as_ptr()).to_str().unwrap();
+            assert_eq!(
+                empty_sha,
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            );
+            tgg_sha256_hex(std::ptr::null(), 8, hex.as_mut_ptr());
+            assert_eq!(CStr::from_ptr(hex.as_ptr()).to_str().unwrap(), "");
+            tgg_sha256_hex(std::ptr::null(), 0, std::ptr::null_mut());
+
+            tgg_pack_add(std::ptr::null_mut(), std::ptr::null(), 0, 0, std::ptr::null(), 0);
+            let pack = tgg_pack_new();
+            tgg_pack_add(pack, c"empty".as_ptr(), 1, 0, std::ptr::null(), 0);
+            assert_eq!(tgg_pack_count(pack), 1);
+            tgg_pack_add(pack, c"bad".as_ptr(), 2, 16, std::ptr::null(), 16);
+            assert_eq!(tgg_pack_count(pack), 1);
+            assert_eq!(tgg_pack_count(std::ptr::null()), 0);
+            assert!(!tgg_pack_write(
+                pack,
+                std::ptr::null(),
+                std::ptr::null(),
+                err.as_mut_ptr(),
+                err.len(),
+            ));
+            tgg_pack_free(pack);
+
+            assert_eq!(
+                tgg_costume_check(
+                    std::ptr::null(),
+                    8,
+                    std::ptr::null(),
+                    0,
+                    err.as_mut_ptr(),
+                    err.len(),
+                ),
+                0
+            );
+            assert_eq!(
+                tgg_looks_check(
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    8,
+                    std::ptr::null(),
+                    0,
+                    err.as_mut_ptr(),
+                    err.len(),
+                ),
+                0
+            );
         }
     }
 }

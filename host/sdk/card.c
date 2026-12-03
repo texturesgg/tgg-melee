@@ -1151,7 +1151,11 @@ s32 CARDGetStatus(s32 chan, s32 fileNo, CARDStat* stat)
             stat->offsetIcon[i] = UINT32_MAX;
         }
         stat->offsetIconTlut = UINT32_MAX;
-        stat->offsetData = h->comment_addr + CARD_COMMENT_SIZE;
+        stat->offsetData =
+            (h->comment_addr != UINT32_MAX &&
+             h->comment_addr <= UINT32_MAX - CARD_COMMENT_SIZE)
+                ? h->comment_addr + CARD_COMMENT_SIZE
+                : 0;
     } else {
         u32 cur = h->icon_addr;
         stat->offsetBanner = cur;

@@ -26,6 +26,7 @@
 #include "host.h"
 #include "platform.h"
 #include "convert/tgg_convert.h"
+#include "dvd/tgg_dvd.h"
 
 typedef struct PackEntry {
     uint64_t hash;
@@ -35,11 +36,14 @@ typedef struct PackEntry {
     uint64_t native_size;
 } PackEntry;
 
+_Static_assert(sizeof(PackEntry) == 32, "PackEntry must be 32 bytes");
+
 #define PACK_FORMAT 2
 #define PACK_HEADER 32
 
 typedef struct Pack {
     const uint8_t* base;
+    size_t size;
     const PackEntry* entries;
     uint32_t count;
 } Pack;
@@ -137,21 +141,17 @@ HostPackStatus host_archives_map(const TggConvert* ctx, const char* path)
     memcpy(&count, base + 8, 4);
     packs[pack_count++] = (Pack) {
         .base = base,
+        .size = size,
         .entries = (const PackEntry*) (base + PACK_HEADER),
         .count = count,
     };
     return HOST_PACK_OK;
 }
 
-/* 64-bit FNV-1a, as the packs are keyed */
-static uint64_t hash(const uint8_t* bytes, size_t size)
+static bool entry_in_bounds(const Pack* pack, const PackEntry* entry)
 {
-    uint64_t h = 0xcbf29ce484222325ull;
-    for (size_t i = 0; i < size; i++) {
-        h ^= bytes[i];
-        h *= 0x00000100000001b3ull;
-    }
-    return h;
+    return entry->offset <= (uint64_t) pack->size &&
+           entry->native_size <= (uint64_t) pack->size - entry->offset;
 }
 
 static const PackEntry* find_in(const Pack* pack, uint64_t key, uint32_t size)
@@ -390,7 +390,10 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
         *native_size = size;
         return (u8*) src;
     }
-    uint64_t key = hash(src, size);
+    if (src == NULL && size > 0) {
+        return NULL;
+    }
+    uint64_t key = tgg_hash(src, size);
     const Pack* pack = NULL;
     const PackEntry* entry = NULL;
     /* Packs mapped last are looked in first: mods before the disc */
@@ -399,13 +402,28 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
         entry = find_in(pack, key, (uint32_t) size);
     }
     if (entry == NULL) {
-        OSReport("archives: no native copy of a %zu-byte archive (hash "
-                 "%016llx, header %08x %08x %08x %08x)\n",
-                 size, (unsigned long long) key,
-                 __builtin_bswap32(((const u32*) src)[0]),
-                 __builtin_bswap32(((const u32*) src)[1]),
-                 __builtin_bswap32(((const u32*) src)[2]),
-                 __builtin_bswap32(((const u32*) src)[3]));
+        if (src != NULL && size >= 16) {
+            uint32_t hdr[4];
+            memcpy(hdr, src, sizeof(hdr));
+            OSReport("archives: no native copy of a %zu-byte archive (hash "
+                     "%016llx, header %08x %08x %08x %08x)\n",
+                     size, (unsigned long long) key,
+                     __builtin_bswap32(hdr[0]), __builtin_bswap32(hdr[1]),
+                     __builtin_bswap32(hdr[2]), __builtin_bswap32(hdr[3]));
+        } else {
+            OSReport("archives: no native copy of a %zu-byte archive (hash "
+                     "%016llx)\n",
+                     size, (unsigned long long) key);
+        }
+        return NULL;
+    }
+    if (!entry_in_bounds(pack, entry) ||
+        entry->native_size > SIZE_MAX - (HOST_PAGE_SIZE - 1))
+    {
+        OSReport("archives: pack entry out of bounds (offset %llu, size %llu, pack %zu)\n",
+                 (unsigned long long) entry->offset,
+                 (unsigned long long) entry->native_size,
+                 pack->size);
         return NULL;
     }
     /* A copy, since the game writes to its archives (relocation, externs) */
@@ -426,11 +444,11 @@ u8* HSD_ArchiveNative(const u8* src, size_t size, size_t* native_size)
 HSD_Archive* host_archive_private(const char* disc_path)
 {
     size_t size = 0;
-    uint8_t* bytes = host_disc_read(disc_path, &size);
+    uint8_t* bytes = tgg_dvd_read_file(disc_path, &size);
     if (bytes == NULL) {
         return NULL;
     }
-    const uint64_t key = hash(bytes, size);
+    const uint64_t key = tgg_hash(bytes, size);
     const Pack* pack = NULL;
     const PackEntry* entry = NULL;
     for (size_t i = pack_count; i > 0 && entry == NULL; i--) {
@@ -438,7 +456,7 @@ HSD_Archive* host_archive_private(const char* disc_path)
         entry = find_in(pack, key, (uint32_t) size);
     }
     free(bytes);
-    if (entry == NULL) {
+    if (entry == NULL || !entry_in_bounds(pack, entry)) {
         return NULL;
     }
     /* Memory of the port's own: the game never frees it, and rollback
@@ -466,7 +484,7 @@ HSD_Archive* host_archive_private(const char* disc_path)
 
 typedef struct Build {
     const TggConvert* ctx;
-    HostDiscFile* files;
+    TggDvdFile* files;
     size_t count;
     TggPack* pack;
     atomic_size_t done;
@@ -504,7 +522,7 @@ static void convert_disc_file(size_t index, void* user)
     Build* build = user;
     const char* path = build->files[index].path;
     size_t size = 0;
-    uint8_t* bytes = host_disc_read(path, &size);
+    uint8_t* bytes = tgg_dvd_read_file(path, &size);
     char err[512];
     if (bytes == NULL) {
         fprintf(stderr, "archives: can't read %s from the disc\n", path);
@@ -529,9 +547,9 @@ static void convert_disc_file(size_t index, void* user)
 bool host_archives_build(const TggConvert* ctx, const char* path)
 {
     Build build = { .ctx = ctx };
-    HostDiscFile* files;
+    TggDvdFile* files;
     size_t count;
-    if (!host_disc_list(&files, &count)) {
+    if (!tgg_dvd_list_files(&files, &count)) {
         fprintf(stderr, "archives: can't list the disc's files\n");
         return false;
     }
@@ -557,13 +575,14 @@ bool host_archives_build(const TggConvert* ctx, const char* path)
     host_parallel(kept, convert_disc_file, &build);
 
     bool ok = atomic_load(&build.failed) == 0;
-    char err[512];
+    char err[512] = "";
     if (!ok) {
         fprintf(stderr, "archives: %zu files failed. Is this the NTSC 1.02 "
                         "disc?\n", (size_t) atomic_load(&build.failed));
-    } else if (!host_mkdirs_for(path) ||
-               !tgg_pack_write(build.pack, ctx, path, err, sizeof(err)))
-    {
+    } else if (!host_mkdirs_for(path)) {
+        fprintf(stderr, "archives: can't create directory for %s\n", path);
+        ok = false;
+    } else if (!tgg_pack_write(build.pack, ctx, path, err, sizeof(err))) {
         fprintf(stderr, "archives: can't write the pack: %s\n", err);
         ok = false;
     } else {

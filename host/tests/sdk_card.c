@@ -8,10 +8,18 @@
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
+#include <SDL3/SDL_timer.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#ifdef _WIN32
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
 
 #include "sdk/sdk.h"
 
@@ -112,6 +120,7 @@ static void test_gci_lifecycle(const char* tmpdir)
     CHECK(CARDGetStatus(0, fi.fileNo, &st) == CARD_RESULT_READY);
     CHECK(strcmp(st.fileName, name) == 0);
     CHECK(st.length == 2 * 8192);
+    CHECK(st.offsetData == 0);
     CARDSetBannerFormat(&st, CARD_STAT_BANNER_RGB5A3);
     CARDSetIconAddress(&st, 0x40);
     CARDSetIconFormat(&st, 0, CARD_STAT_ICON_RGB5A3);
@@ -181,21 +190,62 @@ static void test_gci_lifecycle(const char* tmpdir)
     CHECK(CARDGetStatus(0, 42, &st2) == CARD_RESULT_NOFILE);
 }
 
+static bool remove_tree(const char* path);
+
+static SDL_EnumerationResult SDLCALL remove_child_cb(void* userdata,
+                                                     const char* dirname,
+                                                     const char* fname)
+{
+    bool* ok = (bool*) userdata;
+    char child[1024];
+    int n = snprintf(child, sizeof(child), "%s%s", dirname, fname);
+    if (n <= 0 || (size_t) n >= sizeof(child)) {
+        *ok = false;
+        return SDL_ENUM_FAILURE;
+    }
+    if (!remove_tree(child)) {
+        *ok = false;
+        return SDL_ENUM_FAILURE;
+    }
+    return SDL_ENUM_CONTINUE;
+}
+
+static bool remove_tree(const char* path)
+{
+    SDL_PathInfo info;
+    if (!SDL_GetPathInfo(path, &info)) {
+        return true;
+    }
+    if (info.type == SDL_PATHTYPE_DIRECTORY) {
+        bool ok = true;
+        if (!SDL_EnumerateDirectory(path, remove_child_cb, &ok) || !ok) {
+            return false;
+        }
+    }
+    return SDL_RemovePath(path);
+}
+
 int main(void)
 {
     char tmpdir[512];
+    const unsigned long pid = (unsigned long) getpid();
+    const unsigned long long ts = (unsigned long long) time(NULL);
+    const unsigned long long ctr = (unsigned long long) SDL_GetPerformanceCounter();
 #ifdef _WIN32
     const char* base = getenv("TEMP");
     if (base == NULL || base[0] == '\0') {
         base = ".";
     }
-    snprintf(tmpdir, sizeof(tmpdir), "%s/tgg-sdk-card-test-%u", base, (unsigned) rand());
+    snprintf(tmpdir, sizeof(tmpdir), "%s/tgg-sdk-card-test-%lu-%llu-%llu",
+             base, pid, ts, ctr);
 #else
-    snprintf(tmpdir, sizeof(tmpdir), "/tmp/tgg-sdk-card-test-%u", (unsigned) rand());
+    snprintf(tmpdir, sizeof(tmpdir), "/tmp/tgg-sdk-card-test-%lu-%llu-%llu",
+             pid, ts, ctr);
 #endif
-    SDL_CreateDirectory(tmpdir);
+    CHECK(SDL_CreateDirectory(tmpdir));
     test_gci_lifecycle(tmpdir);
-    SDL_RemovePath(tmpdir);
+    CHECK(remove_tree(tmpdir));
+    CHECK(!SDL_GetPathInfo(tmpdir, NULL));
     if (g_failures != 0) {
         fprintf(stderr, "sdk-card: %d failure(s)\n", g_failures);
         return 1;

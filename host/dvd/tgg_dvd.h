@@ -17,6 +17,10 @@ typedef struct TggOverlayFile {
     size_t size;
 } TggOverlayFile;
 
+typedef struct TggDvdFile {
+    char* path; /* "/dir/name", malloc'd; caller frees each path and the array */
+} TggDvdFile;
+
 typedef void (*TggDvdTouchFn)(void* addr, size_t len);
 typedef void (*TggDvdAsyncPostFn)(void);
 
@@ -29,6 +33,12 @@ void tgg_dvd_close(void);
 
 /* Replace the active overlay file table and rebuild the merged FST. */
 void tgg_dvd_overlay_files(const TggOverlayFile* files, size_t count);
+
+/* List every file in the active disc FST (malloc'd array and paths). */
+bool tgg_dvd_list_files(TggDvdFile** files, size_t* count);
+
+/* Read a disc/overlay file synchronously into a malloc'd buffer (thread-safe). */
+uint8_t* tgg_dvd_read_file(const char* path, size_t* size);
 
 /* Deliver completed async DVD callbacks on the game thread. Returns count. */
 int tgg_dvd_deliver(void);

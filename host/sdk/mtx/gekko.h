@@ -105,6 +105,15 @@ static inline double gekko_round_frc(double c) {
 // rounded once to single
 static inline f32 gekko_fmuls(double a, double c) { return (f32)(a * gekko_round_frc(c)); }
 
+// 1/sqrt(s): frsqrte's estimate and one Newton step, (0.5 * r) * (3 - s * (r * r))
+static inline f32 gekko_rsqrt_step(f32 s) {
+  const double r = frsqrte(s);
+  const f32 rr = gekko_fmuls(r, r);
+  const f32 half_r = gekko_fmuls(r, 0.5);
+  const f32 step = gekko_negate(fmaf(rr, s, -3.0f));  // fnmsubs
+  return step * half_r;
+}
+
 // fres: the reciprocal estimate, a float. Its table is the Gekko's, as measured by
 // https://achurch.org/cpu-tests/ppc750cl.s.
 static inline f32 gekko_fres(f32 x) {

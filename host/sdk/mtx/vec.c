@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <math.h>
 #include <dolphin/mtx.h>
-#include <dolphin/ppc_math.h>
+#include "gekko.h"
 
 void C_VECAdd(const Vec* a, const Vec* b, Vec* ab) {
   assert(a && "VECAdd():  NULL VecPtr 'a' ");
@@ -154,10 +154,11 @@ f32 C_VECSquareDistance(const Vec* a, const Vec* b) {
 }
 
 f32 PSVECSquareDistance(const Vec* a, const Vec* b) {
-  f32 dx = a->x - b->x;
-  f32 dy = a->y - b->y;
-  f32 dz = a->z - b->z;
-  return (dx * dx + dy * dy) + dz * dz;
+  const PS f2 = ps_sub(ps_load(&a->y), ps_load(&b->y));
+  const PS f4 = ps_mul(f2, f2);
+  const PS f6 = ps_sub(ps_load(&a->x), ps_load(&b->x));
+  const PS f5 = ps_madd(f6, f6, f4);
+  return ps_sum0(f5, f4, f4).ps0;
 }
 
 f32 C_VECDistance(const Vec* a, const Vec* b) {
@@ -165,10 +166,8 @@ f32 C_VECDistance(const Vec* a, const Vec* b) {
 }
 
 f32 PSVECDistance(const Vec* a, const Vec* b) {
-  f32 sqdist;
-  sqdist = PSVECSquareDistance(a, b);
-  if (sqdist == 0.0f) {
-    return 0.0f;
-  }
-  return sqdist * ppc_rsqrte(sqdist);
+  const f32 s = PSVECSquareDistance(a, b);
+  const f32 r = gekko_rsqrt_step(s);
+  // fsel: a zero distance gives r = NaN, and 0 * 0
+  return s * (r >= 0.0f ? r : s);
 }
