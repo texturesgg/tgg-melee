@@ -59,7 +59,7 @@
 #include <melee/vi/vi0801.h>
 #include <melee/vi/vi1101.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <melee/lb/forward.h>
 #endif
 #include <melee/vi/vi1201v1.h>

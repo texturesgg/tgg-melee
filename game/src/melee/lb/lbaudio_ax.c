@@ -32,7 +32,7 @@
 #include <sysdolphin/baselib/random.h>
 #include <sysdolphin/baselib/synth.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 
 /// Sound object userdata (0x48 bytes, allocated by HSD_ObjAlloc)

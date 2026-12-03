@@ -81,9 +81,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/internal/emit.h"
@@ -670,7 +670,7 @@ void host_jitter(int site)
             }
         }
     } else if (v % 8 == 0) {
-        usleep((v >> 8) % 4000);
+        host_sleep_ms(((v >> 8) % 4u) + 1u);
     }
 }
 
@@ -854,7 +854,7 @@ int host_logic_frame(void (*frame_fn)(void), void (*draw_fn)(void), int (*leavin
                 /* The mod let the frame go without confirming it */
                 break;
             }
-            usleep(1000);
+            host_sleep_ms(1);
             continue;
         }
         host_hold_interrupts(true);

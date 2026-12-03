@@ -30,9 +30,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "host.h"
+#include "platform.h"
 
 #define MAX_STEPS 4096
 
@@ -236,7 +236,7 @@ void host_run_controls_frame(unsigned frame)
     {
         char command[1024];
         format_shot_cmd(command, sizeof(command), shot_cmd, shots[next_shot]);
-        usleep(400000);
+        host_sleep_ms(400);
         if (system(command) != 0) {
             fprintf(stderr, "screenshot command failed\n");
         }
@@ -250,6 +250,6 @@ void host_run_controls_frame(unsigned frame)
         fflush(stderr);
         host_quit();
         fflush(stderr);
-        _exit(0);
+        _Exit(0);
     }
 }

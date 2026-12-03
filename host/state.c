@@ -115,10 +115,16 @@ HostState* host_state_new(void)
     return s;
 }
 
+typedef struct StateSaveCtx {
+    HostState* s;
+    int kind;
+} StateSaveCtx;
+
 static void add_region(uint8_t* ptr, size_t len, void* user)
 {
-    HostState* s = ((void**) user)[0];
-    const int kind = ((void**) user)[1] != NULL ? REGION_ARCHIVE : REGION_FIXED;
+    StateSaveCtx* ctx = user;
+    HostState* s = ctx->s;
+    const int kind = ctx->kind;
     if (s->count == s->capacity) {
         s->capacity = s->capacity != 0 ? s->capacity * 2 : 64;
         s->regions = realloc(s->regions, s->capacity * sizeof(*s->regions));
@@ -169,27 +175,10 @@ void host_state_save(HostState* s)
     tgg_scripts_flush();
     s->count = 0;
     s->bytes = 0;
-    void* fixed[2] = { s, NULL };
-    static int archive;
-    void* archives[2] = { s, &archive };
-    uint8_t* game[3];
-    size_t game_len[3];
-    const int n_game = host_state_game_ranges(game, game_len);
-    for (int i = 0; i < n_game; i++) {
-        add_region(game[i], game_len[i], fixed);
-    }
-    add_region((uint8_t*) OSPhysicalToCached(0), HOST_MEM1_SIZE, fixed);
-    host_audio_each_state(add_region, fixed);
-    host_archives_each_state(add_region, fixed);
-    host_archives_each(add_region, archives);
-    const tgg_state_region* state;
-    int n = tgg_mods_state(&state);
-    for (int i = 0; i < n; i++) {
-        add_region(state[i].ptr, state[i].len, fixed);
-    }
-    for (int i = 0; i < n_extras; i++) {
-        add_region(extras[i].ptr, extras[i].len, fixed);
-    }
+    StateSaveCtx fixed = { s, REGION_FIXED };
+    StateSaveCtx archives = { s, REGION_ARCHIVE };
+    host_state_each_fixed(add_region, &fixed);
+    host_archives_each(add_region, &archives);
 }
 
 size_t host_state_bytes(const HostState* s)
@@ -197,13 +186,25 @@ size_t host_state_bytes(const HostState* s)
     return s->bytes;
 }
 
-static int still_loaded_found;
+typedef struct ArchiveProbe {
+    const uint8_t* ptr;
+    size_t len;
+    int found;
+} ArchiveProbe;
+
 static void find_copy(uint8_t* copy, size_t size, void* user)
 {
-    const Region* r = user;
-    if (copy == r->ptr && size == r->len) {
-        still_loaded_found = 1;
+    ArchiveProbe* probe = user;
+    if (copy == probe->ptr && size == probe->len) {
+        probe->found = 1;
     }
+}
+
+static int archive_still_loaded(const uint8_t* ptr, size_t len)
+{
+    ArchiveProbe probe = { ptr, len, 0 };
+    host_archives_each(find_copy, &probe);
+    return probe.found;
 }
 
 void host_state_restore(const HostState* s)
@@ -220,12 +221,8 @@ void host_state_restore(const HostState* s)
     host_archives_restore_end();
     for (size_t i = 0; i < s->count; i++) {
         const Region* r = &s->regions[i];
-        if (r->kind == REGION_ARCHIVE) {
-            still_loaded_found = 0;
-            host_archives_each(find_copy, (void*) r);
-            if (still_loaded_found) {
-                memcpy(r->ptr, r->saved, r->len);
-            }
+        if (r->kind == REGION_ARCHIVE && archive_still_loaded(r->ptr, r->len)) {
+            memcpy(r->ptr, r->saved, r->len);
         }
     }
     tgg_scripts_restored();
@@ -239,9 +236,11 @@ void host_state_restore(const HostState* s)
 
 #define SNAP_PAGE 4096
 
+/* Separate refcount from the exact 4096-byte page buffer to avoid spilling
+ * past power-of-two allocator size classes (4104 -> 8192 bytes). */
 typedef struct SnapPage {
     uint32_t refs;
-    uint8_t data[SNAP_PAGE];
+    uint8_t* data;
 } SnapPage;
 
 typedef struct SnapRegion {
@@ -263,6 +262,7 @@ static size_t snap_pages_alive;
 static void page_drop(SnapPage* p)
 {
     if (p != NULL && --p->refs == 0) {
+        free(p->data);
         free(p);
         snap_pages_alive--;
     }
@@ -320,10 +320,12 @@ static void snap_region(uint8_t* ptr, size_t len, void* user)
             continue;
         }
         SnapPage* p = malloc(sizeof *p);
-        if (p == NULL) {
+        uint8_t* data = malloc(SNAP_PAGE);
+        if (p == NULL || data == NULL) {
             abort();
         }
         p->refs = 1;
+        p->data = data;
         memcpy(p->data, ptr + at, size);
         r->pages[i] = p;
         snap_pages_alive++;
@@ -341,28 +343,12 @@ HostSnapshot* host_snapshot_take(const HostSnapshot* like)
     }
     SnapTake fixed = { s, like, REGION_FIXED };
     SnapTake archives = { s, like, REGION_ARCHIVE };
-    uint8_t* game[3];
-    size_t game_len[3];
-    const int n_game = host_state_game_ranges(game, game_len);
-    for (int i = 0; i < n_game; i++) {
-        snap_region(game[i], game_len[i], &fixed);
-    }
-    snap_region((uint8_t*) OSPhysicalToCached(0), HOST_MEM1_SIZE, &fixed);
+    host_state_each_fixed(snap_region, &fixed);
     uint8_t* aram = ARGetStorageAddress();
     if (aram != NULL) {
         snap_region(aram, ARGetSize(), &fixed);
     }
-    host_audio_each_state(snap_region, &fixed);
-    host_archives_each_state(snap_region, &fixed);
     host_archives_each(snap_region, &archives);
-    const tgg_state_region* state;
-    const int n = tgg_mods_state(&state);
-    for (int i = 0; i < n; i++) {
-        snap_region(state[i].ptr, state[i].len, &fixed);
-    }
-    for (int i = 0; i < n_extras; i++) {
-        snap_region(extras[i].ptr, extras[i].len, &fixed);
-    }
     return s;
 }
 
@@ -390,13 +376,8 @@ void host_snapshot_put(const HostSnapshot* s)
     host_archives_restore_end();
     for (size_t i = 0; i < s->count; i++) {
         const SnapRegion* r = &s->regions[i];
-        if (r->kind == REGION_ARCHIVE) {
-            const Region probe = { REGION_ARCHIVE, r->ptr, r->len, NULL, 0 };
-            still_loaded_found = 0;
-            host_archives_each(find_copy, (void*) &probe);
-            if (still_loaded_found) {
-                snap_put_region(r);
-            }
+        if (r->kind == REGION_ARCHIVE && archive_still_loaded(r->ptr, r->len)) {
+            snap_put_region(r);
         }
     }
     tgg_scripts_restored();

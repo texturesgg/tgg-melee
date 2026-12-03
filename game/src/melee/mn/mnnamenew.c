@@ -3,7 +3,7 @@
 #include "inlines.h"
 #include "mncharsel.h"
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 #include "mnmain.h"
 #include "mnname.h"

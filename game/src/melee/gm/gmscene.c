@@ -23,7 +23,7 @@
 #include <sysdolphin/baselib/sobjlib.h>
 
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <tgg/internal/emit.h>
 #endif
 

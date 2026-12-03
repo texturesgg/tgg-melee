@@ -87,6 +87,9 @@ int host_proc_read(HostProc* proc, char* buf, size_t cap);
 /* Stops the program if it is still running, and frees `proc`. */
 void host_proc_close(HostProc* proc);
 
+/* Sleeps for approximately `ms` milliseconds. */
+void host_sleep_ms(unsigned ms);
+
 /* Replaces the running game with `exe` started with `argv` (NULL terminated)
  * and the current environment. Returns only if that failed. */
 void host_reexec(const char* exe, char* const* argv);

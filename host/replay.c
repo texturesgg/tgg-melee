@@ -84,9 +84,6 @@
 #include "tgg/gen/reads.h"
 #include "tgg/rollback.h"
 
-/* mods/src/events.c */
-int tgg_in_match(void);
-
 #define FIRST_FRAME (-123)
 /* VsSceneController::pause_timer: frames after a pause before unpausing */
 #define PAUSE_TICKS 10
@@ -742,17 +739,7 @@ static void inject(int port, const Pre* p)
     mp->nml_analogR = p->r;
     mp->nml_analogA = 0;
     mp->nml_analogB = 0;
-    mp->trigger = mp->button & (mp->last_button ^ mp->button);
-    mp->release = mp->last_button & (mp->last_button ^ mp->button);
-    if (mp->last_button ^ mp->button) {
-        mp->repeat = mp->trigger;
-        mp->repeat_count = lib->repeat_start;
-    } else if (--mp->repeat_count != 0) {
-        mp->repeat = 0;
-    } else {
-        mp->repeat = mp->button;
-        mp->repeat_count = lib->repeat_interval;
-    }
+    /* Button trigger/release/repeat edges are recomputed by host_pads_read(). */
     rs.prev_button[port] = mp->button;
 }
 

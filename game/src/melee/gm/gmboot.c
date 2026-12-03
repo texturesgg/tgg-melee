@@ -8,7 +8,7 @@
 #include <melee/ty/toy.h>
 #ifdef TARGET_PC
 #include "gm_16F1.h"
-#include <host.h>
+#include <host_game.h>
 #include <melee/lb/lbdvd.h>
 #include <stdlib.h>
 #endif

@@ -63,13 +63,24 @@ void host_pads_read(void)
     lb_800198E0();
     const int newest = lib->qread == 0 ? lib->qnum - 1 : lib->qread - 1;
     host_rollback_record_report(lib->queue[newest].stat);
-    host_replay_pad();
-
-    tgg_pads pads = { HSD_PadMasterStatus, lib->queue[newest].stat };
     u32 read[4];
+    u32 read_last[4];
     for (int port = 0; port < 4; port++) {
         read[port] = HSD_PadMasterStatus[port].button;
+        read_last[port] = HSD_PadMasterStatus[port].last_button;
     }
+    host_replay_pad();
+    for (int port = 0; port < 4; port++) {
+        if (HSD_PadMasterStatus[port].button != read[port] ||
+            HSD_PadMasterStatus[port].last_button != read_last[port])
+        {
+            redo_edges(&HSD_PadMasterStatus[port], count_before[port]);
+            read[port] = HSD_PadMasterStatus[port].button;
+            read_last[port] = HSD_PadMasterStatus[port].last_button;
+        }
+    }
+
+    tgg_pads pads = { HSD_PadMasterStatus, lib->queue[newest].stat };
     tgg_emit_pad_read(&pads);
     if (host_online_css()) {
         /* Online, on the character select: this game's controller drives its own door */
@@ -103,7 +114,9 @@ void host_pads_read(void)
         }
     }
     for (int port = 0; port < 4; port++) {
-        if (HSD_PadMasterStatus[port].button != read[port]) {
+        if (HSD_PadMasterStatus[port].button != read[port] ||
+            HSD_PadMasterStatus[port].last_button != read_last[port])
+        {
             redo_edges(&HSD_PadMasterStatus[port], count_before[port]);
         }
     }

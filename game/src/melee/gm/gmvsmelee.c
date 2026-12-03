@@ -20,7 +20,7 @@
 #include <melee/lb/lbtime.h>
 #include <melee/mn/types.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <sysdolphin/baselib/random.h>
 #endif
 

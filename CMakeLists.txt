@@ -346,12 +346,15 @@ add_library(tgg_game_end STATIC host/game_end.c)
 add_executable(tgg-melee
     host/aram.c
     host/archives.c
+    host/audio_out.c
     host/boot.c
     host/bridge.c
     host/control.c
     host/clean.c
     host/draw.c
     host/files.c
+    host/frame_stats.c
+    host/hotload.c
     host/input.c
     host/dol.c
     host/input_script.c
@@ -366,9 +369,11 @@ add_executable(tgg-melee
     host/account.c
     host/rollback.c
     host/screen.c
+    host/mods_page.c
     host/menu.c
     host/online.c
     host/snapshot.c
+    host/sound_play.c
     host/registry.c
     host/saves.c
     host/items.c

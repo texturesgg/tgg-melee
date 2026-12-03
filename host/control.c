@@ -117,8 +117,6 @@ void tgg_save_hold(int hold)
     }
 }
 
-int tgg_in_match(void);
-
 /* The save that waited, once nothing holds saves and the card is set up: a
  * hold can end between a scene's reset and its card loading (a netplay
  * session closing as the game leaves a match), and the game can't save then */
@@ -152,11 +150,11 @@ int host_match_start_fresh(void)
 int host_save_held(void)
 {
     if (saves.holds == 0) {
-        return false;
+        return 0;
     }
     if (!saves.waiting) {
         printf("saves: a mod is holding saves, so this one waits\n");
     }
     saves.waiting = 1;
-    return true;
+    return 1;
 }

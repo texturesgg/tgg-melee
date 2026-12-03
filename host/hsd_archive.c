@@ -13,7 +13,7 @@
 
 #include <dolphin/os.h>
 
-#include "host.h"
+#include "host_game.h"
 
 static void locate(HSD_Archive* archive)
 {

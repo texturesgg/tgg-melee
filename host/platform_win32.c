@@ -387,6 +387,11 @@ void host_proc_close(HostProc* proc)
     free(proc);
 }
 
+void host_sleep_ms(unsigned ms)
+{
+    Sleep((DWORD) ms);
+}
+
 /* Windows can't replace a running process: start the new one, then end this */
 void host_reexec(const char* exe, char* const* argv)
 {

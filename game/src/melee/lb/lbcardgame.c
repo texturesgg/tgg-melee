@@ -10,7 +10,7 @@
 #include <melee/gm/types.h>
 #include <melee/if/textlib.h>
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #endif
 #include <melee/sc/types.h>
 #include <sysdolphin/baselib/cobj.h>

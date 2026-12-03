@@ -1,5 +1,5 @@
 #ifdef TARGET_PC
-#include <host.h>
+#include <host_game.h>
 #include <stdio.h>
 #include "tgg/content.h"
 #include <stdlib.h>

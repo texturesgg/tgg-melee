@@ -11,7 +11,7 @@
 
 #ifdef TARGET_PC
 #include <sdk/sdk.h>
-#include <host.h>
+#include <host_game.h>
 #include <sched.h>
 #include <unistd.h>
 #endif
