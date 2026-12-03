@@ -787,11 +787,11 @@ def reference_docs(table, mods):
         return f"\n### {heading}\n\n```luau\n{luau_sig}\n```\n\n{facts}\n\n{doc}\n"
 
     def render_script_only_entry(name, heading, page_id):
-        _, side, params, ret, doc = script_only_map[name]
+        _, side, params, ret, doc, since = script_only_map[name]
         emitted_script_only.add(name)
         full_name = "tgg." + name
         luau_sig = f"{full_name}({params}): {ret}"
-        facts = f"{side_badge(side)} · since `{SCRIPT_SINCE}`"
+        facts = f"{side_badge(side)} · since `{since}`"
         anc = heading_slug(heading)
         symbols.append({
             "page": page_id,
@@ -1268,7 +1268,7 @@ def reference_docs(table, mods):
         out.append("\n## Summary\n\n| Member | Side | Summary |\n| --- | --- | --- |\n")
         for _, ns_key, so_names, prefix_h in subgroups:
             for so in so_names:
-                _, side, _, _, sdoc = script_only_map[so]
+                _, side, _, _, sdoc, _ = script_only_map[so]
                 heading = so if prefix_h else so.split(".", 1)[1]
                 out.append(f"| [`tgg.{so}`](#{heading_slug(heading)}) | {side_badge(side)} | {md_escape_cell(one_line_summary(sdoc))} |\n")
             for _, sname, e in scripted_by_ns.get(ns_key, []):
@@ -1578,52 +1578,52 @@ ADAPTED = {
 }
 
 # What scripts get that isn't a C call: the records C declares (a screen, a menu entry), made
-# from code, and the mod's own data folder. (name, side, Luau parameters, result, doc)
+# from code, and the mod's own data folder. (name, side, Luau parameters, result, doc, since)
 SCRIPT_ONLY = [
     ("screen.add", "both", "id: string, screen: ScreenSpec", "Screen",
      "Adds a screen, `id` a-z, 0-9, '.', '-' and '_'. Called while the file loads. With a `title` "
      "it's a row on the Mods page; open it from code with tgg.screen.open, or from a menu entry. "
      "In sim.luau it's a shared screen: its `enter`, `frame` and `leave` run in step on every game "
-     "in a session, and view.luau adds the same id with `draw` only."),
+     "in a session, and view.luau adds the same id with `draw` only.", "1.0"),
     ("menu.add", "view", "id: string, entry: MenuEntry", "()",
      "Adds an entry to one of the game's menus, by its id (\"main/drills\": the menu, then the "
-     "entry's own name). Called while view.luau loads."),
+     "entry's own name). Called while view.luau loads.", "1.0"),
     ("menu.change", "view", "id: string, entry: MenuEntry", "()",
      "Changes one of the game's own entries (\"main/vs\"): what's given replaces it. Called while "
-     "view.luau loads; one mod changes an entry."),
+     "view.luau loads; one mod changes an entry.", "1.0"),
     ("data.read", "view", "name: string", "string?",
      "A file from the mod's data folder (`mod-data/<id>` in the port's data folder), or nil when "
-     "there's none. Names are a-z, 0-9, '.', '-' and '_', up to 64 characters."),
+     "there's none. Names are a-z, 0-9, '.', '-' and '_', up to 64 characters.", "1.0"),
     ("data.write", "view", "name: string, text: string", "boolean",
-     "Writes a file to the mod's data folder, whole, replacing it: false when it can't. Up to 1 MB."),
+     "Writes a file to the mod's data folder, whole, replacing it: false when it can't. Up to 1 MB.", "1.0"),
     ("data.list", "view", "", "{ string }",
-     "The names of the files in the mod's data folder, sorted."),
+     "The names of the files in the mod's data folder, sorted.", "1.0"),
     ("data.remove", "view", "name: string", "boolean",
-     "Removes a file from the mod's data folder: false when there was none."),
+     "Removes a file from the mod's data folder: false when there was none.", "1.0"),
     ("files.hotload", "view", "disc_path: string, data_file: string", "(boolean, boolean, string?, boolean)",
      "Offline only: converts `data_file` from the mod's data folder as `disc_path` (for example "
      "\"PlFxNr.dat\" or \"GrPs.dat\"), maps its archives, routes future offline loads of "
      "`disc_path` to it, and swaps matching live fighters in-place without restarting the match. "
-     "Returns ok, looks_only, any reason or error, and whether a live fighter was swapped in-place."),
+     "Returns ok, looks_only, any reason or error, and whether a live fighter was swapped in-place.", "1.1"),
     ("files.hotload_clear", "view", "disc_path: string?", "boolean",
      "Clears one offline hotload override for `disc_path`, or all of them when nil, refreshing "
-     "matching live fighters in-place. Returns true if any live fighter was swapped."),
+     "matching live fighters in-place. Returns true if any live fighter was swapped.", "1.1"),
     ("match.missing", "both", "match: Match", "string?",
      "The first character or stage `match` names that isn't installed, as its content id, "
      "or nil when it has them all. For a match from somewhere else (another game, a file): "
-     "tgg.match.play gives false and why for such a match, rather than an error."),
+     "tgg.match.play gives false and why for such a match, rather than an error.", "1.0"),
     ("content.stages", "both", "", "{ string }",
-     "Every stage there is, its own and the mods' added ones, as content ids (\"melee/battlefield\")."),
+     "Every stage there is, its own and the mods' added ones, as content ids (\"melee/battlefield\").", "1.0"),
     ("content.characters", "both", "", "{ string }",
-     "Every character there is, its own and the mods' added ones, as content ids (\"melee/fox\")."),
+     "Every character there is, its own and the mods' added ones, as content ids (\"melee/fox\").", "1.0"),
     ("content.resolve_file", "both", "disc_path: string", "(string?, string?, number?)",
      "Resolves a disc filename (\"PlFxOr.dat\", \"GrPs.dat\") against the game's tables: returns "
-     "(\"costume\", character_id, costume_slot), (\"stage\", stage_id, nil), or nil for other files."),
+     "(\"costume\", character_id, costume_slot), (\"stage\", stage_id, nil), or nil for other files.", "1.1"),
     ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
      "The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts "
      "(a native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions "
      "are called as presentation code, from view.luau. A mod that needs another lists it in its "
-     "manifest's \"depends\"; one that only uses it when it's there checks for nil."),
+     "manifest's \"depends\"; one that only uses it when it's there checks for nil.", "1.0"),
 ]
 
 
@@ -1646,8 +1646,9 @@ def script_list_text(table, mods):
             f'TGG_SCRIPT_CALL({kind}, "{name}", "{e["name"]}", "{e["script"]}", '
             f'{script_gameplay(e)}, "{e["since"]}", "{script_where(table, e)}")\n'
         )
-    for name, side, _, _, _ in SCRIPT_ONLY:
-        out.append(f'TGG_SCRIPT_CALL(function, "{name}", "", "{side}", 0, "{SCRIPT_SINCE}", "")\n')
+    for name, side, _, _, _, since in SCRIPT_ONLY:
+        since_minor(since, name)
+        out.append(f'TGG_SCRIPT_CALL(function, "{name}", "", "{side}", 0, "{since}", "")\n')
     claimed = {script_name(e, table)[1] for e in table["functions"] if scripted(e)}
     for kind in table["handles"]:
         if f"{kind}.at" not in claimed:
@@ -2047,13 +2048,13 @@ def luau_text(table, mods):
     for kind in table["handles"]:
         spaces.setdefault(kind, [])
     flat_only = []
-    for name, side, params, ret, doc in SCRIPT_ONLY:
+    for name, side, params, ret, doc, since in SCRIPT_ONLY:
         if "." not in name:
-            flat_only.append((name, side, params, ret, doc))
+            flat_only.append((name, side, params, ret, doc, since))
             continue
         ns, leaf = name.split(".")
         spaces.setdefault(ns, []).append((leaf, {"name": name, "doc": doc, "script": side,
-                                                 "only": (params, ret)}))
+                                                 "since": since, "only": (params, ret)}))
     consts = {}
     for name, value, side, cdoc, _ in script_constants(table, mods):
         consts.setdefault(name.split(".")[0], []).append((name.split(".", 1)[1], value, side, cdoc))
@@ -2067,7 +2068,12 @@ def luau_text(table, mods):
         for leaf, e in spaces.get(ns, []):
             if "only" in e:
                 params, ret = e["only"]
-                where = "" if e["script"] == "both" else f" ({e['script']}.luau)"
+                tags = []
+                if e["script"] != "both":
+                    tags.append(f"{e['script']}.luau")
+                if e["since"] != SCRIPT_SINCE:
+                    tags.append(f"since {e['since']}")
+                where = f" ({'; '.join(tags)})" if tags else ""
                 out.append(luau_doc(f"{e['doc']}{where}"))
                 out.append(f"function {ns}.{leaf}({params}): {ret}{stub_body(ret)} end\n\n")
                 continue
@@ -2092,8 +2098,12 @@ def luau_text(table, mods):
             ret = luau_returns(e["returns"])
         out.append(luau_doc(f"{doc_of(e)} {luau_marks(e)}"))
         out.append(f"local function {name}({params}): {ret}{stub_body(ret)} end\n\n")
-    for name, side, params, ret, doc in flat_only:
-        out.append(luau_doc(f"{doc} ({side}.luau)"))
+    for name, side, params, ret, doc, since in flat_only:
+        tags = [f"{side}.luau"] if side != "both" else []
+        if since != SCRIPT_SINCE:
+            tags.append(f"since {since}")
+        where = f" ({'; '.join(tags)})" if tags else ""
+        out.append(luau_doc(f"{doc}{where}"))
         body = "" if ret == "()" else " return nil :: any"
         out.append(f"local function {name}({params}): {ret}{body} end\n\n")
     out.append(luau_doc(
