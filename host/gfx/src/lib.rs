@@ -13,11 +13,19 @@ pub mod vtx;
 
 // When bundled with tgg-convert into a single staticlib, keep every exported
 // tgg_convert_* symbol reachable so rustc/LLVM retains the converter's CGU.
-#[cfg(any(feature = "bundle-convert", feature = "bundle-dvd"))]
+#[cfg(any(
+    feature = "bundle-convert",
+    feature = "bundle-dvd",
+    feature = "bundle-support"
+))]
 #[repr(transparent)]
 struct SyncPtr(*const ());
 
-#[cfg(any(feature = "bundle-convert", feature = "bundle-dvd"))]
+#[cfg(any(
+    feature = "bundle-convert",
+    feature = "bundle-dvd",
+    feature = "bundle-support"
+))]
 unsafe impl Sync for SyncPtr {}
 
 #[cfg(feature = "bundle-convert")]
@@ -78,6 +86,49 @@ static KEEP_DVD_SYMBOLS: [SyncPtr; 24] = [
     SyncPtr(tgg_dvd::DVDCancel as *const ()),
     SyncPtr(tgg_dvd::DVDCancelAsync as *const ()),
     SyncPtr(tgg_dvd::DVDGetCommandBlockStatus as *const ()),
+];
+
+#[cfg(feature = "bundle-support")]
+#[used]
+static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 38] = [
+    SyncPtr(tgg_support::paths::tgg_support_types_path as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_symbols_path as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_pack_path as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_pack_default as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_packs_prune as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_mods_dir as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_cache_dir as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_data_dir as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_data_dir_no_slash as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_settings_path as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_prefs_path as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_mkdirs as *const ()),
+    SyncPtr(tgg_support::paths::tgg_support_mkdirs_for as *const ()),
+    SyncPtr(tgg_support::prefs::tgg_support_prefs_load as *const ()),
+    SyncPtr(tgg_support::prefs::tgg_support_prefs_save as *const ()),
+    SyncPtr(tgg_support::saves::tgg_support_saves_load as *const ()),
+    SyncPtr(tgg_support::saves::tgg_support_saves_write as *const ()),
+    SyncPtr(tgg_support::clean::tgg_support_disc_clean as *const ()),
+    SyncPtr(tgg_support::clean::tgg_support_disc_overlay as *const ()),
+    SyncPtr(tgg_support::clean::tgg_support_disc_add_counted as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_account_start as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_account_poll as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_account_close as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_restart_with as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_restart_poll as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_restart_trust as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_restart_cancel as *const ()),
+    SyncPtr(tgg_support::cli::tgg_support_restart_back as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_init as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_enabled as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_add_cap as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_set_online as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_set_replay as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_emit_event as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_frame as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_infer_outcome as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_restarting as *const ()),
+    SyncPtr(tgg_support::companion::tgg_support_companion_close as *const ()),
 ];
 
 #[cfg(test)]

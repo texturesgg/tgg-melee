@@ -207,14 +207,24 @@ target_sources(melee PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/game/src/MSL/trigf.c"
     "${CMAKE_CURRENT_SOURCE_DIR}/host/compat/melee_sqrt.c")
 
-# Host Rust staticlib: host/gfx bundling host/convert and host/dvd so tgg-melee
-# links a single Rust std on Linux, macOS, and Windows MinGW.
+# Host Rust staticlib: host/gfx bundling host/convert, host/dvd, and host/support
+# so tgg-melee links a single Rust std on Linux, macOS, and Windows MinGW.
 find_program(CARGO cargo REQUIRED)
 set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
 set(TGG_RUST_PACKAGE tgg-gfx)
 set(TGG_RUST_LIB_NAME libtgg_gfx.a)
-set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-dvd)
-set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert + tgg-dvd)")
+set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-dvd,bundle-support)
+set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + tgg-convert + tgg-dvd + tgg-support)")
+execute_process(
+    COMMAND "${TGG_PYTHON3}" -c
+        "import json, os, subprocess, sys; d = json.loads(subprocess.check_output([sys.argv[1], 'metadata', '--locked', '--manifest-path', sys.argv[2], '--format-version', '1'], text=True)); p = next(x for x in d['packages'] if x['name'] == 'melee-status'); print(os.path.join(os.path.dirname(p['manifest_path']), 'include'))"
+        "${CARGO}" "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
+    OUTPUT_VARIABLE TGG_MELEE_STATUS_INCLUDE_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    COMMAND_ERROR_IS_FATAL ANY)
+if(NOT EXISTS "${TGG_MELEE_STATUS_INCLUDE_DIR}/melee_status.h")
+    message(FATAL_ERROR "melee-status include directory missing melee_status.h: ${TGG_MELEE_STATUS_INCLUDE_DIR}")
+endif()
 if(WIN32)
     # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
     set(TGG_RUST_TARGET x86_64-pc-windows-gnu)
@@ -246,7 +256,8 @@ endif()
 add_library(tgg_convert STATIC IMPORTED GLOBAL)
 set_target_properties(tgg_convert PROPERTIES
     IMPORTED_LOCATION "${TGG_CONVERT_LIB}"
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert;${CMAKE_CURRENT_SOURCE_DIR}/host/support;${TGG_MELEE_STATUS_INCLUDE_DIR}"
+    INTERFACE_COMPILE_DEFINITIONS "MELEE_STATUS_STATIC=1"
     INTERFACE_LINK_LIBRARIES "${TGG_CONVERT_SYSTEM_LIBS}")
 add_dependencies(tgg_convert tgg_convert_cargo)
 
@@ -351,7 +362,6 @@ add_executable(tgg-melee
     host/prefs.c
     host/replay.c
     host/restart.c
-    host/tgg_cli.c
     host/account.c
     host/rollback.c
     host/screen.c
@@ -588,7 +598,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME gfx-rust-tests
         COMMAND ${CARGO} test --locked
             --manifest-path "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
-            -p tgg-gfx -p tgg-dvd
+            -p tgg-gfx -p tgg-dvd -p tgg-support -p tgg-convert
             --target-dir "${TGG_CONVERT_TARGET_DIR}")
 endif()
 
@@ -608,8 +618,10 @@ add_test(NAME track COMMAND track-test)
 # Content saves, clean disc cache bounds, and path helpers
 add_executable(saves-clean-test host/tests/saves_clean.c host/saves.c host/clean.c host/paths.c ${TGG_TEST_PLATFORM})
 target_include_directories(saves-clean-test PRIVATE host mods/include mods/src)
-target_link_libraries(saves-clean-test PRIVATE melee_game_headers)
+target_link_libraries(saves-clean-test PRIVATE melee_game_headers tgg_convert tgg_gpu_sdl ${TGG_SDL3_TARGET} m)
 if(WIN32)
+    target_link_options(saves-clean-test PRIVATE -static-libgcc -static-libstdc++)
     target_link_libraries(saves-clean-test PRIVATE -Wl,-Bstatic winpthread -Wl,-Bdynamic)
+    tgg_copy_runtime_dlls(saves-clean-test)
 endif()
 add_test(NAME saves-clean COMMAND saves-clean-test)
