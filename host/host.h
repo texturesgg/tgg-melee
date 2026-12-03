@@ -245,6 +245,8 @@ typedef enum HostPackStatus {
 HostPackStatus host_archives_map(const TggConvert* ctx, const char* path);
 /* Whether `path` is a pack made by this converter, without mapping it. */
 HostPackStatus host_archives_check(const TggConvert* ctx, const char* path);
+/* Number of converted archives in a valid pack at `path`, or -1 if invalid/missing. */
+int64_t host_archives_pack_count(const TggConvert* ctx, const char* path);
 /* Converts every archive on the disc into a pack at `path`, in parallel,
  * printing progress. */
 bool host_archives_build(const TggConvert* ctx, const char* path);

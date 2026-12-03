@@ -97,6 +97,24 @@ HostPackStatus host_archives_check(const TggConvert* ctx, const char* path)
     return status;
 }
 
+int64_t host_archives_pack_count(const TggConvert* ctx, const char* path)
+{
+    const uint8_t* base;
+    size_t size;
+    HostPackStatus status = open_pack(ctx, path, &base, &size);
+    if (status == HOST_PACK_MISSING) {
+        return -1;
+    }
+    int64_t count = -1;
+    if (status == HOST_PACK_OK) {
+        uint32_t raw;
+        memcpy(&raw, base + 8, 4);
+        count = (int64_t) raw;
+    }
+    host_unmap_file(base, size);
+    return count;
+}
+
 HostPackStatus host_archives_map(const TggConvert* ctx, const char* path)
 {
     const uint8_t* base;
