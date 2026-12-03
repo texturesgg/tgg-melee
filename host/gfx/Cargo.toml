@@ -18,7 +18,7 @@ bundle-net = ["dep:tgg-net"]
 [dependencies]
 gc-card = { version = "0.1", features = ["c-api"] }
 gc-iso = { version = "0.3", features = ["compressed", "c-api"] }
-gc-mtx = { version = "0.1", features = ["c-api"] }
+gc-mtx = { version = "0.1.1", features = ["c-api"] }
 gx-texture = "0.3"
 tgg-convert = { path = "../convert", optional = true }
 tgg-support = { path = "../support", optional = true }
