@@ -11,7 +11,7 @@
                 "version", "setupapi", "winspool", "wbemuuid", "cfgmgr32", "dxgi", "d3d11", "d3d12", "dwmapi", "uxtheme", "hid",
                 "shlwapi", "comdlg32", "comctl32", "dinput8", "xinput1_4", "propsys", "secur32", "winhttp",
                 "dbghelp", "rpcrt4", "powrprof", "opengl32", "d3dcompiler_47", "dcomp", "dxcore",
-                "mf", "mfplat", "mfreadwrite", "bcryptprimitives"],
+                "mf", "mfplat", "mfreadwrite", "bcryptprimitives", "ncrypt"],
     "macos": ["c", "m", "dl", "pthread", "c++", "c++abi", "system", "objc", "resolv", "iconv", "gcc", "gcc_s", "gcc_eh", "stdc++",
               "emutls_w", "heapt_w"]
   },

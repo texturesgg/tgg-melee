@@ -232,7 +232,7 @@ portable() { # portable <file>...
 # the system resolves.
 windows_system_dlls=" advapi32.dll bcrypt.dll cfgmgr32.dll comctl32.dll comdlg32.dll crypt32.dll
  d3d11.dll d3d12.dll d3dcompiler_47.dll dbghelp.dll dcomp.dll dwmapi.dll dxgi.dll gdi32.dll hid.dll
- bcryptprimitives.dll imm32.dll kernel32.dll msvcrt.dll ntdll.dll ole32.dll oleaut32.dll opengl32.dll powrprof.dll
+ bcryptprimitives.dll imm32.dll kernel32.dll msvcrt.dll ncrypt.dll ntdll.dll ole32.dll oleaut32.dll opengl32.dll powrprof.dll
  rpcrt4.dll secur32.dll setupapi.dll shell32.dll shlwapi.dll ucrtbase.dll user32.dll userenv.dll
  uxtheme.dll version.dll winmm.dll ws2_32.dll xinput1_4.dll iphlpapi.dll winhttp.dll mf.dll
  mfplat.dll mfreadwrite.dll propsys.dll dxcore.dll dinput8.dll "
