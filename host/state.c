@@ -49,13 +49,14 @@ int host_state_game_ranges(uint8_t* ptr[3], size_t len[3])
 {
     int n = 0;
     ptr[n] = (uint8_t*) tgg_game_data_begin;
-    len[n++] = (size_t) (tgg_game_data_end - tgg_game_data_begin);
+    len[n++] = (size_t) ((uintptr_t) tgg_game_data_end - (uintptr_t) tgg_game_data_begin);
     ptr[n] = (uint8_t*) tgg_game_bss_begin;
-    len[n++] = (size_t) (tgg_game_bss_end - tgg_game_bss_begin);
+    len[n++] = (size_t) ((uintptr_t) tgg_game_bss_end - (uintptr_t) tgg_game_bss_begin);
 #ifdef __APPLE__
     /* The statics, in __bss apart from the globals in __common (game_begin.c) */
     ptr[n] = (uint8_t*) tgg_game_static_bss_begin();
-    len[n++] = (size_t) (tgg_game_static_bss_end() - tgg_game_static_bss_begin());
+    len[n++] =
+        (size_t) ((uintptr_t) tgg_game_static_bss_end() - (uintptr_t) tgg_game_static_bss_begin());
 #endif
     return n;
 }
@@ -375,6 +376,9 @@ static void snap_put_region(const SnapRegion* r)
 
 void host_snapshot_put(const HostSnapshot* s)
 {
+    /* Bypass CoW page tracking while overwriting the entire state, even if
+     * called outside snapshot.c. */
+    host_track_bypass(true);
     /* As host_state_restore: the fixed regions first, the archive table
      * among them, then each archive copy that is loaded again */
     host_archives_restore_begin();
@@ -396,6 +400,7 @@ void host_snapshot_put(const HostSnapshot* s)
         }
     }
     tgg_scripts_restored();
+    host_track_bypass(false);
 }
 
 void host_snapshot_drop(HostSnapshot* s)

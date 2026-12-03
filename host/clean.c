@@ -63,6 +63,9 @@ static size_t counted_count;
 void host_disc_overlay(const TggOverlayFile* files, size_t count)
 {
     TggOverlayFile* all = malloc((clean_overlay_count + count + 1) * sizeof(*all));
+    if (all == NULL) {
+        return;
+    }
     size_t n = 0;
     for (size_t i = 0; i < clean_overlay_count; i++) {
         bool replaced = false; /* a mod's file wins over the clean copy */
@@ -106,9 +109,15 @@ static bool kept_kind(const char* path)
 static char* clean_copy_path(const char* sha256)
 {
     const char* data = host_data_dir();
-    size_t size = strlen(data) + 80;
+    const size_t dlen = strlen(data);
+    const char* sep =
+        (dlen > 0 && (data[dlen - 1] == '/' || data[dlen - 1] == '\\')) ? "" : "/";
+    const size_t size = dlen + 80;
     char* path = malloc(size);
-    snprintf(path, size, "%s/clean/%s", data, sha256);
+    if (path == NULL) {
+        return NULL;
+    }
+    snprintf(path, size, "%s%sclean/%s", data, sep, sha256);
     return path;
 }
 
@@ -118,14 +127,28 @@ static bool write_file(const char* path, const uint8_t* bytes, size_t size)
         return false;
     }
     char tmp[1024];
-    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    const int n = snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    if (n < 0 || (size_t) n >= sizeof tmp) {
+        return false;
+    }
     FILE* f = fopen(tmp, "wb");
     if (f == NULL) {
         return false;
     }
     bool ok = fwrite(bytes, 1, size, f) == size;
     ok = fclose(f) == 0 && ok;
-    return ok && rename(tmp, path) == 0;
+    if (!ok) {
+        remove(tmp);
+        return false;
+    }
+#ifdef _WIN32
+    remove(path); /* rename doesn't replace an existing file on Windows */
+#endif
+    if (rename(tmp, path) != 0) {
+        remove(tmp);
+        return false;
+    }
+    return true;
 }
 
 /* An edited file: what the comparison found */
@@ -145,10 +168,22 @@ static Edited* compare(const char* iso, size_t* out_count)
                  (long long) st.st_size, (long long) st.st_mtime);
     }
     const char* data = host_data_dir();
-    size_t size = strlen(data) + 32;
+    const size_t dlen = strlen(data);
+    const char* sep =
+        (dlen > 0 && (data[dlen - 1] == '/' || data[dlen - 1] == '\\')) ? "" : "/";
+    const size_t size = dlen + 32;
     char* cache = malloc(size);
-    snprintf(cache, size, "%s/disc-check.txt", data);
+    if (cache == NULL) {
+        *out_count = 0;
+        return NULL;
+    }
+    snprintf(cache, size, "%s%sdisc-check.txt", data, sep);
     Edited* edited = calloc(CLEAN_COUNT, sizeof(*edited));
+    if (edited == NULL) {
+        free(cache);
+        *out_count = 0;
+        return NULL;
+    }
     size_t count = 0;
 
     /* The last comparison, when it was of this image */
@@ -157,16 +192,21 @@ static Edited* compare(const char* iso, size_t* out_count)
     if (f != NULL && fgets(line, sizeof line, f) != NULL &&
         strncmp(line, key, strlen(key)) == 0 && line[strlen(key)] == '\n')
     {
-        while (fgets(line, sizeof line, f) != NULL) {
+        bool seen[CLEAN_COUNT] = { false };
+        while (count < CLEAN_COUNT && fgets(line, sizeof line, f) != NULL) {
             char path[256], sha[65] = "";
             if (sscanf(line, "%255s %64s", path, sha) < 1) {
                 continue;
             }
             for (size_t i = 0; i < CLEAN_COUNT; i++) {
                 if (strcmp(clean_files[i].path, path) == 0) {
-                    edited[count].clean = &clean_files[i];
-                    snprintf(edited[count].sha256, 65, "%s", strcmp(sha, "-") == 0 ? "" : sha);
-                    count++;
+                    if (!seen[i]) {
+                        seen[i] = true;
+                        edited[count].clean = &clean_files[i];
+                        snprintf(edited[count].sha256, 65, "%s",
+                                 strcmp(sha, "-") == 0 ? "" : sha);
+                        count++;
+                    }
                     break;
                 }
             }
@@ -195,11 +235,13 @@ static Edited* compare(const char* iso, size_t* out_count)
             count++;
         } else if (kept_kind(c->path)) {
             char* copy = clean_copy_path(c->sha256);
-            struct stat have;
-            if (stat(copy, &have) != 0 || (uint64_t) have.st_size != c->size) {
-                kept += write_file(copy, bytes, got);
+            if (copy != NULL) {
+                struct stat have;
+                if (stat(copy, &have) != 0 || (uint64_t) have.st_size != c->size) {
+                    kept += write_file(copy, bytes, got);
+                }
+                free(copy);
             }
-            free(copy);
         }
         free(bytes);
     }
@@ -224,7 +266,7 @@ void host_disc_clean(const char* iso)
 {
     size_t count = 0;
     Edited* edited = compare(iso, &count);
-    if (count == 0) {
+    if (edited == NULL || count == 0) {
         free(edited);
         return;
     }
@@ -235,13 +277,21 @@ void host_disc_clean(const char* iso)
     }
     clean_overlay = calloc(count, sizeof(*clean_overlay));
     counted = calloc(count, sizeof(*counted));
+    if (clean_overlay == NULL || counted == NULL) {
+        free(clean_overlay);
+        free(counted);
+        clean_overlay = NULL;
+        counted = NULL;
+        free(edited);
+        return;
+    }
     size_t served = 0, menus = 0;
     char names[300] = "";
     for (size_t i = 0; i < count; i++) {
         const CleanFile* c = edited[i].clean;
         char* copy = clean_copy_path(c->sha256);
         struct stat have;
-        if (stat(copy, &have) == 0 && (uint64_t) have.st_size == c->size) {
+        if (copy != NULL && stat(copy, &have) == 0 && (uint64_t) have.st_size == c->size) {
             clean_overlay[clean_overlay_count++] = (TggOverlayFile) {
                 .disc_path = c->path,
                 .host_path = copy, /* kept for the overlay's opens */

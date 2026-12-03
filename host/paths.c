@@ -186,13 +186,33 @@ static void prune_one(const tgg_dir_entry* e, void* user)
     free(path);
 }
 
+static bool is_sep(char c)
+{
+#ifdef _WIN32
+    return c == '/' || c == '\\';
+#else
+    return c == '/';
+#endif
+}
+
+static const char* last_sep(const char* path)
+{
+    const char* last = NULL;
+    for (const char* p = path; *p != '\0'; p++) {
+        if (is_sep(*p)) {
+            last = p;
+        }
+    }
+    return last;
+}
+
 void host_packs_prune(const TggConvert* ctx)
 {
     if (!host_pack_default()) {
         return;
     }
     const char* current = host_pack_path(ctx);
-    const char* slash = strrchr(current, '/');
+    const char* slash = last_sep(current);
     PruneCtx p = {slash != NULL ? slash + 1 : current};
     tgg_dir_list(host_data_dir(), prune_one, &p);
 }
@@ -218,10 +238,19 @@ const char* host_data_dir(void)
 
 bool host_mkdirs_for(const char* file)
 {
-    const char* slash = strrchr(file, '/');
+    if (file == NULL) {
+        return false;
+    }
+    const char* slash = last_sep(file);
     if (slash == NULL || slash == file) {
         return true;
     }
+#ifdef _WIN32
+    /* Don't try to mkdir a bare drive root like "C:" */
+    if (slash - file == 2 && file[1] == ':') {
+        return true;
+    }
+#endif
     char* dir = malloc((size_t) (slash - file) + 1);
     if (dir != NULL) {
         memcpy(dir, file, (size_t) (slash - file));
@@ -234,21 +263,43 @@ bool host_mkdirs_for(const char* file)
 
 bool host_mkdirs(const char* path)
 {
+    if (path == NULL || path[0] == '\0') {
+        return false;
+    }
     char* copy = strdup(path);
     if (copy == NULL) {
         return false;
     }
-    for (char* p = copy + 1; *p != '\0'; p++) {
-        if (*p == '/') {
+    char* start = copy + 1;
+#ifdef _WIN32
+    /* Skip drive prefix ("C:\..." or "C:/...") so we never call mkdir("C:") */
+    if (copy[0] != '\0' && copy[1] == ':') {
+        start = copy + 2;
+        if (is_sep(*start)) {
+            start++;
+        }
+    }
+#endif
+    for (char* p = start; *p != '\0'; p++) {
+        if (is_sep(*p)) {
+            const char saved = *p;
             *p = '\0';
-            if (!host_mkdir(copy)) {
+            if (p > copy && !is_sep(p[-1]) && !host_mkdir(copy)) {
                 free(copy);
                 return false;
             }
-            *p = '/';
+            *p = saved;
         }
     }
-    bool ok = host_mkdir(copy);
+    const size_t len = strlen(copy);
+    bool ok = true;
+    if (len > 0 && !is_sep(copy[len - 1])
+#ifdef _WIN32
+        && !(len == 2 && copy[1] == ':')
+#endif
+    ) {
+        ok = host_mkdir(copy);
+    }
     free(copy);
     return ok;
 }
@@ -260,7 +311,7 @@ const char* tgg_data_dir(void)
     if (path == NULL) {
         path = data_path("");
         const size_t n = strlen(path);
-        if (n > 1 && path[n - 1] == '/') {
+        if (n > 1 && is_sep(path[n - 1])) {
             path[n - 1] = '\0';
         }
     }

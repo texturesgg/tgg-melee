@@ -83,19 +83,68 @@ void host_setenv_default(const char* name, const char* value)
     }
 }
 
-/* Write watching isn't done on Windows yet: rollback saves whole states */
 bool host_pages_protect(void* page, size_t len, bool writable)
 {
-    (void) page;
-    (void) len;
-    (void) writable;
-    return false;
+    if (len == 0) {
+        return true;
+    }
+    const DWORD prot = writable ? PAGE_READWRITE : PAGE_READONLY;
+    DWORD old_prot = 0;
+    if (VirtualProtect(page, len, prot, &old_prot)) {
+        return true;
+    }
+    /* If the range crosses a Windows allocation/section boundary, protect
+     * each contiguous region separately. */
+    uint8_t* p = (uint8_t*) page;
+    size_t rem = len;
+    while (rem > 0) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (VirtualQuery(p, &mbi, sizeof mbi) == 0) {
+            return false;
+        }
+        const uint8_t* region_end = (const uint8_t*) mbi.BaseAddress + mbi.RegionSize;
+        if (region_end <= p) {
+            return false;
+        }
+        size_t chunk = (size_t) (region_end - p);
+        if (chunk > rem) {
+            chunk = rem;
+        }
+        if (!VirtualProtect(p, chunk, prot, &old_prot)) {
+            return false;
+        }
+        p += chunk;
+        rem -= chunk;
+    }
+    return true;
+}
+
+static bool (*g_write_fault)(void* addr);
+static PVOID g_veh_handle;
+
+static LONG WINAPI on_write_fault(EXCEPTION_POINTERS* info)
+{
+    const EXCEPTION_RECORD* rec = info->ExceptionRecord;
+    /* ExceptionInformation[0]: 0 = read, 1 = write, 8 = execute.
+     * Handle only write access violations on watched pages. */
+    if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters >= 2 &&
+        rec->ExceptionInformation[0] == 1 && g_write_fault != NULL &&
+        g_write_fault((void*) rec->ExceptionInformation[1]))
+    {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
 }
 
 bool host_write_faults_install(bool (*handler)(void* addr))
 {
-    (void) handler;
-    return false;
+    g_write_fault = handler;
+    if (g_veh_handle != NULL) {
+        return true;
+    }
+    /* First = 1 so watched-page write faults are handled before SEH / crash_filter */
+    g_veh_handle = AddVectoredExceptionHandler(1, on_write_fault);
+    return g_veh_handle != NULL;
 }
 
 void* host_aligned_alloc(size_t alignment, size_t size)
@@ -128,6 +177,16 @@ static void print_stack(CONTEXT ctx)
         DWORD64 base = 0;
         PRUNTIME_FUNCTION entry = RtlLookupFunctionEntry(ctx.Rip, &base, NULL);
         if (entry == NULL) {
+            MEMORY_BASIC_INFORMATION mbi;
+            if (ctx.Rsp == 0 ||
+                VirtualQuery((LPCVOID) ctx.Rsp, &mbi, sizeof mbi) == 0 ||
+                mbi.State != MEM_COMMIT ||
+                (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) != 0 ||
+                ctx.Rsp < (DWORD64) mbi.BaseAddress ||
+                (DWORD64) mbi.BaseAddress + mbi.RegionSize - ctx.Rsp < sizeof(DWORD64))
+            {
+                break;
+            }
             ctx.Rip = *(DWORD64*) ctx.Rsp;
             ctx.Rsp += 8;
         } else {

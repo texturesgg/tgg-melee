@@ -125,6 +125,10 @@ void host_track_touch(void* ptr, size_t len);
 /* Archive copies come and go (archives.c); each is whole pages. */
 void host_track_copy_added(void* ptr, size_t len);
 void host_track_copy_removed(void* ptr);
+/* Drops the page log and re-establishes the watch set (after loading a snapshot). */
+void host_track_reset(void);
+/* Temporarily unprotects watched pages and skips fault logging (nestable). */
+void host_track_bypass(bool on);
 
 /* aram.c */
 /* Under rollback, each copy into ARAM keeps what it overwrites: a save marks

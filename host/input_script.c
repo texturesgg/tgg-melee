@@ -158,13 +158,41 @@ void host_input_script_frame(unsigned frame)
  * Off-screen run controls, all read once from the environment:
  *
  *   TGG_EXIT_FRAME=<n>        exit cleanly when the retrace count reaches n
- *   TGG_SHOT_FRAMES=<a,b,..>  run $TGG_SHOT_CMD (a printf format taking the
- *                             frame as %u) at each listed frame, after
- *                             giving the frame time to reach the screen
+ *   TGG_SHOT_FRAMES=<a,b,..>  run $TGG_SHOT_CMD (substituting %u or {frame}
+ *                             with the frame number) at each listed frame,
+ *                             after giving the frame time to reach the screen
  *   TGG_FRAME_TRACE=1         log the retrace count every 300 frames
  *   TGG_FRAME_STATS=<a>-<b>   report the game thread's time per frame over
  *                             frames a to b (sdk/vi.c)
  */
+static void format_shot_cmd(char* out, size_t cap, const char* tmpl, unsigned frame)
+{
+    char num[32];
+    const int num_len = snprintf(num, sizeof num, "%u", frame);
+    size_t pos = 0;
+    for (const char* p = tmpl; *p != '\0' && pos + 1 < cap;) {
+        if (p[0] == '%' && p[1] == 'u') {
+            for (int i = 0; i < num_len && pos + 1 < cap; i++) {
+                out[pos++] = num[i];
+            }
+            p += 2;
+        } else if (strncmp(p, "{frame}", 7) == 0) {
+            for (int i = 0; i < num_len && pos + 1 < cap; i++) {
+                out[pos++] = num[i];
+            }
+            p += 7;
+        } else if (p[0] == '%' && p[1] == '%') {
+            out[pos++] = '%';
+            p += 2;
+        } else {
+            out[pos++] = *p++;
+        }
+    }
+    if (cap > 0) {
+        out[pos] = '\0';
+    }
+}
+
 void host_run_controls_frame(unsigned frame)
 {
     static int initialized;
@@ -183,8 +211,20 @@ void host_run_controls_frame(unsigned frame)
         value = getenv("TGG_SHOT_FRAMES");
         while (value != NULL && *value != '\0' && shot_count < 64) {
             char* end;
-            shots[shot_count++] = (unsigned) strtoul(value, &end, 10);
-            value = *end == ',' ? end + 1 : end;
+            const unsigned long parsed = strtoul(value, &end, 10);
+            if (end == value) {
+                if (*value == ',') {
+                    value++;
+                    continue;
+                }
+                break;
+            }
+            shots[shot_count++] = (unsigned) parsed;
+            if (*end == ',') {
+                value = end + 1;
+            } else {
+                break;
+            }
         }
         trace = getenv("TGG_FRAME_TRACE") != NULL;
     }
@@ -195,7 +235,7 @@ void host_run_controls_frame(unsigned frame)
         shot_cmd != NULL)
     {
         char command[1024];
-        snprintf(command, sizeof(command), shot_cmd, shots[next_shot]);
+        format_shot_cmd(command, sizeof(command), shot_cmd, shots[next_shot]);
         usleep(400000);
         if (system(command) != 0) {
             fprintf(stderr, "screenshot command failed\n");

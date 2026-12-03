@@ -20,10 +20,16 @@
  * or memory card read has its destination logged and made writable when it
  * is posted (host_track_touch).
  */
+#include <limits.h>
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 #include "host.h"
 #include "platform.h"
@@ -59,8 +65,9 @@ struct HostTrackSave {
 
 static struct {
     int available; /* the platform can watch pages */
-    int active;
+    _Atomic int active;
     int restoring;
+    int bypass; /* nesting depth while tracking is suspended (snapshot load) */
     atomic_flag lock;
     uint64_t seq;
     /* What is watched, sorted, and the pieces copied whole */
@@ -74,7 +81,7 @@ static struct {
     int n_copies, cap_copies;
     Run* pending;
     int n_pending, cap_pending;
-    /* Pages made writable since the last save */
+    /* Pages made writable since the last save (pre-allocated outside signal context) */
     uintptr_t* dirty;
     int n_dirty, cap_dirty;
     /* The log: entries oldest first, and their pages in a ring */
@@ -82,7 +89,7 @@ static struct {
     uint32_t first, count, cap_entries;
     uint8_t* log;
     uint32_t log_head; /* the next free page slot */
-    uint64_t faults;
+    _Atomic uint64_t faults;
 } tk = { .lock = ATOMIC_FLAG_INIT };
 
 static void lock(void)
@@ -122,12 +129,69 @@ static int watched(uintptr_t addr)
     return 0;
 }
 
-/* Under the lock: the page's old contents into the log, the page writable */
+static void write_err_async_safe(const char* msg, size_t len)
+{
+#ifdef _WIN32
+    DWORD written;
+    HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
+    if (h != INVALID_HANDLE_VALUE && h != NULL) {
+        WriteFile(h, msg, (DWORD) len, &written, NULL);
+    }
+#else
+    const ssize_t unused = write(STDERR_FILENO, msg, len);
+    (void) unused;
+#endif
+}
+
+static int watched_pages(void)
+{
+    size_t pages = 0;
+    for (int i = 0; i < tk.n_runs; i++) {
+        pages += (size_t) (tk.runs[i].end - tk.runs[i].start) / PAGE;
+    }
+    return pages > (size_t) INT_MAX ? INT_MAX : (int) pages;
+}
+
+/* Pre-allocate tk.dirty outside any signal handler so on_fault/log_page never
+ * calls realloc(). Under the lock. */
+static void ensure_dirty_cap(int need)
+{
+    if (need <= tk.cap_dirty) {
+        return;
+    }
+    int cap = tk.cap_dirty != 0 ? tk.cap_dirty : (int) LOG_PAGES;
+    while (cap < need) {
+        if (cap > INT_MAX / 2) {
+            abort();
+        }
+        cap *= 2;
+    }
+    uintptr_t* p = realloc(tk.dirty, (size_t) cap * sizeof(*tk.dirty));
+    if (p == NULL) {
+        abort();
+    }
+    tk.dirty = p;
+    tk.cap_dirty = cap;
+}
+
+static bool is_dirty(uintptr_t page)
+{
+    for (int i = 0; i < tk.n_dirty; i++) {
+        if (tk.dirty[i] == page) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Under the lock (and async-signal-safe: zero heap allocation or stdio):
+ * copy the page's old contents into the log and make the page writable. */
 static void log_page(uintptr_t page)
 {
     if (!tk.restoring) {
         if (tk.count == tk.cap_entries) {
-            fprintf(stderr, "rollback: the page log is full\n");
+            static const char msg[] = "rollback: the page log is full\n";
+            write_err_async_safe(msg, sizeof(msg) - 1);
             abort();
         }
         Entry* e = &tk.entries[(tk.first + tk.count) % tk.cap_entries];
@@ -137,12 +201,14 @@ static void log_page(uintptr_t page)
         tk.log_head = (tk.log_head + 1) % LOG_PAGES;
         tk.count++;
         memcpy(tk.log + (size_t) e->slot * PAGE, (const void*) page, PAGE);
-        tk.faults++;
+        atomic_fetch_add_explicit(&tk.faults, 1, memory_order_relaxed);
+    }
+    if (tk.n_dirty >= tk.cap_dirty) {
+        static const char msg[] = "rollback: the dirty page list is full\n";
+        write_err_async_safe(msg, sizeof(msg) - 1);
+        abort();
     }
     host_pages_protect((void*) page, PAGE, true);
-    if (tk.n_dirty == tk.cap_dirty) {
-        tk.dirty = grow(tk.dirty, &tk.cap_dirty, sizeof(*tk.dirty));
-    }
     tk.dirty[tk.n_dirty++] = page;
 }
 
@@ -150,9 +216,16 @@ static bool on_fault(void* addr)
 {
     const uintptr_t a = (uintptr_t) addr;
     lock();
-    const int ours = tk.active && watched(a);
+    const int ours =
+        atomic_load_explicit(&tk.active, memory_order_relaxed) && tk.bypass == 0 && watched(a);
     if (ours) {
-        log_page(a & ~(uintptr_t) (PAGE - 1));
+        const uintptr_t page = a & ~(uintptr_t) (PAGE - 1);
+        if (!is_dirty(page)) {
+            log_page(page);
+        } else {
+            /* Another thread just logged and unprotected this page while we faulted. */
+            host_pages_protect((void*) page, PAGE, true);
+        }
     }
     unlock();
     return ours;
@@ -160,21 +233,19 @@ static bool on_fault(void* addr)
 
 void host_track_touch(void* ptr, size_t len)
 {
-    if (!tk.active || len == 0) {
+    if (!atomic_load_explicit(&tk.active, memory_order_acquire) || len == 0) {
         return;
     }
     const uintptr_t start = (uintptr_t) ptr & ~(uintptr_t) (PAGE - 1);
     const uintptr_t end = (uintptr_t) ptr + len;
     lock();
-    for (uintptr_t page = start; page < end; page += PAGE) {
-        if (watched(page)) {
-            int dirty = 0;
-            for (int i = 0; i < tk.n_dirty && !dirty; i++) {
-                dirty = tk.dirty[i] == page;
-            }
-            if (!dirty) {
-                log_page(page);
-            }
+    if (!atomic_load_explicit(&tk.active, memory_order_relaxed) || tk.bypass > 0) {
+        unlock();
+        return;
+    }
+    for (uintptr_t page = start; page < end && page >= start; page += PAGE) {
+        if (watched(page) && !is_dirty(page)) {
+            log_page(page);
         }
     }
     unlock();
@@ -212,7 +283,7 @@ static int by_start(const void* a, const void* b)
 }
 
 /* The fixed regions and the archive copies, as runs and pieces; then every
- * run read-only. Under the lock. */
+ * run read-only (unless bypassed). Under the lock. */
 static void rebuild(void)
 {
     for (int i = 0; i < tk.n_runs; i++) {
@@ -225,8 +296,11 @@ static void rebuild(void)
         add_region((uint8_t*) tk.copies[i].start, tk.copies[i].end - tk.copies[i].start, NULL);
     }
     qsort(tk.runs, (size_t) tk.n_runs, sizeof(*tk.runs), by_start);
-    for (int i = 0; i < tk.n_runs; i++) {
-        host_pages_protect((void*) tk.runs[i].start, tk.runs[i].end - tk.runs[i].start, false);
+    ensure_dirty_cap(watched_pages());
+    if (tk.bypass == 0) {
+        for (int i = 0; i < tk.n_runs; i++) {
+            host_pages_protect((void*) tk.runs[i].start, tk.runs[i].end - tk.runs[i].start, false);
+        }
     }
     tk.n_dirty = 0;
     tk.n_pending = 0;
@@ -239,7 +313,7 @@ void host_track_copy_added(void* ptr, size_t len)
         tk.copies = grow(tk.copies, &tk.cap_copies, sizeof(*tk.copies));
     }
     tk.copies[tk.n_copies++] = (Run) { (uintptr_t) ptr, (uintptr_t) ptr + len };
-    if (tk.active) {
+    if (atomic_load_explicit(&tk.active, memory_order_relaxed)) {
         if (tk.n_pending == tk.cap_pending) {
             tk.pending = grow(tk.pending, &tk.cap_pending, sizeof(*tk.pending));
         }
@@ -267,7 +341,7 @@ void host_track_copy_removed(void* ptr)
             break;
         }
     }
-    if (tk.active && len != 0) {
+    if (atomic_load_explicit(&tk.active, memory_order_relaxed) && len != 0) {
         /* Its pages leave the watch now: writable, and out of the log */
         host_pages_protect(ptr, len, true);
         for (int i = 0; i < tk.n_runs; i++) {
@@ -303,7 +377,17 @@ bool host_track_begin(void)
                 tk.log = host_aligned_alloc(PAGE, (size_t) LOG_PAGES * PAGE);
                 tk.cap_entries = LOG_PAGES;
                 tk.entries = calloc(tk.cap_entries, sizeof(*tk.entries));
-                if (tk.log == NULL || tk.entries == NULL) {
+                tk.cap_dirty = (int) LOG_PAGES;
+                tk.dirty = malloc((size_t) tk.cap_dirty * sizeof(*tk.dirty));
+                if (tk.log == NULL || tk.entries == NULL || tk.dirty == NULL) {
+                    host_aligned_free(tk.log);
+                    free(tk.entries);
+                    free(tk.dirty);
+                    tk.log = NULL;
+                    tk.entries = NULL;
+                    tk.dirty = NULL;
+                    tk.cap_entries = 0;
+                    tk.cap_dirty = 0;
                     tk.available = 0;
                 }
             }
@@ -313,31 +397,75 @@ bool host_track_begin(void)
         }
     }
     lock();
-    tk.active = 1;
-    tk.first = tk.count = 0;
+    tk.first = tk.count = tk.log_head = 0;
+    tk.bypass = 0;
     rebuild();
+    atomic_store_explicit(&tk.active, 1, memory_order_release);
     unlock();
     return true;
 }
 
 bool host_track_active(void)
 {
-    return tk.active != 0;
+    return atomic_load_explicit(&tk.active, memory_order_acquire) != 0;
 }
 
 void host_track_end(void)
 {
-    if (!tk.active) {
+    if (!atomic_load_explicit(&tk.active, memory_order_acquire)) {
         return;
     }
     lock();
-    for (int i = 0; i < tk.n_runs; i++) {
-        host_pages_protect((void*) tk.runs[i].start, tk.runs[i].end - tk.runs[i].start, true);
+    if (atomic_load_explicit(&tk.active, memory_order_relaxed)) {
+        for (int i = 0; i < tk.n_runs; i++) {
+            host_pages_protect((void*) tk.runs[i].start, tk.runs[i].end - tk.runs[i].start, true);
+        }
+        tk.n_runs = 0;
+        tk.n_dirty = 0;
+        tk.first = tk.count = tk.log_head = 0;
+        tk.bypass = 0;
+        atomic_store_explicit(&tk.active, 0, memory_order_release);
     }
-    tk.n_runs = 0;
-    tk.n_dirty = 0;
-    tk.first = tk.count = 0;
-    tk.active = 0;
+    unlock();
+}
+
+void host_track_bypass(bool on)
+{
+    if (!atomic_load_explicit(&tk.active, memory_order_acquire)) {
+        return;
+    }
+    lock();
+    if (atomic_load_explicit(&tk.active, memory_order_relaxed)) {
+        if (on) {
+            if (tk.bypass++ == 0) {
+                for (int i = 0; i < tk.n_runs; i++) {
+                    host_pages_protect((void*) tk.runs[i].start,
+                                       tk.runs[i].end - tk.runs[i].start, true);
+                }
+                tk.n_dirty = 0;
+            }
+        } else if (tk.bypass > 0 && --tk.bypass == 0) {
+            for (int i = 0; i < tk.n_runs; i++) {
+                host_pages_protect((void*) tk.runs[i].start,
+                                   tk.runs[i].end - tk.runs[i].start, false);
+            }
+            tk.n_dirty = 0;
+        }
+    }
+    unlock();
+}
+
+void host_track_reset(void)
+{
+    if (!atomic_load_explicit(&tk.active, memory_order_acquire)) {
+        return;
+    }
+    lock();
+    if (atomic_load_explicit(&tk.active, memory_order_relaxed)) {
+        tk.first = tk.count = tk.log_head = 0;
+        tk.seq++;
+        rebuild();
+    }
     unlock();
 }
 
@@ -382,6 +510,7 @@ void host_track_save(HostTrackSave* s)
         for (int i = 0; i < tk.n_pending; i++) {
             add_region((uint8_t*) tk.pending[i].start, tk.pending[i].end - tk.pending[i].start, NULL);
         }
+        ensure_dirty_cap(watched_pages());
         for (int i = before; i < tk.n_runs; i++) {
             host_pages_protect((void*) tk.runs[i].start, tk.runs[i].end - tk.runs[i].start, false);
         }
@@ -424,10 +553,10 @@ void host_track_restore(const HostTrackSave* s)
         if (e->page != 0) {
             host_pages_protect((void*) e->page, PAGE, true);
             memcpy((void*) e->page, tk.log + (size_t) e->slot * PAGE, PAGE);
-            if (tk.n_dirty == tk.cap_dirty) {
-                tk.dirty = grow(tk.dirty, &tk.cap_dirty, sizeof(*tk.dirty));
+            if (!is_dirty(e->page)) {
+                ensure_dirty_cap(tk.n_dirty + 1);
+                tk.dirty[tk.n_dirty++] = e->page;
             }
-            tk.dirty[tk.n_dirty++] = e->page;
         }
         tk.log_head = e->slot;
         tk.count--;
@@ -445,11 +574,9 @@ void host_track_restore(const HostTrackSave* s)
          * from that save on: writable again, as they were, so a frame held
          * for long doesn't log them again at every drawing it undoes */
         for (int i = 0; i < s->n_kept; i++) {
-            if (watched(s->kept[i])) {
+            if (watched(s->kept[i]) && !is_dirty(s->kept[i])) {
                 host_pages_protect((void*) s->kept[i], PAGE, true);
-                if (tk.n_dirty == tk.cap_dirty) {
-                    tk.dirty = grow(tk.dirty, &tk.cap_dirty, sizeof(*tk.dirty));
-                }
+                ensure_dirty_cap(tk.n_dirty + 1);
                 tk.dirty[tk.n_dirty++] = s->kept[i];
             }
         }
@@ -482,5 +609,5 @@ size_t host_track_bytes(const HostTrackSave* s)
 
 uint64_t host_track_faults(void)
 {
-    return tk.faults;
+    return atomic_load_explicit(&tk.faults, memory_order_relaxed);
 }

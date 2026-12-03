@@ -73,14 +73,17 @@ static int n_kept;
 static const struct {
     const char* name;
     size_t offset, size;
+    bool is_signed;
 } stat_fields[] = {
-#define F(name) { #name, offsetof(struct GmStats, name), sizeof(((struct GmStats*) 0)->name) }
-    F(sd_count),         F(attacks_hit),      F(attacks_total), F(damage_dealt),
-    F(damage_taken),     F(damage_recovered), F(peak_damage),   F(match_count),
-    F(victories),        F(losses),           F(play_time),     F(total_player_count),
-    F(walk_distance),    F(run_distance),     F(fall_distance), F(peak_height),
-    F(coins_collected),  F(coins_swiped),     F(coins_lost),
-#undef F
+#define U(name) { #name, offsetof(struct GmStats, name), sizeof(((struct GmStats*) 0)->name), false }
+#define S(name) { #name, offsetof(struct GmStats, name), sizeof(((struct GmStats*) 0)->name), true }
+    U(sd_count),         U(attacks_hit),      U(attacks_total), S(damage_dealt),
+    S(damage_taken),     S(damage_recovered), U(peak_damage),   U(match_count),
+    U(victories),        U(losses),           U(play_time),     U(total_player_count),
+    S(walk_distance),    S(run_distance),     S(fall_distance), S(peak_height),
+    S(coins_collected),  S(coins_swiped),     S(coins_lost),
+#undef U
+#undef S
 };
 #define N_STAT_FIELDS ((int) (sizeof stat_fields / sizeof stat_fields[0]))
 
@@ -167,8 +170,14 @@ static bool string(Reader* r, char* out, size_t cap)
     return true;
 }
 
-static void skip(Reader* r)
+#define MAX_SKIP_DEPTH 64
+
+static void skip_depth(Reader* r, int depth)
 {
+    if (depth > MAX_SKIP_DEPTH) {
+        r->bad = 1;
+        return;
+    }
     ws(r);
     if (r->s >= r->end) {
         r->bad = 1;
@@ -188,23 +197,32 @@ static void skip(Reader* r)
         do {
             if (close == '}') {
                 char unused[1];
-                string(r, unused, 0);
-                if (!eat(r, ':')) {
+                if (!string(r, unused, 0) || !eat(r, ':')) {
                     r->bad = 1;
+                    return;
                 }
             }
-            skip(r);
+            skip_depth(r, depth + 1);
         } while (!r->bad && eat(r, ','));
-        if (!eat(r, close)) {
+        if (!r->bad && !eat(r, close)) {
             r->bad = 1;
         }
         return;
     }
+    const char* start = r->s;
     while (r->s < r->end && *r->s != ',' && *r->s != '}' && *r->s != ']' && *r->s != ' ' &&
            *r->s != '\n' && *r->s != '\r' && *r->s != '\t')
     {
         r->s++;
     }
+    if (r->s == start) {
+        r->bad = 1;
+    }
+}
+
+static void skip(Reader* r)
+{
+    skip_depth(r, 0);
 }
 
 static unsigned long long number(Reader* r)
@@ -267,7 +285,7 @@ static unsigned long long get_stat(const struct GmStats* stats, int f)
     u32 x;
     memcpy(&x, p, 4);
     /* The signed fields come back as they were */
-    return f == 3 || f == 4 || f == 5 || f >= 12 ? (unsigned long long) (long long) (s32) x : x;
+    return stat_fields[f].is_signed ? (unsigned long long) (long long) (s32) x : x;
 }
 
 static void stat_field(Reader* r, const char* key, void* user)
@@ -390,7 +408,7 @@ static void load(void)
     fseek(f, 0, SEEK_END);
     const long len = ftell(f);
     fseek(f, 0, SEEK_SET);
-    char* text = len > 0 ? malloc((size_t) len) : NULL;
+    char* text = len > 0 ? malloc((size_t) len + 1) : NULL;
     const bool read = text != NULL && fread(text, 1, (size_t) len, f) == (size_t) len;
     fclose(f);
     if (!read) {
@@ -398,6 +416,7 @@ static void load(void)
         fprintf(stderr, "content saves: can't read %s\n", saves_path());
         return;
     }
+    text[len] = '\0';
     Reader r = { text, text + len, 0 };
     object(&r, top_field, NULL);
     if (r.bad) {
@@ -503,6 +522,10 @@ void host_saves_write(void)
         return;
     }
     const char* path = saves_path();
+    if (!host_mkdirs_for(path)) {
+        fprintf(stderr, "content saves: can't make folder for %s\n", path);
+        return;
+    }
     char tmp[1100];
     snprintf(tmp, sizeof tmp, "%s.tmp", path);
     FILE* out = fopen(tmp, "w");
@@ -516,9 +539,12 @@ void host_saves_write(void)
     fprintf(out, "}\n");
     const bool ok = fclose(out) == 0;
 #ifdef _WIN32
-    remove(path); /* rename doesn't replace a file there */
+    if (ok) {
+        remove(path); /* rename doesn't replace a file there */
+    }
 #endif
     if (!ok || rename(tmp, path) != 0) {
+        remove(tmp);
         fprintf(stderr, "content saves: can't write %s\n", path);
     }
 }

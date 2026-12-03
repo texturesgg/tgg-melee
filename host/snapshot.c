@@ -148,14 +148,18 @@ void host_snapshots_boundary(void)
         sn.load = NULL;
         if (s->state != NULL) {
             /* As rollback restores: interrupts held (aurora's GX callbacks write
-             * the state), the controllers' queue, alarms and VI kept */
+             * the state), the controllers' queue, alarms and VI kept. Bypass
+             * page tracking across the load + live restore so loading a
+             * snapshot doesn't fault ~8,700 pages into the rollback log. */
             host_hold_interrupts(true);
             host_live_keep(true);
+            host_track_bypass(true);
             host_snapshot_put(s->state);
             host_live_keep(false);
             host_hold_interrupts(false);
             host_aram_forget(host_aram_mark());
             host_rollback_loaded();
+            host_track_bypass(false);
             tgg_emit_snapshot_loaded();
         }
     }
