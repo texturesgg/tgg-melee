@@ -26,6 +26,7 @@
 extern "C" {
 #include "script.h"
 #include "script_bind.inc"
+#include "tgg_convert.h"
 #include "tgg_mods.h"
 /* The API's headers are C: C++ spells their _Static_assert static_assert */
 #define _Static_assert static_assert
@@ -338,7 +339,14 @@ int draw_world_to_screen(lua_State* L)
 
 int image_asset(lua_State* L)
 {
-    push_image(L, host_image_asset(tgg_script_mod(L), tgg_script_check_string(L, 1, "name")));
+    const int mod = tgg_script_mod(L);
+    const char* name = tgg_script_check_string(L, 1, "name");
+    const tgg_image* img = nullptr;
+    {
+        BudgetPause pause(L);
+        img = host_image_asset(mod, name);
+    }
+    push_image(L, img);
     return 1;
 }
 
@@ -538,7 +546,7 @@ Content* content(lua_State* L, const char* what, const std::string& symbol)
 /* A new record goes to the loader to check, as a C mod's is */
 void declare(lua_State* L, Content* c, const void* desc)
 {
-    if (c->symbol.empty() || c == nullptr) {
+    if (c == nullptr || c->symbol.empty()) {
         return;
     }
     static std::vector<const Content*> declared;
@@ -619,30 +627,74 @@ int menu_entry(lua_State* L, const char* what, const char* prefix)
 {
     const char* id = luaL_checkstring(L, 1);
     luaL_checktype(L, 2, LUA_TTABLE);
-    Content* c = content(L, what, std::string(prefix) + id);
-    const Trampolines& t = g_tramp[(size_t) slot_of(c)];
-    tgg_menu_entry& e = c->entry;
-    e = {};
-    e.label = opt_string(L, 2, "label", &c->label);
-    e.description = opt_string(L, 2, "description", &c->description);
-    e.after = opt_string(L, 2, "after", &c->after);
-    e.submenu = opt_string(L, 2, "submenu", &c->submenu);
-    e.picture = opt_string(L, 2, "picture", &c->picture);
+    if (!tgg_script_loading(L)) {
+        luaL_error(L, "tgg.%s is called while the file loads", what);
+    }
+    /* Validate all fields into temporaries before mutating a live entry on reload */
+    std::string label, description, after, submenu, picture;
+    const bool has_label = opt_string(L, 2, "label", &label) != nullptr;
+    const bool has_description = opt_string(L, 2, "description", &description) != nullptr;
+    const bool has_after = opt_string(L, 2, "after", &after) != nullptr;
+    const bool has_submenu = opt_string(L, 2, "submenu", &submenu) != nullptr;
+    const bool has_picture = opt_string(L, 2, "picture", &picture) != nullptr;
+    tgg_menu_entry tmp = {};
     lua_getfield(L, 2, "hidden");
-    e.hidden = lua_toboolean(L, -1);
+    tmp.hidden = lua_toboolean(L, -1);
+    lua_pop(L, 1);
     lua_getfield(L, 2, "screen");
     if (!lua_isnil(L, -1)) {
-        e.screen = (const tgg_screen*) lua_tolightuserdatatagged(L, -1, TGG_SCRIPT_SCREEN);
-        if (e.screen == nullptr) {
+        tmp.screen = (const tgg_screen*) lua_tolightuserdatatagged(L, -1, TGG_SCRIPT_SCREEN);
+        if (tmp.screen == nullptr) {
             luaL_error(L, "screen is a screen from tgg.screen.add");
         }
     }
-    lua_pop(L, 2);
-    e.shared = e.screen != nullptr && e.screen->shared; /* online, the host opens it on every game */
-    e.action = opt_function(L, 2, c, "action") ? t.action : nullptr;
-    e.describe = opt_function(L, 2, c, "describe") ? t.describe : nullptr;
-    e.leave = opt_function(L, 2, c, "leave") ? t.leave : nullptr;
-    declare(L, c, &e);
+    lua_pop(L, 1);
+    lua_getfield(L, 2, "action");
+    const int action_idx = lua_gettop(L);
+    const bool has_action = lua_isfunction(L, action_idx);
+    if (!has_action && !lua_isnil(L, action_idx)) {
+        luaL_error(L, "action is a function");
+    }
+    lua_getfield(L, 2, "describe");
+    const int describe_idx = lua_gettop(L);
+    const bool has_describe = lua_isfunction(L, describe_idx);
+    if (!has_describe && !lua_isnil(L, describe_idx)) {
+        luaL_error(L, "describe is a function");
+    }
+    lua_getfield(L, 2, "leave");
+    const int leave_idx = lua_gettop(L);
+    const bool has_leave = lua_isfunction(L, leave_idx);
+    if (!has_leave && !lua_isnil(L, leave_idx)) {
+        luaL_error(L, "leave is a function");
+    }
+    Content* c = content(L, what, std::string(prefix) + id);
+    const Trampolines& t = g_tramp[(size_t) slot_of(c)];
+    if (has_action) {
+        tgg_script_keep(L, (c->symbol + ".action").c_str(), action_idx);
+    }
+    if (has_describe) {
+        tgg_script_keep(L, (c->symbol + ".describe").c_str(), describe_idx);
+    }
+    if (has_leave) {
+        tgg_script_keep(L, (c->symbol + ".leave").c_str(), leave_idx);
+    }
+    lua_pop(L, 3);
+    c->label = std::move(label);
+    c->description = std::move(description);
+    c->after = std::move(after);
+    c->submenu = std::move(submenu);
+    c->picture = std::move(picture);
+    tmp.label = has_label ? c->label.c_str() : nullptr;
+    tmp.description = has_description ? c->description.c_str() : nullptr;
+    tmp.after = has_after ? c->after.c_str() : nullptr;
+    tmp.submenu = has_submenu ? c->submenu.c_str() : nullptr;
+    tmp.picture = has_picture ? c->picture.c_str() : nullptr;
+    tmp.shared = tmp.screen != nullptr && tmp.screen->shared; /* online, the host opens it on every game */
+    tmp.action = has_action ? t.action : nullptr;
+    tmp.describe = has_describe ? t.describe : nullptr;
+    tmp.leave = has_leave ? t.leave : nullptr;
+    c->entry = tmp;
+    declare(L, c, &c->entry);
     return 0;
 }
 
@@ -677,9 +729,12 @@ void keyboard_done(const char* text)
 int menu_keyboard(lua_State* L)
 {
     luaL_checktype(L, 1, LUA_TFUNCTION);
-    tgg_script_keep(L, "keyboard.done", 1);
-    g_keyboard_mod = tgg_script_mod(L);
-    lua_pushboolean(L, tgg_menu_keyboard(keyboard_done) == 0);
+    const bool ok = tgg_menu_keyboard(keyboard_done) == 0;
+    if (ok) {
+        tgg_script_keep(L, "keyboard.done", 1);
+        g_keyboard_mod = tgg_script_mod(L);
+    }
+    lua_pushboolean(L, ok);
     return 1;
 }
 
@@ -998,23 +1053,22 @@ constexpr size_t MATCH_BYTES = sizeof(((tgg_match*) nullptr)->console) + sizeof(
 /* `rest` holds raw bytes the game reads as they are, so it's taken only when this game made
  * it (a match it handed a script this run): a script can't hand the game a stage number or a
  * game speed of its own. Two games in a session hand their scripts the same matches, so they
- * agree on which they take. Remembered by hash, the newest REST_MAX. */
+ * agree on which they take. Remembered by SHA-256, the newest REST_MAX. */
 constexpr size_t REST_MAX = 4096;
-std::vector<uint64_t> g_rests;
+using RestDigest = std::array<char, 65>;
+std::vector<RestDigest> g_rests;
 size_t g_rest_next;
 
-uint64_t rest_hash(const char* hex, size_t n)
+RestDigest rest_hash(const char* hex, size_t n)
 {
-    uint64_t h = 0xcbf29ce484222325ull;
-    for (size_t i = 0; i < n; i++) {
-        h = (h ^ (uint8_t) hex[i]) * 0x100000001b3ull;
-    }
-    return h;
+    RestDigest out = {};
+    tgg_sha256_hex((const uint8_t*) hex, n, out.data());
+    return out;
 }
 
 void rest_made(const char* hex, size_t n)
 {
-    const uint64_t h = rest_hash(hex, n);
+    const RestDigest h = rest_hash(hex, n);
     if (std::find(g_rests.begin(), g_rests.end(), h) != g_rests.end()) {
         return;
     }
@@ -1028,6 +1082,9 @@ void rest_made(const char* hex, size_t n)
 
 bool rest_known(const char* hex, size_t n)
 {
+    if (n != 2 * MATCH_BYTES) {
+        return false;
+    }
     return std::find(g_rests.begin(), g_rests.end(), rest_hash(hex, n)) != g_rests.end();
 }
 
@@ -1124,17 +1181,23 @@ bool match_bool(lua_State* L, int idx, const char* what, const char* key, int* o
     return t == LUA_TBOOLEAN;
 }
 
-/* Field `key` as a string, nullptr when absent */
-const char* match_string(lua_State* L, int idx, const char* what, const char* key)
+/* Field `key` as a string copied into `out`, nullptr when absent */
+const char* match_string(lua_State* L, int idx, const char* what, const char* key, std::string* out)
 {
     lua_getfield(L, idx, key);
     const int t = lua_type(L, -1);
     if (t != LUA_TNIL && t != LUA_TSTRING) {
         luaL_error(L, "%s.%s is a string", what, key);
     }
-    const char* s = lua_tostring(L, -1);
-    lua_pop(L, 1); /* still referenced by the table */
-    return s;
+    const char* s = nullptr;
+    if (t == LUA_TSTRING) {
+        s = lua_tostring(L, -1);
+        if (s != nullptr) {
+            *out = s;
+        }
+    }
+    lua_pop(L, 1);
+    return s != nullptr ? out->c_str() : nullptr;
 }
 
 int hex_digit(char c)
@@ -1204,7 +1267,8 @@ bool check_match(lua_State* L, int idx, tgg_match* m, std::string* missing)
         tgg_match_set_pause(m, v);
     }
     missing->clear();
-    if (const char* stage = match_string(L, idx, "match", "stage")) {
+    std::string stage_buf;
+    if (const char* stage = match_string(L, idx, "match", "stage", &stage_buf)) {
         if (tgg_match_set_stage(m, stage) != 0) {
             *missing = stage;
         }
@@ -1240,7 +1304,8 @@ bool check_match(lua_State* L, int idx, tgg_match* m, std::string* missing)
                 if (match_int(L, p, what, "side", 0, TGG_SESSION_MAX - 1, &v)) {
                     tgg_match_set_player_side(m, i, v);
                 }
-                const char* character = match_string(L, p, what, "character");
+                std::string character_buf;
+                const char* character = match_string(L, p, what, "character", &character_buf);
                 if (character != nullptr && tgg_match_set_character(m, i, character) != 0 && missing->empty()) {
                     *missing = character;
                 }
@@ -1390,11 +1455,10 @@ int choose_match(lua_State* L)
             how.start = &start;
         }
         lua_pop(L, 1);
-        if (const char* s = match_string(L, 1, "how", "stage")) {
+        if (const char* s = match_string(L, 1, "how", "stage", &stage)) {
             if (tgg_content_stage_number(s) < 0) {
                 return answer(L, false, (std::string(s) + " isn't installed").c_str());
             }
-            stage = s;
             how.stage = stage.c_str();
         }
     }
@@ -1402,10 +1466,13 @@ int choose_match(lua_State* L)
     if (shared_shown(L)) {
         return answer(L, false, "a shared screen chooses its matches from sim.luau");
     }
-    tgg_script_keep(L, "choose.done", 2);
-    g_choose_mod = tgg_script_mod(L);
-    g_choose_shared = tgg_script_is_sim(L);
-    return answer(L, tgg_match_choose(&how, choose_done) == 0, "it chooses from a screen that's showing");
+    const bool ok = tgg_match_choose(&how, choose_done) == 0;
+    if (ok) {
+        tgg_script_keep(L, "choose.done", 2);
+        g_choose_mod = tgg_script_mod(L);
+        g_choose_shared = tgg_script_is_sim(L);
+    }
+    return answer(L, ok, "it chooses from a screen that's showing");
 }
 
 int screen_close(lua_State* L)

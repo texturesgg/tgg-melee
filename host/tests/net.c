@@ -221,6 +221,7 @@ typedef SOCKET test_sock;
 #define test_close closesocket
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -312,6 +313,31 @@ static void connections(void)
     host_in_logic_frame = 1;
     EQ(tgg_net_connect_(&self, &to, &c), TGG_NET_ERR_SIMULATION);
     host_in_logic_frame = 0;
+#ifndef _WIN32
+    /* POSIX sockets carry FD_CLOEXEC so child processes do not inherit them */
+    {
+        int probe = dup(0);
+        CHECK(probe >= 0);
+        if (probe >= 0) {
+            close(probe);
+            tgg_socket* u = NULL;
+            EQ(tgg_net_open_(&self, 0, &u), TGG_NET_OK);
+            const int flags = fcntl(probe, F_GETFD);
+            CHECK(flags >= 0 && (flags & FD_CLOEXEC) != 0);
+            tgg_net_close(u);
+        }
+        probe = dup(0);
+        CHECK(probe >= 0);
+        if (probe >= 0) {
+            close(probe);
+            tgg_socket* t = NULL;
+            EQ(tgg_net_connect_(&self, &to, &t), TGG_NET_OK);
+            const int flags = fcntl(probe, F_GETFD);
+            CHECK(flags >= 0 && (flags & FD_CLOEXEC) != 0);
+            tgg_net_close(t);
+        }
+    }
+#endif
 }
 
 static void for_tls(void)

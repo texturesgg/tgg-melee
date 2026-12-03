@@ -123,10 +123,13 @@ bool host_free_path(const char* disc_path)
     static const char* const patterns[] = {
         "Mn*.dat", "Mn*.usd", "Ty*.dat", "Ty*.usd",
     };
-    if (strchr(disc_path + 1, '/') != NULL) {
+    if (disc_path == NULL || disc_path[0] == '\0') {
+        return false;
+    }
+    const char* name = disc_path[0] == '/' ? disc_path + 1 : disc_path;
+    if (name[0] == '\0' || strchr(name, '/') != NULL) {
         return false; /* only the disc's root holds the menu and trophy archives */
     }
-    const char* name = disc_path + 1;
     for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
         if (glob_nocase(patterns[i], name)) {
             return true;
@@ -138,10 +141,13 @@ bool host_free_path(const char* disc_path)
 /* The disc's costumes and other fighter files: the ones looks_free can clear */
 static bool is_costume_candidate(const char* disc_path)
 {
-    if (strchr(disc_path + 1, '/') != NULL) {
+    if (disc_path == NULL || disc_path[0] == '\0') {
         return false;
     }
-    const char* name = disc_path + 1;
+    const char* name = disc_path[0] == '/' ? disc_path + 1 : disc_path;
+    if (name[0] == '\0' || strchr(name, '/') != NULL) {
+        return false;
+    }
     return glob_nocase("Pl*.dat", name) || glob_nocase("Pl*.usd", name);
 }
 
@@ -152,11 +158,15 @@ static bool is_skin_candidate(const char* disc_path)
     static const char* const patterns[] = {
         "Gr*.dat", "Gr*.usd", "Ef*.dat", "Ef*.usd", "IfAll.dat", "IfAll.usd",
     };
-    if (strchr(disc_path + 1, '/') != NULL) {
+    if (disc_path == NULL || disc_path[0] == '\0') {
+        return false;
+    }
+    const char* name = disc_path[0] == '/' ? disc_path + 1 : disc_path;
+    if (name[0] == '\0' || strchr(name, '/') != NULL) {
         return false;
     }
     for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
-        if (glob_nocase(patterns[i], disc_path + 1)) {
+        if (glob_nocase(patterns[i], name)) {
             return true;
         }
     }
@@ -232,20 +242,47 @@ static Entry* add_entry(Scan* scan)
     return e;
 }
 
+static void entry_free_fields(Entry* e)
+{
+    free(e->disc_path);
+    free(e->host_path);
+    free(e->convert_name);
+    free(e->label);
+    free(e->cache_path);
+    free(e->like_path);
+    e->disc_path = NULL;
+    e->host_path = NULL;
+    e->convert_name = NULL;
+    e->label = NULL;
+    e->cache_path = NULL;
+    e->like_path = NULL;
+}
+
+enum { SCAN_MAX_DEPTH = 32 };
+
 /* Every regular file under `dir`; `rel` is the path so far, from the
  * mod's files/ or assets/ folder */
 static void scan_tree(Scan* scan, int mod, bool asset, const char* dir,
-                      const char* rel)
+                      const char* rel, int depth)
 {
+    if (depth > SCAN_MAX_DEPTH) {
+        return;
+    }
     char** names = NULL;
     int n = list_visible(dir, &names);
     for (int i = 0; i < n; i++) {
         char* path = join(dir, names[i], NULL);
         char* sub = rel[0] != '\0' ? join(rel, names[i], NULL) : strdup(names[i]);
         struct stat st;
-        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
-            scan_tree(scan, mod, asset, path, sub);
-        } else if (stat(path, &st) == 0 && S_ISREG(st.st_mode)) {
+#ifdef _WIN32
+        const int st_ok = stat(path, &st) == 0;
+#else
+        /* lstat avoids following symlink cycles out of the mod folder */
+        const int st_ok = lstat(path, &st) == 0 && !S_ISLNK(st.st_mode);
+#endif
+        if (st_ok && S_ISDIR(st.st_mode)) {
+            scan_tree(scan, mod, asset, path, sub, depth + 1);
+        } else if (st_ok && S_ISREG(st.st_mode)) {
             Entry* e = add_entry(scan);
             e->mod = mod;
             e->asset = asset;
@@ -583,7 +620,9 @@ static Entry* add_file_err(const char* host_path, const char* disc_path,
         if (err != NULL && err_cap > 0) {
             snprintf(err, err_cap, "%s", e->error[0] != '\0' ? e->error : "conversion failed");
         }
-        return NULL; /* kept: it's small, and this is rare */
+        entry_free_fields(e);
+        free(e);
+        return NULL;
     }
     if (e->warning[0] != '\0') {
         printf("mods: %s: %s (see %s/guides/skins-and-files#dat-files)\n", e->label, e->warning,
@@ -828,9 +867,14 @@ int tgg_file_looks_only(const char* disc_path)
     return DVDConvertPathToEntrynum(path) >= 0 ? 1 : -1;
 }
 
+static bool is_netplay(void)
+{
+    return host_rollback_enabled() || tgg_session_players() > 1;
+}
+
 static const Entry* find_hotload(const char* base)
 {
-    if (added.n_hotloads == 0 || host_rollback_enabled() || tgg_session_players() > 1) {
+    if (added.n_hotloads == 0 || is_netplay()) {
         return NULL;
     }
     for (size_t i = added.n_hotloads; i > 0; i--) {
@@ -923,7 +967,7 @@ int host_files_hotload(const char* disc_path, const char* host_path,
     if (err != NULL && err_cap > 0) {
         err[0] = '\0';
     }
-    if (host_rollback_enabled() || tgg_session_players() > 1) {
+    if (is_netplay()) {
         if (err != NULL && err_cap > 0) {
             snprintf(err, err_cap, "hotload is offline only");
         }
@@ -1054,6 +1098,11 @@ int host_files_hotload(const char* disc_path, const char* host_path,
             snprintf(err, err_cap, "%s",
                      e->warning[0] != '\0' ? e->warning : "no convertible archives in file");
         }
+        if (newly_added && added.n_entries > 0 && added.entries[added.n_entries - 1] == e) {
+            added.n_entries--;
+            entry_free_fields(e);
+            free(e);
+        }
         return -1;
     }
     if (newly_added) {
@@ -1133,7 +1182,7 @@ void host_file_name(char* name, size_t cap)
         if (!e->skin || strcasecmp(e->like_path + 1, base) != 0) {
             continue;
         }
-        if (host_rollback_enabled() && !e->looks_free) {
+        if (is_netplay() && !e->looks_free) {
             if (e->shown != 2) {
                 printf("mods: %s is the disc's while rollback is on: %s changes more than looks "
                        "(%s)\n",
@@ -1161,7 +1210,7 @@ const char* host_costume_file(int kind, int costume, const char* disc_file)
     /* An added costume's slot: its own file, checked as an answer would be */
     const char* added_file = host_costume_added_file(kind, costume);
     if (added_file != NULL) {
-        if (host_rollback_enabled() && tgg_file_looks_only(added_file) != 1) {
+        if (is_netplay() && tgg_file_looks_only(added_file) != 1) {
             printf("mods: %s loads as %s while rollback is on, since it changes more than looks\n",
                    added_file, disc_file);
             return disc_file;
@@ -1174,7 +1223,7 @@ const char* host_costume_file(int kind, int costume, const char* disc_file)
     if (c.file == NULL || strcmp(c.file, disc_file) == 0) {
         return disc_file;
     }
-    if (host_rollback_enabled() && tgg_file_looks_only(c.file) != 1) {
+    if (is_netplay() && tgg_file_looks_only(c.file) != 1) {
         printf("mods: %s stays the disc's while rollback is on: %s changes more than "
                "looks\n", disc_file, c.file);
         return disc_file;
@@ -1216,9 +1265,9 @@ void host_mods_load(const TggConvert* ctx)
         char* files = join(tgg_mods_path(mod), "files", NULL);
         char* assets = join(tgg_mods_path(mod), "assets", NULL);
         size_t first = scan.count;
-        scan_tree(&scan, mod, false, files, "");
+        scan_tree(&scan, mod, false, files, "", 0);
         size_t overrides_end = scan.count;
-        scan_tree(&scan, mod, true, assets, "");
+        scan_tree(&scan, mod, true, assets, "", 0);
         free(files);
         free(assets);
         for (size_t k = first; k < scan.count; k++) {
@@ -1255,6 +1304,7 @@ void host_mods_load(const TggConvert* ctx)
             printf("mods: %s: refused, it isn't a file on the disc. New files go in "
                    "assets/ (see %s/guides/skins-and-files#new-files-assets)\n",
                    e->label, tgg_game_docs_url);
+            entry_free_fields(e);
             continue;
         }
         scan.entries[kept++] = *e;
@@ -1342,6 +1392,8 @@ void host_mods_load(const TggConvert* ctx)
         e->rank = rank[e->mod];
         if (e->rank >= 0) {
             scan.entries[kept++] = *e;
+        } else {
+            entry_free_fields(e);
         }
     }
     scan.count = kept;
@@ -1357,6 +1409,7 @@ void host_mods_load(const TggConvert* ctx)
         {
             printf("mods: %s: %s lost to %s (see %s/guides/skins-and-files#when-two-mods-replace-the-same-file)\n",
                    e->disc_path, e->label, scan.entries[i + 1].label, tgg_game_docs_url);
+            entry_free_fields(e);
             continue;
         }
         scan.entries[kept++] = *e;
@@ -1383,6 +1436,7 @@ void host_mods_load(const TggConvert* ctx)
             /* The disc's file stays in its place */
             printf("mods: %s: left out, %s (see %s/guides/skins-and-files#what-gets-refused)\n",
                    e->label, e->error, tgg_game_docs_url);
+            entry_free_fields(e);
             failed++;
             continue;
         }
