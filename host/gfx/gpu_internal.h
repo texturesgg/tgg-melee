@@ -84,9 +84,13 @@ struct TggGpu {
     SDL_GPUTexture* efb_color;
     SDL_GPUTexture* efb_depth;
     SDL_GPUTexture* xfb_color;
+    SDL_GPUTexture* prev_xfb_color;
+    uint32_t prev_xfb_w;
+    uint32_t prev_xfb_h;
     SDL_GPUTexture* white_tex;
     SDL_GPUSampler* linear_sampler;
     bool efb_initialized;
+    bool skip_first_copy_disp_blit;
 
     /* Pipelines (growable open-addressing table) */
     PipeEntry* pipes;

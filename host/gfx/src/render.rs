@@ -1082,6 +1082,7 @@ pub unsafe extern "C" fn tgg_gfx_end_frame(shown: bool) {
     // EFB copy (shadows, FoD mirror, PS jumbotron, refraction, magnify) is
     // redrawn on the displayed frame.
     if !shown {
+        RENDERER_UNSHOWN.store(false, Ordering::Release);
         let gpu = r.gpu;
         r.tex_cache.flush_pending_destroys(gpu);
         r.reset_frame();

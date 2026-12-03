@@ -818,12 +818,12 @@ void host_pad_shutdown(void);
 /* Starts the first frame; VIWaitForRetrace ends each frame and starts the
  * next. */
 void host_vi_begin(void);
-/* Marks the upcoming draw_fn() as an unshown rollback / fast-forward frame so
- * the own GX renderer can skip vertex decode, texture uploads, and GPU work. */
+/* Marks the upcoming draw_fn() as an unshown rollback / catch-up / fast-forward
+ * pass so the GX renderer skips recording draws and EFB copies. */
 void host_vi_begin_unshown(void);
-/* Submits the drawing so far as a frame that isn't shown and starts the next:
- * between frames drawn and not shown, so they don't all fill one frame's
- * buffers (fast forward). */
+/* Ends an unshown draw_fn() pass and re-enables recording while preserving any
+ * ops already queued for the upcoming displayed frame (such as the previous
+ * displayed frame's GXCopyDisp clear). */
 void host_vi_flush_unshown(void);
 /* Whether TGG_UNPACED=1: frames run as fast as they go. */
 int host_unpaced(void);

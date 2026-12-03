@@ -700,6 +700,69 @@ int main(int argc, char* argv[])
         }
     }
 
+    /* ---------------------------------------------------------------------
+     * Frame 3 (unshown pass preserves pre-queued GXCopyDisp(clear=true)):
+     * Simulate Melee's frame boundary where r.ops[0] is the previous frame's
+     * GXCopyDisp(clear=true), followed by an unshown rollback/catch-up pass
+     * (set_unshown(true) .. set_unshown(false)), followed by the next frame's
+     * draws at the SAME resolution (no resize). The blue quad at z=-0.9 is
+     * behind Frame 2's yellow quad (z=-0.5), so it only passes depth if the
+     * pre-queued GXCopyDisp(clear=true) survived the unshown pass.
+     * --------------------------------------------------------------------- */
+    tgg_gfx_begin_frame();
+    reset_common_state();
+    GXSetCopyClear((GXColor) { 0, 0, 0, 255 }, 0x00FFFFFF);
+    GXSetDispCopySrc(0, 0, W, H);
+    GXCopyDisp(NULL, GX_TRUE);
+    tgg_gfx_set_unshown(true);
+    draw_vtx_quad_clr(0.0f, 0.0f, (float) W, (float) H, -0.1f,
+                      (GXColor) { 255, 0, 255, 255 }, (GXColor) { 255, 0, 255, 255 },
+                      (GXColor) { 255, 0, 255, 255 }, (GXColor) { 255, 0, 255, 255 });
+    tgg_gfx_set_unshown(false);
+    GXColor c_blu = { 20, 90, 240, 255 };
+    draw_vtx_quad_clr(20.0f, 330.0f, 140.0f, 450.0f, -0.9f, c_blu, c_blu, c_blu, c_blu);
+    GXCopyDisp(NULL, GX_FALSE);
+    if (!tgg_gfx_end_frame_readback(rgba, W, H)) {
+        fprintf(stderr, "tgg-gfx-conformance: frame 3 unshown-preserve readback FAILED\n");
+        ok = false;
+    } else {
+        ok &= check_rgb("f3_unshown_kept_cdisp_z", rgba, 80, 390, 20, 90, 240, 8);
+    }
+
+    /* ---------------------------------------------------------------------
+     * Frame 4 (resize preserves prior XFB instead of flashing black):
+     * Start with r.ops[0] = GXCopyDisp(clear=true) and resize EFB/XFB from
+     * 640x480 -> 1280x960. XFB must retain Frame 3's blue strip (scaled)
+     * rather than flashing black from the newly allocated empty EFB.
+     * --------------------------------------------------------------------- */
+    tgg_gfx_begin_frame();
+    reset_common_state();
+    GXSetCopyClear((GXColor) { 0, 0, 0, 255 }, 0x00FFFFFF);
+    GXSetDispCopySrc(0, 0, W, H);
+    GXCopyDisp(NULL, GX_TRUE);
+    GXColor c_org = { 240, 140, 20, 255 };
+    draw_vtx_quad_clr(20.0f, 330.0f, 140.0f, 450.0f, -0.5f, c_org, c_org, c_org, c_org);
+
+    const uint32_t W2 = W * 2u;
+    const uint32_t H2 = H * 2u;
+    uint8_t* rgba2 = calloc((size_t) W2 * H2 * 4u, 1);
+    if (rgba2 == NULL || !tgg_gfx_end_frame_readback(rgba2, W2, H2)) {
+        fprintf(stderr, "tgg-gfx-conformance: frame 4 resize readback FAILED\n");
+        ok = false;
+    } else {
+        /* XFB must preserve Frame 3's blue strip @ (80*2, 390*2) = (160, 780), NOT black! */
+        uint32_t px = 160u;
+        uint32_t py = 780u;
+        const uint8_t* p = rgba2 + ((size_t) py * W2 + px) * 4u;
+        printf("  probe %-26s @(%3u,%3u): RGB=(%3u,%3u,%3u) exp=( 20, 90,240)\n",
+               "f4_resize_keeps_prev_xfb", px, py, p[0], p[1], p[2]);
+        if (abs((int) p[0] - 20) > 10 || abs((int) p[1] - 90) > 10 || abs((int) p[2] - 240) > 10) {
+            fprintf(stderr, "  FAIL f4_resize_keeps_prev_xfb\n");
+            ok = false;
+        }
+    }
+    free(rgba2);
+
     free(rgba);
     tgg_gfx_shutdown();
     SDL_Quit();

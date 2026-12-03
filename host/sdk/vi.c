@@ -254,10 +254,12 @@ void host_vi_begin_unshown(void)
 
 void host_vi_flush_unshown(void)
 {
-    if (in_frame) {
-        tgg_gfx_end_frame(false);
-        tgg_gfx_begin_frame();
-    }
+    /* host_vi_begin_unshown() already suppresses GX/ui2d recording during the
+     * unshown draw_fn(), so simply re-enable recording without resetting the
+     * frame — resetting here would discard the previous displayed frame's
+     * queued GXCopyDisp(clear=true) and leave EFB depth stale on the next
+     * frame (causing 1-frame black/Z-culled flashes on catch-up & rollback). */
+    tgg_gfx_set_unshown(false);
 }
 
 static void handle_events(void)
