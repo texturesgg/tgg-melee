@@ -11,7 +11,7 @@ pub mod types;
 pub mod ui2d;
 pub mod vtx;
 
-// Export the C99/Dolphin SDK ABIs of our standalone MIT GameCube crates
+// Export the C99/Dolphin SDK ABIs of our standalone MIT GameCube/Melee crates
 // directly in this staticlib crate so rustc/LLVM retains every symbol.
 mod gc_mtx_abi {
     gc_mtx::export_c_api!();
@@ -24,6 +24,9 @@ mod gc_iso_abi {
 }
 mod melee_pack_abi {
     melee_pack::export_c_api!();
+}
+mod melee_replay_abi {
+    melee_replay::export_c_api!();
 }
 
 // When bundled with tgg-convert into a single staticlib, keep every exported
