@@ -6,10 +6,12 @@
 //! - Port preferences JSON load/save (`prefs`)
 //! - Cross-platform path resolution & directory creation (`paths`)
 //! - NTSC 1.02 clean disc verification & overlay cache (`clean`)
+//! - GX RGBA8 4x4 texture encoding via `gx-texture` (`gx_tex`)
 
 pub mod clean;
 pub mod cli;
 pub mod companion;
+pub mod gx_tex;
 pub mod paths;
 pub mod prefs;
 pub mod saves;

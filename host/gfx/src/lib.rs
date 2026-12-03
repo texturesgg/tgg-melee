@@ -22,6 +22,9 @@ mod gc_card_abi {
 mod gc_iso_abi {
     gc_iso::export_c_api!();
 }
+mod melee_pack_abi {
+    melee_pack::export_c_api!();
+}
 
 // When bundled with tgg-convert into a single staticlib, keep every exported
 // tgg_convert_* symbol reachable so rustc/LLVM retains the converter's CGU.
@@ -73,7 +76,7 @@ static KEEP_CONVERT_SYMBOLS: [SyncPtr; 26] = [
 
 #[cfg(feature = "bundle-support")]
 #[used]
-static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 38] = [
+static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 40] = [
     SyncPtr(tgg_support::paths::tgg_support_types_path as *const ()),
     SyncPtr(tgg_support::paths::tgg_support_symbols_path as *const ()),
     SyncPtr(tgg_support::paths::tgg_support_pack_path as *const ()),
@@ -112,6 +115,8 @@ static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 38] = [
     SyncPtr(tgg_support::companion::tgg_support_companion_infer_outcome as *const ()),
     SyncPtr(tgg_support::companion::tgg_support_companion_restarting as *const ()),
     SyncPtr(tgg_support::companion::tgg_support_companion_close as *const ()),
+    SyncPtr(tgg_support::gx_tex::tgg_gx_rgba8_size as *const ()),
+    SyncPtr(tgg_support::gx_tex::tgg_gx_encode_rgba8 as *const ()),
 ];
 
 #[cfg(feature = "bundle-net")]

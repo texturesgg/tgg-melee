@@ -214,6 +214,19 @@ const char* tgg_support_companion_infer_outcome(const TggSupportMatchSnap* match
 void tgg_support_companion_restarting(void);
 void tgg_support_companion_close(void);
 
+/* ---- GX texture encoding (gx-texture) ------------------------------------- */
+
+/* Encoded byte size for a GameCube GX_TF_RGBA8 4x4-tiled texture (0 if invalid). */
+size_t tgg_gx_rgba8_size(uint16_t width, uint16_t height);
+
+/* Encodes row-major RGBA8 pixels (width * height * 4 bytes) into GX_TF_RGBA8
+ * 4x4 tiles, zero-padding edge texels. `out_len` must equal tgg_gx_rgba8_size(w, h). */
+bool tgg_gx_encode_rgba8(const uint8_t* rgba,
+                         uint16_t width,
+                         uint16_t height,
+                         uint8_t* out,
+                         size_t out_len);
+
 #ifdef __cplusplus
 }
 #endif

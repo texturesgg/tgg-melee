@@ -196,10 +196,10 @@ set(TGG_CONVERT_TARGET_DIR "${CMAKE_BINARY_DIR}/cargo")
 set(TGG_RUST_PACKAGE tgg-gfx)
 set(TGG_RUST_LIB_NAME libtgg_gfx.a)
 set(TGG_RUST_EXTRA_ARGS --features bundle-convert,bundle-support,bundle-net)
-set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + gc-mtx + gc-card + gc-iso + tgg-convert + tgg-support + tgg-net)")
+set(TGG_RUST_COMMENT "Building host Rust library (tgg-gfx + gc-mtx + gc-card + gc-iso + melee-pack + tgg-convert + tgg-support + tgg-net)")
 execute_process(
     COMMAND "${TGG_PYTHON3}" -c
-        "import json, os, subprocess, sys; d = json.loads(subprocess.check_output([sys.argv[1], 'metadata', '--locked', '--manifest-path', sys.argv[2], '--format-version', '1'], text=True)); by_name = {x['name']: os.path.join(os.path.dirname(x['manifest_path']), 'include') for x in d['packages']}; print(';'.join(by_name[n] for n in ('melee-status', 'gc-card', 'gc-iso')))"
+        "import json, os, subprocess, sys; d = json.loads(subprocess.check_output([sys.argv[1], 'metadata', '--locked', '--manifest-path', sys.argv[2], '--format-version', '1'], text=True)); by_name = {x['name']: os.path.join(os.path.dirname(x['manifest_path']), 'include') for x in d['packages']}; print(';'.join(by_name[n] for n in ('melee-status', 'gc-card', 'gc-iso', 'melee-pack')))"
         "${CARGO}" "${CMAKE_CURRENT_SOURCE_DIR}/host/Cargo.toml"
     OUTPUT_VARIABLE TGG_RUST_CRATE_INCLUDE_DIRS
     OUTPUT_STRIP_TRAILING_WHITESPACE
@@ -207,6 +207,7 @@ execute_process(
 list(GET TGG_RUST_CRATE_INCLUDE_DIRS 0 TGG_MELEE_STATUS_INCLUDE_DIR)
 list(GET TGG_RUST_CRATE_INCLUDE_DIRS 1 TGG_GC_CARD_INCLUDE_DIR)
 list(GET TGG_RUST_CRATE_INCLUDE_DIRS 2 TGG_GC_ISO_INCLUDE_DIR)
+list(GET TGG_RUST_CRATE_INCLUDE_DIRS 3 TGG_MELEE_PACK_INCLUDE_DIR)
 if(NOT EXISTS "${TGG_MELEE_STATUS_INCLUDE_DIR}/melee_status.h")
     message(FATAL_ERROR "melee-status include directory missing melee_status.h: ${TGG_MELEE_STATUS_INCLUDE_DIR}")
 endif()
@@ -215,6 +216,9 @@ if(NOT EXISTS "${TGG_GC_CARD_INCLUDE_DIR}/gc_card.h")
 endif()
 if(NOT EXISTS "${TGG_GC_ISO_INCLUDE_DIR}/gc_iso.h")
     message(FATAL_ERROR "gc-iso include directory missing gc_iso.h: ${TGG_GC_ISO_INCLUDE_DIR}")
+endif()
+if(NOT EXISTS "${TGG_MELEE_PACK_INCLUDE_DIR}/melee_pack.h")
+    message(FATAL_ERROR "melee-pack include directory missing melee_pack.h: ${TGG_MELEE_PACK_INCLUDE_DIR}")
 endif()
 if(WIN32)
     # the windows dev shell gives a rustc with std for x86_64-pc-windows-gnu
@@ -249,8 +253,8 @@ endif()
 add_library(tgg_convert STATIC IMPORTED GLOBAL)
 set_target_properties(tgg_convert PROPERTIES
     IMPORTED_LOCATION "${TGG_CONVERT_LIB}"
-    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert;${CMAKE_CURRENT_SOURCE_DIR}/host/support;${TGG_MELEE_STATUS_INCLUDE_DIR};${TGG_GC_CARD_INCLUDE_DIR};${TGG_GC_ISO_INCLUDE_DIR}"
-    INTERFACE_COMPILE_DEFINITIONS "MELEE_STATUS_STATIC=1;GC_CARD_STATIC=1;GC_ISO_STATIC=1"
+    INTERFACE_INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/host/convert;${CMAKE_CURRENT_SOURCE_DIR}/host/support;${TGG_MELEE_STATUS_INCLUDE_DIR};${TGG_GC_CARD_INCLUDE_DIR};${TGG_GC_ISO_INCLUDE_DIR};${TGG_MELEE_PACK_INCLUDE_DIR}"
+    INTERFACE_COMPILE_DEFINITIONS "MELEE_STATUS_STATIC=1;GC_CARD_STATIC=1;GC_ISO_STATIC=1;MELEE_PACK_STATIC=1"
     INTERFACE_LINK_LIBRARIES "${TGG_CONVERT_SYSTEM_LIBS}")
 add_dependencies(tgg_convert tgg_convert_cargo)
 
