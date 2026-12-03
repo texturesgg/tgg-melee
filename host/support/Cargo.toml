@@ -8,6 +8,7 @@ license = "GPL-3.0-or-later"
 crate-type = ["rlib"]
 
 [dependencies]
+gx-texture = "0.3"
 melee-status = { version = "0.2.1", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["unbounded_depth"] }

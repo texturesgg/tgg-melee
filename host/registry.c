@@ -31,6 +31,7 @@
 #include <string.h>
 
 #include "host.h"
+#include "tgg_support.h"
 /* The port's own code: the API's declarations, without a mod's records */
 #define TGG_RUNTIME 1
 #include "tgg/content.h"
@@ -507,35 +508,21 @@ HSD_ImageDesc* host_png_image(const char* path)
         return NULL;
     }
     png_image_free(&png);
-    /* The console's RGBA8: 4x4 tiles, each 16 alpha-red pairs then 16
-     * green-blue pairs, the edges padded out to whole tiles */
-    const u32 w = png.width, h = png.height, tw = (w + 3) / 4, th = (h + 3) / 4;
-    u8* tiles = calloc((size_t) tw * th, 64);
-    if (tiles == NULL) {
+    /* The console's RGBA8: 4x4 tiles, encoded via gx-texture (edge texels
+     * zero-padded to whole tiles). */
+    const u16 w = (u16) png.width, h = (u16) png.height;
+    const size_t tile_bytes = tgg_gx_rgba8_size(w, h);
+    u8* tiles = tile_bytes != 0 ? malloc(tile_bytes) : NULL;
+    if (tiles == NULL || !tgg_gx_encode_rgba8(pixels, w, h, tiles, tile_bytes)) {
+        free(tiles);
         free(d);
         free(pixels);
         return NULL;
     }
-    const u8* rgba = pixels;
-    for (u32 ty = 0; ty < th; ty++) {
-        for (u32 tx = 0; tx < tw; tx++) {
-            u8* t = tiles + ((size_t) ty * tw + tx) * 64;
-            for (u32 k = 0; k < 16; k++) {
-                const u32 x = tx * 4 + k % 4, y = ty * 4 + k / 4;
-                if (x < w && y < h) {
-                    const u8* p = rgba + ((size_t) y * w + x) * 4;
-                    t[k * 2] = p[3];
-                    t[k * 2 + 1] = p[0];
-                    t[32 + k * 2] = p[1];
-                    t[32 + k * 2 + 1] = p[2];
-                }
-            }
-        }
-    }
     free(pixels);
     d->image_ptr = (HSD_ImageData*) tiles;
-    d->width = (u16) w;
-    d->height = (u16) h;
+    d->width = w;
+    d->height = h;
     d->format = GX_TF_RGBA8;
     return d;
 }

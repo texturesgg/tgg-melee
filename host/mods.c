@@ -34,6 +34,7 @@
 #include "host.h"
 #include "convert/tgg_convert.h"
 #include <gc_iso.h>
+#include <melee_pack.h>
 #include "tgg_mods.h"
 #include "tgg/internal/emit.h"
 #include "tgg/content.h"
@@ -72,6 +73,9 @@ typedef struct Entry {
     /* What host_file_name last logged for it: 0 nothing, 1 the skin, 2 the
      * disc's file */
     int shown;
+    /* MEP-1 asset pack entry loaded and verified via melee-pack */
+    bool mep1;
+    int mep1_pack; /* standalone MEP-1 pack index, or -1 if belonging to a mod */
 } Entry;
 
 typedef struct Scan {
@@ -226,6 +230,12 @@ static bool is_dir(const char* path)
     return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
+static bool is_reg_file(const char* path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
 static Entry* add_entry(Scan* scan)
 {
     if (scan->count == scan->capacity) {
@@ -238,6 +248,8 @@ static Entry* add_entry(Scan* scan)
     }
     Entry* e = &scan->entries[scan->count];
     memset(e, 0, sizeof(*e));
+    e->mod = -1;
+    e->mep1_pack = -1;
     e->order = scan->count++;
     return e;
 }
@@ -563,6 +575,8 @@ typedef struct Added {
     Entry** entries; /* each file added, for tgg_file_looks_only */
     size_t n_entries;
     size_t cap_entries;
+    const Entry* scan_entries; /* winning entries from host_mods_load, for tgg_file_looks_only */
+    size_t n_scan_entries;
     Hotload* hotloads; /* offline-only runtime overrides (tgg.files.hotload) */
     size_t n_hotloads;
     size_t cap_hotloads;
@@ -861,7 +875,17 @@ int tgg_file_looks_only(const char* disc_path)
     }
     for (size_t i = 0; i < added.count; i++) {
         if (strcasecmp(added.files[i].disc_path, path) == 0) {
-            return host_free_path(path) ? 1 : 0; /* a mod's files/ */
+            if (host_free_path(path)) {
+                return 1;
+            }
+            for (size_t j = 0; j < added.n_scan_entries; j++) {
+                if (added.scan_entries[j].disc_path != NULL &&
+                    strcasecmp(added.scan_entries[j].disc_path, path) == 0)
+                {
+                    return added.scan_entries[j].looks_free ? 1 : 0;
+                }
+            }
+            return 0; /* a mod's files/ */
         }
     }
     return DVDConvertPathToEntrynum(path) >= 0 ? 1 : -1;
@@ -1231,6 +1255,171 @@ const char* host_costume_file(int kind, int costume, const char* disc_file)
     return c.file;
 }
 
+typedef struct DiscTable {
+    const GcDvdFile* files;
+    size_t count;
+} DiscTable;
+
+static const GcDvdFile* find_disc_file(const DiscTable* table, const char* disc_path)
+{
+    if (table == NULL || disc_path == NULL || disc_path[0] == '\0') {
+        return NULL;
+    }
+    char slashed[256];
+    if (snprintf(slashed, sizeof slashed, "%s%s", disc_path[0] == '/' ? "" : "/", disc_path) >=
+        (int) sizeof slashed)
+    {
+        return NULL;
+    }
+    GcDvdFile key = { .path = slashed };
+    return bsearch(&key, table->files, table->count, sizeof(*table->files), by_disc_name);
+}
+
+static int32_t mep1_read_vanilla(void* user, const char* disc_path, uint8_t** out_data,
+                                 size_t* out_len)
+{
+    const DiscTable* table = user;
+    const GcDvdFile* hit = find_disc_file(table, disc_path);
+    if (hit == NULL) {
+        *out_data = NULL;
+        *out_len = 0;
+        return MELEE_PACK_READ_NOT_FOUND;
+    }
+    size_t size = 0;
+    uint8_t* bytes = gc_dvd_read_file(hit->path, &size);
+    if (bytes == NULL) {
+        *out_data = NULL;
+        *out_len = 0;
+        return MELEE_PACK_READ_ERR;
+    }
+    *out_data = bytes;
+    *out_len = size;
+    return MELEE_PACK_READ_OK;
+}
+
+static void mep1_free_vanilla(void* user, uint8_t* data, size_t len)
+{
+    (void) user;
+    (void) len;
+    free(data);
+}
+
+static bool has_manifest_file(const char* dir)
+{
+    char* mf = join(dir, "manifest.json", NULL);
+    const bool ok = is_reg_file(mf);
+    free(mf);
+    return ok;
+}
+
+static bool load_mep1_pack_into_scan(Scan* scan, const DiscTable* disc, const char* cache_dir,
+                                     int mod, int mep1_pack, const char* pack_path,
+                                     const char* display_name)
+{
+    char err[512] = "";
+    MeleePack* pack = melee_pack_load(pack_path, mep1_read_vanilla, mep1_free_vanilla,
+                                      (void*) disc, err, sizeof err);
+    if (pack == NULL) {
+        if (mod >= 0) {
+            char why[700];
+            snprintf(why, sizeof why, "MEP-1 pack %s failed: %s", display_name,
+                     err[0] != '\0' ? err : "invalid pack");
+            tgg_mods_refuse(mod, why);
+        } else {
+            printf("mods: mep1 pack %s: refused, %s\n", display_name,
+                   err[0] != '\0' ? err : "invalid pack");
+        }
+        return false;
+    }
+
+    const char* pack_id = melee_pack_id(pack);
+    const char* pack_ver = melee_pack_version(pack);
+    const size_t n = melee_pack_entry_count(pack);
+    const bool cosmetic = melee_pack_is_cosmetic(pack) != 0;
+    const size_t first = scan->count;
+    bool staged_ok = true;
+
+    for (size_t i = 0; i < n; i++) {
+        MeleePackEntry me;
+        if (!melee_pack_entry(pack, i, &me)) {
+            staged_ok = false;
+            break;
+        }
+        char sha_hex[65];
+        for (int b = 0; b < 32; b++) {
+            snprintf(sha_hex + b * 2, 3, "%02x", me.sha256[b]);
+        }
+        const char* dot = strrchr(me.disc_path, '.');
+        char ext[16] = "";
+        for (size_t c = 0; dot != NULL && dot[c] != '\0' && c + 1 < sizeof ext; c++) {
+            ext[c] = (char) tolower((unsigned char) dot[c]);
+        }
+        char staged_path[1024];
+        if (snprintf(staged_path, sizeof staged_path, "%s/mep1/%s%s", cache_dir, sha_hex, ext) >=
+                (int) sizeof staged_path ||
+            !write_cached_copy(staged_path, me.data, me.data_len))
+        {
+            staged_ok = false;
+            break;
+        }
+
+        const GcDvdFile* hit = find_disc_file(disc, me.disc_path);
+        Entry* e = add_entry(scan);
+        e->mod = mod;
+        e->mep1 = true;
+        e->mep1_pack = mep1_pack;
+        e->asset = false;
+        e->host_path = strdup(staged_path);
+        e->size = me.data_len;
+        memcpy(e->sha256, me.sha256, 32);
+        e->looks_free = me.is_cosmetic != 0;
+        if (!e->looks_free && me.reason != NULL && me.reason[0] != '\0') {
+            snprintf(e->looks_why, sizeof e->looks_why, "%s", me.reason);
+        }
+        size_t label_cap = strlen(display_name) + strlen(pack_id) + strlen(me.file) + 4;
+        e->label = malloc(label_cap);
+        if (e->label == NULL) {
+            abort();
+        }
+        snprintf(e->label, label_cap, "%s/%s:%s", display_name, pack_id, me.file);
+        if (hit != NULL) {
+            e->disc_path = strdup(hit->path);
+            e->convert_name = strdup(hit->path + 1);
+        } else {
+            e->convert_name =
+                strdup(me.disc_path[0] == '/' ? me.disc_path + 1 : me.disc_path);
+        }
+    }
+
+    if (!staged_ok) {
+        for (size_t k = first; k < scan->count; k++) {
+            entry_free_fields(&scan->entries[k]);
+        }
+        scan->count = first;
+        if (mod >= 0) {
+            char why[700];
+            snprintf(why, sizeof why, "MEP-1 pack %s: can't stage materialized files",
+                     display_name);
+            tgg_mods_refuse(mod, why);
+        } else {
+            printf("mods: mep1 pack %s: refused, can't stage materialized files\n", display_name);
+        }
+        melee_pack_free(pack);
+        return false;
+    }
+
+    printf("mods: mep1 pack %s (%s %s): %zu %s (%s)\n", display_name, pack_id, pack_ver, n,
+           n == 1 ? "file" : "files", cosmetic ? "cosmetic" : "gameplay");
+    melee_pack_free(pack);
+    return true;
+}
+
+typedef struct StandalonePack {
+    char* path;
+    char* name;
+    bool refused;
+} StandalonePack;
+
 void host_mods_load(const TggConvert* ctx)
 {
     /* Without a mods folder the game still runs the built-in modules */
@@ -1245,7 +1434,40 @@ void host_mods_load(const TggConvert* ctx)
         printf("mods: loading from %s\n", root);
     }
     int mod_count = tgg_mods_scan(have_dir ? root : NULL);
-    if (mod_count == 0) {
+
+    /* Discover standalone MEP-1 packs directly in mods/ (`.zip` archives and
+     * unpacked `pack.json` folders without a `manifest.json`). */
+    StandalonePack* standalone = NULL;
+    int standalone_count = 0;
+    if (have_dir) {
+        char** names = NULL;
+        int n_root = list_visible(root, &names);
+        for (int i = 0; i < n_root; i++) {
+            char* path = join(root, names[i], NULL);
+            const bool is_standalone_dir =
+                is_dir(path) && !has_manifest_file(path) && melee_pack_is_pack(path) != 0;
+            const bool is_standalone_zip = is_reg_file(path) && melee_pack_is_pack(path) != 0;
+            if (is_standalone_dir || is_standalone_zip) {
+                standalone = realloc(standalone, (size_t) (standalone_count + 1) *
+                                                     sizeof(*standalone));
+                if (standalone == NULL) {
+                    abort();
+                }
+                standalone[standalone_count++] = (StandalonePack) {
+                    .path = path,
+                    .name = strdup(names[i]),
+                    .refused = false,
+                };
+                path = NULL;
+            }
+            free(path);
+            free(names[i]);
+        }
+        free(names);
+    }
+
+    if (mod_count == 0 && standalone_count == 0) {
+        free(standalone);
         return;
     }
 
@@ -1253,19 +1475,33 @@ void host_mods_load(const TggConvert* ctx)
     size_t disc_count;
     if (!gc_dvd_list_files(&disc, &disc_count)) {
         fprintf(stderr, "mods: can't list the disc's files\n");
+        for (int i = 0; i < standalone_count; i++) {
+            free(standalone[i].path);
+            free(standalone[i].name);
+        }
+        free(standalone);
         return;
     }
     qsort(disc, disc_count, sizeof(*disc), by_disc_name);
+    const DiscTable disc_table = { .files = disc, .count = disc_count };
+    char* cache_dir = join(host_cache_dir(), "mods", NULL);
 
     Scan scan = { 0 };
     for (int mod = 0; mod < mod_count; mod++) {
         if (tgg_mods_refused(mod)) {
             continue; /* a built-in module has no folder */
         }
-        char* files = join(tgg_mods_path(mod), "files", NULL);
-        char* assets = join(tgg_mods_path(mod), "assets", NULL);
+        const char* mod_path = tgg_mods_path(mod);
+        if (mod_path == NULL || mod_path[0] == '\0') {
+            continue;
+        }
+        const bool mod_has_mep1 = melee_pack_is_pack(mod_path) != 0;
+        char* files = join(mod_path, "files", NULL);
+        char* assets = join(mod_path, "assets", NULL);
         size_t first = scan.count;
-        scan_tree(&scan, mod, false, files, "", 0);
+        if (!mod_has_mep1) {
+            scan_tree(&scan, mod, false, files, "", 0);
+        }
         size_t overrides_end = scan.count;
         scan_tree(&scan, mod, true, assets, "", 0);
         free(files);
@@ -1275,13 +1511,7 @@ void host_mods_load(const TggConvert* ctx)
             if (k < overrides_end) {
                 /* The disc's own spelling of the path, compared without
                  * case */
-                size_t size = strlen(e->convert_name) + 2;
-                char* slashed = malloc(size);
-                snprintf(slashed, size, "/%s", e->convert_name);
-                GcDvdFile key = { .path = slashed };
-                GcDvdFile* hit = bsearch(&key, disc, disc_count,
-                                            sizeof(*disc), by_disc_name);
-                free(slashed);
+                const GcDvdFile* hit = find_disc_file(&disc_table, e->convert_name);
                 if (hit != NULL) {
                     e->disc_path = strdup(hit->path);
                     /* named as the disc spells it, which the symbols are
@@ -1293,6 +1523,35 @@ void host_mods_load(const TggConvert* ctx)
                 e->disc_path =
                     join("/mods", tgg_mods_id(mod), e->convert_name);
             }
+        }
+        /* Native MEP-1 packs inside the mod folder: `<mod>/pack.json` and/or
+         * `<mod>/*.zip`. */
+        if (mod_has_mep1) {
+            load_mep1_pack_into_scan(&scan, &disc_table, cache_dir, mod, -1, mod_path,
+                                     tgg_mods_id(mod));
+        }
+        if (!tgg_mods_refused(mod)) {
+            char** names = NULL;
+            int n_mod = list_visible(mod_path, &names);
+            for (int i = 0; i < n_mod; i++) {
+                char* sub = join(mod_path, names[i], NULL);
+                if (!tgg_mods_refused(mod) && is_reg_file(sub) && melee_pack_is_pack(sub) != 0) {
+                    char* label = join(tgg_mods_id(mod), names[i], NULL);
+                    load_mep1_pack_into_scan(&scan, &disc_table, cache_dir, mod, -1, sub, label);
+                    free(label);
+                }
+                free(sub);
+                free(names[i]);
+            }
+            free(names);
+        }
+    }
+
+    for (int p = 0; p < standalone_count; p++) {
+        if (!load_mep1_pack_into_scan(&scan, &disc_table, cache_dir, -1, p, standalone[p].path,
+                                      standalone[p].name))
+        {
+            standalone[p].refused = true;
         }
     }
 
@@ -1318,7 +1577,6 @@ void host_mods_load(const TggConvert* ctx)
     snprintf(suffix, sizeof(suffix), "-%016llx-v%u.pack",
              (unsigned long long) tgg_convert_fingerprint(ctx),
              tgg_convert_version());
-    char* cache_dir = join(host_cache_dir(), "mods", NULL);
     size_t* index = malloc((scan.count + 1) * sizeof(size_t));
     size_t jobs = 0;
     for (size_t i = 0; i < scan.count; i++) {
@@ -1334,11 +1592,12 @@ void host_mods_load(const TggConvert* ctx)
     host_parallel(jobs, convert_entry, &job);
 
     /* A costume that converted: does it differ from the disc's only in
-     * textures and the like? */
+     * textures and the like? MEP-1 entries already received their authoritative
+     * verdict from melee_pack::verify_pack_with. */
     size_t costumes = 0;
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
-        if (!e->asset && e->ok && e->convertible &&
+        if (!e->mep1 && !e->asset && e->ok && e->convertible &&
             is_costume_candidate(e->disc_path))
         {
             index[costumes++] = i;
@@ -1356,14 +1615,25 @@ void host_mods_load(const TggConvert* ctx)
             char why[700];
             snprintf(why, sizeof(why), "%s didn't convert: %s", e->label,
                      e->error);
-            tgg_mods_refuse(e->mod, why);
+            if (e->mod >= 0) {
+                tgg_mods_refuse(e->mod, why);
+            } else if (e->mep1_pack >= 0 && e->mep1_pack < standalone_count) {
+                if (!standalone[e->mep1_pack].refused) {
+                    printf("mods: mep1 pack %s: refused, %s\n",
+                           standalone[e->mep1_pack].name, why);
+                }
+                standalone[e->mep1_pack].refused = true;
+            }
         }
-        if (file_counts(e)) {
-            tgg_mods_mark_counted(e->mod, e->looks_why[0] != '\0'
-                                              ? e->looks_why
-                                              : "files that can affect play");
-        } else if (e->looks_free) {
-            tgg_mods_note_free(e->mod, "costume looks only");
+        if (e->mod >= 0) {
+            if (file_counts(e)) {
+                tgg_mods_mark_counted(e->mod, e->looks_why[0] != '\0'
+                                                  ? e->looks_why
+                                                  : "files that can affect play");
+            } else if (e->looks_free) {
+                tgg_mods_note_free(e->mod, e->mep1 ? "cosmetic pack (MEP-1)"
+                                                   : "costume looks only");
+            }
         }
     }
 
@@ -1379,7 +1649,7 @@ void host_mods_load(const TggConvert* ctx)
      * order wins a path */
     const int* order;
     int accepted = tgg_mods_order(&order);
-    int* rank = malloc((size_t) mod_count * sizeof(int));
+    int* rank = malloc((size_t) (mod_count > 0 ? mod_count : 1) * sizeof(int));
     for (int i = 0; i < mod_count; i++) {
         rank[i] = -1;
     }
@@ -1389,7 +1659,15 @@ void host_mods_load(const TggConvert* ctx)
     kept = 0;
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
-        e->rank = rank[e->mod];
+        if (e->mod >= 0) {
+            e->rank = rank[e->mod];
+        } else if (e->mep1_pack >= 0 && e->mep1_pack < standalone_count &&
+                   !standalone[e->mep1_pack].refused)
+        {
+            e->rank = accepted + e->mep1_pack;
+        } else {
+            e->rank = -1;
+        }
         if (e->rank >= 0) {
             scan.entries[kept++] = *e;
         } else {
@@ -1398,6 +1676,11 @@ void host_mods_load(const TggConvert* ctx)
     }
     scan.count = kept;
     free(rank);
+    for (int i = 0; i < standalone_count; i++) {
+        free(standalone[i].path);
+        free(standalone[i].name);
+    }
+    free(standalone);
     if (scan.count > 1) {
         qsort(scan.entries, scan.count, sizeof(Entry), by_winner);
     }
@@ -1450,7 +1733,7 @@ void host_mods_load(const TggConvert* ctx)
         }
         /* Every file of a counted mod enters the id: its code may read any of
          * them */
-        if (tgg_mods_counted(e->mod) || file_counts(e)) {
+        if ((e->mod >= 0 && tgg_mods_counted(e->mod)) || file_counts(e)) {
             tgg_mods_add_counted_file(e->disc_path, e->sha256);
         }
     }
@@ -1475,6 +1758,8 @@ void host_mods_load(const TggConvert* ctx)
     added.files = files;
     added.count = registered;
     added.cap = scan.count + 1;
+    added.scan_entries = scan.entries;
+    added.n_scan_entries = scan.count;
 
     tgg_mods_settings_load(host_settings_path());
     host_disc_add_counted();

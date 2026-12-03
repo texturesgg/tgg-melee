@@ -1316,8 +1316,17 @@ static bool open_mod(const char* dir, const char* name, mod* m)
     uint8_t* text = read_file(file, TGG_MANIFEST_MAX, &size);
     free(file);
     if (text == NULL) {
-        tgg_mods_log("%s: skipped, it has no manifest.json (see %s/ship/debugging#refused-mods)", name,
-            tgg_game_docs_url);
+        /* A standalone MEP-1 asset pack folder (pack.json without manifest.json)
+         * is loaded by host/mods.c, not the code mod loader. */
+        char* pack = xasprintf("%s/pack.json", path);
+        FILE* probe = fopen(pack, "rb");
+        free(pack);
+        if (probe != NULL) {
+            fclose(probe);
+        } else {
+            tgg_mods_log("%s: skipped, it has no manifest.json (see %s/ship/debugging#refused-mods)",
+                name, tgg_game_docs_url);
+        }
         free(path);
         return false;
     }
