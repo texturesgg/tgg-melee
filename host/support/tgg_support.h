@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* C99 interface to host/support (tgg-support): Companion v2, CLI subprocess
- * streaming (account/restart), saves/prefs JSON, paths, and clean disc check. */
+/* C99 interface to host/support (tgg-support): CLI subprocess streaming
+ * (account/restart), JSON helpers, saves/prefs JSON, paths, and clean disc check. */
 #ifndef TGG_SUPPORT_H
 #define TGG_SUPPORT_H
 
@@ -140,79 +140,24 @@ int32_t tgg_support_restart_trust(int32_t yes, int32_t remember);
 void tgg_support_restart_cancel(void);
 int32_t tgg_support_restart_back(TggRestartSetEnvFn set_env, TggRestartRelaunchFn relaunch);
 
-/* ---- Companion v2 engine -------------------------------------------------- */
+/* ---- JSON helpers --------------------------------------------------------- */
 
-#define TGG_SUPPORT_COMPANION_MAX_PLAYERS 8
+/* Extracts a non-empty top-level string field `key` from JSON object `json`.
+ * Returns true if found and written to `out` (NUL-terminated), else false. */
+bool tgg_support_extract_json_string(const char* json,
+                                     const char* key,
+                                     char* out,
+                                     size_t cap);
 
-typedef struct TggSupportCompanionOnline {
-    const char* state;
-    const char* queue_label;
-    uint64_t search_ms;
-    const char* players[TGG_SUPPORT_COMPANION_MAX_PLAYERS];
-    int32_t n_players;
-    const char* room_code;
-    const char* room_link;
-    const char* room_host;
-    const char* room_players[TGG_SUPPORT_COMPANION_MAX_PLAYERS];
-    int32_t room_n_players;
-    int32_t room_max;
-    const char* signin_url;
-    const char* signin_code;
-    const char* why;
-} TggSupportCompanionOnline;
-
-typedef struct TggSupportMatchPlayer {
-    int32_t present;      /* 0 = none, 1 = active */
-    int32_t kind;         /* 0 = human, 1 = cpu, 2 = demo */
-    int32_t character_id; /* CKIND_* */
-    const char* character_content_id;
-    uint32_t costume;
-    int32_t stocks;
-    int32_t percent;
-    int32_t team;
-} TggSupportMatchPlayer;
-
-typedef struct TggSupportMatchSnap {
-    int32_t valid;
-    int32_t stage_id;
-    const char* stage_content_id;
-    const char* stage_name;
-    const char* match_kind; /* "stock" | "time" | "coin" */
-    int32_t has_timer;
-    int32_t timer_secs;
-    int32_t time_limit;
-    int32_t teams;
-    int32_t paused;
-    TggSupportMatchPlayer players[4];
-} TggSupportMatchSnap;
-
-/* Return 0 on success (ack ok=true), <0 on failure (ack ok=false, reason). */
-typedef int32_t (*TggSupportCompanionCmdCb)(const char* cmd,
-                                            const char* arg,
-                                            char* reason,
-                                            int32_t reason_cap);
-
-void tgg_support_companion_init(const char* env_value);
-bool tgg_support_companion_enabled(void);
-void tgg_support_companion_add_cap(const char* cap);
-void tgg_support_companion_set_online(const TggSupportCompanionOnline* status);
-void tgg_support_companion_set_replay(const char* path);
-/* Returns true if `name == "replay_saved"` and a non-empty `path` was extracted into out_replay_path. */
-bool tgg_support_companion_emit_event(const char* name,
-                                      const char* json_data,
-                                      char* out_replay_path,
-                                      size_t out_replay_cap);
-void tgg_support_companion_frame(uint64_t now_ms,
-                                 const char* activity,
-                                 const char* mod_set_id,
-                                 bool in_match,
-                                 const TggSupportMatchSnap* match_snap,
-                                 TggSupportCompanionCmdCb on_cmd);
-const char* tgg_support_companion_infer_outcome(const TggSupportMatchSnap* match_snap,
-                                                uint8_t winners_out[4],
-                                                size_t* winners_count_out);
-void tgg_support_companion_restarting(void);
-void tgg_support_companion_close(void);
+/* Encodes private MEP-3 `x.tgg.online_private` payload JSON:
+ * {"room_code":"...","room_link":"...","signin_url":"...","signin_code":"..."}.
+ * NULL inputs are treated as "". Returns true if full JSON fits in `out`. */
+bool tgg_support_encode_online_private_json(const char* room_code,
+                                            const char* room_link,
+                                            const char* signin_url,
+                                            const char* signin_code,
+                                            char* out,
+                                            size_t cap);
 
 /* ---- GX texture encoding (gx-texture) ------------------------------------- */
 
