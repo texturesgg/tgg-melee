@@ -1036,11 +1036,27 @@ int host_files_hotload(const char* disc_path, const char* host_path,
             break;
         }
     }
+    bool newly_added = false;
     if (e == NULL) {
         e = add_file_err(cached_copy, disc_alias, path + 1, path, true, err, err_cap);
         if (e == NULL) {
             return -1;
         }
+        newly_added = true;
+    }
+    /* Fail closed before installing an overlay or swapping live fighters if the
+     * converter produced 0 native archives (e.g. m-ex custom roots or wrong-slot
+     * DAT), which would otherwise panic inside HSD_ArchiveParse. */
+    if (e->convertible &&
+        (e->cache_path == NULL || host_archives_pack_count(added.ctx, e->cache_path) <= 0))
+    {
+        if (err != NULL && err_cap > 0) {
+            snprintf(err, err_cap, "%s",
+                     e->warning[0] != '\0' ? e->warning : "no convertible archives in file");
+        }
+        return -1;
+    }
+    if (newly_added) {
         overlay_put(e);
     }
 
