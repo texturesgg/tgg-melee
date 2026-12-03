@@ -72,6 +72,9 @@ endif()
 set(TGG_SCRIPT_TESTS ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts)
 foreach(t
         "check;test.display;^test.display: display"
+        "check;test.mep;^test.mep: display"
+        "pack;test.mep;\"class\":\"display\".*\"needs\":\"1\\.2\".*\"sim_writes\":\\[\\]"
+        "check;test.mep-sim;tgg\\.status\\.set.*view\\.luau"
         "check;../../examples/script-hud;: display"
         "check;../../examples/script-screen;: display"
         "check;../../examples/script-rule;: gameplay \\(changes fighter_damage"
@@ -121,6 +124,7 @@ if(TGG_LUAU_LSP)
         COMMAND ${TGG_LUAU_LSP} analyze --platform standard test.gameplay/scripts/sim.luau
             test.gameplay/scripts/util.luau test.reads/scripts/sim.luau
             test.posts/scripts/sim.luau test.posts/scripts/view.luau
+            test.mep/scripts/view.luau
         WORKING_DIRECTORY ${TGG_SCRIPT_TESTS})
     foreach(t "field;Key 'press_agee' not found in table 'Landing'"
               "handle;Table type 'Player' not compatible with type 'Fighter'")

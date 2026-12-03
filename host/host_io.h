@@ -128,10 +128,23 @@ bool host_headless(void);
 void host_quit(void);
 
 /* companion.c */
+typedef int (*host_mod_handoff_fn)(const char* action,
+                                   const char* action_json,
+                                   char* reason,
+                                   int reason_cap,
+                                   void* user);
 void host_companion_init(void);
 void host_companion_frame(void);
 bool host_companion_quit_requested(void);
 void host_companion_restarting(void);
 void host_companion_close(void);
+int host_status_set_for_mod(const char* mod_id, const char* key, const char* json_data);
+int host_status_emit_for_mod(const char* mod_id, const char* event, const char* json_data);
+int host_handoff_register_for_mod(const char* mod_id,
+                                  const char* action,
+                                  host_mod_handoff_fn fn,
+                                  void* user);
+void host_companion_clear_mod(const char* mod_id);
+void host_companion_clear_mod_topics(const char* mod_id);
 
 #endif

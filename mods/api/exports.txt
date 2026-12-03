@@ -218,3 +218,6 @@ tgg_content_stage_id
 tgg_content_stage_number
 tgg_content_stage_name
 tgg_content_hash
+tgg_status_set_
+tgg_status_emit_
+tgg_handoff_register_

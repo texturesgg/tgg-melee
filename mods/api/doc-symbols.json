@@ -2528,6 +2528,57 @@
     "text": "Whether the disc file disc_path changes nothing but looks: 1 for the disc's own files, menu and trophy files, costumes whose joint tree..."
   },
   {
+    "page": "reference/status",
+    "anchor": "set",
+    "kind": "function",
+    "title": "tgg.status.set",
+    "signature": "tgg.status.set(key: string?, value: any): boolean",
+    "text": "Sets or clears a custom MEP-2 state topic under this mod's namespace (x.mod.<mod_id>.<key>, or x.mod.<mod_id> when key is nil or empty)...."
+  },
+  {
+    "page": "reference/status",
+    "anchor": "emit",
+    "kind": "function",
+    "title": "tgg.status.emit",
+    "signature": "tgg.status.emit(event: string, value: any?): boolean",
+    "text": "Broadcasts a one-shot custom MEP-2 event under this mod's namespace (x.mod.<mod_id>.<event>). value is encoded as compact JSON, defaulting..."
+  },
+  {
+    "page": "reference/status",
+    "anchor": "tgg_status_set_",
+    "kind": "c_function",
+    "title": "tgg_status_set_",
+    "cName": "tgg_status_set_",
+    "signature": "int tgg_status_set_(const void* self, const char* key, const char* json_data)",
+    "text": "Called via the tgg_status_set(key, json_data) macro."
+  },
+  {
+    "page": "reference/status",
+    "anchor": "tgg_status_emit_",
+    "kind": "c_function",
+    "title": "tgg_status_emit_",
+    "cName": "tgg_status_emit_",
+    "signature": "int tgg_status_emit_(const void* self, const char* event, const char* json_data)",
+    "text": "Called via the tgg_status_emit(event, json_data) macro."
+  },
+  {
+    "page": "reference/handoff",
+    "anchor": "on",
+    "kind": "function",
+    "title": "tgg.handoff.on",
+    "signature": "tgg.handoff.on(action: string, callback: ((payload: { [string]: any }) -> (boolean?, string?))?): boolean",
+    "text": "Registers a capability-gated MEP-3 handoff handler for x.mod.<mod_id>.<action>, or unregisters it when callback is nil. Call at the top..."
+  },
+  {
+    "page": "reference/handoff",
+    "anchor": "tgg_handoff_register_",
+    "kind": "c_function",
+    "title": "tgg_handoff_register_",
+    "cName": "tgg_handoff_register_",
+    "signature": "int tgg_handoff_register_(const void* self, const char* action, tgg_handoff_fn fn, void* user)",
+    "text": "Called via the tgg_handoff_register(action, fn, user) macro."
+  },
+  {
     "page": "reference/constants",
     "anchor": "tggaction",
     "kind": "constant",

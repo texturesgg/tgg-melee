@@ -42,6 +42,7 @@ extern "C" {
 #undef _Static_assert
 
 void host_script_api_init(void);
+void host_script_mep_init(void);
 const char* host_match_problem(const tgg_match* match, int need_stage, char* buf, size_t cap);
 void host_session_stop_mode(const char* name, const char* why);
 int host_session_stopping(void);
@@ -1373,4 +1374,5 @@ void host_script_api_init(void)
     tgg_script_bind("snapshot.save", snapshot_save);
     tgg_script_bind("snapshot.load", snapshot_load);
     tgg_script_bind("snapshot.free", snapshot_free);
+    host_script_mep_init();
 }

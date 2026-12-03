@@ -1807,6 +1807,7 @@ void* tgg_script_block(int mod, size_t* len)
 namespace {
 
 std::string g_dev_error;
+void (*g_view_reload_hook)(int mod, const char* id);
 
 int64_t file_ns(std::filesystem::file_time_type t)
 {
@@ -1943,6 +1944,9 @@ std::string reload(Script* sc, bool netplay, bool replay, bool sim_changed, bool
     if (view_changed && states[1] != nullptr) {
         sc->view = std::move(states[1]);
         tgg_script_subscribe(sc->mod);
+        if (g_view_reload_hook != nullptr) {
+            g_view_reload_hook(sc->mod, sc->id.c_str());
+        }
         tgg_mods_log("%s: view.luau reloaded", sc->id.c_str());
     }
     if (sim_changed && states[0] != nullptr) {
@@ -2084,6 +2088,30 @@ void tgg_script_keep(lua_State* L, const char* key, int idx)
     lua_pop(L, 1);
 }
 
+void tgg_script_unkeep(lua_State* L, const char* key)
+{
+    State* s = state_of(L);
+    auto old = s->kept.find(key);
+    if (old != s->kept.end()) {
+        lua_unref(L, old->second);
+        s->kept.erase(old);
+    }
+}
+
+bool tgg_script_view_has_kept(int mod, const char* key)
+{
+    Script* sc = script_of(mod);
+    if (sc == nullptr || sc->view == nullptr || key == nullptr) {
+        return false;
+    }
+    return sc->view->kept.find(key) != sc->view->kept.end();
+}
+
+void tgg_script_set_view_reload_hook(void (*fn)(int mod, const char* id))
+{
+    g_view_reload_hook = fn;
+}
+
 /* Calls the function a state keeps by `key`: the view's, or the sim's as shared code */
 static bool kept_call(int mod, bool shared, const char* key, int arg_kind, int arg, const char* text, char* out,
                       size_t cap, tgg_script_pusher push, const void* pushed)
@@ -2175,6 +2203,78 @@ bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const
 bool tgg_script_view_call_push(int mod, const char* key, tgg_script_pusher push, const void* arg)
 {
     return kept_call(mod, false, key, TGG_SCRIPT_ARG_NONE, 0, nullptr, nullptr, 0, push, arg);
+}
+
+int tgg_script_view_call_handoff(int mod, const char* key, tgg_script_pusher push, const void* arg, char* reason,
+                                 size_t reason_cap)
+{
+    if (reason != nullptr && reason_cap > 0) {
+        reason[0] = '\0';
+    }
+    Script* sc = script_of(mod);
+    State* s = sc != nullptr ? sc->view.get() : nullptr;
+    if (s == nullptr || s->faulted) {
+        if (reason != nullptr && reason_cap > 0) {
+            snprintf(reason, reason_cap, "handler unavailable");
+        }
+        return -1;
+    }
+    auto k = s->kept.find(key);
+    if (k == s->kept.end()) {
+        if (reason != nullptr && reason_cap > 0) {
+            snprintf(reason, reason_cap, "handler unavailable");
+        }
+        return -1;
+    }
+    Capped uncapped(s, false);
+    Where where(nullptr);
+    refresh_view(sc);
+    s->deadline = Clock::now() + VIEW_TIME;
+    s->safepoints = 0;
+    lua_State* T = s->T;
+    const int base = lua_gettop(T);
+    lua_checkstack(T, 4);
+    lua_getref(T, k->second);
+    if (push != nullptr && arg != nullptr) {
+        push(T, arg);
+    } else {
+        lua_pushnil(T);
+    }
+    int rc;
+    {
+        Capped capped(s, true);
+        rc = lua_pcall(T, 1, 2, 0);
+    }
+    int result = -1;
+    if (s->over_budget || s->over_memory) {
+        const char* why = s->over_budget ? "over its budget" : "over its memory cap";
+        fault(s, key, why);
+        s->over_budget = false;
+        s->over_memory = false;
+        if (reason != nullptr && reason_cap > 0) {
+            snprintf(reason, reason_cap, "%s", why);
+        }
+    } else if (rc != 0) {
+        const char* why = lua_tostring(T, -1);
+        const char* msg = why != nullptr ? why : "script error";
+        tgg_mods_log("%s: error in %s: %s", sc->id.c_str(), key, msg);
+        if (reason != nullptr && reason_cap > 0) {
+            snprintf(reason, reason_cap, "%s", msg);
+        }
+    } else {
+        const int first = base + 1;
+        const int second = base + 2;
+        if (lua_isnil(T, first) || (lua_isboolean(T, first) && lua_toboolean(T, first))) {
+            result = 0;
+        } else {
+            const char* why = lua_type(T, second) == LUA_TSTRING ? lua_tostring(T, second) : nullptr;
+            if (reason != nullptr && reason_cap > 0) {
+                snprintf(reason, reason_cap, "%s", (why != nullptr && why[0] != '\0') ? why : "rejected");
+            }
+        }
+    }
+    lua_settop(T, base);
+    return result;
 }
 
 bool tgg_script_shared_call(int mod, const char* key, int arg_kind, int arg, tgg_script_pusher push, const void* pushed)

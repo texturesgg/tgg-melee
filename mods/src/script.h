@@ -102,12 +102,19 @@ bool tgg_script_loading(lua_State* L);
  * against the script's 2 ms Luau CPU budget. */
 void tgg_script_budget_extend(lua_State* L, int64_t elapsed_ns);
 void tgg_script_keep(lua_State* L, const char* key, int idx);
+void tgg_script_unkeep(lua_State* L, const char* key);
+bool tgg_script_view_has_kept(int mod, const char* key);
+void tgg_script_set_view_reload_hook(void (*fn)(int mod, const char* id));
 enum { TGG_SCRIPT_ARG_NONE, TGG_SCRIPT_ARG_BOOL, TGG_SCRIPT_ARG_STRING };
 bool tgg_script_view_call(int mod, const char* key, int arg_kind, int arg, const char* text, char* out, size_t cap);
 /* Pushes one value made from `arg` (a match's table) */
 typedef void (*tgg_script_pusher)(lua_State* L, const void* arg);
 /* tgg_script_view_call with one argument `push` makes from `arg`, or nil when arg is NULL */
 bool tgg_script_view_call_push(int mod, const char* key, tgg_script_pusher push, const void* arg);
+/* Calls a view handoff callback kept under `key` with one pushed argument:
+ * returns 0 if it returned true or nil, or -1 on false/error (writing `reason`). */
+int tgg_script_view_call_handoff(int mod, const char* key, tgg_script_pusher push, const void* arg, char* reason,
+                                 size_t reason_cap);
 /* A screen tgg.screen.add made, as scripts hold it */
 enum { TGG_SCRIPT_SCREEN = 5 };
 

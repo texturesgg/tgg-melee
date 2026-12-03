@@ -159,6 +159,10 @@ bool tgg_support_encode_online_private_json(const char* room_code,
                                             char* out,
                                             size_t cap);
 
+/* Validates that `json` is non-empty valid UTF-8 JSON within `max_bytes`
+ * (when `max_bytes > 0`). */
+bool tgg_support_validate_json(const char* json, size_t max_bytes);
+
 /* ---- GX texture encoding (gx-texture) ------------------------------------- */
 
 /* Encoded byte size for a GameCube GX_TF_RGBA8 4x4-tiled texture (0 if invalid). */

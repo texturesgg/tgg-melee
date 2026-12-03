@@ -51,7 +51,7 @@ unsafe impl Sync for SyncPtr {}
 
 #[cfg(feature = "bundle-convert")]
 #[used]
-static KEEP_CONVERT_SYMBOLS: [SyncPtr; 26] = [
+static KEEP_CONVERT_SYMBOLS: [SyncPtr; 28] = [
     SyncPtr(tgg_convert::tgg_convert_open as *const ()),
     SyncPtr(tgg_convert::tgg_convert_close as *const ()),
     SyncPtr(tgg_convert::tgg_convert_version as *const ()),
@@ -77,12 +77,14 @@ static KEEP_CONVERT_SYMBOLS: [SyncPtr; 26] = [
     SyncPtr(tgg_convert::mep2::melee_status_server_emit_match_ended as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_emit_replay_saved as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_emit_restarting as *const ()),
+    SyncPtr(tgg_convert::mep2::melee_status_server_set_custom as *const ()),
+    SyncPtr(tgg_convert::mep2::melee_status_server_emit_custom as *const ()),
     SyncPtr(tgg_convert::mep2::melee_status_server_free as *const ()),
 ];
 
 #[cfg(feature = "bundle-support")]
 #[used]
-static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 32] = [
+static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 33] = [
     SyncPtr(tgg_support::paths::tgg_support_types_path as *const ()),
     SyncPtr(tgg_support::paths::tgg_support_symbols_path as *const ()),
     SyncPtr(tgg_support::paths::tgg_support_pack_path as *const ()),
@@ -113,6 +115,7 @@ static KEEP_SUPPORT_SYMBOLS: [SyncPtr; 32] = [
     SyncPtr(tgg_support::cli::tgg_support_restart_back as *const ()),
     SyncPtr(tgg_support::json::tgg_support_extract_json_string as *const ()),
     SyncPtr(tgg_support::json::tgg_support_encode_online_private_json as *const ()),
+    SyncPtr(tgg_support::json::tgg_support_validate_json as *const ()),
     SyncPtr(tgg_support::gx_tex::tgg_gx_rgba8_size as *const ()),
     SyncPtr(tgg_support::gx_tex::tgg_gx_encode_rgba8 as *const ()),
 ];

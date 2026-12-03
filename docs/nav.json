@@ -63,6 +63,8 @@
         "reference/save",
         "reference/content",
         "reference/data",
+        "reference/status",
+        "reference/handoff",
         "reference/constants",
         "reference/manifest",
         "reference/cli",

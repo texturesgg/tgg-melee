@@ -91,6 +91,22 @@ pub unsafe extern "C" fn tgg_support_encode_online_private_json(
     true
 }
 
+/// Validates that `json` is well-formed UTF-8 JSON within `max_bytes`
+/// (if `max_bytes > 0`, rejects inputs strictly longer than `max_bytes`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tgg_support_validate_json(json: *const c_char, max_bytes: usize) -> bool {
+    if json.is_null() {
+        return false;
+    }
+    let Ok(raw) = (unsafe { std::ffi::CStr::from_ptr(json) }).to_str() else {
+        return false;
+    };
+    if raw.is_empty() || (max_bytes > 0 && raw.len() > max_bytes) {
+        return false;
+    }
+    serde_json::from_str::<Value>(raw).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,5 +194,19 @@ mod tests {
         };
         assert!(!too_small);
         assert_eq!(tiny[0], 0);
+    }
+
+    #[test]
+    fn validate_json_checks_syntax_and_size() {
+        unsafe {
+            assert!(tgg_support_validate_json(c"{}".as_ptr(), 128));
+            assert!(tgg_support_validate_json(c"{\"count\":3,\"ok\":true}".as_ptr(), 128));
+            assert!(tgg_support_validate_json(c"[1,2,3]".as_ptr(), 128));
+            assert!(tgg_support_validate_json(c"42".as_ptr(), 128));
+            assert!(!tgg_support_validate_json(std::ptr::null(), 128));
+            assert!(!tgg_support_validate_json(c"".as_ptr(), 128));
+            assert!(!tgg_support_validate_json(c"{bad".as_ptr(), 128));
+            assert!(!tgg_support_validate_json(c"{\"a\":123456}".as_ptr(), 5));
+        }
     }
 }

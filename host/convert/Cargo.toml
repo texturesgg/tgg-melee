@@ -9,6 +9,6 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 melee-dat = { path = "../../game/tools/dat-cli" }
-melee-status = { version = "0.2.1", features = ["c-api"] }
+melee-status = { version = "0.2.2", features = ["c-api"] }
 sha2 = "0.10"
 tgg-hsd = { version = "0.1", features = ["safety"] }
