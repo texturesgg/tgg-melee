@@ -33,7 +33,7 @@
 
 #include "host.h"
 #include "convert/tgg_convert.h"
-#include "dvd/tgg_dvd.h"
+#include <gc_iso.h>
 #include "tgg_mods.h"
 #include "tgg/internal/emit.h"
 #include "tgg/content.h"
@@ -302,8 +302,8 @@ static void scan_tree(Scan* scan, int mod, bool asset, const char* dir,
 
 static int by_disc_name(const void* a, const void* b)
 {
-    return strcasecmp(((const HostDiscFile*) a)->path,
-                      ((const HostDiscFile*) b)->path);
+    return strcasecmp(((const GcDvdFile*) a)->path,
+                      ((const GcDvdFile*) b)->path);
 }
 
 static int by_winner(const void* a, const void* b)
@@ -423,7 +423,7 @@ static void convert_entry(size_t k, void* user)
         } else if (!e->asset) {
             /* A file that converts worse than the one it replaces */
             size_t vanilla_size;
-            uint8_t* vanilla = host_disc_read(e->disc_path, &vanilla_size);
+            uint8_t* vanilla = gc_dvd_read_file(e->disc_path, &vanilla_size);
             if (vanilla != NULL) {
                 Collect theirs = { .pack = tgg_pack_new() };
                 if (tgg_convert_file(job->ctx, e->convert_name, vanilla,
@@ -460,7 +460,7 @@ static void check_costume(size_t k, void* user)
     Job* job = user;
     Entry* e = &job->entries[job->index[k]];
     size_t vanilla_size;
-    uint8_t* vanilla = host_disc_read(e->like_path != NULL ? e->like_path : e->disc_path, &vanilla_size);
+    uint8_t* vanilla = gc_dvd_read_file(e->like_path != NULL ? e->like_path : e->disc_path, &vanilla_size);
     uint8_t* modded = read_host_file(e->host_path, e->size);
     if (vanilla != NULL && modded != NULL) {
         char why[sizeof(e->looks_why)] = "layout";
@@ -485,7 +485,7 @@ static void check_looks(size_t k, void* user)
     Job* job = user;
     Entry* e = &job->entries[job->index[k]];
     size_t vanilla_size;
-    uint8_t* vanilla = host_disc_read(e->like_path, &vanilla_size);
+    uint8_t* vanilla = gc_dvd_read_file(e->like_path, &vanilla_size);
     uint8_t* modded = read_host_file(e->host_path, e->size);
     if (vanilla != NULL && modded != NULL) {
         char why[sizeof(e->looks_why)] = "layout";
@@ -557,7 +557,7 @@ typedef struct Added {
     const TggConvert* ctx;
     char* cache_dir;
     char suffix[64];
-    TggOverlayFile* files; /* the whole overlay */
+    GcOverlayFile* files; /* the whole overlay */
     size_t count;
     size_t cap;
     Entry** entries; /* each file added, for tgg_file_looks_only */
@@ -666,7 +666,7 @@ static void overlay_put(const Entry* e)
         }
         added.count++;
     }
-    added.files[at] = (TggOverlayFile) {
+    added.files[at] = (GcOverlayFile) {
         .disc_path = e->disc_path,
         .host_path = e->host_path,
         .size = e->size,
@@ -1249,9 +1249,9 @@ void host_mods_load(const TggConvert* ctx)
         return;
     }
 
-    HostDiscFile* disc;
+    GcDvdFile* disc;
     size_t disc_count;
-    if (!host_disc_list(&disc, &disc_count)) {
+    if (!gc_dvd_list_files(&disc, &disc_count)) {
         fprintf(stderr, "mods: can't list the disc's files\n");
         return;
     }
@@ -1278,8 +1278,8 @@ void host_mods_load(const TggConvert* ctx)
                 size_t size = strlen(e->convert_name) + 2;
                 char* slashed = malloc(size);
                 snprintf(slashed, size, "/%s", e->convert_name);
-                HostDiscFile key = { .path = slashed };
-                HostDiscFile* hit = bsearch(&key, disc, disc_count,
+                GcDvdFile key = { .path = slashed };
+                GcDvdFile* hit = bsearch(&key, disc, disc_count,
                                             sizeof(*disc), by_disc_name);
                 free(slashed);
                 if (hit != NULL) {
@@ -1417,7 +1417,7 @@ void host_mods_load(const TggConvert* ctx)
     scan.count = kept;
 
     size_t converted = 0, failed = 0;
-    TggOverlayFile* files = calloc(scan.count + 1, sizeof(*files));
+    GcOverlayFile* files = calloc(scan.count + 1, sizeof(*files));
     size_t registered = 0;
     for (size_t i = 0; i < scan.count; i++) {
         Entry* e = &scan.entries[i];
@@ -1440,7 +1440,7 @@ void host_mods_load(const TggConvert* ctx)
             failed++;
             continue;
         }
-        files[registered++] = (TggOverlayFile) {
+        files[registered++] = (GcOverlayFile) {
             .disc_path = e->disc_path,
             .host_path = e->host_path,
             .size = e->size,

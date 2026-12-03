@@ -30,10 +30,6 @@ s32 CARDFormatAsync(s32 chan, CARDCallback callback);
 /* host/sdk/ar.c */
 int tgg_arq_deliver(void);
 
-/* host/sdk/card.c */
-int tgg_card_deliver(void);
-void tgg_card_set_base_dir(const char* dir);
-
 /* host/sdk/vi.c on the host branch; undefined here until the branches meet */
 u16 VIPadFrameBufferWidth(u16 width);
 

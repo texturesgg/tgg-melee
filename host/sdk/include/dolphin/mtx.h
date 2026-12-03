@@ -45,7 +45,7 @@ u32 C_MTXInverse(const Mtx src, Mtx inv);
 u32 C_MTXInvXpose(const Mtx src, Mtx invX);
 
 // The paired-single routines compute what the Gekko computes, bit for bit
-// (lib/dolphin/mtx/psmtx.c), on every platform.
+// (gc-mtx), on every platform.
 void PSMTXIdentity(Mtx m);
 void PSMTXCopy(const Mtx src, Mtx dst);
 void PSMTXConcat(const Mtx a, const Mtx b, Mtx ab);
@@ -164,10 +164,10 @@ void PSMTXReorder(const Mtx src, ROMtx dest);
 // PSMTXRotAxisRad, and MTXRotRad under MTX_USE_PS, take their sine and cosine from the C
 // library, as the console's do. They are inline so that it is the caller's C library: a
 // game that brings its own math functions (the console's) gets them.
-void aurora_PSMTXRotAxisTrig(Mtx m, const Vec* axis, f32 sinA, f32 cosA);
+void PSMTXRotAxisTrig(Mtx m, const Vec* axis, f32 sinA, f32 cosA);
 
 static inline void PSMTXRotAxisRad(Mtx m, const Vec* axis, f32 rad) {
-  aurora_PSMTXRotAxisTrig(m, axis, sinf(rad), cosf(rad));
+  PSMTXRotAxisTrig(m, axis, sinf(rad), cosf(rad));
 }
 #endif
 

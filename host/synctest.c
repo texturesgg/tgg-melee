@@ -41,7 +41,7 @@
 #include <string.h>
 
 #include "host.h"
-#include "dvd/tgg_dvd.h"
+#include <gc_iso.h>
 #include "tgg/internal/emit.h"
 #include "tgg_mods.h"
 
@@ -145,7 +145,7 @@ void host_sim_step(void (*step)(void))
     uint64_t first[HOST_SUM_PARTS], again[HOST_SUM_PARTS];
     /* A disc read still running would write game memory while the frame is
      * rolled back */
-    tgg_dvd_wait_idle();
+    gc_dvd_wait_idle();
     /* GX draw-done callbacks wait for the end of the hold, so nothing else
      * changes game state inside the frame */
     host_hold_interrupts(true);

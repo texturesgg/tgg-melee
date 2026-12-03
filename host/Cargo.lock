@@ -29,6 +29,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
+
+[[package]]
 name = "anstream"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -552,6 +558,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
+name = "gc-card"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a4847b531aab881dd82a59d77c65a66fe1944a2042e4f387573ccbb4b9addb1"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "gc-iso"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83a8e57868eb12554539b99e3840c7065008b7d3b6379d277eb6fee317f4e8c4"
+dependencies = [
+ "nod",
+ "thiserror",
+]
+
+[[package]]
+name = "gc-mtx"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5f022a6d610d3820bdd6d5d805b9ff7a9d6ed62d51bc5008ce7f611d4099c505"
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -621,6 +652,8 @@ version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
 dependencies = [
+ "allocator-api2",
+ "equivalent",
  "foldhash",
 ]
 
@@ -843,11 +876,11 @@ checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
 name = "lru"
-version = "0.18.5"
+version = "0.16.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
+checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
 dependencies = [
- "hashbrown 0.17.1",
+ "hashbrown 0.16.1",
 ]
 
 [[package]]
@@ -943,8 +976,9 @@ checksum = "cf5a574dadd7941adeaa71823ecba5e28331b8313fb2e1c6a5c7e5981ea53ad6"
 
 [[package]]
 name = "nod"
-version = "2.0.0-alpha.12"
-source = "git+https://github.com/encounter/nod?tag=v2.0.0-alpha.12#ebd80cac99b48a323200d84365e07a58cc27412d"
+version = "2.0.0-alpha.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "723ec13ab97a15a518af1b01476a033a4b66935e5222bfa48ecc9e50b8030b33"
 dependencies = [
  "adler2",
  "aes",
@@ -1440,19 +1474,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "tgg-dvd"
-version = "0.1.0"
-dependencies = [
- "nod",
-]
-
-[[package]]
 name = "tgg-gfx"
 version = "0.1.0"
 dependencies = [
+ "gc-card",
+ "gc-iso",
+ "gc-mtx",
  "gx-texture",
  "tgg-convert",
- "tgg-dvd",
  "tgg-net",
  "tgg-support",
 ]

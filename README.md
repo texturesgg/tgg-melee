@@ -199,7 +199,7 @@ is the runtime itself.
 `game/` is doldecomp/melee as a git subtree. Changes to it are ordinary commits, and
 `git subtree pull --prefix=game https://github.com/doldecomp/melee master --squash` brings
 in upstream. The port's own code is `host/`, providing the GameCube SDK (`host/sdk/`,
-`host/dvd/`, `host/gfx/`) directly on SDL3.
+`host/gfx/`, plus standalone MIT crates `gc-mtx`, `gc-card`, and `gc-iso`) directly on SDL3.
 
 ### Archives in the native layout
 

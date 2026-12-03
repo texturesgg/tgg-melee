@@ -1,10 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
- * Unit tests for host/sdk/card.c: GCI folder layout, 64-byte big-endian
+ * Unit tests for gc-card C ABI: GCI folder layout, 64-byte big-endian
  * header format, atomic writes, async callback delivery, and persistence
  * across re-open.
  */
 #include <dolphin/card.h>
+#include <gc_card.h>
 
 #include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
@@ -30,13 +31,8 @@ static s32 g_last_chan = -1;
 static s32 g_last_result = -999;
 static int g_touch_calls;
 
-/* Stubs for host hooks referenced by card.c */
-const char* host_data_dir(void)
-{
-    return "/tmp";
-}
-
-void host_track_touch(void* addr, size_t len)
+/* Host hooks wired into gc-card via GcCardHooks */
+static void host_track_touch(void* addr, size_t len)
 {
     (void) addr;
     if (len > 0) {
@@ -44,14 +40,14 @@ void host_track_touch(void* addr, size_t len)
     }
 }
 
-void host_async_post(void)
+static void host_async_post(void)
 {
     g_async_posts++;
 }
 
-OSTime OSGetTime(void)
+static uint32_t test_clock_seconds(void)
 {
-    return (OSTime) OSSecondsToTicks(123456LL);
+    return 123456u;
 }
 
 static void on_card_cb(s32 chan, s32 result)
@@ -71,7 +67,16 @@ static void on_card_cb(s32 chan, s32 result)
 
 static void test_gci_lifecycle(const char* tmpdir)
 {
-    tgg_card_set_base_dir(tmpdir);
+    const GcCardHooks hooks = {
+        .base_dir = tmpdir,
+        .game_code = "GALE",
+        .company_code = "01",
+        .on_async_post = host_async_post,
+        .on_clock_get_time = test_clock_seconds,
+        .on_rollback_active = NULL,
+        .on_memory_touch = host_track_touch,
+    };
+    gc_card_configure(&hooks);
     CARDInit("GALE", "01");
 
     /* Slot A is auto-created and ready; Slot B does not exist yet */
@@ -88,7 +93,7 @@ static void test_gci_lifecycle(const char* tmpdir)
     g_cb_calls = 0;
     CHECK(CARDMountAsync(0, NULL, NULL, on_card_cb) == CARD_RESULT_READY);
     CHECK(g_cb_calls == 0);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(g_cb_calls == 1 && g_last_chan == 0 && g_last_result == CARD_RESULT_READY);
 
     s32 free_bytes = 0, free_files = 0;
@@ -101,7 +106,7 @@ static void test_gci_lifecycle(const char* tmpdir)
     memset(&fi, 0, sizeof(fi));
     const char* name = "SuperSmashBros0110290334";
     CHECK(CARDCreateAsync(0, name, 2 * 8192, &fi, on_card_cb) == CARD_RESULT_READY);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(g_last_result == CARD_RESULT_READY);
     CHECK(fi.chan == 0 && fi.fileNo == 0 && fi.length == 2 * 8192);
 
@@ -112,7 +117,7 @@ static void test_gci_lifecycle(const char* tmpdir)
     }
     CHECK(CARDWriteAsync(&fi, write_buf, (s32) sizeof(write_buf), 0, on_card_cb) ==
           CARD_RESULT_READY);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(g_last_result == CARD_RESULT_READY);
     CHECK(CARDGetXferredBytes(0) == (s32) sizeof(write_buf));
 
@@ -127,7 +132,7 @@ static void test_gci_lifecycle(const char* tmpdir)
     CARDSetIconSpeed(&st, 0, CARD_STAT_SPEED_MIDDLE);
     CARDSetCommentAddress(&st, 0x0);
     CHECK(CARDSetStatusAsync(0, fi.fileNo, &st, on_card_cb) == CARD_RESULT_READY);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(g_last_result == CARD_RESULT_READY);
 
     /* Verify exact on-disk path and 64-byte big-endian GCI file layout */
@@ -144,12 +149,12 @@ static void test_gci_lifecycle(const char* tmpdir)
     CHECK(CARDReadAsync(&fi, read_buf, (s32) sizeof(read_buf), 0, on_card_cb) ==
           CARD_RESULT_READY);
     CHECK(g_touch_calls == 1);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(memcmp(write_buf, read_buf, sizeof(write_buf)) == 0);
     CHECK(CARDClose(&fi) == CARD_RESULT_READY);
 
     /* Re-open from scratch to verify persistence across restarts */
-    tgg_card_set_base_dir(tmpdir);
+    gc_card_set_dir(tmpdir);
     CARDInit("GALE", "01");
     CHECK(CARDFreeBlocks(0, &free_bytes, &free_files) == CARD_RESULT_READY);
     CHECK(free_bytes == 2041 * 8192);
@@ -172,14 +177,14 @@ static void test_gci_lifecycle(const char* tmpdir)
 
     /* Rename and delete */
     CHECK(CARDRenameAsync(0, name, "RenamedSave", on_card_cb) == CARD_RESULT_READY);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(g_last_result == CARD_RESULT_READY);
     CHECK(CARDOpen(0, name, &fi2) == CARD_RESULT_NOFILE);
     CHECK(CARDOpen(0, "RenamedSave", &fi2) == CARD_RESULT_READY);
     CHECK(CARDClose(&fi2) == CARD_RESULT_READY);
 
     CHECK(CARDDeleteAsync(0, "RenamedSave", on_card_cb) == CARD_RESULT_READY);
-    CHECK(tgg_card_deliver() == 1);
+    CHECK(gc_card_deliver() == 1);
     CHECK(g_last_result == CARD_RESULT_READY);
     CHECK(CARDOpen(0, "RenamedSave", &fi2) == CARD_RESULT_NOFILE);
     CHECK(CARDFreeBlocks(0, &free_bytes, &free_files) == CARD_RESULT_READY);

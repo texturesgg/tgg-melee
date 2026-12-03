@@ -9,16 +9,17 @@ crate-type = ["rlib", "staticlib"]
 
 [features]
 default = []
-# Bundle tgg-convert, tgg-dvd, tgg-support, and tgg-net into this staticlib so
+# Bundle tgg-convert, tgg-support, and tgg-net into this staticlib so
 # tgg-melee links a single Rust std across Linux, macOS, and Windows MinGW.
 bundle-convert = ["dep:tgg-convert"]
-bundle-dvd = ["dep:tgg-dvd"]
 bundle-support = ["dep:tgg-support"]
 bundle-net = ["dep:tgg-net"]
 
 [dependencies]
+gc-card = { version = "0.1", features = ["c-api"] }
+gc-iso = { version = "0.3", features = ["compressed", "c-api"] }
+gc-mtx = { version = "0.1", features = ["c-api"] }
 gx-texture = "0.3"
 tgg-convert = { path = "../convert", optional = true }
-tgg-dvd = { path = "../dvd", optional = true }
 tgg-support = { path = "../support", optional = true }
 tgg-net = { path = "../net", optional = true }

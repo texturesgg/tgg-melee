@@ -23,14 +23,17 @@
 #include <string.h>
 
 #include "host.h"
-#include "dvd/tgg_dvd.h"
 #include "sdk/sdk.h"
 #include <dolphin/os.h>
 #include <dolphin/arq.h>
 #include <dolphin/card.h>
+#include <dolphin/dvd.h>
 #include <dolphin/os/OSAlarm.h>
 #include <dolphin/os/OSError.h>
 #include <dolphin/os/OSThread.h>
+#include <gc_card.h>
+#include <gc_iso.h>
+#include <tgg/internal/emit.h>
 
 #if defined(_WIN32) || defined(__APPLE__)
 /* winpthreads' and macOS's spelling */
@@ -55,6 +58,30 @@ uint32_t host_async_posts(void)
 void host_os_init(void)
 {
     is_game_thread = 1;
+}
+
+static uint32_t card_clock_seconds(void)
+{
+    return (uint32_t) OSTicksToSeconds(OSGetTime());
+}
+
+static uint8_t card_rollback_active(void)
+{
+    return tgg_resim() ? 1u : 0u;
+}
+
+void host_card_init(void)
+{
+    const GcCardHooks hooks = {
+        .base_dir = host_data_dir(),
+        .game_code = "GALE",
+        .company_code = "01",
+        .on_async_post = host_async_post,
+        .on_clock_get_time = card_clock_seconds,
+        .on_rollback_active = card_rollback_active,
+        .on_memory_touch = host_track_touch,
+    };
+    gc_card_configure(&hooks);
 }
 
 /* Set while synctest runs a frame it may run again (see host.h) */
@@ -286,7 +313,7 @@ void host_run_alarms(void)
     /* ARAM transfers, memory-card calls and disc reads finish here, as
      * their interrupts would */
     const unsigned aram = (unsigned) tgg_arq_deliver();
-    const unsigned card = (unsigned) tgg_card_deliver();
+    const unsigned card = (unsigned) gc_card_deliver();
     /* A disc read finishes on the disc thread, whenever the disc is done.
      * Under TGG_SYNC_DISC its completion waits for the next retrace or wait
      * point (host_io_retrace, host_io_wait), so it reaches the game in the
@@ -297,11 +324,11 @@ void host_run_alarms(void)
     const int sync = is_game_thread && host_clock_virtual();
     unsigned disc = 0;
     if (!sync) {
-        disc = (unsigned) tgg_dvd_deliver();
+        disc = (unsigned) gc_dvd_deliver();
     } else if (io_waiting) {
         for (;;) {
-            tgg_dvd_wait_idle();
-            const unsigned n = (unsigned) tgg_dvd_deliver();
+            gc_dvd_wait_idle();
+            const unsigned n = (unsigned) gc_dvd_deliver();
             if (n == 0) {
                 break;
             }
@@ -363,7 +390,7 @@ void host_io_drain(void)
     /* A file the game streams in (HSD_DevCom) goes a piece at a time, each
      * piece's completion posting the next: it ends when nothing more happens */
     for (int i = 0; i < 100000; i++) {
-        tgg_dvd_wait_idle();
+        gc_dvd_wait_idle();
         const unsigned before = activity;
         const uint32_t posts = host_async_posts();
         host_run_alarms();
@@ -377,7 +404,7 @@ void host_io_drain(void)
 void host_io_wait(void)
 {
     if (is_game_thread && (alarms_held || host_clock_virtual())) {
-        tgg_dvd_wait_idle();
+        gc_dvd_wait_idle();
         io_waiting++;
         host_run_alarms();
         io_waiting--;
