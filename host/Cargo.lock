@@ -872,9 +872,9 @@ dependencies = [
 
 [[package]]
 name = "melee-status"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bb9a140e703d9260bbcf2e1c91e37c0383a9c31fb8807b29f66c0303e2361b7f"
+checksum = "1ec66fd5186812e9a2fe399d0f9deab41270d6bc2bb4236180064cf5b33c0a47"
 dependencies = [
  "serde",
  "serde_json",
@@ -1352,6 +1352,7 @@ dependencies = [
  "gx-texture",
  "tgg-convert",
  "tgg-dvd",
+ "tgg-support",
 ]
 
 [[package]]
@@ -1362,6 +1363,16 @@ checksum = "066a06ee5102a2ed82813bd9caff573dd2fe3475f18dcacc317fe23e5500042a"
 dependencies = [
  "gx-texture",
  "thiserror",
+]
+
+[[package]]
+name = "tgg-support"
+version = "0.1.0"
+dependencies = [
+ "melee-status",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

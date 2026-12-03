@@ -76,52 +76,10 @@ int tgg_content_character_number(const char* id)
     return -1;
 }
 
-uint32_t tgg_convert_version(void)
-{
-    return 1;
-}
-
-uint64_t tgg_convert_fingerprint(const TggConvert* ctx)
-{
-    (void) ctx;
-    return 0x123456789abcdef0ull;
-}
-
-int tgg_dir_list(const char* dir, void (*fn)(const tgg_dir_entry* entry, void* user), void* user)
-{
-    (void) dir;
-    (void) fn;
-    (void) user;
-    return 0;
-}
-
-static size_t g_overlay_calls;
-void tgg_dvd_overlay_files(const TggOverlayFile* files, size_t count)
-{
-    (void) files;
-    (void) count;
-    g_overlay_calls++;
-}
-
-uint8_t* host_disc_read(const char* path, size_t* size)
-{
-    (void) path;
-    *size = 0;
-    return NULL;
-}
-
 bool host_free_path(const char* disc_path)
 {
     (void) disc_path;
     return false;
-}
-
-void tgg_sha256_hex(const uint8_t* data, size_t len, char out[65])
-{
-    (void) data;
-    (void) len;
-    memset(out, '0', 64);
-    out[64] = '\0';
 }
 
 static size_t g_counted_calls;

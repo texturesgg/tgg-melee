@@ -9,12 +9,14 @@ crate-type = ["rlib", "staticlib"]
 
 [features]
 default = []
-# Bundle tgg-convert and tgg-dvd into this staticlib so tgg-melee links a single
-# Rust std across Linux, macOS, and Windows MinGW.
+# Bundle tgg-convert, tgg-dvd, and tgg-support into this staticlib so tgg-melee
+# links a single Rust std across Linux, macOS, and Windows MinGW.
 bundle-convert = ["dep:tgg-convert"]
 bundle-dvd = ["dep:tgg-dvd"]
+bundle-support = ["dep:tgg-support"]
 
 [dependencies]
 gx-texture = "0.3"
 tgg-convert = { path = "../convert", optional = true }
 tgg-dvd = { path = "../dvd", optional = true }
+tgg-support = { path = "../support", optional = true }
