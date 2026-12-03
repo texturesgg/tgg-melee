@@ -5,6 +5,7 @@
  *  - MEP-3 local authenticated handoff/control (`melee_handoff.h`, `melee-handoff` crate)
  */
 #include <SDL3/SDL.h>
+#include <ctype.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -32,16 +33,36 @@
 #include "tgg_mods.h"
 #define TGG_RUNTIME 1
 #include "tgg/content.h"
+#include "tgg/handoff.h"
 #include "tgg/mode.h"
 #include "tgg/player.h"
+#include "tgg/status.h"
 #include "tgg/internal/companion.h"
 
 int tgg_in_match(void);
 extern const char tgg_game_version[];
 
 #define COMP_MAX_HANDLERS 16
-#define COMP_MAX_CAPS 32
-#define COMP_CAP_LEN 64
+#define COMP_MAX_CAPS 64
+#define COMP_CAP_LEN 129
+#define COMP_MAX_MOD_TOPICS 64
+#define COMP_MAX_MOD_HANDOFF 32
+#define COMP_MOD_ID_LEN 65
+#define COMP_MOD_JSON_MAX 16000
+
+typedef struct CompModTopic {
+    char mod_id[COMP_MOD_ID_LEN];
+    char topic[COMP_CAP_LEN];
+    char* json;
+} CompModTopic;
+
+typedef struct CompModHandoff {
+    char mod_id[COMP_MOD_ID_LEN];
+    char action[COMP_CAP_LEN];
+    char full_action[COMP_CAP_LEN];
+    tgg_handoff_fn fn;
+    void* user;
+} CompModHandoff;
 
 typedef struct CompMatchPlayer {
     int32_t present;      /* 0 = none, 1 = active */
@@ -90,6 +111,12 @@ static struct {
 
     tgg_companion_cmd_fn handlers[COMP_MAX_HANDLERS];
     int n_handlers;
+
+    CompModTopic mod_topics[COMP_MAX_MOD_TOPICS];
+    int n_mod_topics;
+
+    CompModHandoff mod_handoffs[COMP_MAX_MOD_HANDOFF];
+    int n_mod_handoffs;
 } g_comp;
 
 static const char* current_activity(bool in_match)
@@ -279,6 +306,12 @@ static void init_mep2_server(void)
     g_comp.mep2 = melee_status_server_bind("tgg-melee", tgg_game_version, dir_override);
     if (g_comp.mep2 != NULL) {
         melee_status_server_set_session(g_comp.mep2, "menu", NULL, NULL);
+        for (int i = 0; i < g_comp.n_mod_topics; i++) {
+            if (g_comp.mod_topics[i].json != NULL) {
+                melee_status_server_set_custom(
+                    g_comp.mep2, g_comp.mod_topics[i].topic, g_comp.mod_topics[i].json);
+            }
+        }
     }
 }
 
@@ -301,7 +334,7 @@ static void init_mep3_host(void)
         return;
     }
 
-    const char* caps[COMP_MAX_CAPS + 8];
+    const char* caps[COMP_MAX_CAPS];
     size_t n_caps = 0;
     const size_t max_caps = sizeof caps / sizeof caps[0];
 
@@ -326,6 +359,9 @@ static void init_mep3_host(void)
     }
     if (has_replay) {
         append_cap_unique(caps, &n_caps, max_caps, "load_replay");
+    }
+    for (int i = 0; i < g_comp.n_mod_handoffs; i++) {
+        append_cap_unique(caps, &n_caps, max_caps, g_comp.mod_handoffs[i].full_action);
     }
 
     const char* env = getenv("MEP3_HANDOFF");
@@ -492,6 +528,40 @@ static void handle_mep3_command(const MeleeHandoffCommand* cmd)
         break;
     }
 
+    case MELEE_HANDOFF_ACTION_NONE: {
+        char action_kind[COMP_CAP_LEN] = "";
+        if (cmd->action_json != NULL &&
+            tgg_support_extract_json_string(cmd->action_json, "kind", action_kind, sizeof action_kind) &&
+            strncmp(action_kind, "x.mod.", 6) == 0) {
+            for (int i = 0; i < g_comp.n_mod_handoffs; i++) {
+                const CompModHandoff* h = &g_comp.mod_handoffs[i];
+                if (strcmp(h->full_action, action_kind) != 0) {
+                    continue;
+                }
+                const int mod_idx = tgg_mods_index(h->mod_id);
+                if (mod_idx >= 0 && tgg_mods_is_off(mod_idx)) {
+                    melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                           MELEE_HANDOFF_ACK_REJECTED, "mod is inactive", NULL);
+                    return;
+                }
+                reason[0] = '\0';
+                const int rc = h->fn(h->action, cmd->action_json, reason, (int) sizeof reason, h->user);
+                if (rc == 0) {
+                    melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                           MELEE_HANDOFF_ACK_OK, NULL, NULL);
+                } else {
+                    melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                                           MELEE_HANDOFF_ACK_REJECTED,
+                                           reason[0] != '\0' ? reason : "rejected", NULL);
+                }
+                return;
+            }
+        }
+        melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
+                               MELEE_HANDOFF_ACK_REJECTED, "unsupported", NULL);
+        break;
+    }
+
     default:
         melee_handoff_host_ack(g_comp.mep3, conn_id, cmd_id,
                                MELEE_HANDOFF_ACK_REJECTED, "unsupported", NULL);
@@ -602,6 +672,250 @@ void host_companion_close(void)
         g_comp.mep3 = NULL;
         g_comp.mep3_controllers = 0;
     }
+    for (int i = 0; i < g_comp.n_mod_topics; i++) {
+        free(g_comp.mod_topics[i].json);
+        g_comp.mod_topics[i].json = NULL;
+    }
+    g_comp.n_mod_topics = 0;
+    g_comp.n_mod_handoffs = 0;
+}
+
+/* ---- Public Mod API 1.2 (tgg/status.h + tgg/handoff.h) --------------------- */
+
+static bool valid_mod_segment(const char* s, bool allow_empty)
+{
+    if (s == NULL || s[0] == '\0') {
+        return allow_empty;
+    }
+    if (s[0] == '.') {
+        return false;
+    }
+    for (size_t i = 0; s[i] != '\0'; i++) {
+        const unsigned char c = (unsigned char) s[i];
+        if (!(isalnum(c) || c == '.' || c == '-' || c == '_')) {
+            return false;
+        }
+        if (c == '.' && (s[i + 1] == '.' || s[i + 1] == '\0')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool build_mod_topic(const char* mod_id, const char* key, bool allow_empty_key,
+                            char out[COMP_CAP_LEN])
+{
+    if (!valid_mod_segment(mod_id, false) || !valid_mod_segment(key, allow_empty_key)) {
+        return false;
+    }
+    if (strlen(mod_id) >= COMP_MOD_ID_LEN) {
+        return false;
+    }
+    int n;
+    if (key == NULL || key[0] == '\0') {
+        n = snprintf(out, COMP_CAP_LEN, "x.mod.%s", mod_id);
+    } else {
+        n = snprintf(out, COMP_CAP_LEN, "x.mod.%s.%s", mod_id, key);
+    }
+    return n > 0 && n < COMP_CAP_LEN;
+}
+
+int host_status_set_for_mod(const char* mod_id, const char* key, const char* json_data)
+{
+    char full[COMP_CAP_LEN];
+    if (!build_mod_topic(mod_id, key, true, full)) {
+        return -1;
+    }
+
+    int existing = -1;
+    for (int i = 0; i < g_comp.n_mod_topics; i++) {
+        if (strcmp(g_comp.mod_topics[i].topic, full) == 0) {
+            if (strcmp(g_comp.mod_topics[i].mod_id, mod_id) != 0) {
+                return -1;
+            }
+            existing = i;
+            break;
+        }
+    }
+
+    if (json_data == NULL || json_data[0] == '\0') {
+        if (g_comp.mep2 != NULL) {
+            (void) melee_status_server_set_custom(g_comp.mep2, full, NULL);
+        }
+        if (existing >= 0) {
+            free(g_comp.mod_topics[existing].json);
+            for (int j = existing + 1; j < g_comp.n_mod_topics; j++) {
+                g_comp.mod_topics[j - 1] = g_comp.mod_topics[j];
+            }
+            g_comp.n_mod_topics--;
+        }
+        return 0;
+    }
+
+    if (!tgg_support_validate_json(json_data, COMP_MOD_JSON_MAX)) {
+        return -1;
+    }
+    if (existing < 0 && g_comp.n_mod_topics >= COMP_MAX_MOD_TOPICS) {
+        return -1;
+    }
+    if (g_comp.mep2 != NULL && melee_status_server_set_custom(g_comp.mep2, full, json_data) != 0) {
+        return -1;
+    }
+
+    const size_t len = strlen(json_data);
+    char* copy = (char*) malloc(len + 1);
+    if (copy == NULL) {
+        return -1;
+    }
+    memcpy(copy, json_data, len + 1);
+
+    if (existing >= 0) {
+        free(g_comp.mod_topics[existing].json);
+        g_comp.mod_topics[existing].json = copy;
+    } else {
+        CompModTopic* dst = &g_comp.mod_topics[g_comp.n_mod_topics++];
+        snprintf(dst->mod_id, sizeof dst->mod_id, "%s", mod_id);
+        snprintf(dst->topic, sizeof dst->topic, "%s", full);
+        dst->json = copy;
+    }
+    return 0;
+}
+
+int host_status_emit_for_mod(const char* mod_id, const char* event, const char* json_data)
+{
+    char full[COMP_CAP_LEN];
+    if (!build_mod_topic(mod_id, event, false, full)) {
+        return -1;
+    }
+    const char* payload = (json_data == NULL || json_data[0] == '\0') ? "{}" : json_data;
+    if (!tgg_support_validate_json(payload, COMP_MOD_JSON_MAX)) {
+        return -1;
+    }
+    if (g_comp.mep2 != NULL) {
+        return melee_status_server_emit_custom(g_comp.mep2, full, payload) == 0 ? 0 : -1;
+    }
+    return 0;
+}
+
+int host_handoff_register_for_mod(const char* mod_id, const char* action,
+                                  host_mod_handoff_fn fn, void* user)
+{
+    char full[COMP_CAP_LEN];
+    if (!build_mod_topic(mod_id, action, false, full)) {
+        return -1;
+    }
+
+    int existing = -1;
+    for (int i = 0; i < g_comp.n_mod_handoffs; i++) {
+        if (strcmp(g_comp.mod_handoffs[i].full_action, full) == 0) {
+            if (strcmp(g_comp.mod_handoffs[i].mod_id, mod_id) != 0) {
+                return -1;
+            }
+            existing = i;
+            break;
+        }
+    }
+
+    if (fn == NULL) {
+        if (existing >= 0) {
+            for (int j = existing + 1; j < g_comp.n_mod_handoffs; j++) {
+                g_comp.mod_handoffs[j - 1] = g_comp.mod_handoffs[j];
+            }
+            g_comp.n_mod_handoffs--;
+        }
+        return 0;
+    }
+
+    if (existing >= 0) {
+        g_comp.mod_handoffs[existing].fn = fn;
+        g_comp.mod_handoffs[existing].user = user;
+        return 0;
+    }
+
+    if (g_comp.n_mod_handoffs >= COMP_MAX_MOD_HANDOFF) {
+        return -1;
+    }
+    CompModHandoff* dst = &g_comp.mod_handoffs[g_comp.n_mod_handoffs++];
+    snprintf(dst->mod_id, sizeof dst->mod_id, "%s", mod_id);
+    snprintf(dst->action, sizeof dst->action, "%s", action);
+    snprintf(dst->full_action, sizeof dst->full_action, "%s", full);
+    dst->fn = fn;
+    dst->user = user;
+    return 0;
+}
+
+void host_companion_clear_mod_topics(const char* mod_id)
+{
+    if (mod_id == NULL || mod_id[0] == '\0') {
+        return;
+    }
+    int write_idx = 0;
+    for (int i = 0; i < g_comp.n_mod_topics; i++) {
+        if (strcmp(g_comp.mod_topics[i].mod_id, mod_id) == 0) {
+            if (g_comp.mep2 != NULL) {
+                (void) melee_status_server_set_custom(g_comp.mep2, g_comp.mod_topics[i].topic, NULL);
+            }
+            free(g_comp.mod_topics[i].json);
+            g_comp.mod_topics[i].json = NULL;
+        } else {
+            if (write_idx != i) {
+                g_comp.mod_topics[write_idx] = g_comp.mod_topics[i];
+            }
+            write_idx++;
+        }
+    }
+    g_comp.n_mod_topics = write_idx;
+}
+
+void host_companion_clear_mod(const char* mod_id)
+{
+    if (mod_id == NULL || mod_id[0] == '\0') {
+        return;
+    }
+    host_companion_clear_mod_topics(mod_id);
+    int write_idx = 0;
+    for (int i = 0; i < g_comp.n_mod_handoffs; i++) {
+        if (strcmp(g_comp.mod_handoffs[i].mod_id, mod_id) != 0) {
+            if (write_idx != i) {
+                g_comp.mod_handoffs[write_idx] = g_comp.mod_handoffs[i];
+            }
+            write_idx++;
+        }
+    }
+    g_comp.n_mod_handoffs = write_idx;
+}
+
+int tgg_status_set_(const void* self, const char* key, const char* json_data)
+{
+    if (tgg_resim()) {
+        return 0;
+    }
+    const int mod = tgg_mods_of(self);
+    if (mod < 0) {
+        return -1;
+    }
+    return host_status_set_for_mod(tgg_mods_id(mod), key, json_data);
+}
+
+int tgg_status_emit_(const void* self, const char* event, const char* json_data)
+{
+    if (tgg_resim()) {
+        return 0;
+    }
+    const int mod = tgg_mods_of(self);
+    if (mod < 0) {
+        return -1;
+    }
+    return host_status_emit_for_mod(tgg_mods_id(mod), event, json_data);
+}
+
+int tgg_handoff_register_(const void* self, const char* action, tgg_handoff_fn fn, void* user)
+{
+    const int mod = tgg_mods_of(self);
+    if (mod < 0) {
+        return -1;
+    }
+    return host_handoff_register_for_mod(tgg_mods_id(mod), action, fn, user);
 }
 
 /* ---- Internal mod API (tgg/internal/companion.h) --------------------------- */

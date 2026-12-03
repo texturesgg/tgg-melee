@@ -262,7 +262,7 @@ set(docs_url "https://textures.gg/docs/mods/${docs_version}")
 
 file(MAKE_DIRECTORY "${sdk}/include/tgg/game" "${sdk}/include/tgg/internal")
 set(headers mod.h version.h events.h control.h rollback.h internal/import.h internal/companion.h draw.h input.h screen.h menu.h settings.h
-    files.h net.h restart.h session.h account.h snapshot.h content.h fighter.h match.h
+    files.h net.h restart.h session.h account.h snapshot.h content.h fighter.h match.h status.h handoff.h
     game/tier.h game/hooks.h game/bridge.h game/events.h game/fighters.h game/stages.h)
 if(glibc)
     list(APPEND headers internal/glibc.h)

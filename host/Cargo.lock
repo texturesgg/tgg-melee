@@ -1000,9 +1000,9 @@ dependencies = [
 
 [[package]]
 name = "melee-status"
-version = "0.2.1"
+version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ec66fd5186812e9a2fe399d0f9deab41270d6bc2bb4236180064cf5b33c0a47"
+checksum = "4cf6049d99de46b257f442b102b50eacc84569316daca840a95c94e91017fae0"
 dependencies = [
  "serde",
  "serde_json",

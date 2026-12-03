@@ -113,6 +113,16 @@
    "file": "tgg/content.h",
    "hand_written": true,
    "doc": "Characters, costumes and stages by content id: the game's own (\"melee/fox\", \"melee/battlefield\") and those mods add."
+  },
+  "status": {
+   "file": "tgg/status.h",
+   "hand_written": true,
+   "doc": "Read-only MEP-2 telemetry published under the mod's host-enforced namespace (`x.mod.<mod_id>.*`): custom state topics that replay to new observers and one-shot events."
+  },
+  "handoff": {
+   "file": "tgg/handoff.h",
+   "hand_written": true,
+   "doc": "Capability-gated MEP-3 local handoff actions registered under the mod's host-enforced namespace (`x.mod.<mod_id>.<action>`), dispatched on the main thread outside the simulation."
   }
  },
  "constants": [
@@ -5905,6 +5915,85 @@
    "since": "1.0",
    "script": "no",
    "experimental": true
+  },
+  {
+   "name": "tgg_status_set_",
+   "header": "status",
+   "returns": "int",
+   "params": [
+    [
+     "self",
+     "c:const void*"
+    ],
+    [
+     "key",
+     "string"
+    ],
+    [
+     "json_data",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.2",
+   "script": "no",
+   "gameplay": false,
+   "doc": "Called via the `tgg_status_set(key, json_data)` macro. Sets or clears the custom MEP-2 state topic `x.mod.<mod_id>.<key>` (or `x.mod.<mod_id>` when `key` is NULL or empty). Pass NULL or `\"\"` for `json_data` to clear the topic. Returns 0 on success, or -1 on invalid key, invalid JSON, or limit exceeded."
+  },
+  {
+   "name": "tgg_status_emit_",
+   "header": "status",
+   "returns": "int",
+   "params": [
+    [
+     "self",
+     "c:const void*"
+    ],
+    [
+     "event",
+     "string"
+    ],
+    [
+     "json_data",
+     "string"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.2",
+   "script": "no",
+   "gameplay": false,
+   "doc": "Called via the `tgg_status_emit(event, json_data)` macro. Broadcasts a one-shot custom MEP-2 event `x.mod.<mod_id>.<event>`. Passing NULL or `\"\"` for `json_data` emits `{}`. Returns 0 on success, or -1 on invalid event name, invalid JSON, or size limit exceeded."
+  },
+  {
+   "name": "tgg_handoff_register_",
+   "header": "handoff",
+   "returns": "int",
+   "params": [
+    [
+     "self",
+     "c:const void*"
+    ],
+    [
+     "action",
+     "string"
+    ],
+    [
+     "fn",
+     "c:tgg_handoff_fn"
+    ],
+    [
+     "user",
+     "user"
+    ]
+   ],
+   "access": "write",
+   "phase": "present",
+   "since": "1.2",
+   "script": "no",
+   "gameplay": false,
+   "doc": "Called via the `tgg_handoff_register(action, fn, user)` macro. Registers a capability-gated MEP-3 handoff handler for `x.mod.<mod_id>.<action>` (or unregisters it when `fn` is NULL). Call during `TGG_INIT` so the capability is advertised in the MEP-3 handshake. Returns 0 on success, or -1 on invalid arguments or handler limit reached."
   }
  ],
  "sim_writes_elsewhere": [],

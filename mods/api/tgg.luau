@@ -1245,6 +1245,28 @@ function data.list(): { string } return nil :: any end
 --- Removes a file from the mod's data folder: false when there was none. (view.luau)
 function data.remove(name: string): boolean return nil :: any end
 
+local status = {}
+
+--- Sets or clears a custom MEP-2 state topic under this mod's namespace (`x.mod.<mod_id>.<key>`, or
+--- `x.mod.<mod_id>` when `key` is nil or empty). `value` is encoded as compact JSON (tables,
+--- strings, finite numbers, booleans), or pass `nil` to clear the topic. Returns true on success.
+--- (view.luau; since 1.2)
+function status.set(key: string?, value: any): boolean return nil :: any end
+
+--- Broadcasts a one-shot custom MEP-2 event under this mod's namespace (`x.mod.<mod_id>.<event>`).
+--- `value` is encoded as compact JSON, defaulting to `{}` when nil or omitted. Returns true on
+--- success. (view.luau; since 1.2)
+function status.emit(event: string, value: any?): boolean return nil :: any end
+
+local handoff = {}
+
+--- Registers a capability-gated MEP-3 handoff handler for `x.mod.<mod_id>.<action>`, or unregisters
+--- it when `callback` is nil. Call at the top level of `view.luau` or in `tgg.on.init` so the
+--- capability is advertised in the MEP-3 handshake. Returning `true` or `nil` acknowledges OK;
+--- returning `false, reason` or raising an error acknowledges REJECTED with that reason.
+--- (view.luau; since 1.2)
+function handoff.on(action: string, callback: ((payload: { [string]: any }) -> (boolean?, string?))?): boolean return nil :: any end
+
 local action = {}
 
 action.DEAD_DOWN = 0
@@ -1825,6 +1847,8 @@ return {
 	player = player,
 	item = item,
 	data = data,
+	status = status,
+	handoff = handoff,
 	action = action,
 	rule = rule,
 	rule_mode = rule_mode,

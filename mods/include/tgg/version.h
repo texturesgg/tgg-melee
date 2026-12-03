@@ -18,7 +18,7 @@
 /** The mod API's major version. A mod built for another major doesn't load. */
 #define TGG_API_MAJOR 1
 /** The mod API's minor version: each one only adds. */
-#define TGG_API_MINOR 1
+#define TGG_API_MINOR 2
 
 #ifndef TGG_API_TARGET_MINOR
 /** The minor this mod is built for, recorded in it. */

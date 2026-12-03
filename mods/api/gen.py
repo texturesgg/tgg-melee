@@ -339,6 +339,7 @@ def declarations(text):
     body = strip_c(text)
     body = re.sub(r"#define[^\n]*(\\\n[^\n]*)*", "", body)
     body = re.sub(r"typedef struct \w+ \{.*?\} \w+;", "", body, flags=re.S)
+    body = re.sub(r"^typedef\b[^;{}]*;", "", body, flags=re.M)
     body = re.sub(r"enum \{.*?\};", "", body, flags=re.S)
     found = re.findall(r"^[a-zA-Z][^;{}#]*?\([^;{}]*\)\s*;", body, flags=re.M)
     return {" ".join(d.split())[:-1].rstrip().replace("( ", "(").replace(" )", ")") for d in found}
@@ -1257,6 +1258,12 @@ def reference_docs(table, mods):
          "Read, write, list, and remove files in your mod's data folder, plus C file utilities.",
          "files", [("Mod data", "data", ["data.read", "data.write", "data.list", "data.remove"], False),
                    ("Files", "files", ["files.hotload", "files.hotload_clear"], True)], ["files"]),
+        ("status", "Status", "status",
+         "Publish sandboxed MEP-2 status topics and events under your mod's namespace.",
+         "status", [("Functions", "status", ["status.set", "status.emit"], False)], ["status"]),
+        ("handoff", "Handoff", "handoff",
+         "Register capability-gated MEP-3 local handoff actions under your mod's namespace.",
+         "handoff", [("Functions", "handoff", ["handoff.on"], False)], ["handoff"]),
     ]
 
     for slug, title, label, desc, intro_hdr, subgroups, c_hdrs in namespace_specs:
@@ -1619,6 +1626,18 @@ SCRIPT_ONLY = [
     ("content.resolve_file", "both", "disc_path: string", "(string?, string?, number?)",
      "Resolves a disc filename (\"PlFxOr.dat\", \"GrPs.dat\") against the game's tables: returns "
      "(\"costume\", character_id, costume_slot), (\"stage\", stage_id, nil), or nil for other files.", "1.1"),
+    ("status.set", "view", "key: string?, value: any", "boolean",
+     "Sets or clears a custom MEP-2 state topic under this mod's namespace (`x.mod.<mod_id>.<key>`, "
+     "or `x.mod.<mod_id>` when `key` is nil or empty). `value` is encoded as compact JSON (tables, "
+     "strings, finite numbers, booleans), or pass `nil` to clear the topic. Returns true on success.", "1.2"),
+    ("status.emit", "view", "event: string, value: any?", "boolean",
+     "Broadcasts a one-shot custom MEP-2 event under this mod's namespace (`x.mod.<mod_id>.<event>`). "
+     "`value` is encoded as compact JSON, defaulting to `{}` when nil or omitted. Returns true on success.", "1.2"),
+    ("handoff.on", "view", "action: string, callback: ((payload: { [string]: any }) -> (boolean?, string?))?", "boolean",
+     "Registers a capability-gated MEP-3 handoff handler for `x.mod.<mod_id>.<action>`, or unregisters "
+     "it when `callback` is nil. Call at the top level of `view.luau` or in `tgg.on.init` so the "
+     "capability is advertised in the MEP-3 handshake. Returning `true` or `nil` acknowledges OK; "
+     "returning `false, reason` or raising an error acknowledges REJECTED with that reason.", "1.2"),
     ("mod", "view", "id: string", "{ [string]: (...any) -> any }?",
      "The mod `id` when it's loaded and on, or nil: a table of the functions it offers scripts "
      "(a native mod's `assets/script-api.json`), empty for a mod that offers none. Its functions "
