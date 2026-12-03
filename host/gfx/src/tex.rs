@@ -176,6 +176,8 @@ pub struct EfbCopyTex {
     pub height: u32,
     pub logical_w: u16,
     pub logical_h: u16,
+    pub dst_fmt: u32,
+    pub buf_bytes: usize,
     pub probe_bytes: usize,
     pub probe_hash: u64,
     pub last_epoch: u64,
@@ -257,6 +259,8 @@ impl TexCache {
             if existing.width == w && existing.height == h {
                 existing.logical_w = logical_w;
                 existing.logical_h = logical_h;
+                existing.dst_fmt = dst_fmt;
+                existing.buf_bytes = buf_bytes;
                 existing.probe_bytes = probe_bytes;
                 existing.probe_hash = probe_hash;
                 existing.last_epoch = epoch;
@@ -276,6 +280,8 @@ impl TexCache {
                     height: h,
                     logical_w,
                     logical_h,
+                    dst_fmt,
+                    buf_bytes,
                     probe_bytes,
                     probe_hash,
                     last_epoch: epoch,
@@ -303,17 +309,25 @@ impl TexCache {
         let data_ptr = tex.data as usize;
 
         // If an EFB copy wrote directly to this pointer, bind the GPU render target,
-        // unless heap reuse changed the dimensions or CPU bytes since the copy.
+        // unless heap reuse changed the dimensions, format buffer size, or CPU bytes since the copy.
         let mut stale_efb_copy = false;
         if let Some(copy) = self.efb_copies.get_mut(&data_ptr) {
+            let tex_buf_bytes =
+                gx_get_tex_buffer_size(tex.width, tex.height, tex.format, false, 0) as usize;
             let dims_match = (tex.width == copy.logical_w && tex.height == copy.logical_h)
                 || (tex.width as u32 == copy.width && tex.height as u32 == copy.height);
-            if !dims_match {
+            let expected_bytes = if tex.width == copy.logical_w && tex.height == copy.logical_h {
+                copy.buf_bytes
+            } else {
+                gx_get_tex_buffer_size(tex.width, tex.height, copy.dst_fmt, false, 0) as usize
+            };
+            if !dims_match || tex_buf_bytes != expected_bytes {
                 stale_efb_copy = true;
             } else if copy.last_epoch != epoch {
-                if copy.probe_bytes > 0 {
+                let probe_len = copy.probe_bytes.min(tex_buf_bytes);
+                if probe_len > 0 {
                     let raw = unsafe {
-                        std::slice::from_raw_parts(tex.data.cast::<u8>(), copy.probe_bytes)
+                        std::slice::from_raw_parts(tex.data.cast::<u8>(), probe_len)
                     };
                     let h = fast_hash_64(0xcbf29ce484222325, raw);
                     if h != copy.probe_hash {
@@ -517,6 +531,8 @@ mod tests {
                 height: 64,
                 logical_w: 64,
                 logical_h: 64,
+                dst_fmt: GX_TF_RGBA8,
+                buf_bytes: 16384,
                 probe_bytes: 0,
                 probe_hash: 0,
                 last_epoch: 1,
@@ -533,6 +549,90 @@ mod tests {
         // Deferred destroys flush cleanly even with null gpu handle.
         cache.pending_destroys.push(99);
         cache.flush_pending_destroys(std::ptr::null_mut());
+        assert!(cache.pending_destroys.is_empty());
+    }
+
+    #[test]
+    fn efb_copy_pointer_reuse_rgba8_to_i4_does_not_overread_and_evicts() {
+        let mut cache = TexCache::new();
+        let tluts: [Option<TlutObjRepr>; 20] = [None; 20];
+        // Non-null sentinel GPU pointer (under #[cfg(test)], gpu_ffi stubs do not dereference it).
+        let fake_gpu = std::ptr::dangling_mut::<TggGpu>();
+
+        // Allocate an exact 8x8 I4 buffer (32 bytes). A previous 8x8 RGBA8 EFB copy at
+        // the same address had buf_bytes = 256 and probe_bytes = 256.
+        let i4_buf = vec![0xA5u8; 32];
+        assert_eq!(gx_get_tex_buffer_size(8, 8, GX_TF_RGBA8, false, 0), 256);
+        assert_eq!(gx_get_tex_buffer_size(8, 8, GX_TF_I4, false, 0), 32);
+
+        let ptr = i4_buf.as_ptr() as usize;
+        cache.efb_copies.insert(
+            ptr,
+            EfbCopyTex {
+                gpu_id: 77,
+                width: 8,
+                height: 8,
+                logical_w: 8,
+                logical_h: 8,
+                dst_fmt: GX_TF_RGBA8,
+                buf_bytes: 256,
+                probe_bytes: 256,
+                probe_hash: fast_hash_64(0xcbf29ce484222325, &i4_buf),
+                last_epoch: 1,
+                last_frame: 1,
+            },
+        );
+
+        let tex = TexObjRepr {
+            data: i4_buf.as_ptr().cast(),
+            width: 8,
+            height: 8,
+            format: GX_TF_I4,
+            wrap_s: 0,
+            wrap_t: 0,
+            mipmap: 0,
+            min_filt: 0,
+            mag_filt: 0,
+            bias_clamp: 0,
+            do_edge_lod: 0,
+            max_aniso: 0,
+            min_lod: 0.0,
+            max_lod: 0.0,
+            lod_bias: 0.0,
+            tlut: 0,
+            version: 0,
+            user_data: std::ptr::null_mut(),
+        };
+
+        // Resolving across an epoch bump must not read 256 bytes from the 32-byte I4 buffer,
+        // and must evict the stale RGBA8 EFB copy (queuing gpu_id 77 for destruction).
+        let resolved = unsafe { cache.resolve(fake_gpu, &tex, &tluts, 2, 2) };
+        assert_ne!(resolved, 77);
+        assert!(!cache.efb_copies.contains_key(&ptr));
+        assert_eq!(cache.pending_destroys, vec![77]);
+
+        // Compatible EFB copy reinterpretation (GX_CTF_R4 -> GX_TF_I4, same 32-byte buffer size)
+        // with unchanged CPU bytes must still hit the cached EFB copy render target.
+        cache.pending_destroys.clear();
+        cache.efb_copies.insert(
+            ptr,
+            EfbCopyTex {
+                gpu_id: 88,
+                width: 8,
+                height: 8,
+                logical_w: 8,
+                logical_h: 8,
+                dst_fmt: GX_CTF_R4,
+                buf_bytes: 32,
+                probe_bytes: 32,
+                probe_hash: fast_hash_64(0xcbf29ce484222325, &i4_buf),
+                last_epoch: 2,
+                last_frame: 2,
+            },
+        );
+        let hit = unsafe { cache.resolve(fake_gpu, &tex, &tluts, 3, 3) };
+        assert_eq!(hit, 88);
+        assert!(cache.efb_copies.contains_key(&ptr));
         assert!(cache.pending_destroys.is_empty());
     }
 }

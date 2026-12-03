@@ -82,9 +82,20 @@ static KEEP_DVD_SYMBOLS: [SyncPtr; 24] = [
 
 #[cfg(test)]
 mod tests {
+    use crate::gpu_ffi::GpuVertex;
     use crate::state::*;
     use crate::types::*;
     use crate::vtx;
+
+    fn decode_display_list_for_test(st: &mut GxState, dl: &[u8]) -> Vec<GpuVertex> {
+        let mut out = Vec::new();
+        st.dl_calls_this_frame += 1;
+        vtx::parse_display_list(dl, |_prim, vtx_fmt, nverts, list, pos| {
+            st.draws_this_frame += 1;
+            unsafe { vtx::decode_into_gpu_verts(st, vtx_fmt, nverts, list, pos, &mut out) }
+        });
+        out
+    }
 
     #[test]
     fn project_perspective_center() {
@@ -160,13 +171,13 @@ mod tests {
         // padding
         dl.extend_from_slice(&[0x00, 0x00, 0x00]);
 
-        unsafe { vtx::call_display_list(&mut st, &dl) };
+        let verts = decode_display_list_for_test(&mut st, &dl);
         assert_eq!(st.draws_this_frame, 1);
-        assert_eq!(st.decoded_scratch.len(), 2);
-        assert_eq!(st.decoded_scratch[0].pos, [1.0, 2.0, 3.0]);
-        assert_eq!(st.decoded_scratch[1].pos, [-4.0, 5.5, 6.0]);
-        assert!((st.decoded_scratch[0].clr[0][0] - 1.0).abs() < 1e-6);
-        assert!((st.decoded_scratch[1].clr[0][1] - 1.0).abs() < 1e-6);
+        assert_eq!(verts.len(), 2);
+        assert_eq!(verts[0].pos, [1.0, 2.0, 3.0]);
+        assert_eq!(verts[1].pos, [-4.0, 5.5, 6.0]);
+        assert!((verts[0].clr0[0] - 1.0).abs() < 1e-6);
+        assert!((verts[1].clr0[1] - 1.0).abs() < 1e-6);
     }
 
     #[test]
@@ -225,11 +236,11 @@ mod tests {
             dl.extend_from_slice(&f.to_be_bytes());
         }
         dl.push(0); // nbt index 0
-        unsafe { vtx::call_display_list(&mut st, &dl) };
-        assert_eq!(st.decoded_scratch.len(), 1);
-        assert_eq!(st.decoded_scratch[0].nrm, [0.0, 0.0, 1.0]);
-        assert_eq!(st.decoded_scratch[0].binrm, [0.0, 1.0, 0.0]);
-        assert_eq!(st.decoded_scratch[0].tangent, [1.0, 0.0, 0.0]);
+        let verts = decode_display_list_for_test(&mut st, &dl);
+        assert_eq!(verts.len(), 1);
+        assert_eq!(verts[0].nrm, [0.0, 0.0, 1.0]);
+        assert_eq!(verts[0].binrm, [0.0, 1.0, 0.0]);
+        assert_eq!(verts[0].tangent, [1.0, 0.0, 0.0]);
 
         // Test indexed GX_NRM_NBT3 (three separate indices into 3-f32 array)
         st.vat[0][GX_VA_NRM as usize].cnt = GX_NRM_NBT3;
@@ -239,11 +250,11 @@ mod tests {
             dl3.extend_from_slice(&f.to_be_bytes());
         }
         dl3.extend_from_slice(&[2, 0, 1]); // N=vec[2], B=vec[0], T=vec[1]
-        unsafe { vtx::call_display_list(&mut st, &dl3) };
-        assert_eq!(st.decoded_scratch.len(), 1);
-        assert_eq!(st.decoded_scratch[0].nrm, [1.0, 0.0, 0.0]);
-        assert_eq!(st.decoded_scratch[0].binrm, [0.0, 0.0, 1.0]);
-        assert_eq!(st.decoded_scratch[0].tangent, [0.0, 1.0, 0.0]);
+        let verts3 = decode_display_list_for_test(&mut st, &dl3);
+        assert_eq!(verts3.len(), 1);
+        assert_eq!(verts3[0].nrm, [1.0, 0.0, 0.0]);
+        assert_eq!(verts3[0].binrm, [0.0, 0.0, 1.0]);
+        assert_eq!(verts3[0].tangent, [0.0, 1.0, 0.0]);
     }
 
     #[test]

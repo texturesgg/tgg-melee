@@ -45,15 +45,24 @@ SDL_GPUShader* tgg_gpu_create_shader(TggGpu* gpu, const TggShaderBlob* blob)
     return shader;
 }
 
+static uint32_t next_cap_u32(uint32_t cur, uint32_t init, uint32_t needed)
+{
+    uint32_t cap = cur ? cur : init;
+    while (cap < needed) {
+        if (cap > (UINT32_MAX / 2u)) {
+            return needed;
+        }
+        cap *= 2u;
+    }
+    return cap;
+}
+
 bool tgg_gpu_ensure_xfer_up(TggGpu* gpu, uint32_t size)
 {
     if (size <= gpu->xfer_up_cap && gpu->xfer_up != NULL) {
         return true;
     }
-    uint32_t new_cap = gpu->xfer_up_cap ? gpu->xfer_up_cap : (4u * 1024u * 1024u);
-    while (new_cap < size) {
-        new_cap *= 2u;
-    }
+    uint32_t new_cap = next_cap_u32(gpu->xfer_up_cap, 4u * 1024u * 1024u, size);
     if (gpu->xfer_up != NULL) {
         SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->xfer_up);
     }
@@ -92,10 +101,7 @@ bool tgg_gpu_ensure_xfer_down(TggGpu* gpu, uint32_t size)
 bool tgg_gpu_ensure_geom_buffers(TggGpu* gpu, uint32_t vbytes, uint32_t ibytes)
 {
     if (vbytes > gpu->vbuf_cap || gpu->vbuf == NULL) {
-        uint32_t new_cap = gpu->vbuf_cap ? gpu->vbuf_cap : (2u * 1024u * 1024u);
-        while (new_cap < vbytes) {
-            new_cap *= 2u;
-        }
+        uint32_t new_cap = next_cap_u32(gpu->vbuf_cap, 2u * 1024u * 1024u, vbytes);
         if (gpu->vbuf != NULL) {
             SDL_ReleaseGPUBuffer(gpu->device, gpu->vbuf);
         }
@@ -110,10 +116,7 @@ bool tgg_gpu_ensure_geom_buffers(TggGpu* gpu, uint32_t vbytes, uint32_t ibytes)
         gpu->vbuf_cap = new_cap;
     }
     if (ibytes > gpu->ibuf_cap || gpu->ibuf == NULL) {
-        uint32_t new_cap = gpu->ibuf_cap ? gpu->ibuf_cap : (512u * 1024u);
-        while (new_cap < ibytes) {
-            new_cap *= 2u;
-        }
+        uint32_t new_cap = next_cap_u32(gpu->ibuf_cap, 512u * 1024u, ibytes);
         if (gpu->ibuf != NULL) {
             SDL_ReleaseGPUBuffer(gpu->device, gpu->ibuf);
         }
@@ -135,10 +138,7 @@ bool tgg_gpu_ensure_ui2d_vbuf(TggGpu* gpu, uint32_t bytes)
     if (bytes <= gpu->ui2d_vbuf_cap && gpu->ui2d_vbuf != NULL) {
         return true;
     }
-    uint32_t new_cap = gpu->ui2d_vbuf_cap ? gpu->ui2d_vbuf_cap : (256u * 1024u);
-    while (new_cap < bytes) {
-        new_cap *= 2u;
-    }
+    uint32_t new_cap = next_cap_u32(gpu->ui2d_vbuf_cap, 256u * 1024u, bytes);
     if (gpu->ui2d_vbuf != NULL) {
         SDL_ReleaseGPUBuffer(gpu->device, gpu->ui2d_vbuf);
     }
@@ -962,9 +962,6 @@ void tgg_gpu_destroy(TggGpu* gpu)
                 SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->clear_pipes[i]);
             }
         }
-        if (gpu->copy_tex_pipe != NULL) {
-            SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->copy_tex_pipe);
-        }
         if (gpu->present_pipe != NULL) {
             SDL_ReleaseGPUGraphicsPipeline(gpu->device, gpu->present_pipe);
         }
@@ -991,12 +988,6 @@ void tgg_gpu_destroy(TggGpu* gpu)
         free(gpu->textures);
         gpu->textures = NULL;
         gpu->tex_cap = 0;
-        if (gpu->linear_sampler) SDL_ReleaseGPUSampler(gpu->device, gpu->linear_sampler);
-        if (gpu->white_tex) SDL_ReleaseGPUTexture(gpu->device, gpu->white_tex);
-        if (gpu->prev_xfb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->prev_xfb_color);
-        if (gpu->xfb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->xfb_color);
-        if (gpu->efb_depth) SDL_ReleaseGPUTexture(gpu->device, gpu->efb_depth);
-        if (gpu->efb_color) SDL_ReleaseGPUTexture(gpu->device, gpu->efb_color);
         if (gpu->vbuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->vbuf);
         if (gpu->ibuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->ibuf);
         if (gpu->ui2d_vbuf) SDL_ReleaseGPUBuffer(gpu->device, gpu->ui2d_vbuf);
@@ -1011,16 +1002,7 @@ void tgg_gpu_destroy(TggGpu* gpu)
         gpu->tex_uploads = NULL;
         gpu->tex_upload_count = 0;
         gpu->tex_upload_cap = 0;
-        if (gpu->gx_vs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_vs);
-        if (gpu->gx_fs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_fs);
-        if (gpu->gx_ztex_fs) SDL_ReleaseGPUShader(gpu->device, gpu->gx_ztex_fs);
-        if (gpu->present_vs) SDL_ReleaseGPUShader(gpu->device, gpu->present_vs);
-        if (gpu->present_fs) SDL_ReleaseGPUShader(gpu->device, gpu->present_fs);
-        if (gpu->clear_vs) SDL_ReleaseGPUShader(gpu->device, gpu->clear_vs);
-        if (gpu->clear_fs) SDL_ReleaseGPUShader(gpu->device, gpu->clear_fs);
-        if (gpu->copy_tex_fs) SDL_ReleaseGPUShader(gpu->device, gpu->copy_tex_fs);
-        if (gpu->ui2d_vs) SDL_ReleaseGPUShader(gpu->device, gpu->ui2d_vs);
-        if (gpu->ui2d_fs) SDL_ReleaseGPUShader(gpu->device, gpu->ui2d_fs);
+        release_core_resources(gpu);
         SDL_DestroyGPUDevice(gpu->device);
     }
     free(gpu);
@@ -1123,14 +1105,7 @@ static bool ensure_tex_xfer_up(TggGpu* gpu, uint32_t size)
     if (gpu->tex_xfer_up != NULL && gpu->tex_xfer_up_cap >= size) {
         return true;
     }
-    uint32_t new_cap = gpu->tex_xfer_up_cap ? gpu->tex_xfer_up_cap : (256u * 1024u);
-    while (new_cap < size) {
-        if (new_cap > (UINT32_MAX / 2u)) {
-            new_cap = size;
-            break;
-        }
-        new_cap *= 2u;
-    }
+    uint32_t new_cap = next_cap_u32(gpu->tex_xfer_up_cap, 256u * 1024u, size);
     if (gpu->tex_xfer_up != NULL) {
         SDL_ReleaseGPUTransferBuffer(gpu->device, gpu->tex_xfer_up);
         gpu->tex_xfer_up = NULL;
@@ -1238,6 +1213,10 @@ void tgg_gpu_tex_upload(TggGpu* gpu, uint32_t tex_id, uint32_t mip, uint32_t w, 
     if (needed > gpu->tex_stage_cap) {
         size_t new_cap = gpu->tex_stage_cap ? gpu->tex_stage_cap : (256u * 1024u);
         while (new_cap < needed) {
+            if (new_cap > (size_t) (UINT32_MAX / 2u)) {
+                new_cap = needed;
+                break;
+            }
             new_cap *= 2u;
         }
         uint8_t* grown = realloc(gpu->tex_stage_bytes, new_cap);

@@ -2,12 +2,10 @@
 //! GameCube GX vertex stream decoder and display-list parser.
 //!
 //! Decodes both immediate-mode streams (`GXBegin`..`GXEnd`) and compiled
-//! console display lists (`GXCallDisplayList`) into `DecodedVertex` buffers
+//! console display lists (`GXCallDisplayList`) directly into `GpuVertex` buffers
 //! ready for GPU submission.
 
 use crate::gpu_ffi::GpuVertex;
-#[cfg(test)]
-use crate::state::DecodedVertex;
 use crate::state::{GxState, VtxArray, VtxAttrFmt};
 use crate::types::*;
 
@@ -134,13 +132,6 @@ fn read_scalar_scaled(bytes: &[u8], off: usize, ty: u32, scale: f32, le: bool) -
     }
 }
 
-#[cfg(test)]
-#[inline(always)]
-fn read_scalar(bytes: &[u8], off: usize, ty: u32, frac: u8, le: bool) -> f32 {
-    let scale = INV_POW2[(frac & 31) as usize];
-    read_scalar_scaled(bytes, off, ty, scale, le)
-}
-
 fn read_color(bytes: &[u8], off: usize, ty: u32, le: bool) -> [f32; 4] {
     match ty {
         GX_RGB565 => {
@@ -192,7 +183,7 @@ fn read_color(bytes: &[u8], off: usize, ty: u32, le: bool) -> [f32; 4] {
 
 /// SAFETY: `arr` must point to valid memory owned by the game for at least
 /// `index * stride + elem_bytes` bytes (clamped against `arr.size` when non-zero).
-unsafe fn indexed_slice(arr: &VtxArray, index: usize, elem_bytes: usize) -> Option<&'static [u8]> {
+unsafe fn indexed_slice<'a>(arr: &'a VtxArray, index: usize, elem_bytes: usize) -> Option<&'a [u8]> {
     if arr.data.is_null() {
         return None;
     }
@@ -222,281 +213,8 @@ fn attr_direct_bytes(attr: u32, fmt: VtxAttrFmt) -> usize {
     }
 }
 
-/// Decode `nverts` vertices from `reader` using `state.vcd`, `state.vat[vtx_fmt]`,
-/// and `state.arrays`, appending decoded vertices to `state.decoded_scratch`.
-///
-/// Returns `true` if all vertices were decoded cleanly.
-#[cfg(test)]
-pub unsafe fn decode_vertices(
-    state: &mut GxState,
-    vtx_fmt: u8,
-    nverts: u16,
-    stream: &[u8],
-    offset: &mut usize,
-) -> bool {
-    let fmt_idx = (vtx_fmt as usize) & 7;
-    let vat = state.vat[fmt_idx];
-    let vcd = state.vcd;
-    let arrays = state.arrays;
-    let default_mtx = state.current_mtx as u8;
-    let has_binrms = state.has_binrms;
-
-    let mut r = Reader::new(&stream[*offset..]);
-    state.decoded_scratch.clear();
-    state.decoded_scratch.reserve(nverts as usize);
-
-    for _ in 0..nverts {
-        let mut v = DecodedVertex {
-            pos: [0.0; 3],
-            nrm: [0.0, 0.0, 1.0],
-            binrm: [0.0, 1.0, 0.0],
-            tangent: [1.0, 0.0, 0.0],
-            clr: [[1.0; 4]; 2],
-            tex: [[0.0; 2]; 8],
-            pn_mtx_idx: default_mtx,
-            tex_mtx_idx: [GX_IDENTITY as u8; 8],
-        };
-
-        // 0: PNMTXIDX
-        if vcd[GX_VA_PNMTXIDX as usize] == GX_DIRECT {
-            let Some(m) = r.read_u8() else { return false };
-            v.pn_mtx_idx = m;
-        }
-        // 1..=8: TEX0..7 MTXIDX
-        for t in 0..8 {
-            if vcd[GX_VA_TEX0MTXIDX as usize + t] == GX_DIRECT {
-                let Some(m) = r.read_u8() else { return false };
-                v.tex_mtx_idx[t] = m;
-            }
-        }
-
-        // 9: POS
-        match vcd[GX_VA_POS as usize] {
-            GX_NONE => {}
-            GX_DIRECT => {
-                let f = vat[GX_VA_POS as usize];
-                let comps = if f.cnt == GX_POS_XYZ { 3 } else { 2 };
-                let csz = comp_byte_size(f.ty);
-                let Some(raw) = r.take(comps * csz) else {
-                    return false;
-                };
-                v.pos[0] = read_scalar(raw, 0, f.ty, f.frac, false);
-                v.pos[1] = read_scalar(raw, csz, f.ty, f.frac, false);
-                v.pos[2] = if comps == 3 {
-                    read_scalar(raw, 2 * csz, f.ty, f.frac, false)
-                } else {
-                    0.0
-                };
-            }
-            mode @ (GX_INDEX8 | GX_INDEX16) => {
-                let idx = if mode == GX_INDEX8 {
-                    match r.read_u8() {
-                        Some(x) => x as usize,
-                        None => return false,
-                    }
-                } else {
-                    match r.read_u16() {
-                        Some(x) => x as usize,
-                        None => return false,
-                    }
-                };
-                let f = vat[GX_VA_POS as usize];
-                let comps = if f.cnt == GX_POS_XYZ { 3 } else { 2 };
-                let csz = comp_byte_size(f.ty);
-                let arr = &arrays[GX_VA_POS as usize];
-                if let Some(raw) = unsafe { indexed_slice(arr, idx, comps * csz) } {
-                    v.pos[0] = read_scalar(raw, 0, f.ty, f.frac, arr.le);
-                    v.pos[1] = read_scalar(raw, csz, f.ty, f.frac, arr.le);
-                    v.pos[2] = if comps == 3 {
-                        read_scalar(raw, 2 * csz, f.ty, f.frac, arr.le)
-                    } else {
-                        0.0
-                    };
-                }
-            }
-            _ => {}
-        }
-
-        // 10 / 25: NRM or NBT
-        let nrm_attr = if has_binrms { GX_VA_NBT } else { GX_VA_NRM };
-        let nrm_mode = vcd[nrm_attr as usize];
-        if nrm_mode != GX_NONE {
-            let f = vat[GX_VA_NRM as usize];
-            let csz = comp_byte_size(f.ty);
-            let frac = match f.ty {
-                GX_S8 => 6,
-                GX_S16 => 14,
-                _ => 0,
-            };
-            let is_nbt3 = has_binrms && f.cnt == GX_NRM_NBT3;
-            match nrm_mode {
-                GX_DIRECT => {
-                    let ncomps = if has_binrms { 9 } else { 3 };
-                    let Some(raw) = r.take(ncomps * csz) else {
-                        return false;
-                    };
-                    v.nrm[0] = read_scalar(raw, 0, f.ty, frac, false);
-                    v.nrm[1] = read_scalar(raw, csz, f.ty, frac, false);
-                    v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, false);
-                    if has_binrms {
-                        v.binrm[0] = read_scalar(raw, 3 * csz, f.ty, frac, false);
-                        v.binrm[1] = read_scalar(raw, 4 * csz, f.ty, frac, false);
-                        v.binrm[2] = read_scalar(raw, 5 * csz, f.ty, frac, false);
-                        v.tangent[0] = read_scalar(raw, 6 * csz, f.ty, frac, false);
-                        v.tangent[1] = read_scalar(raw, 7 * csz, f.ty, frac, false);
-                        v.tangent[2] = read_scalar(raw, 8 * csz, f.ty, frac, false);
-                    }
-                }
-                mode @ (GX_INDEX8 | GX_INDEX16) => {
-                    let read_idx = |r: &mut Reader<'_>| -> Option<usize> {
-                        if mode == GX_INDEX8 {
-                            r.read_u8().map(|x| x as usize)
-                        } else {
-                            r.read_u16().map(|x| x as usize)
-                        }
-                    };
-                    let Some(idx_n) = read_idx(&mut r) else {
-                        return false;
-                    };
-                    let arr = &arrays[GX_VA_NRM as usize];
-                    if is_nbt3 {
-                        // NBT3 carries three separate indices (N, B, T)
-                        let Some(idx_b) = read_idx(&mut r) else {
-                            return false;
-                        };
-                        let Some(idx_t) = read_idx(&mut r) else {
-                            return false;
-                        };
-                        if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 3 * csz) } {
-                            v.nrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
-                            v.nrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
-                            v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
-                        }
-                        if let Some(raw) = unsafe { indexed_slice(arr, idx_b, 3 * csz) } {
-                            v.binrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
-                            v.binrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
-                            v.binrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
-                        }
-                        if let Some(raw) = unsafe { indexed_slice(arr, idx_t, 3 * csz) } {
-                            v.tangent[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
-                            v.tangent[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
-                            v.tangent[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
-                        }
-                    } else if has_binrms {
-                        // GX_NRM_NBT: single index into 9-component (N, B, T) element
-                        if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 9 * csz) } {
-                            v.nrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
-                            v.nrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
-                            v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
-                            v.binrm[0] = read_scalar(raw, 3 * csz, f.ty, frac, arr.le);
-                            v.binrm[1] = read_scalar(raw, 4 * csz, f.ty, frac, arr.le);
-                            v.binrm[2] = read_scalar(raw, 5 * csz, f.ty, frac, arr.le);
-                            v.tangent[0] = read_scalar(raw, 6 * csz, f.ty, frac, arr.le);
-                            v.tangent[1] = read_scalar(raw, 7 * csz, f.ty, frac, arr.le);
-                            v.tangent[2] = read_scalar(raw, 8 * csz, f.ty, frac, arr.le);
-                        }
-                    } else if let Some(raw) = unsafe { indexed_slice(arr, idx_n, 3 * csz) } {
-                        v.nrm[0] = read_scalar(raw, 0, f.ty, frac, arr.le);
-                        v.nrm[1] = read_scalar(raw, csz, f.ty, frac, arr.le);
-                        v.nrm[2] = read_scalar(raw, 2 * csz, f.ty, frac, arr.le);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        // 11..=12: CLR0, CLR1
-        for c in 0..2 {
-            let attr = GX_VA_CLR0 as usize + c;
-            match vcd[attr] {
-                GX_NONE => {}
-                GX_DIRECT => {
-                    let f = vat[attr];
-                    let sz = color_byte_size(f.ty);
-                    let Some(raw) = r.take(sz) else { return false };
-                    v.clr[c] = read_color(raw, 0, f.ty, false);
-                }
-                mode @ (GX_INDEX8 | GX_INDEX16) => {
-                    let idx = if mode == GX_INDEX8 {
-                        match r.read_u8() {
-                            Some(x) => x as usize,
-                            None => return false,
-                        }
-                    } else {
-                        match r.read_u16() {
-                            Some(x) => x as usize,
-                            None => return false,
-                        }
-                    };
-                    let f = vat[attr];
-                    let sz = color_byte_size(f.ty);
-                    let arr = &arrays[attr];
-                    if let Some(raw) = unsafe { indexed_slice(arr, idx, sz) } {
-                        v.clr[c] = read_color(raw, 0, f.ty, arr.le);
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        // 13..=20: TEX0..TEX7
-        for t in 0..8 {
-            let attr = GX_VA_TEX0 as usize + t;
-            match vcd[attr] {
-                GX_NONE => {}
-                GX_DIRECT => {
-                    let f = vat[attr];
-                    let comps = if f.cnt == GX_TEX_ST { 2 } else { 1 };
-                    let csz = comp_byte_size(f.ty);
-                    let Some(raw) = r.take(comps * csz) else {
-                        return false;
-                    };
-                    v.tex[t][0] = read_scalar(raw, 0, f.ty, f.frac, false);
-                    v.tex[t][1] = if comps == 2 {
-                        read_scalar(raw, csz, f.ty, f.frac, false)
-                    } else {
-                        0.0
-                    };
-                }
-                mode @ (GX_INDEX8 | GX_INDEX16) => {
-                    let idx = if mode == GX_INDEX8 {
-                        match r.read_u8() {
-                            Some(x) => x as usize,
-                            None => return false,
-                        }
-                    } else {
-                        match r.read_u16() {
-                            Some(x) => x as usize,
-                            None => return false,
-                        }
-                    };
-                    let f = vat[attr];
-                    let comps = if f.cnt == GX_TEX_ST { 2 } else { 1 };
-                    let csz = comp_byte_size(f.ty);
-                    let arr = &arrays[attr];
-                    if let Some(raw) = unsafe { indexed_slice(arr, idx, comps * csz) } {
-                        v.tex[t][0] = read_scalar(raw, 0, f.ty, f.frac, arr.le);
-                        v.tex[t][1] = if comps == 2 {
-                            read_scalar(raw, csz, f.ty, f.frac, arr.le)
-                        } else {
-                            0.0
-                        };
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        state.decoded_scratch.push(v);
-    }
-
-    *offset += r.pos;
-    true
-}
-
-/// Decode `nverts` vertices directly into `out: &mut Vec<GpuVertex>` for
-/// triangle/quad/strip/fan draws, avoiding the intermediate `DecodedVertex` copy
-/// and hoisting active-attribute metadata outside the per-vertex loop.
+/// Decode `nverts` vertices directly into `out: &mut Vec<GpuVertex>`,
+/// hoisting active-attribute metadata outside the per-vertex loop.
 pub unsafe fn decode_into_gpu_verts(
     state: &GxState,
     vtx_fmt: u8,
@@ -947,20 +665,20 @@ pub fn stream_vertex_bytes(state: &GxState, vtx_fmt: u8) -> usize {
     total
 }
 
-/// Parse a GameCube GX display list into `state.decoded_scratch` (used by unit tests).
-#[cfg(test)]
-pub unsafe fn call_display_list(state: &mut GxState, list: &[u8]) {
-    state.dl_calls_this_frame += 1;
+/// Parse a GameCube GX display list, invoking `on_prim(prim, vtx_fmt, nverts, list, &mut pos)`
+/// for each draw primitive (`0x80..=0xBF`). Returning `false` stops parsing immediately.
+pub fn parse_display_list<F>(list: &[u8], mut on_prim: F)
+where
+    F: FnMut(u8, u8, u16, &[u8], &mut usize) -> bool,
+{
     let mut pos = 0usize;
 
     while pos < list.len() {
         let cmd = list[pos];
         pos += 1;
         match cmd {
-            // NOP (32-byte alignment padding at end of display lists)
-            0x00 => {}
-            // Invalidate vertex cache
-            0x48 => {}
+            // NOP (32-byte alignment padding) / invalidate vertex cache
+            0x00 | 0x48 => {}
             // Load CP register: u8 reg + u32 val
             0x08 => {
                 if pos + 5 > list.len() {
@@ -968,28 +686,21 @@ pub unsafe fn call_display_list(state: &mut GxState, list: &[u8]) {
                 }
                 pos += 5;
             }
-            // Load XF register(s): u16 count_minus_1 + u16 addr + (count)*4 bytes
+            // Load XF register(s): u16 count_minus_1 + u16 addr + count * 4 bytes
             0x10 => {
                 if pos + 4 > list.len() {
                     break;
                 }
                 let count = (u16::from_be_bytes([list[pos], list[pos + 1]]) as usize) + 1;
                 pos += 4;
-                let payload = count * 4;
-                if pos + payload > list.len() {
+                let payload = count.saturating_mul(4);
+                if pos.checked_add(payload).is_none_or(|end| end > list.len()) {
                     break;
                 }
                 pos += payload;
             }
-            // Load indexed A/B/C/D (pos/nrm/tex/light matrix load): u16 idx + u16 cmd
-            0x20 | 0x28 | 0x30 | 0x38 => {
-                if pos + 4 > list.len() {
-                    break;
-                }
-                pos += 4;
-            }
-            // Load BP register: u32 (reg << 24 | val)
-            0x61 => {
+            // Load indexed A/B/C/D (pos/nrm/tex/light matrix load) or BP register: 4 bytes
+            0x20 | 0x28 | 0x30 | 0x38 | 0x61 => {
                 if pos + 4 > list.len() {
                     break;
                 }
@@ -1000,11 +711,11 @@ pub unsafe fn call_display_list(state: &mut GxState, list: &[u8]) {
                 if pos + 2 > list.len() {
                     break;
                 }
+                let prim = cmd & 0xF8;
                 let vtx_fmt = cmd & 0x07;
                 let nverts = u16::from_be_bytes([list[pos], list[pos + 1]]);
                 pos += 2;
-                state.draws_this_frame += 1;
-                if !unsafe { decode_vertices(state, vtx_fmt, nverts, list, &mut pos) } {
+                if !on_prim(prim, vtx_fmt, nverts, list, &mut pos) {
                     break;
                 }
             }
